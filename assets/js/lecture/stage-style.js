@@ -1,7 +1,10 @@
 // Slide rules shared by the editor and by the presentation. A slide is laid out in a 960 x 540 plane.
 export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
-.sheet { width: 960px; min-height: 540px; padding: 38px 43px 40px; transform-origin: top left; background: var(--lecture-background) center / cover no-repeat; color: var(--lecture-text); font: var(--lecture-size)/1.4 var(--lecture-font); }
-.sheet .sheet-title { color: var(--lecture-heading); font-size: calc(var(--lecture-size) * 1.762); font-weight: 700; line-height: 1.2; margin: 0 0 22px; overflow-wrap: anywhere; }
+.sheet { position: relative; width: 960px; min-height: 540px; padding: 38px 43px 40px; transform-origin: top left; background: var(--lecture-background) center / cover no-repeat; color: var(--lecture-text); font: var(--lecture-size)/1.4 var(--lecture-font); }
+.sheet :is(.sheet-title, .title-ghost) { color: var(--lecture-heading); font-size: calc(var(--lecture-size) * 1.762); font-weight: 700; line-height: 1.2; margin: 0 0 22px; overflow-wrap: anywhere; }
+.sheet .sheet-title[data-positioned] { position: absolute; display: grid; align-content: center; margin: 0; }
+.sheet[data-layout="cover"] .sheet-title[data-positioned] { align-content: end; font-size: calc(var(--lecture-size) * 2.2); text-align: center; }
+.sheet .title-ghost { visibility: hidden; margin-bottom: calc(22px - var(--lecture-spacing)); }
 .blocks { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lecture-spacing); align-content: start; }
 .object-slot { min-width: 0; }
 .object-slot[data-note] { order: 1; }
@@ -12,6 +15,7 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .stage-object[data-positioned] > .object-content { height: 100%; overflow: auto; }
 .object-content :is(p, pre, ul, ol, blockquote, figure, aside, h3) { margin: 0; }
 .object-content h3 { color: var(--lecture-heading); font-size: 1.17em; line-height: 1.2; }
+.object-content > [data-area="subtitle"] { color: var(--lecture-muted); font-size: 1.24em; text-align: center; }
 .object-content :is(ul, ol) { padding-inline-start: 1.4em; }
 .object-content ul { list-style-type: disc; }
 .object-content ul ul { list-style-type: circle; }

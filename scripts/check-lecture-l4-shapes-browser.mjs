@@ -95,7 +95,9 @@ try {
   assert.ok(Math.hypot(tip.x - grip.x, tip.y - grip.y) < 1, JSON.stringify({ tip, grip }));
   // Inside an unfilled shape the object below can be selected. On its line, the shape is.
   await click('#add-shape');
-  for (const [name, value] of [['x', 0], ['y', 0], ['width', 300], ['height', 60]]) await set(field(name), String(value));
+  // In a new slide the text starts below the space of the title, and not at zero.
+  const textY = await ev("document.querySelector('[data-object=\"texto-1\"]').offsetTop");
+  for (const [name, value] of [['x', 0], ['y', textY], ['width', 300], ['height', 60]]) await set(field(name), String(value));
   await click('[data-object="forma-2"]');
   const at = await ev("(() => { const r = document.querySelector('[data-object=\"forma-3\"]').getBoundingClientRect(); return { inside: [r.x + 60, r.y + 20], line: [r.x + 150, r.bottom - 2] }; })()");
   const hit = ([x, y]) => ev(`document.elementFromPoint(${x}, ${y}).closest('[data-object]').dataset.object`);

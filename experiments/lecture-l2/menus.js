@@ -11,7 +11,7 @@ const EDITING = '.inline-edit, .rich-layer, .rich-bar';
 export function createMenus({ workspace, slideList, sheet, label, actions }) {
   const item = (id, onSelect, options = {}) => ({ id, label: label(`menu-${id}`), onSelect, ...options });
 
-  function objectItems({ object, cell, text, croppable, orders, automatic, full }) {
+  function objectItems({ object, cell, text, croppable, orders, automatic, full, empty }) {
     const table = object.content.tag === 'table' && cell;
     return [
       text && item('edit', actions.editText, { hint: 'Enter' }),
@@ -31,23 +31,28 @@ export function createMenus({ workspace, slideList, sheet, label, actions }) {
       SEPARATOR,
       croppable && { id: 'crop', label: label('crop-open'), onSelect: actions.crop },
       item('properties', actions.properties),
+      // An empty area can cover most of the slide: what is behind it stays at hand.
+      ...(empty ? [SEPARATOR, item('layout', actions.layout), item('background', actions.background)] : []),
     ].filter(Boolean);
   }
+
+  const newItems = () => [item('new-slide', () => actions.newSlide()), item('choose-slide', actions.chooseSlide), item('blank-slide', () => actions.newSlide('blank'))];
 
   const slideItems = ({ full, single }) => [
     item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
     SEPARATOR,
     ...['text', 'list', 'numbered', 'equation', 'code', 'image', 'shape', 'arrow'].map(kind => item(kind, () => actions.insert(kind))),
     SEPARATOR,
-    item('new-slide', actions.newSlide),
+    ...newItems(),
     item('duplicate-slide', actions.duplicateSlide),
     item('delete-slide', actions.deleteSlide, { disabled: single }),
     SEPARATOR,
+    item('layout', actions.layout),
     item('background', actions.background),
     item('theme', actions.theme),
   ];
 
-  bindContextMenu(workspace, '.stage-object, .selection, .workspace', (target, event) => {
+  bindContextMenu(workspace, '.stage-object, .sheet-title, .selection, .workspace', (target, event) => {
     if (event.target.closest(EDITING)) return null;
     const state = actions.point(target, event.target.closest('[data-cell]'));
     return {
@@ -67,12 +72,13 @@ export function createMenus({ workspace, slideList, sheet, label, actions }) {
     return {
       label: label('slides'), returnFocus: slideList.querySelector(`[data-slide="${id}"]`),
       items: [
-        item('new-slide', actions.newSlide),
+        ...newItems(),
         item('duplicate-slide', actions.duplicateSlide),
         SEPARATOR,
         item('slide-up', () => actions.moveSlide(-1), { disabled: index === 0, hint: 'Ctrl+↑' }),
         item('slide-down', () => actions.moveSlide(1), { disabled: index === count - 1, hint: 'Ctrl+↓' }),
         SEPARATOR,
+        item('layout', actions.layout),
         item('background', actions.background),
         item('delete-slide', actions.deleteSlide, { disabled: count === 1 }),
       ],

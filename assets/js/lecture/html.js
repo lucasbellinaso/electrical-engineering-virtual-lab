@@ -1,4 +1,5 @@
 import { LECTURE_LAYOUT_FIELDS, LECTURE_VERSION, LectureFormatError, lectureAcceptsText, validateLecture } from './document.js';
+import { isLecturePlaceholder, LECTURE_LAYOUTS, LECTURE_TITLE_BOX, lectureLayoutBox } from './layouts.js';
 import { LECTURE_THEME_FIELDS, lectureThemeFromText } from './theme.js';
 
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
@@ -7,6 +8,7 @@ const TEXT = 3;
 const COMMENT = 8;
 const LAYOUT_ATTRIBUTES = LECTURE_LAYOUT_FIELDS.map(field => `data-layout-${field}`);
 const ROTATION_ATTRIBUTE = 'data-layout-rotation';
+const AREA_ATTRIBUTE = 'data-area';
 const THEME_ATTRIBUTES = LECTURE_THEME_FIELDS.map(field => `data-theme-${field}`);
 const DERIVED = [['style', 'data-eevl-lecture-theme'], ['style', 'data-eevl-lecture-player'], ['script', 'data-eevl-lecture-player'],
   ['template', 'data-eevl-lecture-math']];
@@ -28,11 +30,11 @@ function structure(parent, path) {
   });
 }
 
-function heading(element, tag, path) {
+function heading(element, tag, path, allowed = []) {
   if (element?.localName !== tag || element.children.length) {
     throw new LectureFormatError('missing-title', path, `O primeiro elemento deve ser um título ${tag} em texto simples.`);
   }
-  attributes(element, [], path);
+  attributes(element, allowed, path);
   return element.textContent;
 }
 
@@ -42,7 +44,7 @@ function readNode(element, path, objectRoot = false, depth = 0) {
   }
   const tag = element.localName;
   const attrs = Object.fromEntries(element.getAttributeNames().filter(name =>
-    !(objectRoot && (name === 'id' || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
+    !(objectRoot && (name === 'id' || name === AREA_ATTRIBUTE || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
     .map(name => [name, element.getAttribute(name)]));
   const children = [];
   for (const child of element.childNodes) {
@@ -62,21 +64,43 @@ function readNode(element, path, objectRoot = false, depth = 0) {
   return { tag, attrs, children };
 }
 
+function readLayout(element, path) {
+  const rotation = element.getAttribute(ROTATION_ATTRIBUTE);
+  if (rotation === null && !LAYOUT_ATTRIBUTES.some(name => element.hasAttribute(name))) return null;
+  const values = LAYOUT_ATTRIBUTES.map(name => element.getAttribute(name));
+  if (values.some(value => value === null || !DECIMAL.test(value))) {
+    throw new LectureFormatError('invalid-layout', path, 'Informe os cinco atributos decimais do layout.');
+  }
+  const layout = Object.fromEntries(LECTURE_LAYOUT_FIELDS.map((field, index) => [field, Number(values[index])]));
+  if (rotation !== null && !DECIMAL.test(rotation)) {
+    throw new LectureFormatError('invalid-layout', path, 'Informe a rotação em graus, como número decimal.');
+  }
+  if (Number(rotation)) layout.rotation = Number(rotation);
+  return layout;
+}
+
 function readObject(element, path) {
   const result = { id: element.getAttribute('id'), content: readNode(element, path, true) };
-  const rotation = element.getAttribute(ROTATION_ATTRIBUTE);
-  if (rotation !== null || LAYOUT_ATTRIBUTES.some(name => element.hasAttribute(name))) {
-    const values = LAYOUT_ATTRIBUTES.map(name => element.getAttribute(name));
-    if (values.some(value => value === null || !DECIMAL.test(value))) {
-      throw new LectureFormatError('invalid-layout', path, 'Informe os cinco atributos decimais do layout.');
+  const layout = readLayout(element, path);
+  if (layout) result.layout = layout;
+  if (element.hasAttribute(AREA_ATTRIBUTE)) {
+    result.area = element.getAttribute(AREA_ATTRIBUTE);
+    // Only an empty area is hidden. Content is never hidden without a notice, nor shown against the file.
+    if (element.hasAttribute('hidden') && !isLecturePlaceholder(result)) {
+      throw new LectureFormatError('invalid-area', path, 'Uma área com conteúdo não pode ter o atributo hidden.');
     }
-    result.layout = Object.fromEntries(LECTURE_LAYOUT_FIELDS.map((field, index) => [field, Number(values[index])]));
-    if (rotation !== null && !DECIMAL.test(rotation)) {
-      throw new LectureFormatError('invalid-layout', path, 'Informe a rotação em graus, como número decimal.');
-    }
-    if (Number(rotation)) result.layout.rotation = Number(rotation);
   }
   return result;
+}
+
+/** Title and layout of a slide. Without a position in the file, the title takes the one of the layout. */
+function readTitle(section, element, path) {
+  const id = section.getAttribute('data-layout');
+  const title = heading(element, 'h2', path, id === null ? [] : ['hidden', ROTATION_ATTRIBUTE, ...LAYOUT_ATTRIBUTES]);
+  if (id === null) return { title };
+  if (element.hasAttribute('hidden') && title.trim()) throw new LectureFormatError('missing-title', path, 'Um título com texto não pode ter o atributo hidden.');
+  const place = readLayout(element, path) ?? (title.trim() ? lectureLayoutBox((Object.hasOwn(LECTURE_LAYOUTS, id) && LECTURE_LAYOUTS[id].title) || LECTURE_TITLE_BOX) : null);
+  return { title: title.trim() ? title : '', layout: id, ...(place ? { titleLayout: place } : {}) };
 }
 
 function readTheme(element) {
@@ -88,10 +112,10 @@ function readTheme(element) {
 function readSlide(element, index) {
   const path = `aula.slides[${index}]`;
   if (element.localName !== 'section') throw new LectureFormatError('invalid-slide', path, 'Esperado um elemento section.');
-  attributes(element, ['id', ...THEME_ATTRIBUTES], path);
+  attributes(element, ['id', 'data-layout', ...THEME_ATTRIBUTES], path);
   const [title, ...objects] = structure(element, path);
   return {
-    id: element.getAttribute('id'), title: heading(title, 'h2', path),
+    id: element.getAttribute('id'), ...readTitle(element, title, path),
     objects: objects.map((element, at) => readObject(element, `${path}.objects[${at}]`)), ...readTheme(element),
   };
 }

@@ -16,7 +16,7 @@ function relink(node, targetOf) {
 }
 
 /**
- * Adds a copy of `source` ({ id, content, layout? }) to a slide, after the object `after` or at the end, and returns its id.
+ * Adds a copy of `source` ({ id, content, layout?, area? }) to a slide, after the object `after` or at the end, and returns its id.
  * A copy never covers exactly another object. The source may come from another lesson.
  */
 export function addLectureCopy(lesson, slideId, source, after = null) {
@@ -24,7 +24,7 @@ export function addLectureCopy(lesson, slideId, source, after = null) {
   const id = nextLectureId(lesson, prefixOf(source.id));
   const known = new Set(lesson.slides.flatMap(slide => [slide.id, ...slide.objects.map(object => object.id)]));
   const [content] = relink(structuredClone(source.content), target => target === source.id ? id : known.has(target) ? target : null);
-  const copy = { id, content };
+  const copy = { id, content, ...(source.area === undefined ? {} : { area: source.area }) };
   if (source.layout) {
     copy.layout = { ...source.layout };
     while (objects.some(({ layout }) => layout?.x === copy.layout.x && layout.y === copy.layout.y)) {

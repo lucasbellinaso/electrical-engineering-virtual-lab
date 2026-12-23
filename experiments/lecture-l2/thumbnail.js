@@ -1,8 +1,9 @@
 import { cropLectureImage } from '../../assets/js/lecture/crop.js';
+import { isLecturePlaceholder, LECTURE_LAYOUT_ORIGIN, lectureHasFlow } from '../../assets/js/lecture/layouts.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureShape, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
-import { contentView, makeElement, paintBackground } from './canvas.js';
+import { objectView, makeElement, paintBackground } from './canvas.js';
 
 // Inside a shadow root: the miniature repeats the slide without repeating its ids and selectors in the page.
 const style = new CSSStyleSheet();
@@ -21,10 +22,10 @@ export function createThumbnails({ label, math }) {
     }
   });
 
-  function place(element, layout) {
+  function place(element, layout, origin = { x: 0, y: 0 }) {
     element.dataset.positioned = '';
-    element.style.left = `${layout.x}px`;
-    element.style.top = `${layout.y}px`;
+    element.style.left = `${origin.x + layout.x}px`;
+    element.style.top = `${origin.y + layout.y}px`;
     element.style.width = `${layout.width}px`;
     element.style.height = `${layout.height}px`;
     element.style.zIndex = String(layout.layer);
@@ -38,12 +39,22 @@ export function createThumbnails({ label, math }) {
     const sheet = makeElement('div', 'sheet');
     const blocks = makeElement('div', 'blocks');
     paintBackground(sheet, image);
-    sheet.append(makeElement('div', 'sheet-title', slide.title), blocks);
+    if (slide.layout) sheet.dataset.layout = slide.layout;
+    const title = makeElement('div', 'sheet-title', slide.title);
+    if (slide.titleLayout) {
+      place(title, slide.titleLayout, LECTURE_LAYOUT_ORIGIN);
+      blocks.append(makeElement('div', 'title-ghost', slide.title || '\u200b'));
+    }
+    sheet.append(...(slide.title ? [title] : []), blocks);
     root.append(sheet);
-    for (const { content, layout } of slide.objects) {
+    const flow = lectureHasFlow(slide);
+    for (const object of slide.objects) {
+      const { content, layout } = object;
+      // As in the presentation, an empty area is not shown.
+      if (isLecturePlaceholder(object)) continue;
       const element = makeElement('div', 'stage-object');
       const body = makeElement('div', 'object-content');
-      body.append(contentView(content, label));
+      body.append(objectView(object, label));
       element.append(body);
       const shape = isLectureShape(content);
       if (shape) element.dataset.free = '';
@@ -51,7 +62,7 @@ export function createThumbnails({ label, math }) {
       if (content.tag === 'aside') slot.dataset.note = '';
       if (!shape) {
         // The natural space stays in the flow, as on the slide.
-        if (layout) {
+        if (layout && flow) {
           const ghost = makeElement('div', 'stage-object object-ghost');
           ghost.append(body.cloneNode(true));
           slot.append(ghost);
@@ -78,7 +89,7 @@ export function createThumbnails({ label, math }) {
 
   /** The same miniature is kept while the slide and its theme do not change. */
   return function thumbnail(slide, theme, image, place = 'list') {
-    const key = JSON.stringify([slide.title, slide.objects, theme, document.documentElement.lang]);
+    const key = JSON.stringify([slide.title, slide.layout, slide.titleLayout, slide.objects, theme, document.documentElement.lang]);
     const id = `${place}:${slide.id}`;
     let entry = cache.get(id);
     if (entry?.key !== key || entry.image !== image) {

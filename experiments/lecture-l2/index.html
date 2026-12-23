@@ -60,7 +60,11 @@
     <aside class="rail" id="rail" aria-labelledby="rail-title">
       <div class="panel-title">
         <h2 id="rail-title" data-label="slides"></h2>
-        <button type="button" id="add-slide" data-aria="add-slide">+</button>
+        <button type="button" id="add-blank" data-aria="menu-blank-slide"></button>
+      </div>
+      <div class="split-button">
+        <button type="button" id="add-slide"><span aria-hidden="true">+</span> <span data-label="menu-new-slide"></span></button>
+        <button type="button" id="choose-layout" data-aria="choose-layout" aria-haspopup="menu" aria-expanded="false"></button>
       </div>
       <ol id="slide-list"></ol>
       <div class="reorder">
@@ -83,6 +87,7 @@
       <h2 id="property-title" data-label="properties"></h2>
       <label><span data-label="lesson-title"></span><input type="text" id="lesson-title"></label>
       <label><span data-label="slide-title"></span><input type="text" id="slide-title"></label>
+      <div class="theme-actions"><button type="button" id="change-layout" aria-haspopup="menu" aria-expanded="false"></button></div>
       <section id="object-properties"></section>
       </div>
       <section id="theme-panel" aria-labelledby="theme-title" hidden>

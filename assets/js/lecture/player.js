@@ -52,22 +52,49 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     const image = document.getElementById(owner.getAttribute('data-theme-image') ?? '');
     return image?.matches('main > img[data-role="background"]') ? image.getAttribute('src') : null;
   }
-  function prepare(section) {
+  // Object coordinates start at the padding of the sheet when the slide has a layout, and below the title when it has not.
+  const ORIGIN = { x: 43, y: 38 };
+  function placeTitle(title, blocks) {
+    const layout = layoutOf(title);
+    if (!layout) return null;
+    title.dataset.positioned = '';
+    for (const [name, value] of [['left', ORIGIN.x + layout.x], ['top', ORIGIN.y + layout.y], ['width', layout.width], ['height', layout.height]]) {
+      title.style.setProperty(name, `${value}px`);
+    }
+    title.style.setProperty('z-index', String(layout.layer));
+    if (layout.rotation) title.style.setProperty('rotate', `${layout.rotation}deg`);
+    // The natural space of the title stays in the flow, as with the objects.
+    const ghost = make('div', 'title-ghost', title.textContent || '\u200b');
+    ghost.setAttribute('aria-hidden', 'true');
+    blocks.append(ghost);
+    return layout;
+  }
+  const extent = ({ y, width, height, rotation }) => {
+    const turn = rotation * Math.PI / 180;
+    return y + (turn ? (height + Math.abs(width * Math.sin(turn)) + Math.abs(height * Math.cos(turn))) / 2 : height);
+  };
+  function prepare(section, index) {
     const [title, ...objects] = section.children;
     const frame = make('div', 'sheet-frame');
     const sheet = make('div', 'sheet');
     const blocks = make('div', 'blocks');
     title.classList.add('sheet-title');
     title.tabIndex = -1;
-    let bottom = 0;
-    let fixed = false;
+    const placed = placeTitle(title, blocks);
+    // An empty title has no box on the slide.
+    // With everything placed, nobody needs the natural space of the objects.
+    const flow = !section.dataset.layout || objects.some(element => element.localName !== 'aside' && !element.hidden && !layoutOf(element));
+    let bottom = placed && !title.hidden ? extent(placed) : 0;
+    let fixed = !!placed?.rotation;
+    if (section.dataset.layout) sheet.dataset.layout = section.dataset.layout;
     for (const element of objects) {
-      if (element.localName === 'aside') continue; // Teacher notes stay hidden, outside the stage.
+      // Teacher notes and empty areas of the layout stay hidden, outside the stage.
+      if (element.localName === 'aside' || element.hidden) continue;
       const slot = make('div', 'object-slot');
       const layout = layoutOf(element);
       // A shape is drawn over the slide and takes no space in the flow.
       const free = element.hasAttribute('data-shape');
-      const ghost = layout && !free ? element.cloneNode(true) : null;
+      const ghost = layout && !free && flow ? element.cloneNode(true) : null;
       const object = wrap(element);
       if (Object.hasOwn(views, element.id)) object.dataset.lectureView = element.id;
       if (layout) {
@@ -84,12 +111,11 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
           object.style.setProperty(name, `${value}px`);
         }
         object.style.setProperty('z-index', String(layout.layer));
-        const turn = layout.rotation * Math.PI / 180;
-        if (turn) {
+        if (layout.rotation) {
           object.style.setProperty('rotate', `${layout.rotation}deg`);
           fixed = true;
         }
-        bottom = Math.max(bottom, layout.y + (layout.height + Math.abs(layout.width * Math.sin(turn)) + Math.abs(layout.height * Math.cos(turn))) / 2);
+        bottom = Math.max(bottom, extent(layout));
       }
       if (free) {
         object.dataset.free = '';
@@ -108,7 +134,14 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     sheet.append(title, blocks);
     frame.append(sheet);
     section.prepend(frame);
-    return { section, title, frame, sheet, fixed };
+    const name = title.textContent.trim() || `${slideText} ${index + 1}`;
+    // A slide without a title still takes the focus, with its number as the name.
+    if (title.hidden) {
+      sheet.tabIndex = -1;
+      sheet.setAttribute('role', 'group');
+      sheet.setAttribute('aria-label', name);
+    }
+    return { section, name, start: title.hidden ? sheet : title, frame, sheet, fixed };
   }
   // Equations drawn by the editor. Without a drawing, for example after an external edit, the LaTeX stays visible.
   const drawings = new Map(Array.from(document.querySelector('template[data-eevl-lecture-math]')?.content.children ?? [],
@@ -145,7 +178,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   full.dataset.fullscreen = '';
   const choice = make('select');
   choice.setAttribute('aria-label', goText);
-  stages.forEach(({ title }, index) => choice.add(new window.Option(`${index + 1}. ${title.textContent}`, String(index))));
+  stages.forEach(({ name }, index) => choice.add(new window.Option(`${index + 1}. ${name}`, String(index))));
   const name = make('span', 'lecture-name', main.querySelector('h1').textContent);
   name.setAttribute('aria-hidden', 'true');
   const position = make('span', 'lecture-position');
@@ -221,8 +254,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     position.textContent = `${index + 1} / ${stages.length}`;
     if (hash) setHash(slides[index].id);
     // The focused title is read out. When the focus stays in the bar, the status is.
-    announcement.textContent = focus && inBar ? `${slideText} ${index + 1} ${ofText} ${stages.length}: ${stages[index].title.textContent}` : '';
-    if (focus && !inBar) stages[index].title.focus({ preventScroll: true });
+    announcement.textContent = focus && inBar ? `${slideText} ${index + 1} ${ofText} ${stages.length}: ${stages[index].name}` : '';
+    if (focus && !inBar) stages[index].start.focus({ preventScroll: true });
   }
 
   function follow(focus = true) {
@@ -233,7 +266,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     if (index === -1) return;
     show(index, { focus: false, hash: false });
     if (!focus) return;
-    const destination = target === slides[index] ? stages[index].title : target;
+    const destination = target === slides[index] ? stages[index].start : target;
     if (!destination.hasAttribute('tabindex')) destination.tabIndex = -1;
     destination.focus();
   }

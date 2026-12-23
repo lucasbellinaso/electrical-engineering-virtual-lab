@@ -80,8 +80,8 @@ try {
   console.log('OK: célula, texto, movimento, tamanho e histórico persistiram no HTML reaberto.');
 
   await click('#new-lesson');
-  await click('#add-slide');
-  await click('#add-slide');
+  await click('#add-blank');
+  await click('#add-blank');
   assert.equal(await page.ev("document.querySelectorAll('#slide-list li').length"), 3);
   await click('#organize');
   assert.equal(await page.ev("document.querySelector('#slide-grid').open && document.querySelectorAll('#grid-list li').length === 3"), true);

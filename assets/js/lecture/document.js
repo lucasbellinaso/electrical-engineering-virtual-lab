@@ -1,6 +1,7 @@
 import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
+import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
 import { LECTURE_NO_IMAGE, LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
 
@@ -131,6 +132,25 @@ function validateLayout(layout, path) {
   requireValue(!Object.hasOwn(layout, 'rotation') || Number.isFinite(layout.rotation), 'invalid-layout', path, 'A rotação é um número de graus.');
 }
 
+/** Layout of the catalog and place of the title. Only a slide with a layout can have an empty title or none at all. */
+function validateSlideLayout(slide, path) {
+  const { layout, titleLayout, title } = slide;
+  if (Object.hasOwn(slide, 'layout')) requireValue(typeof layout === 'string' && Object.hasOwn(LECTURE_LAYOUTS, layout), 'invalid-layout', `${path}.layout`,
+    `Layout de slide desconhecido. Use ${Object.keys(LECTURE_LAYOUTS).join(', ')}.`);
+  text(title, `${path}.title`, !layout);
+  if (Object.hasOwn(slide, 'titleLayout')) {
+    requireValue(!!layout, 'invalid-layout', `${path}.titleLayout`, 'A posição do título exige o layout do slide.');
+    validateLayout(titleLayout, `${path}.titleLayout`);
+  } else requireValue(!layout || !title.trim(), 'invalid-layout', `${path}.titleLayout`, 'Em um slide com layout, o título precisa de posição.');
+}
+
+function validateArea(object, path) {
+  if (!Object.hasOwn(object, 'area')) return;
+  requireValue(typeof object.area === 'string' && Object.hasOwn(LECTURE_AREA_ROLES, object.area), 'invalid-area', path,
+    `Função de área desconhecida. Use ${Object.keys(LECTURE_AREA_ROLES).join(', ')}.`);
+  requireValue(object.content.tag !== 'aside' && !isLectureShape(object.content), 'invalid-area', path, 'Notas e formas não ocupam uma área do layout.');
+}
+
 /** Background images: each one is in the file once, and the themes refer to it by id. */
 function validateImages(document, ids) {
   if (!Object.hasOwn(document, 'images')) return new Set();
@@ -168,16 +188,17 @@ export function validateLecture(document) {
   const references = [];
   for (const [index, slide] of slides.entries()) {
     const path = `aula.slides[${index}]`;
-    shape(slide, ['id', 'title', 'objects'], path, ['theme']);
+    shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout']);
     validateTheme(slide, path, images);
     addId(ids, slide.id, `${path}.id`);
-    text(slide.title, `${path}.title`, true);
+    validateSlideLayout(slide, path);
     requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
     for (const [at, object] of slide.objects.entries()) {
       const objectPath = `${path}.objects[${at}]`;
-      shape(object, ['id', 'content'], objectPath, ['layout']);
+      shape(object, ['id', 'content'], objectPath, ['layout', 'area']);
       addId(ids, object.id, `${objectPath}.id`);
       validateNode(object.content, BLOCKS, objectPath, references);
+      validateArea(object, objectPath);
       requireValue(!isLectureShape(object.content) || Object.hasOwn(object, 'layout'), 'invalid-layout', objectPath,
         'Uma forma precisa dos cinco atributos de layout.');
       if (Object.hasOwn(object, 'layout')) validateLayout(object.layout, `${objectPath}.layout`);
@@ -191,14 +212,26 @@ export function validateLecture(document) {
 
 const normalizedText = value => escapeHtml(value.replace(/\r\n?/g, '\n'));
 
+function layoutAttributes(layout) {
+  if (!layout) return {};
+  const attributes = Object.fromEntries(LECTURE_LAYOUT_FIELDS.map(key => [`data-layout-${key}`, String(layout[key])]));
+  if (layout.rotation) attributes['data-layout-rotation'] = String(layout.rotation);
+  return attributes;
+}
+
+function serializeTitle({ title, titleLayout }) {
+  const attributes = Object.entries(layoutAttributes(titleLayout)).sort(([a], [b]) => a < b ? -1 : 1).map(([name, value]) => ` ${name}="${value}"`).join('');
+  return `<h2${attributes}${title.trim() ? '' : ' hidden'}>${normalizedText(title.trim() ? title : '')}</h2>`;
+}
+
 function serializeNode(node, object, depth) {
   const { tag, attrs, children } = node;
-  const extra = object?.layout ? Object.fromEntries(LECTURE_LAYOUT_FIELDS.map(key =>
-    [`data-layout-${key}`, String(object.layout[key])])) : {};
-  if (object?.layout?.rotation) extra['data-layout-rotation'] = String(object.layout.rotation);
+  const extra = layoutAttributes(object?.layout);
+  if (object?.area) extra['data-area'] = object.area;
   const attributes = Object.entries(object ? { id: object.id, ...attrs, ...extra } : attrs)
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-  const hidden = tag === 'aside' ? ' hidden' : '';
+  // An empty area has no text and stays hidden wherever the lesson is read.
+  const hidden = tag === 'aside' || (object && isLecturePlaceholder(object)) ? ' hidden' : '';
   const open = `<${tag}${attributes.map(([key, value]) => ` ${key}="${normalizedText(value)}"`).join('')}${hidden}>`;
   if (VOID.has(tag)) return open;
   if (NO_TEXT.has(tag) && tag !== 'pre' && children.length) {
@@ -221,7 +254,7 @@ export function serializeLecture(document) {
   const metadata = ['author', 'license'].filter(key => Object.hasOwn(document, key))
     .map(key => ` data-${key}="${normalizedText(document[key])}"`).join('');
   const body = slides.map(slide => [
-    `  <section id="${slide.id}"${themeAttributes(slide.theme)}>`, `    <h2>${normalizedText(slide.title)}</h2>`,
+    `  <section${slide.layout ? ` data-layout="${slide.layout}"` : ''} id="${slide.id}"${themeAttributes(slide.theme)}>`, `    ${serializeTitle(slide)}`,
     ...slide.objects.map(object => `    ${serializeNode(object.content, object, 2)}`), '  </section>',
   ].join('\n')).concat(images.map(({ id, src }) =>
     `  <img alt="" data-role="background" hidden id="${id}" src="${normalizedText(src)}">`)).join('\n');

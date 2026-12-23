@@ -50,7 +50,8 @@ try {
     await settle();
     assert.equal(await ev("document.querySelector('.s-ctx')"), null);
   };
-  const objects = () => ev("[...document.querySelectorAll('#blocks .stage-object:not(.object-ghost)')].map(x => x.dataset.object)");
+  // The empty areas of the layout are not content. check-lecture-layouts-browser.mjs covers them.
+  const objects = () => ev("[...document.querySelectorAll('#blocks .stage-object:not(.object-ghost, [data-placeholder])')].map(x => x.dataset.object)");
   const slides = () => ev("[...document.querySelectorAll('#slide-list [data-slide]')].map(x => x.dataset.slide)");
   const current = () => ev("document.querySelector('#slide-list [aria-current]').dataset.slide");
   const selected = () => ev("document.querySelector('.stage-object[data-selected]')?.dataset.object ?? null");
@@ -121,7 +122,7 @@ try {
   assert.equal((await objects()).length, 2);
   await keys.undo();
   assert.equal((await objects()).length, 3);
-  await click('#add-slide');
+  await click('#add-blank');
   await ev('document.activeElement.blur()');
   await keys.paste();
   assert.equal((await objects()).length, 1);
@@ -181,7 +182,7 @@ try {
 
   // Slide and miniatures.
   assert.deepEqual(await menuAt(await spot(900, 500)), ['paste-', 'text', 'list', 'numbered', 'equation', 'code', 'image', 'shape', 'arrow',
-    'new-slide', 'duplicate-slide', 'delete-slide-', 'background', 'theme']);
+    'new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'delete-slide-', 'layout', 'background', 'theme']);
   assert.equal(await selected(), null);
   await page.shot('menu-slide');
   await choose('numbered');
@@ -189,7 +190,7 @@ try {
   await menuAt(await spot(900, 500));
   await choose('duplicate-slide');
   assert.deepEqual([await slides(), await current(), await objects()], [['slide-1', 'slide-2'], 'slide-2', ['texto-2', 'forma-3', 'forma-4', 'lista-2']]);
-  assert.deepEqual(await menuAt('[data-slide="slide-1"]'), ['new-slide', 'duplicate-slide', 'slide-up-', 'slide-down', 'background', 'delete-slide']);
+  assert.deepEqual(await menuAt('[data-slide="slide-1"]'), ['new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'slide-up-', 'slide-down', 'layout', 'background', 'delete-slide']);
   await page.shot('menu-miniatura');
   assert.equal(await current(), 'slide-1');
   await choose('new-slide');
@@ -264,7 +265,8 @@ try {
   const color = () => ev("getComputedStyle(document.querySelector('#sheet')).backgroundColor");
   const image = () => ev("getComputedStyle(document.querySelector('#sheet')).backgroundImage.slice(0, 20)");
   const thumbs = () => ev("[...document.querySelectorAll('#slide-list .thumb')].map(x => { const s = getComputedStyle(x.shadowRoot.querySelector('.sheet')); return s.backgroundImage === 'none' ? s.backgroundColor : 'imagem'; })");
-  const background = async () => { await menuAt(await spot(900, 500)); await choose('background'); assert.equal(await ev("document.querySelector('#background-dialog').open"), true); };
+  // The margin of the slide, outside of the areas of its layout.
+  const background = async () => { await menuAt(await spot(935, 525)); await choose('background'); assert.equal(await ev("document.querySelector('#background-dialog').open"), true); };
   const WHITE = 'rgb(255, 255, 255)', YELLOW = 'rgb(255, 246, 214)', NAVY = 'rgb(22, 53, 83)';
   await background();
   assert.equal(await ev("[...document.querySelectorAll('.swatch')].every(x => x.title && x.title !== 'undefined') && document.querySelectorAll('.swatch').length"), 24);

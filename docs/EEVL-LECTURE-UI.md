@@ -67,12 +67,16 @@ O botão direito, a tecla de menu, Shift+F10 ou um toque longo abrem o [menu](..
 | Lugar | Ações |
 | --- | --- |
 | Objeto | Editar texto, recortar, copiar, colar, duplicar, excluir, ordem em profundidade, centralizar, voltar à posição automática e propriedades. Em imagem incorporada, recortar a imagem. Em célula de tabela, inserir e excluir linha e coluna. |
-| Slide | Colar, inserir cada tipo de objeto, novo slide, duplicar, excluir, plano de fundo e tema |
-| Miniatura | Novo slide, duplicar, mover, plano de fundo e excluir. No toque, segure e solte no mesmo lugar; segurar e arrastar reordena. |
+| Slide | Colar, inserir cada tipo de objeto, novo slide, novo slide com layout ou em branco, duplicar, excluir, layout, plano de fundo e tema |
+| Miniatura | Novo slide, novo slide com layout ou em branco, duplicar, mover, layout, plano de fundo e excluir. No toque, segure e solte no mesmo lugar; segurar e arrastar reordena. |
 
 Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D e Delete agem no objeto selecionado quando o foco está no slide, e não nos campos. Ctrl+V também cola imagem ou texto puro de outro programa, e objetos de outra aba do editor. Colar pelo menu usa o último objeto copiado nesta aba. O conteúdo colado passa pela validação do formato, e um link sem destino na aula vira texto.
 
 Um objeto na posição automática não tem camada. Quando a nova ordem exige uma camada maior que zero, ele ganha um layout no lugar em que já está. "Trazer para frente" e "Enviar para trás" passam pelo próximo objeto que se sobrepõe. Uma forma sem preenchimento só responde no contorno e no rótulo. O novo slide entra depois do atual. As operações estão nos módulos de [objetos](../assets/js/lecture/objects.js) e de [tabela](../assets/js/lecture/table.js), sem DOM.
+
+## Layouts
+
+O botão Novo slide, a galeria, as áreas vazias e a troca de layout estão em [Layouts de slides](EEVL-LECTURE-LAYOUTS.md).
 
 ## Plano de fundo
 
@@ -82,7 +86,7 @@ A imagem cobre o slide e pode ter as bordas cortadas. Acima de 1 MB, uma foto é
 
 ## Início
 
-O editor começa com uma aula em branco, já com o tema do professor, se houver. O exemplo abre pelo menu Mais ou pelo endereço, com `?example=sistemas-arquivos`.
+O editor começa com uma aula nova, com uma capa vazia, já com o tema do professor, se houver. O exemplo abre pelo menu Mais ou pelo endereço, com `?example=sistemas-arquivos`.
 
 ## Reprodução
 
@@ -93,6 +97,8 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-gestures-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-text-browser.mjs
 node --test tests/lecture-objects.test.mjs tests/lecture-background.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-menu-browser.mjs
+node --test tests/lecture-layouts.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-layouts-browser.mjs
 ```
 
 O roteiro repete o percurso da PR #537: aula de dois slides, com a equação conferida no editor, na apresentação e no HTML reaberto. As medidas de celular são de janela e toque emulados no Chrome, sem aparelho físico. Firefox e Safari ainda requerem teste.

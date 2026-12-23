@@ -120,7 +120,7 @@ try {
   console.log('OK: título, texto e equação editados no slide, por duplo clique e por teclado.');
 
   // Present the pending changes and return.
-  await click('#add-slide');
+  await click('#add-blank');
   await click('#add-equation');
   await page.wait(() => ev("!!document.querySelector('[data-object=\"equacao-2\"] svg')"), 'Segunda equação');
   const inFrame = code => ev(`(page => ${code})(document.querySelector('#presentation iframe').contentDocument)`);
@@ -141,7 +141,7 @@ try {
   await click('#save-lesson');
   const file = join(folder, 'aula.html');
   const saved = await page.wait(() => readFile(file, 'utf8'), 'Aula salva');
-  assert.match(saved, /<h2>Circuito RC<\/h2>/);
+  assert.match(saved, /<h2 data-layout-height="[^>]*>Circuito RC<\/h2>/);
   await page.cdp('Page.navigate', { url: pathToFileURL(file).href });
   await page.wait(() => ev("!!document.querySelector('.lecture-bar')"), 'Aula no navegador');
   assert.equal(await ev("document.querySelector('main section svg').getAttribute('aria-label')"), '\\tau = RC');

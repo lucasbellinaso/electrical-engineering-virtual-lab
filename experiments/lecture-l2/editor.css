@@ -79,6 +79,26 @@ button:hover:not(:disabled) { background: #e9f2fc; border-color: #7494b6; }
 h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .panel-title h2 { margin: 0; }
 .panel-title button, .reorder button { min-width: 2.5rem; }
+.split-button { display: flex; min-width: 0; max-width: 18rem; margin-top: .6rem; }
+#add-slide { flex: 1 1 auto; min-width: 0; padding-inline: .4rem; border-start-end-radius: 0; border-end-end-radius: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85rem; }
+#choose-layout { flex: none; width: 1.9rem; padding: 0; margin-inline-start: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
+#choose-layout::before { content: ""; display: block; width: .45rem; height: .45rem; margin: -.2rem auto 0; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; }
+#choose-layout[aria-expanded="true"] { color: #1569a8; background: #e6f1fb; border-color: #1569a8; }
+#add-blank { flex: none; display: grid; place-items: center; width: 2.5rem; padding: 0; }
+#add-blank > .layout-preview { width: 1.55rem; border-width: 1.5px; border-color: currentColor; }
+.layout-gallery { position: fixed; z-index: 60; width: min(28rem, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; padding: 10px; border: 1px solid #1569a8; border-radius: 8px; background: #fff; color: #15273c; box-shadow: 0 8px 28px #0005; }
+.layout-gallery-title { margin: 0 2px 8px; font-size: .85rem; font-weight: 600; color: var(--muted); }
+.layout-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.layout-choice { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 7px; border-color: transparent; font-size: .8rem; font-weight: 500; line-height: 1.25; }
+.layout-choice:is(:hover, :focus-visible) { background: #e6f1fb; border-color: transparent; }
+.layout-choice:focus-visible { outline-offset: -2px; }
+.layout-choice[aria-checked="true"] { border-color: #1569a8; background: #e6f1fb; font-weight: 700; }
+.layout-preview { display: block; width: 100%; aspect-ratio: 16 / 9; border: 1px solid #aebed1; border-radius: 3px; background: #fff; }
+.layout-area { fill: #f3f7fb; stroke: #7f97b2; stroke-width: 5; stroke-dasharray: 16 11; }
+.layout-line { fill: #b9c8d9; }
+.layout-line.is-title { fill: #1756a0; }
+.layout-line:is(.is-subtitle, .is-heading) { fill: #6f93bd; }
+@media (max-width: 480px) { .layout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #slide-list { list-style: none; padding: 0; margin: .75rem 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .55rem; }
 #slide-list li { min-width: 0; }
 .slide-choice { display: block; width: 100%; text-align: start; padding: .4rem; font-size: .8rem; }
@@ -106,6 +126,30 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .stage-object:not([data-positioned]):has(> .object-content > img) { width: fit-content; max-width: 100%; }
 /* A finger drags only the selected object. Over the others it scrolls the page. */
 .stage-object[data-selected], .stage-object[data-selected] * { touch-action: none; }
+/* The space of the objects is over the title in the page. Only the objects take the pointer. */
+.blocks, .object-slot { pointer-events: none; }
+.stage-object:not([data-free]) { pointer-events: auto; }
+.sheet-title { cursor: move; user-select: none; -webkit-user-select: none; border-radius: 4px; }
+.sheet-title:focus-visible { outline: none; }
+.sheet-title[data-selected] { touch-action: none; }
+@media (hover: hover) { .sheet-title:not([data-selected]):hover { outline: 2px solid #2380d566; } }
+/* Empty areas of the layout: only here, never in the miniatures, in the presentation or in print. */
+:is(.sheet-title, .stage-object)[data-prompt] { cursor: text; }
+.sheet-title[data-prompt], .stage-object[data-placeholder] { outline: calc(1.5px * var(--grip-scale, 1)) dashed color-mix(in srgb, var(--lecture-muted) 55%, transparent); outline-offset: -1px; }
+:is(.sheet-title, .stage-object)[data-prompt]::before { content: attr(data-prompt); color: color-mix(in srgb, var(--lecture-muted) 82%, var(--lecture-background)); font-weight: 400; pointer-events: none; }
+.sheet-title[data-prompt]::before { padding-inline: 10px; }
+.stage-object[data-prompt]::before { position: absolute; inset: 3px 8px auto; }
+.stage-object[data-placeholder="subtitle"]::before { font-size: 1.24em; text-align: center; }
+.stage-object[data-placeholder="heading"]::before { font-size: 1.17em; line-height: 1.2; }
+.stage-object:has(> .object-content [data-editing])::before, .stage-object:has(> .object-content [data-editing]) > .area-offers { display: none; }
+.stage-object[data-placeholder]:not([data-positioned]) { min-height: 3.4em; }
+/* With everything placed there is no flow for a note: it stays below the slide. */
+.blocks[data-placed] > .object-slot[data-note] { position: absolute; top: calc(100% + 52px); left: 0; right: 0; }
+.object-slot[data-empty] { display: contents; }
+.area-offers { position: absolute; inset: auto 8px; top: 50%; translate: 0 -50%; display: flex; flex-wrap: wrap; justify-content: center; gap: calc(6px * var(--grip-scale, 1)); pointer-events: none; }
+.area-offers > button { display: grid; place-items: center; width: calc(42px * var(--grip-scale, 1)); height: calc(42px * var(--grip-scale, 1)); min-height: 0; padding: 0; border: 1px solid color-mix(in srgb, var(--lecture-muted) 45%, transparent); border-radius: 6px; background: var(--lecture-background); color: var(--lecture-muted); pointer-events: auto; }
+.area-offers > button:is(:hover, :focus-visible):not(:disabled) { background: var(--lecture-surface); color: var(--lecture-accent); border-color: var(--lecture-accent); }
+.area-offers .tool-icon { width: 58%; height: 58%; }
 .object-content :is(th, td) { cursor: pointer; }
 .object-content [data-cell-selected] { background: color-mix(in srgb, var(--lecture-accent) 16%, var(--lecture-background)); outline: 2px solid #357abd; outline-offset: -2px; }
 .object-content [data-image-placeholder] { background: var(--lecture-surface); color: var(--lecture-muted); display: block; padding: 1rem; }

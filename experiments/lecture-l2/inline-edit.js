@@ -1,6 +1,7 @@
 import { lectureNodeAt } from '../../assets/js/lecture/editor-state.js';
 import { lectureTextFields, setLectureTextField } from '../../assets/js/lecture/text.js';
 import { richLinesOf, richPlainText, setRichLines } from '../../assets/js/lecture/rich-text.js';
+import { setLectureTitle } from '../../assets/js/lecture/slide-layout.js';
 import { makeElement } from './canvas.js';
 import { createRichEdit } from './rich-edit.js';
 
@@ -54,7 +55,12 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     field.style.setProperty('width', `${width}px`);
     field.style.setProperty('font-size', target.below || target.kind === 'code' ? '18px' : style.fontSize);
     field.style.setProperty('font-weight', target.id === null ? '700' : '400');
+    field.style.setProperty('text-align', style.textAlign);
+    field.style.setProperty('padding-top', '3px');
     field.style.setProperty('height', '0');
+    // The text of a title stays at the height where the title shows it.
+    const room = target.id === null ? box.height / scale - field.scrollHeight - 4 : 0;
+    if (room > 0) field.style.setProperty('padding-top', `${3 + room * ({ center: .5, end: 1 }[style.alignContent] ?? 0)}px`);
     field.style.setProperty('height', `${Math.max(target.below ? 40 : box.height / scale, field.scrollHeight + 4)}px`);
   }
 
@@ -128,8 +134,9 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
   field.addEventListener('input', () => {
     const { id, item, sign } = target;
     const value = sign + field.value + sign;
-    if (id !== null || value.trim()) edit(draft => {
-      if (id === null) find(draft).title = value;
+    // A title in the flow is never empty. In a layout, without text, its area is shown again.
+    if (id !== null || value.trim() || target.clears) edit(draft => {
+      if (id === null) setLectureTitle(find(draft), value);
       else setLectureTextField(find(draft, id).content, item, value);
     }, { group: `inline:${id ?? 'title'}:${item?.path.join('.') ?? ''}` });
     place();
@@ -162,8 +169,8 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
 
   return {
     get open() { return !!target; },
-    title(value) {
-      target = { id: null, below: false, sign: '' };
+    title(value, clears = false) {
+      target = { id: null, below: false, sign: '', clears };
       field.setAttribute('aria-label', label('slide-title'));
       show(value);
     },

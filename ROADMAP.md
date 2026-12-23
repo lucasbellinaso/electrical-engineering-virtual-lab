@@ -202,6 +202,10 @@ Capacidades pretendidas, sem ordem de entrega:
   Inserir simulador** (integral ou parte, nível de interação, sessão), **recorte** de imagens,
   figuras e quadros por retângulo e por forma geométrica (não destrutivo) e **temas** em camadas
   (padrão da pessoa e do professor); ver o [plano, seção 9.1](docs/EEVL-LECTURE-PLAN.md#91-ferramentas-essenciais-de-autoria-proposta).
+- **Layouts de slides (implementados no editor experimental):** seis layouts básicos, galeria, áreas de
+  conteúdo e troca de layout sem perda, independentes do tema ([documentação](docs/EEVL-LECTURE-LAYOUTS.md)).
+  Próximos passos, sem data: áreas com tabelas, gráficos e aplicativos quando o editor puder inseri-los;
+  temas institucionais (UFSM, DERlab, EEVL) sobre os mesmos layouts; layouts do usuário e slide mestre.
 - **Aplicativos incorporados:** incorporação integral ou parcial de EEVL Spice, FastSim, EEVL
   Scripts, SISO Design, laboratórios de componentes semicondutores e demais miniaplicativos,
   atuais e futuros; mostrar somente o circuito, o gráfico, o workspace, o código ou os controles

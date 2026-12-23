@@ -17,6 +17,8 @@ const PLAYER_RULES = `[hidden] { display: none !important; }
 [data-lecture-player]:not([data-lecture-measure]) [data-lecture-copy] { display: none; }
 [data-lecture-flow] main > section { display: block; }
 [data-lecture-flow] .sheet { width: auto; min-height: 100%; padding: 20px 14px; }
+[data-lecture-flow] .sheet .sheet-title[data-positioned] { position: relative; left: 0 !important; top: 0 !important; width: auto !important; height: auto !important; margin-bottom: 22px; }
+[data-lecture-flow] .title-ghost { display: none; }
 [data-lecture-flow] .stage-object[data-positioned] { position: relative; left: 0 !important; top: 0 !important; width: auto !important; height: auto !important; }
 [data-lecture-flow] .stage-object[data-positioned] > .object-content > img { height: auto; }
 [data-lecture-flow] .stage-object[data-positioned] > .object-content:has(> .crop-frame) { container-type: normal; display: block; }
@@ -24,7 +26,8 @@ const PLAYER_RULES = `[hidden] { display: none !important; }
 [data-lecture-flow] .blocks { min-height: 0 !important; }
 [data-lecture-flow] .object-ghost { display: none; }
 }
-main :focus-visible { outline: 3px solid var(--lecture-accent); outline-offset: 2px; }
+main .sheet:focus { outline: none; }
+main :focus-visible:not(.sheet) { outline: 3px solid var(--lecture-accent); outline-offset: 2px; }
 .lecture-bar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 12px; background: #102a49; color: #f3f8ff; font: 16px/1.4 system-ui, sans-serif; }
 .lecture-bar :is(button, select) { font: inherit; min-width: 44px; min-height: 40px; color: #f3f8ff; background: #1d3f68; border: 1px solid #7494b6; border-radius: 6px; cursor: pointer; }
 .lecture-bar select { min-width: 0; max-width: 45vw; padding: 0 8px; text-overflow: ellipsis; }

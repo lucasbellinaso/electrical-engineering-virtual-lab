@@ -1,5 +1,6 @@
 import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
 import { cropLectureImage, LECTURE_CROP_ATTRIBUTES } from '../../assets/js/lecture/crop.js';
+import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../assets/js/lecture/layouts.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
@@ -7,7 +8,12 @@ import {
   alignLectureBox, LECTURE_IMAGE_FRAME, LECTURE_RESIZE_HANDLES, lectureBounds, lectureCenter, lectureGuides, resizeLectureLayout,
   rotateLecturePoint, turnLectureLayout,
 } from '../../assets/js/lecture/placement.js';
+import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { clientToWorld, snap } from '../../assets/js/editor/view/geometry.js?v=1.1.183';
+
+/** The title is not an object of the lesson, but on the stage it is selected, moved and resized as one. No id has this form. */
+export const TITLE = '@title';
+const OFFER_ICONS = { text: 'text', list: 'list-ul', equation: 'sigma', code: 'code', image: 'image' };
 
 const stageStyle = new CSSStyleSheet();
 stageStyle.replaceSync(LECTURE_STAGE_RULES);
@@ -50,6 +56,13 @@ export function contentView(node, label, path = []) {
   if (node.tag === 'th' && node.attrs.scope) element.scope = node.attrs.scope;
   if (node.tag === 'td' || node.tag === 'th') element.dataset.cell = JSON.stringify(path);
   node.children.forEach((child, index) => element.append(contentView(child, label, [...path, index])));
+  return element;
+}
+
+/** Content of an object, with the role of its area, which the theme can style. */
+export function objectView({ content, area }, label) {
+  const element = contentView(content, label);
+  if (area) element.dataset.area = area;
   return element;
 }
 
@@ -115,11 +128,12 @@ function createSelection(label) {
   };
 }
 
-export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, onSelect, onLayout, onEdit }) {
+export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, onSelect, onLayout, onEdit, onOffer }) {
   let views = new Map();
   let selected;
   let cell;
   let background = null;
+  let flow = true;
   let gesture;
   let pressed = null;
   const selection = createSelection(label);
@@ -158,6 +172,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     if (!view) return null;
     const element = view.element;
     if (view.live) return view.live;
+    if (view.title) return { x: element.offsetLeft - blocks.offsetLeft, y: element.offsetTop - blocks.offsetTop, width: element.offsetWidth, height: element.offsetHeight, layer: 0 };
     // An image in the flow has its own size, without the empty space beside it.
     const image = element.querySelector(':scope > .object-content > :is(img, .crop-frame)');
     const box = image?.offsetWidth && image.offsetHeight
@@ -169,7 +184,18 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   function paint(view, layout) {
     const element = view.element;
     view.live = layout;
-    if (layout && !view.ghost && !view.shape) {
+    if (view.title) {
+      // The title stays outside of the objects in the page. Its natural space is kept while it is somewhere else.
+      if (layout && !view.ghost) {
+        view.ghost = makeElement('div', 'title-ghost', view.text || '\u200b');
+        view.ghost.setAttribute('aria-hidden', 'true');
+        if (view.flow) {
+          view.ghost.style.marginBottom = '22px';
+          title.after(view.ghost);
+        } else blocks.prepend(view.ghost);
+      } else if (!layout) { view.ghost?.remove(); view.ghost = null; }
+    }
+    if (layout && !view.ghost && !view.shape && !view.title && !view.area && flow) {
       // An invisible copy keeps the natural space of a positioned object in the flow, as in the presentation.
       view.ghost = makeElement('div', 'stage-object object-ghost');
       view.ghost.setAttribute('aria-hidden', 'true');
@@ -183,8 +209,9 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       for (const key of ['left', 'top', 'width', 'height', 'z-index', 'rotate']) element.style.removeProperty(key);
       return;
     }
-    element.style.left = `${layout.x}px`;
-    element.style.top = `${layout.y}px`;
+    const [left, top] = view.title ? [blocks.offsetLeft, blocks.offsetTop] : [0, 0];
+    element.style.left = `${left + layout.x}px`;
+    element.style.top = `${top + layout.y}px`;
     element.style.width = `${layout.width}px`;
     element.style.height = `${layout.height}px`;
     element.style.zIndex = String(layout.layer);
@@ -225,7 +252,8 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     const view = views.get(selected);
     if (!view) { selection.element.remove(); return; }
     // After its object in the page, so that Tab goes from the object to its handles.
-    if (view.slot.nextSibling !== selection.element) view.slot.after(selection.element);
+    if (view.title) blocks.prepend(selection.element);
+    else if (view.slot.nextSibling !== selection.element) view.slot.after(selection.element);
     selection.name();
     placeSelection();
     follower.observe(view.element);
@@ -412,39 +440,14 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     commit(id, next, kind === 'move' ? 'object' : kind);
   }
 
-  function makeView(object) {
-    const { id, content } = object;
-    const slot = makeElement('div', 'object-slot');
-    const element = makeElement('div', 'stage-object');
-    element.dataset.object = id;
-    element.tabIndex = 0;
-    element.setAttribute('role', 'group');
-    element.setAttribute('aria-label', `${label('object')} ${id}`);
-    const body = makeElement('div', 'object-content');
-    body.append(contentView(content, label));
-    if (content.tag === 'aside') slot.dataset.note = '';
-    const view = { slot, element, live: null, ghost: null, line: false, picture: content.tag === 'img' };
-    if (isLectureShape(content)) {
-      element.dataset.free = '';
-      view.shape = body.firstElementChild;
-      if (isLectureLine(content.attrs['data-shape'])) {
-        view.line = true;
-        view.direction = content.attrs['data-direction'] ?? 'right';
-      }
-    }
-    element.append(body);
-    element.addEventListener('pointerdown', event => {
-      if (event.target.closest('input, textarea, [contenteditable]')) return;
-      // A finger scrolls the page over an object that is not selected yet.
-      if (event.pointerType !== 'mouse' && selected !== id) return;
-      // The scrollbar of a long text is not a place to drag.
-      if (event.target === body && (event.offsetX > body.clientWidth || event.offsetY > body.clientHeight)) return;
-      press(event, element, id, 'move');
-    });
+  /** The parts that the title and the objects have in common: select, drag, edit and the arrows. */
+  function bindObject(element, id, isEmpty) {
     element.addEventListener('dragstart', event => event.preventDefault());
     element.addEventListener('click', event => {
       const target = event.target.closest('[data-cell]');
       onSelect(id, target ? JSON.parse(target.dataset.cell) : null);
+      // An empty area is ready for typing with one click.
+      if (isEmpty()) onEdit(id, null);
     });
     element.addEventListener('dblclick', event => {
       const target = event.target.closest('[data-cell]');
@@ -459,6 +462,86 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       }
       if (event.target === element) onArrow(event, id, 'move');
     });
+  }
+
+  title.dataset.object = TITLE;
+  title.tabIndex = 0;
+  title.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse' || selected === TITLE) press(event, title, TITLE, 'move');
+  });
+  bindObject(title, TITLE, () => !title.textContent);
+
+  function showTitle(slide) {
+    const { titleLayout } = slide;
+    title.textContent = slide.title;
+    title.hidden = !slide.title && !titleLayout;
+    if (slide.title) delete title.dataset.prompt;
+    else title.dataset.prompt = label('prompt-title');
+    if (slide.layout) sheet.dataset.layout = slide.layout;
+    else delete sheet.dataset.layout;
+    for (const ghost of sheet.querySelectorAll('.title-ghost')) ghost.remove();
+    if (title.hidden) return;
+    const view = { title: true, element: title, live: null, ghost: null, flow: !slide.layout, text: slide.title };
+    views.set(TITLE, view);
+    paint(view, titleLayout ?? null);
+  }
+
+  /** An empty area says what it is for. The text is not in the page as content: the lesson never has it. */
+  function showArea(element, id, role) {
+    element.dataset.placeholder = role;
+    element.dataset.prompt = label(`prompt-${role}`);
+    element.setAttribute('aria-label', `${label(`area-${role}`)} · ${element.dataset.prompt}`);
+    const { offers } = LECTURE_AREA_ROLES[role];
+    if (!offers.length) return;
+    const group = makeElement('div', 'area-offers');
+    for (const kind of offers) {
+      const button = makeElement('button');
+      button.type = 'button';
+      button.dataset.offer = kind;
+      button.title = label(`menu-${kind}`);
+      button.setAttribute('aria-label', button.title);
+      button.append(strokeIcon(OFFER_ICONS[kind], { className: 'tool-icon' }));
+      for (const type of ['pointerdown', 'dblclick']) button.addEventListener(type, event => event.stopPropagation());
+      button.addEventListener('click', event => { event.stopPropagation(); onOffer(id, kind); });
+      group.append(button);
+    }
+    element.append(group);
+  }
+
+  function makeView(object) {
+    const { id, content } = object;
+    const slot = makeElement('div', 'object-slot');
+    const element = makeElement('div', 'stage-object');
+    element.dataset.object = id;
+    element.tabIndex = 0;
+    element.setAttribute('role', 'group');
+    element.setAttribute('aria-label', `${label('object')} ${id}`);
+    const body = makeElement('div', 'object-content');
+    body.append(objectView(object, label));
+    if (content.tag === 'aside') slot.dataset.note = '';
+    const view = { slot, element, live: null, ghost: null, line: false, picture: content.tag === 'img', area: isLecturePlaceholder(object) };
+    if (isLectureShape(content)) {
+      element.dataset.free = '';
+      view.shape = body.firstElementChild;
+      if (isLectureLine(content.attrs['data-shape'])) {
+        view.line = true;
+        view.direction = content.attrs['data-direction'] ?? 'right';
+      }
+    }
+    element.append(body);
+    if (view.area) {
+      showArea(element, id, object.area);
+      if (object.layout) slot.dataset.empty = '';
+    }
+    element.addEventListener('pointerdown', event => {
+      if (event.target.closest('input, textarea, [contenteditable]')) return;
+      // A finger scrolls the page over an object that is not selected yet.
+      if (event.pointerType !== 'mouse' && selected !== id) return;
+      // The scrollbar of a long text is not a place to drag.
+      if (event.target === body && (event.offsetX > body.clientWidth || event.offsetY > body.clientHeight)) return;
+      press(event, element, id, 'move');
+    });
+    bindObject(element, id, () => view.area);
     if (view.shape) view.slot = element;
     else slot.append(element);
     return view;
@@ -495,6 +578,19 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     fit,
     layoutOf,
     slideArea,
+    /** Top of the space of the objects in the slide. */
+    originY: () => -slideArea().y,
+    /** Height that the content of an object needs in a width. */
+    naturalHeight(id, width) {
+      const probe = makeElement('div', 'stage-object object-ghost');
+      probe.style.position = 'absolute';
+      probe.style.width = `${width}px`;
+      probe.append(views.get(id).element.querySelector('.object-content').cloneNode(true));
+      blocks.append(probe);
+      const height = probe.offsetHeight;
+      probe.remove();
+      return height;
+    },
     select,
     /** A menu opened by a long press: the finger that is down does not drag. */
     release() { if (!gesture?.started) gesture = null; },
@@ -502,9 +598,11 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       gesture = null;
       paintTheme(sheet, theme);
       if (image !== background) paintBackground(sheet, background = image);
-      title.textContent = slide.title;
+      flow = lectureHasFlow(slide);
+      blocks.toggleAttribute('data-placed', !flow);
       views = new Map(slide.objects.map(object => [object.id, makeView(object)]));
       blocks.replaceChildren(...Array.from(views.values(), view => view.slot));
+      showTitle(slide);
       for (const object of slide.objects) if (object.layout) paint(views.get(object.id), object.layout);
       for (const image of blocks.querySelectorAll('img[data-crop]')) cropLectureImage(image);
       for (const image of blocks.querySelectorAll('img')) if (!image.complete) image.addEventListener('load', placeSelection, { once: true });
