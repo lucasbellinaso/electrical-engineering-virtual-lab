@@ -3,6 +3,7 @@
  * funções dos blocos de script -> compilação -> simulação -> post. Ver docs/FAST-SIM.md seções 3 a 6.
  * @module fastsim/runner
  */
+import { withFiles } from './signal-file.js?v=1.1.183';
 import { compileScript, loadModule, createScriptContext, runMain, bindFunction } from '../script/exec/function-module.js';
 import { lowerEquations } from './equation.js';
 import { makeMatrix } from '../script/runtime/value.js';
@@ -386,7 +387,7 @@ async function runChecks(flat, init, sim, extra, { loader }) {
  */
 export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null, scenario = '' } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
   const log = (s) => { if (onLog) onLog(String(s)); };
-  const chk = validateModel(model);
+  const chk = validateModel(withFiles(model, params));
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
   const flat = lowerEquations(inject ? injectSine(chk.flat, inject) : chk.flat);   // `inject`: AC sweep input (see analysis.js)
 
@@ -434,7 +435,7 @@ export { flattenModel };
  * simulated. Used by the algebraic analyses (power flow of a drawn SEP region, sep-flow.js).
  */
 export async function resolveComponents(model, params = {}, { loader, onLog } = {}) {
-  const chk = validateModel(model, undefined, { flow: true });
+  const chk = validateModel(withFiles(model, params), undefined, { flow: true });
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
   const flat = lowerEquations(chk.flat);
   const { resolved } = await initStage(flat, params, { loader, log: (s) => { if (onLog) onLog(String(s)); } });
@@ -447,7 +448,7 @@ export async function resolveComponents(model, params = {}, { loader, onLog } = 
  */
 export async function runScriptRole(model, role, params = {}, { loader, onLog, result = null, scenario = '' } = {}) {
   const log = (s) => { if (onLog) onLog(String(s)); };
-  const chk = validateModel(model);
+  const chk = validateModel(withFiles(model, params));
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
   const flat = lowerEquations(chk.flat);
   const init = await initStage(flat, params, { loader, log });

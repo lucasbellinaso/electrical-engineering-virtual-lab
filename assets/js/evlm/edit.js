@@ -306,10 +306,10 @@ const OPS = {
     for (const k of drop) { const a = argumentOf(call, k); if (a) edits.push(dropArgument(text, call, a)); }
     return { edits: mergeInserts(edits) };
   },
-  /** The code of a fence (```evls init, functions, post): replaced, written before the model's end when there is none, taken out when empty. */
-  setFence(view, tree, text, { model = view.root, lang = 'evls', target, code }) {
+  /** The code of a fence (```evls init, functions, post), or the lines of a file (```csv file=name): replaced, written before the model's end when there is none, taken out when empty. */
+  setFence(view, tree, text, { model = view.root, lang = 'evls', target, file, code }) {
     const m = modelNode(tree, model) ?? refuse('unknown', `o modelo ${model} não está no texto.`);
-    const f = m.items.find((i) => i.type === 'fence' && i.lang === lang && i.target === target);
+    const f = m.items.find((i) => i.type === 'fence' && i.lang === lang && (file ? i.attrs?.file === file : i.target === target));
     const body = String(code ?? '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
     const br = lineBreakOf(text);
     if (f) {
@@ -320,7 +320,7 @@ const OPS = {
     }
     if (!body) return { edits: [] };
     const ticks = '`'.repeat(Math.max(3, ...[...body.matchAll(/`{3,}/g)].map((x) => x[0].length + 1)));
-    return { edits: [beforeModelEnd(text, m, ['', `${ticks}${lang} ${target}`, ...body.split('\n'), ticks])] };
+    return { edits: [beforeModelEnd(text, m, ['', `${ticks}${lang} ${file ? `file=${file}` : target}`, ...body.split('\n'), ticks])] };
   },
   /** A submodel's whole block, taken out (the page deleted it; its instances were taken out of the diagram first). */
   removeModel(view, tree, text, { model }) {

@@ -14,6 +14,7 @@
  * The IR is plain JSON: a simulator compiles it (the FastSim in PR 8), the editor draws from it, an AI can read it.
  * @module evlm/expand
  */
+import { parseSignalText } from './csv-table.js';
 import { validateEvlm, validateMessage, scenarioLiteral, tryEval, namesOf, codeOf } from './validate.js';
 import { formatExpr } from './format.js';
 import { canonicalSet, defaultConductors } from './conductors.js';
@@ -190,11 +191,14 @@ class ModelExpander {
     this.triggered = ir.ports.some((p) => p.kind === 'trigger');
     // code in fences: EEVL Scripts by role, C by target block or file
     ir.code = { init: '', functions: '', post: '', c: {}, files: {} };
+    const tables = {};   // ```csv file=name: the tables a from_file reads
     for (const f of items.filter((i) => i.type === 'fence')) {
       if (f.lang === 'evls') { const k = ['init', 'functions', 'post'].includes(f.target) ? f.target : 'init'; ir.code[k] += (ir.code[k] ? '\n' : '') + f.text; }
+      else if (f.lang === 'csv' && f.attrs?.file) { try { tables[String(f.attrs.file)] = parseSignalText(f.text).data; } catch { /* the validator says it */ } }
       else if (f.attrs?.file) ir.code.files[String(f.attrs.file)] = f.text;
       else if (f.target) ir.code.c[f.target] = f.text;
     }
+    if (Object.keys(tables).length) ir.tables = tables;
     ir.states = Object.fromEntries(calls(this.section(items, 'states')).map((s) => [s.name, formatExpr(s.value.args[0])]));
     const scenarios = calls(this.section(items, 'scenarios')).map((s) => {
       const values = kwOf(s.value, 'values'), label = kwOf(s.value, 'label'), time = kwOf(s.value, 'tStop'), tStop = time ? scenarioLiteral(time) : undefined;
@@ -370,7 +374,7 @@ class ModelExpander {
           lists[k.name] = items.map((x) => ({ ...x, kind: ext.nets[k.name] }));
           continue;
         }
-        if (k.name === 'fn' || k.name === 'file') { c[k.name] = k.value.type === 'string' ? k.value.value : formatExpr(k.value); continue; }
+        if (k.name === 'fn' || (k.name === 'file' && !Object.hasOwn(cat?.params ?? {}, 'file'))) { c[k.name] = k.value.type === 'string' ? k.value.value : formatExpr(k.value); continue; }
         if (ext.params?.includes(k.name) && k.value.type === 'map') { params[k.name] = Object.fromEntries(k.value.entries.map((e) => [e.key, exprEntry(e.value, this.lookup)])); continue; }
         const pname = ext.aliases?.[k.name] ?? k.name;
         const spec = cat?.params[pname];
