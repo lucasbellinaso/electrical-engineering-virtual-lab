@@ -121,3 +121,13 @@ test('drawing the symbol keeps the SEP profile of the component, and no drawing 
   assert.deepEqual(s.doc.view.model.submodels.buck.sep, before);
   assert.ok(s.sub.external.symbol.drawings.length > 4 && s.sub.external.symbol.drawings.every((d) => d.id !== 'sep'));
 });
+
+test('printed and read again: the SEP profile and the explicit default color and width of a drawing', () => {
+  const s = open(model("external\nsep = sep_profile(analyses='power-flow steady-state', representations='abc')\nend\n"));
+  s.stack.addComponent(line([{ x: 0, y: 0 }, { x: 10, y: 0 }], { color: '#2563eb', strokeWidth: 3 }));
+  s.capture(); reconcileModel(s.edited);
+  const { text } = printEvlmModel(s.edited), back = evlmView(text, { lang: 'pt-BR' }).model.submodels.buck, [d] = back.external.symbol.drawings;
+  assert.deepEqual(back.sep, { analyses: ['power-flow', 'steady-state'], representations: ['abc'] });
+  assert.deepEqual([d.params.color, d.params.strokeWidth], ['#2563eb', 3], text);
+  assert.match(text, /line\(.*color='#2563eb'.*\)/);
+});
