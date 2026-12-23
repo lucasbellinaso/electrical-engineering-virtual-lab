@@ -50,20 +50,34 @@ try {
   assert.equal(await ev(`document.body.innerText.includes('Este item só pode ser usado dentro de uma Região SEP.')&&!document.body.innerText.includes('Ligação recusada')`), true, 'o motivo aparece, sem falar em ligação');
   await ev(`${T}.view.setTool('select');true`);
 
-  // alimentador: rede -> barra -> linha -> falta, com os retornos à terra
+  // a linha nasce sem pino nem desenho de aterramento: a referência é interna
+  assert.deepEqual(await ev(`${T}.doc.ports('${id.line}').map((p)=>p.id)`), ['P', 'Q'], 'linha sem pino de terra');
+  // alimentador: rede -> barra -> linha -> falta, com os retornos da rede e da falta à terra
   await ev(`(()=>{const s=${T}.stack,G=(x,y)=>s.addComponent({type:'ground',position:{x,y}});
     const w=(a,p,b,q)=>{const pa=${T}.doc.ports(a).find((r)=>r.id===p).position,pb=${T}.doc.ports(b).find((r)=>r.id===q).position;s.addWire({from:{componentId:a,portId:p},to:{componentId:b,portId:q},vertices:pa.x===pb.x||pa.y===pb.y?[]:[{x:pa.x,y:pb.y}]});};
     w('${id.equivalent_grid}','S','${id.busbar}','T1');w('${id.busbar}','T4','${id.line}','P');w('${id.line}','Q','${id.fault}','F');
-    const g1=G(100,320),g2=G(420,320),g3=G(680,320);w('${id.equivalent_grid}','Sn',g1,'p');w('${id.line}','G',g2,'p');w('${id.fault}','Fn',g3,'p');return true})()`);
+    const g1=G(100,320),g3=G(680,320);w('${id.equivalent_grid}','Sn',g1,'p');w('${id.fault}','Fn',g3,'p');return true})()`);
   await sleep(200);
   if (shots) { await ev(`document.querySelector('.fs-cat[data-cat="sep"]').scrollIntoView();true`); await shot('sep-library-uni'); }
   await ev("window.__fastSimLastResult=null;document.querySelector('#run-sim').click();true");
   await wait(() => ev(`!document.querySelector('#run-sim').disabled && !!window.__fastSimLastResult`), 'alimentador unifilar simulado');
   const pins = () => ev(`${button('line')}.querySelectorAll('[data-pin]').length`);
-  assert.equal(await pins(), 3, 'miniatura unifilar da linha: P, Q e G');
+  assert.equal(await pins(), 2, 'miniatura unifilar da linha: P e Q, sem aterramento');
   await ev(`${T}.stack.setParam('SEP1','representation','abc');${T}.stack.setParam('SEP1','drawing','conv');true`); await sleep(100);
-  assert.equal(await pins(), 7, 'Desenho multifilar (ABC): a miniatura passa a ter um pino por fase');
+  assert.equal(await pins(), 6, 'Desenho multifilar (ABC): a miniatura passa a ter um pino por fase');
   if (shots) { await ev(`document.querySelector('.fs-cat[data-cat="sep"]').scrollIntoView();true`); await shot('sep-library-palette-abc'); }
+  // desenho antigo (sem `grounding`): pino G ligado à terra, simula; ao passar para a referência interna, o fio do pino sai no mesmo passo de desfazer
+  await ev(`${T}.stack.setParam('SEP1','representation','single');${T}.stack.setParam('SEP1','drawing','uni');${T}.stack.setParam('${id.line}','grounding','pin');true`);
+  const gnd = await ev(`(()=>{const s=${T}.stack,g=s.addComponent({type:'ground',position:{x:420,y:380}}),a=${T}.doc.ports('${id.line}').find((r)=>r.id==='G').position,b=${T}.doc.ports(g)[0].position;
+    s.addWire({from:{componentId:'${id.line}',portId:'G'},to:{componentId:g,portId:'p'},vertices:a.x===b.x?[]:[{x:a.x,y:b.y-10},{x:b.x,y:b.y-10}]});return g})()`);
+  const run = async (what) => { await ev("window.__fastSimLastResult=null;document.querySelector('#run-sim').click();true"); await wait(() => ev(`!document.querySelector('#run-sim').disabled && !!window.__fastSimLastResult`), what); };
+  await run('linha com pino de terra ligado simulada');
+  if (shots) await shot('sep-line-pin');
+  const wires = () => ev(`${T}.doc.state.wires.length`), before = await wires();
+  await ev(`${T}.stack.setParam('${id.line}','grounding','solid');true`); assert.equal(await wires(), before - 1);
+  await ev(`${T}.stack.undo();true`); assert.equal(await wires(), before);
+  await ev(`${T}.stack.setParam('${id.line}','grounding','solid');${T}.stack.removeComponent(['${gnd}']);true`);
+  await run('linha com referência interna simulada');
   assert.deepEqual(runtimeErrors, [], 'sem erros de execução');
   console.log('SEP library browser check: ok');
 } finally { await page.close?.(); }

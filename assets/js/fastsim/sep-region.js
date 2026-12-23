@@ -50,6 +50,7 @@ function loadToPu(l,b,positiveSequence){
     const o={p:amount(l.p,b,'p','scalar'),q:amount(l.q,b,'q','scalar')};
     if(l.id!==undefined)o.id=l.id;
     if(l.zip!==undefined)o.zip=l.zip;
+    if(l.law!==undefined)o.law=m=>{const r=l.law(m*b.V);return {p:r.P/b.S,q:r.Q/b.S,dp:r.dP*b.V/b.S,dq:r.dQ*b.V/b.S};};   // P, Q (W, var) da tensão de linha (V) e as derivadas
     if(l.V0!==undefined)o.v0=amount(l.V0,b,'voltage','scalar');
     return o;
   }

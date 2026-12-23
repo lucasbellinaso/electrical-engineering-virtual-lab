@@ -5,7 +5,7 @@
   "lang": "es",
   "status": "draft-for-review",
   "title": "Línea de transmisión trifásica (π)",
-  "summary": "Línea trifásica de parámetros concentrados: una o más celdas π con matrices R, L y C 3×3, es decir, con acoplamiento entre fases. Los datos son valores de secuencia por km (línea transpuesta) o matrices por km (línea no transpuesta). Pines a, b, c de un lado, a2, b2, c2 del otro y g (retorno de las capacitancias), o los puertos agrupados P y Q y el pin G en el perfil unifilar.",
+  "summary": "Línea trifásica de parámetros concentrados: una o más celdas π con matrices R, L y C 3×3, es decir, con acoplamiento entre fases. Los datos son valores de secuencia por km (línea transpuesta) o matrices por km (línea no transpuesta). Pines a, b, c de un lado, a2, b2, c2 del otro y g (retorno de las capacitancias), o los puertos agrupados P y Q y el pin G en el perfil unifilar. Con grounding = solid no hay pin g: la referencia de tierra es interna.",
   "ports": [
     {
       "id": "a",
@@ -60,7 +60,7 @@
       "kind": "electrical",
       "var": "electrical node (potential)",
       "unit": "V",
-      "text": "Tierra de referencia de las capacitancias (pin G en el perfil unifilar); conéctelo a tierra. No existe con lineModel = series / impedance.",
+      "text": "Tierra de referencia de las capacitancias (pin G en el perfil unifilar); conéctelo a tierra. Solo existe con lineModel = pi y grounding = pin.",
       "example": "g=g"
     }
   ],
@@ -70,6 +70,10 @@
       "lineModel": {
         "text": "pi: con capacitancias en derivación; series: línea corta, solo R y L, sin el pin g; impedance: impedancia total R + jX, sin longitud ni pin g.",
         "example": "pi"
+      },
+      "grounding": {
+        "text": "pin: el retorno de las capacitancias sale en el pin g, que se conecta a tierra (predeterminado, dibujos antiguos); solid: conectado a tierra por dentro, sin pin ni dibujo de puesta a tierra (la línea insertada en una Región SEP nace así). El cálculo es el mismo que con el pin g conectado a tierra.",
+        "example": "solid"
       },
       "input": {
         "text": "sequence: R, L y C de secuencia positiva (1) y cero (0) por km; matrix: matrices 3×3 por km.",

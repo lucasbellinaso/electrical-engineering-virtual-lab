@@ -26,6 +26,7 @@ O cálculo roda no Worker do FastSim (mensagem `flow`), uma vez para cada regiã
 - **Bases:** `Sbase` é a da região; a tensão nominal parte da fonte de referência e segue as relações nominais. Num laço de relações diferentes, a diferença fica no tap do ramo.
 - **Partida:** tensão nominal com a defasagem dos transformadores já somada.
 - **Fronteira:** um componente de fora da região ligado a uma barra dela, ou um membro sem modelo de fluxo, é erro. Nada é ignorado em silêncio.
+- **Pinos que o cálculo não lê** podem ficar sem ligação no ponto de operação: o eixo e o campo das máquinas, o ângulo `theta` da carga trifásica e o comando da chave com o estado escolhido. A simulação temporal ainda os exige.
 
 | Componente | Modelo no fluxo |
 | --- | --- |
@@ -36,6 +37,8 @@ O cálculo roda no Worker do FastSim (mensagem `flow`), uma vez para cada regiã
 | Bancos R, L e C | derivação (Y ou Δ) ou série, com `rser` e `rpar` |
 | Transformador trifásico | modelo T com 2 ou 3 enrolamentos, ligação, relógio, tap, magnetização e perdas no ferro |
 | Carga de potência constante e ZIP | P, Q e as frações ZIP, com `V0`; por fase, soma as três e avisa se forem desiguais |
+| Chave NA e NF, de 3 ou 4 polos | fechada: `Ron` por polo; aberta: não liga nada (a fuga de `Roff` é desprezada) e o trecho sem fonte depois dela fica sem tensão, com aviso. O estado vem do comando, se for uma constante, ou de "Estado no fluxo de potência"; um comando que varia exige a escolha (`flow-switch-command`). Atrasos e abertura no zero não atuam. Polos em estados diferentes (comando vetorial constante) só em ABC e 012. Com só o neutro fechado, o contato une os neutros das duas redes; se um lado não tem tensão, o contato só vale ligado direto à terra, e outro caminho desse lado até a terra é recusado (`flow-switch-neutral`); em sequência positiva são três fases abertas. A chave de um polo vale no neutro ou no aterramento, em ABC e 012. A de dois polos e a comutadora não têm modelo |
+| Máquinas de indução e síncronas (ímãs ou campo externo) | circuito equivalente em regime com a potência no eixo dada em "Potência no eixo no fluxo": o cálculo acha o escorregamento ou o ângulo de carga e a corrente. Ver [SEP-MACHINES.md](SEP-MACHINES.md) |
 | Falta | ignorada, com aviso: o ponto de operação é o do circuito são. Para aplicá-la, use a análise [curto-circuito](SEP-SHORT-CIRCUIT.md) |
 
 `Imax`, `Vmin` e `Slim` da carga atuam na simulação temporal. O fluxo resolve a carga sem eles e avisa quando a solução os ultrapassa.
@@ -46,7 +49,7 @@ As barras, ilhas e bases são as da seção anterior. O cálculo é feito por co
 
 - **Transformador:** cada enrolamento liga os mesmos nós da simulação temporal (`transformerBank`), com relógio, tap, três enrolamentos e núcleo acoplado (`lm0`). Δ e neutro isolado bloqueiam a sequência zero sem artifício.
 - **Neutros:** aterrados, isolados ou ligados por um resistor, indutor ou capacitor monofásico. Uma parte sem caminho para a terra recebe a média das três tensões igual a zero; a corrente dessa referência é nula, então nada mais muda.
-- **Linha:** matrizes 3×3 completas, também não transpostas, com o retorno `g`.
+- **Linha:** matrizes 3×3 completas, também não transpostas, com o retorno `g` (ou a terra, com `grounding` = solid).
 - **Elementos monofásicos:** `resistor`, `inductor` e `capacitor` entre fases, neutro e terra de uma mesma barra.
 - **Carga `cpl_ac3`:** em Y e em Δ por fase são três cargas monofásicas. Em Δ sem carga por fase, o modelo é o de potência trifásica total com corrente de sequência positiva;
   no EMT esse núcleo, com tensão desequilibrada, também produz uma pequena corrente de sequência negativa e harmônicos, que o fluxo não representa.
@@ -73,6 +76,8 @@ linha π em três trechos); PV com limites, duas fontes, transformadores em para
 `tests/sep-flow-canvas-abc.test.mjs`: caso equilibrado igual ao de sequência positiva; oito circuitos desequilibrados comparados fase a fase com o EMT (0,2 % e 0,15°), com Δ–Y, neutro por resistor,
 núcleo acoplado, terciário em Δ e linha não transposta; cargas por fase em Y e Δ (0,05 %) e com ZIP (0,6 %). No EMT as três fases da carga usam o mesmo θ, e o teste desconta esse desvio de ângulo, exceto no ZIP.
 `node scripts/check-region-flow-browser.mjs --shots=<pasta>` confere a execução, os rótulos, o painel e a validade no navegador.
+
+`tests/sep-flow-switch.test.mjs`: chave fechada, monopolar aberta e no neutro contra o EMT; aberta contra a rede sem ela; varredura, curto-circuito e cada diagnóstico.
 
 ## Limites atuais
 

@@ -11,8 +11,9 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {canonicalSet, bundleDomain, parseBundleDomain} from '../conductors.js?v=1.1.183';
 import {neutralCarry} from '../port-profile.js?v=1.1.183';
-import {lineHasShunt} from '../line-parameters.js?v=1.1.183';
+import {lineGroundPin, lineHasShunt} from '../line-parameters.js?v=1.1.183';
 import {evalConstant} from '../../fastsim/sample-rate.js';
+import {plateModelParams} from '../transformer-nameplate.js?v=1.1.183';
 import {cplAc1Inputs, cplAc3Inputs} from '../../fastsim/cpl-ac.js';
 import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js?v=1.1.183';
 import {formatSig} from '../../util.js?v=1.1.183';
@@ -124,6 +125,8 @@ const SIGNAL = family('signal', ['constant', 'step', 'pulse', 'sine', 'ramp', 'c
 const SYNC = family('excitation', [['magnets', 'pmsm', 'variant.sync.magnets'], ['field', 'wfsm', 'variant.sync.field']]);
 // PV generator: one palette item; the irradiance and the temperature are properties (`internal`) or two signal inputs (`inputs`), picked in the properties keeping the wires (ports by index).
 const PV_SOURCE = family('conditions', [['internal', 'pv_generator', 'variant.pv.internal'], ['inputs', 'pv_generatorc', 'variant.pv.inputs']]);
+// Conversores (plano 6.4): Agrupar / Separar are the two types validated so far; the SEP palette item "Conversores" inserts an identified ABC bundle and the inspector's Type menu swaps between them.
+const CONVERTERS = family('conv', [['join', 'mux', 'variant.conv.join'], ['split', 'demux', 'variant.conv.split']]);
 const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['coupled', 'cinductor', 'variant.coupled']]);
 
 // ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
@@ -212,17 +215,17 @@ def('equivalent_grid', {prefix: 'EQ', cat: 'variant', W: 60, H: 80, ports: gridL
   params: {Vn: num('13800', 'V'), Scc: num('250e6', 'VA'), xr: num('8', ''), f: num('60', 'Hz'), phase: num('0', '°'), z0z1: {...num('1', ''), since: true}, xr0: {...num('-1', ''), since: true}, ...GRID_FLOW, ...VIEW}});
 // Three-phase line of lumped parameters (Etapa C5): `sections` π cells with full 3×3 R, L and C matrices, given by sequence values per km (`input` = sequence: transposed line) or as matrices per km
 // (`input` = matrix: untransposed). `lineModel` = series drops the capacitances and the pin `g`; impedance is the total R + jX (Ω or pu) without length, drawn as a small box on the wire in the grouped profile:
-// it is what "line impedance" of a grouped wire of a SEP region inserts (editor/series-insert.js). Compiled by lineElements (model.js); matrices checked in line-parameters.js.
+// it is what "line impedance" of a grouped wire of a SEP region inserts (editor/series-insert.js). `grounding` = solid ties the return of the capacitances to ground inside the part (no pin); pin (default, older drawings) brings it out as `g`. Compiled by lineElements (model.js); matrices checked in line-parameters.js.
 const lineLayout = (p) => {
-  const pi = lineHasShunt(p), g = (id, x, y = 50) => ({id, kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x, y}});
+  const pin = lineGroundPin(p), h = pin || !lineHasShunt(p) ? 50 : 20, g = (id, x, y = h) => ({id, kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x, y}});
   if (p.view === 'uni' && p.lineModel === 'impedance') return {W: 40, H: 20, ports: [g('P', 0, 10), g('Q', 40, 10)]};
-  if (p.view === 'uni') return {W: 100, H: 100, ports: [g('P', 0), g('Q', 100), ...(pi ? [port('e', 'G', 50, 100)] : [])]};
-  return {W: 100, H: 100, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k)), ...['a2', 'b2', 'c2'].map((id, k) => port('e', id, 100, 20 + 30 * k)), ...(pi ? [port('e', 'g', 50, 100)] : [])]};
+  if (p.view === 'uni') return {W: 100, H: 2 * h, ports: [g('P', 0), g('Q', 100), ...(pin ? [port('e', 'G', 50, 100)] : [])]};
+  return {W: 100, H: 100, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k)), ...['a2', 'b2', 'c2'].map((id, k) => port('e', id, 100, 20 + 30 * k)), ...(pin ? [port('e', 'g', 50, 100)] : [])]};
 };
 {
   const perKm = {lineModel: ['pi', 'series']}, seq = {input: ['sequence'], ...perKm}, mat = {input: ['matrix'], ...perKm}, total = {lineModel: ['impedance']}, pi = {lineModel: ['pi']}, by = (d, u, when) => ({...num(d, u), since: true, when});
   def('line', {prefix: 'LN', cat: 'variant', W: 100, H: 100, ports: lineLayout({}).ports, layout: lineLayout, portCarry: (b, a) => neutralCarry('line', b, a), val: ['len', 'km'],
-    params: {lineModel: {type: 'enum', options: ['pi', 'series', 'impedance'], default: 'pi', since: true}, input: {type: 'enum', options: ['sequence', 'matrix'], default: 'sequence', since: true, when: perKm}, len: {...num('50', 'km'), since: true, when: perKm},
+    params: {lineModel: {type: 'enum', options: ['pi', 'series', 'impedance'], default: 'pi', since: true}, grounding: {type: 'enum', options: ['pin', 'solid'], default: 'pin', since: true, when: pi}, input: {type: 'enum', options: ['sequence', 'matrix'], default: 'sequence', since: true, when: perKm}, len: {...num('50', 'km'), since: true, when: perKm},
       R1t: by('', 'Ω', total), X1t: by('', 'Ω', total), R0t: by('', 'Ω', total), X0t: by('', 'Ω', total), fX: by('60', 'Hz', total),
       R1: by('0.1', 'Ω/km', seq), L1: by('1.2e-3', 'H/km', seq), C1: by('10e-9', 'F/km', {...seq, ...pi}), R0: by('0.35', 'Ω/km', seq), L0: by('3.6e-3', 'H/km', seq), C0: by('6e-9', 'F/km', {...seq, ...pi}),
       Rm: by('[0.18 0.08 0.08; 0.08 0.18 0.08; 0.08 0.08 0.18]', 'Ω/km', mat), Lm: by('[2e-3 0.9e-3 0.7e-3; 0.9e-3 2e-3 0.9e-3; 0.7e-3 0.9e-3 2e-3]', 'H/km', mat),
@@ -359,7 +362,10 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
   const grounding = (k) => ({type: 'enum', options: ['pin', 'solid', 'open'], default: 'pin', since: true, when: {['conn' + k]: ['Y']}});
   const neutralPin = (p, k) => p['conn' + k] !== 'D' && (p['grounding' + k] ?? 'pin') === 'pin';
   const when = {level: ['equivalent']}, W3 = {windings: ['3']};
-  const winding = (k, extra = {}) => Object.fromEntries(Object.entries({['n' + k]: {...num('1'), when: {level: ['ideal', 'equivalent']}}, ['r' + k]: {...num('0', 'Ω'), when: {level: ['equivalent']}}, ['ll' + k]: {...num('0', 'H'), when}})
+  // `input` = plate (SEP, windings = 2): the model is given by nameplate data (Snom, line voltages, z%, x/r, i0%, P0%) and the electrical parameters below are derived from them (plateDerive, in the same
+  // setParam); with `input` = electrical (the default, as in every older file) the electrical parameters are typed directly and the plate fields are hidden.
+  const ELEC = {inputMode: ['electrical']}, PLATE = {inputMode: ['plate'], view: ['uni']};   // the plate form belongs to the SEP (unifilar) transformer: the common one does not offer it
+  const winding = (k, extra = {}) => Object.fromEntries(Object.entries({['n' + k]: {...num('1'), when: {level: ['ideal', 'equivalent'], ...(k === 3 ? {} : ELEC)}}, ['r' + k]: {...num('0', 'Ω'), when: {level: ['equivalent'], ...(k === 3 ? {} : ELEC)}}, ['ll' + k]: {...num('0', 'H'), when: {...when, ...(k === 3 ? {} : ELEC)}}})
     .map(([key, v]) => [key, {...v, ...extra, when: {...v.when, ...extra.when}}]));
   // two drawings with their own pin layout: `legs` (one leg per phase, 80 x 160) and `circles` (two overlapping circles, primary and secondary, 120 x 100). With three
   // windings (`windings` = 3: primary P, secondary S, tertiary T) there is only the circles drawing, three circles (130 x 130); the tertiary pins are t1 t2 t3 and tn.
@@ -384,11 +390,14 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
     const noNeutral = (q) => (q.id === 'N' && !neutralPin(p, 1)) || (q.id === 'n' && !neutralPin(p, 2)) || (q.id === 'tn' && !neutralPin(p, 3));
     return {W: three ? 130 : circles ? 120 : 80, H: three ? 130 : circles ? 100 : 160, ports: (three ? threePins : circles ? circlePins : legsPins).filter((q) => !noNeutral(q))};
   };
-  def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, portCarry: (b, a) => neutralCarry('transformer3ph', b, a), W: 80, H: 160, levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})),
+  def('transformer3ph', {prefix: 'TR', cat: 'electrical', derive: plateDerive, layout: layout3, portCarry: (b, a) => neutralCarry('transformer3ph', b, a), W: 80, H: 160, levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})),
     ports: legsPins,
     params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), grounding1: grounding(1), conn2: conn(), grounding2: grounding(2), conn3: {...conn(), since: true, when: W3}, grounding3: {...grounding(3), when: {conn3: ['Y'], windings: ['3']}},
       view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}, clock: {type: 'enum', options: ['auto', ...Array.from({length: 12}, (_, i) => String(i))], default: 'auto', since: true, when: {windings: ['2']}}, tap: {...num('1'), since: true}, symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
-      lm: {...num('0.1', 'H'), when}, lm0: {...num('0', 'H'), since: true, when}, rpar: {...num('1e8', 'Ω'), when}, ideal: {...txt('auto'), since: true, hidden: true},
+      inputMode: {type: 'enum', options: ['electrical', 'plate'], default: 'electrical', since: true, when: {windings: ['2'], view: ['uni']}},
+      Snom: {...num('10e6', 'VA'), since: true, when: PLATE}, Vn1: {...num('69000', 'V'), since: true, when: PLATE}, Vn2: {...num('13800', 'V'), since: true, when: PLATE}, zpct: {...num('8', '%'), since: true, when: PLATE},
+      xr: {...num('10'), since: true, when: PLATE}, i0pct: {...num('0', '%'), since: true, when: PLATE}, p0pct: {...num('0', '%'), since: true, when: PLATE}, fn: {...num('60', 'Hz'), since: true, when: PLATE},
+      lm: {...num('0.1', 'H'), when: {...when, ...ELEC}}, lm0: {...num('0', 'H'), since: true, when}, rpar: {...num('1e8', 'Ω'), when: {...when, ...ELEC}}, ideal: {...txt('auto'), since: true, hidden: true},
       ...winding(1), ...winding(2), ...winding(3, {since: true, when: W3})}, check: equivalentPassiveCheck});
 }
 // ---- electrical sources ----
@@ -443,7 +452,8 @@ const poleSwitch = (type, cat) => {
     return {W: 60, H: 40 * n, ports: [...E2(), ...command, ...polePorts(n)]};
   };
   def(type, {prefix: 'SW', variants: CONTACTS, cat, layout: lay, ...lay({poles: '1'}), portCarry: (b, a) => neutralCarry(type, b, a), params: {...switchParams(), poles: {type: 'enum', options: [...SWITCH_POLES], default: '1', since: true},
-    poleControl: {type: 'enum', options: ['common', 'vector'], default: 'common', since: true, when: {poles: ['2', '3', '4']}}, opening: {type: 'enum', options: ['immediate', 'zero'], default: 'immediate', since: true}, ...VIEW},
+    poleControl: {type: 'enum', options: ['common', 'vector'], default: 'common', since: true, when: {poles: ['2', '3', '4']}}, opening: {type: 'enum', options: ['immediate', 'zero'], default: 'immediate', since: true},
+    flowState: {type: 'enum', options: ['auto', 'closed', 'open'], default: 'auto', since: true}, ...VIEW},
     check: (p) => validateControlledParams(p, {measures: false})});
 };
 const ANALYSIS_SWITCH = {analysisSwitch: {type: 'boolean', default: false, since: true}};   // records the command (0 / 1) at its change instants: `analysis_<id>_switch`
@@ -518,7 +528,7 @@ const UNI_S = () => ({id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domai
 const machineLayout = (conv) => (p) => ({W: 60, H: 60, ports: p.view === 'uni' ? conv.map((q) => (q.id === 'a' ? UNI_S() : q)).filter((q) => q.id !== 'b' && q.id !== 'c') : conv});
 const IM_PORTS = [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)];
 def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: IM_PORTS, layout: machineLayout(IM_PORTS),
-  params: {...VIEW, Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: intTxt('2', 1), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
+  params: {...VIEW, Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: intTxt('2', 1), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}, flowPm: {...num('0', 'W'), since: true}}});   // Rc = 0: no iron loss; flowPm: shaft power in the SEP power flow
 def('dc_machine', {prefix: 'MD', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 50), port('m', 'shaft', 60, 30)],
   params: {Ra: num('0.5', 'Ω'), La: num('5e-3', 'H'), k: num('0.5', 'V·s/rad'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s')}});
 // ---- photovoltaic generator (docs/FAST-SIM.md): the module datasheet of the photovoltaic app (docs/PHOTOVOLTAIC.md), one of its two models, an array of Ns x Np modules.
@@ -631,13 +641,13 @@ const CPL_AC1_PARAMS = {
 const PM_PORTS = [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)];
 def('pmsm', {prefix: 'MP', variants: SYNC, cat: 'machines', W: 60, H: 60, ports: PM_PORTS, layout: machineLayout(PM_PORTS),
   params: {...VIEW, Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: intTxt('4', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
-    Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss
+    Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}, flowPm: {...num('0', 'W'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss
 // External field: the same stator, plus a field winding (f, fn) with resistance Rf, inductance Lf and mutual inductance Maf (peak, per stator phase) with the d axis.
 // `lambda` (optional, 0 = none) adds permanent magnets to the field flux. First five ports as `pmsm` (the converter keeps wires by port index).
 const WF_PORTS = [...PM_PORTS, port('e', 'f', 20, 0), port('e', 'fn', 40, 0)];
 def('wfsm', {prefix: 'MP', variants: SYNC, cat: 'variant', W: 60, H: 60, ports: WF_PORTS, layout: machineLayout(WF_PORTS),
   params: {...VIEW, Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), Maf: num('0.08', 'H'), Rf: num('20', 'Ω'), Lf: num('3', 'H'), p: intTxt('2', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
-    lambda: {...num('0', 'Wb'), since: true}, Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // lambda = 0: no magnets; Ld/Lq = 0: use Ls; Rc = 0: no iron loss
+    lambda: {...num('0', 'Wb'), since: true}, Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}, flowPm: {...num('0', 'W'), since: true}, flowIf: {...num('1.25', 'A'), since: true}}});   // lambda = 0: no magnets; Ld/Lq = 0: use Ls; Rc = 0: no iron loss
 // ---- mechanical (rotational) ----
 def('mech_ground', {prefix: 'MG', cat: 'mechanical', W: 40, H: 30, ports: [port('m', 'p', 20, 0)]});
 def('inertia', {prefix: 'JM', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20), port('m', 'p2', 60, 20)], params: {J: num('0.01', 'kg·m²'), w0: num('0', 'rad/s')}, val: ['J', 'kg·m²']});
@@ -1039,7 +1049,7 @@ function aggBlock(type, join, o) {
     return {W, H, ports: [...members, bundle]};
   };
   const first = lay(Object.fromEntries(Object.entries(o.params).map(([k, s]) => [k, s.default])));
-  def(type, {...o, layout: lay, W: first.W, H: first.H, ports: first.ports});
+  def(type, {...o, variants: CONVERTERS, layout: lay, W: first.W, H: first.H, ports: first.ports});
 }
 aggBlock('mux', true, {prefix: 'JN', cat: 'routing', params: {n: count(2, 2, MAXN), as: AGG_AS, lines: AGG_LINES, conductors: AGG_CONDUCTORS}});
 aggBlock('demux', false, {prefix: 'SP', cat: 'routing', params: {n: count(2, 2, MAXN), as: AGG_AS, lines: AGG_LINES, conductors: AGG_CONDUCTORS}});
@@ -1349,7 +1359,21 @@ const transformerDerive = (p, changed) => {
   if (['L1', 'L2', 'k'].includes(changed)) { const k = evalConstant(p.k); return k !== null ? {set: {mut: fmtNum(k * root)}} : {}; }
   return {};
 };
-const derive = (type) => type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'sigswitch' ? sigswitchDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
+// transformer3ph with `input` = plate: the nameplate data (line voltages, z%, x/r, i0%, P0%) are converted to n, r, ll, lm and rpar once, in the same edit (transformer-nameplate.js)
+const PLATE_FIELDS = ['inputMode', 'Snom', 'Vn1', 'Vn2', 'zpct', 'xr', 'i0pct', 'p0pct', 'fn', 'conn1', 'conn2'];
+function plateDerive(p, changed) {
+  // leaving the plate form (the user picks `electrical`, the view goes back to conventional or there are three windings): the physics must not change, so the values the plate gives are
+  // written into the electrical fields now (a component that came from text may never have had them); a plate that is not plain numbers cannot be converted: an explicit error, never the defaults
+  const leaving = (changed === 'inputMode' && p.inputMode === 'electrical') || (p.inputMode === 'plate' && ((changed === 'windings' && String(p.windings) === '3') || (changed === 'view' && p.view !== 'uni')));
+  if (leaving) {
+    const r = plateModelParams(p, fmtNum);   // windings 1 and 2 keep what the plate gave them when a third winding is added; the tertiary starts at its own defaults
+    return r.ok ? {set: {...r.set, ...(p.inputMode === 'plate' ? {inputMode: 'electrical'} : {})}} : {error: `${r.error}; converta a placa em números antes de sair do modo de placa`};
+  }
+  if (p.inputMode !== 'plate' || !PLATE_FIELDS.includes(changed)) return {};
+  const r = plateModelParams(p, fmtNum);   // the same conversion the model compiler applies to any plate-form component (transformer-nameplate.js)
+  return r.ok ? {set: r.set} : {error: r.error};
+}
+const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'sigswitch' ? sigswitchDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
 
 /** Measurement blocks with a sampling period (0 = continuous). */
 export const MEASURE_TYPES = Object.freeze(['rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']);

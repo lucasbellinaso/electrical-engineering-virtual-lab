@@ -149,6 +149,10 @@
           "text": "Inductancia mutua de pico entre el campo y cada fase del estator: la fem de pico en vacío es $M_{af}\\, i_f\\, \\omega_e$. Debe satisfacer $1{,}5\\,M_{af}^2 < L_d\\,L_f$.",
           "example": "0.1"
         },
+        "flowIf": {
+          "text": "«Corriente de campo en el flujo» (campo externo): corriente continua del campo, en A, que fija la fem en el flujo de potencia y en el cortocircuito de la Región SEP; el circuito conectado a f y fn no se lee. En régimen es $V_f / R_f$.",
+          "example": "1.25"
+        },
         "Rf": {
           "text": "Resistencia del devanado de campo. Mayor que 0. En régimen, $i_f = V_f/R_f$.",
           "example": "40"
@@ -235,6 +239,10 @@
       "Rc": {
         "text": "Resistencia de pérdidas en el hierro por fase, entre el nodo después de Rs y el neutro interno. 0 = sin pérdidas en el hierro. Con Rc > 0 el simulador registra `<id>.Pfe`. Constante: no depende de la frecuencia ni del flujo.",
         "example": "500"
+      },
+      "flowPm": {
+        "text": "«Potencia en el eje en el flujo»: potencia mecánica entregada a la carga del eje, en W, descontada la fricción B; negativa = generador. Vale en el flujo de potencia y en el cortocircuito de la Región SEP, que no leen el circuito mecánico; la simulación temporal no la usa.",
+        "example": "-8000"
       }
     },
     "equations": [

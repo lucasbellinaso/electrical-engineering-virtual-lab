@@ -1,12 +1,13 @@
 # Curto-circuito a partir da Região SEP desenhada
 
 Uma Região SEP no modo estacionário, em ABC ou 012 e com a análise de curto-circuito, é resolvida pelo tipo de simulação **Ponto de operação**. A rede, as barras e os modelos são os do
-[fluxo por condutor](SEP-FLOW-CANVAS.md); nada é desenhado ou parametrizado de novo. O resultado é o regime permanente senoidal com a falta aplicada, sem componente contínua.
+[fluxo por condutor](SEP-FLOW-CANVAS.md); nada é desenhado ou parametrizado de novo. O resultado é o regime senoidal com a falta aplicada, sem componente contínua; com máquinas, o do primeiro instante.
 
 ## Método
 
 1. **Pré-falta:** o fluxo de potência da região sem as faltas.
 2. **Cargas:** cada parcela que consome vira a admitância i/v da solução pré-falta. A que gera (P < 0) mantém a corrente pré-falta, como um conversor controlado, e não conta como caminho para a terra.
+   A máquina vira a tensão atrás da [impedância transitória](SEP-MACHINES.md#curto-circuito), fixa no valor pré-falta, e contribui para a falta mesmo quando consome.
 3. **Faltas:** cada fase envolvida liga a barra ao nó de falta por Rf + jωLf, e esse nó vai ao pino `n` por Rg + jωLg nos tipos com terra. É a mesma ligação da simulação temporal (`faultBank`).
 4. **Solução:** a rede linear completa é resolvida uma vez, com todas as faltas desenhadas ao mesmo tempo.
 5. **Níveis por barra:** o equivalente de Thévenin 3×3 de cada barra (`nodalThevenin`), sem as faltas desenhadas, dá as correntes francas de cada tipo.
@@ -32,8 +33,8 @@ A potência-base só muda a unidade: os resultados em ohm, volt e ampère não d
 
 ## Limites
 
-Não é um cálculo por norma: não há fator de tensão c, corrente de pico nem corrente de interrupção da IEC 60909. Máquinas não têm modelo de fluxo, então não contribuem. Conversores não têm limite de
-corrente. A carga vira impedância constante, enquanto na simulação temporal a de potência constante satura em `Imax` ou cede abaixo de `Vmin`. Sem equivalente PV e sem chaves.
+Não é um cálculo por norma: não há fator de tensão c, corrente de pico nem corrente de interrupção da IEC 60909. A contribuição das máquinas é a inicial, sem o decaimento. Conversores não têm limite de
+corrente. A carga vira impedância constante, enquanto na simulação temporal a de potência constante satura em `Imax` ou cede abaixo de `Vmin`. Sem equivalente PV. A chave vale com o mesmo estado do [fluxo](SEP-FLOW-CANVAS.md).
 
 ## Verificação
 

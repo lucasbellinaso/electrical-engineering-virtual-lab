@@ -11,6 +11,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
 import { groupsOf, hasUniProfile, expandGroupPins } from '../editor/port-profile.js?v=1.1.183';
 import { clockPlan } from './clock.js';
+import { plateModelParams } from '../editor/transformer-nameplate.js?v=1.1.183';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
@@ -23,7 +24,7 @@ import { expandPowerMeters } from './meter-expand.js';
 import { expandCplAc } from './cpl-ac.js';
 import { capacitanceFromQ, inductanceFromQ, resistanceFromP } from '../editor/shunt-equivalents.js?v=1.1.183';
 import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
-import { lineHasShunt, lineMatrices, sequenceToPhase } from '../editor/line-parameters.js?v=1.1.183';
+import { lineGroundPin, lineMatrices, sequenceToPhase } from '../editor/line-parameters.js?v=1.1.183';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 import { cplDcCurve, cplDcBank } from './cpl.js';
 import { curveSource } from '../core/photovoltaic.js';
@@ -108,7 +109,7 @@ function portSpecsOf(type, params = {}) {
     case 'gatedelay': return [I('u'), O('y')];   // internal block of the switches (switchBank)
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'equivalent_grid': return ['a', 'b', 'c', 'n'].map((id) => ({ id, dir: 'e' }));   // Thévenin equivalent (gridBank)
-    case 'line': return ['a', 'b', 'c', 'a2', 'b2', 'c2', ...(lineHasShunt(params) ? ['g'] : [])].map((id) => ({ id, dir: 'e' }));   // three-phase line (lineElements)
+    case 'line': return ['a', 'b', 'c', 'a2', 'b2', 'c2', ...(lineGroundPin(params) ? ['g'] : [])].map((id) => ({ id, dir: 'e' }));   // three-phase line (lineElements)
     case 'capacitor3ph': case 'inductor3ph': case 'resistor3ph': return [...shuntPins(params)].map((id) => ({ id, dir: 'e' }));   // three-phase R/L/C bank (shuntBank)
     case 'transformer3ph': return [...['A', 'B', 'C', 'N', 'a', 'b', 'c', 'n'], ...(String(params.windings) === '3' ? ['t1', 't2', 't3', 'tn'] : [])].map((id) => ({ id, dir: 'e' }));   // the editor drops N / n on a delta side; the model keeps them (optional, ignored there)
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
@@ -436,7 +437,7 @@ function coupledSeries(id, from, to, R, L, tau = 0) {
  * Three-phase line (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7 and decision R8): `sections` equal π cells in cascade with the 3×3 matrices of line-parameters.js. Each cell has the
  * coupled series branch R/N, L/N; the shunt capacitance is C/2N at the two ends and C/N between cells, one capacitor per phase to pin `g` with the coupling between phases as MC terms.
  * `lineModel` = series: a short line, no capacitance and no pin `g`; impedance: the same branch from the total R + jX (without reactance: three resistors; all zero: three ideal connections, each a 0 V source
- * on input `zero`, as in the ammeter). No reference frequency: L and C are physical.
+ * on input `zero`, as in the ammeter). `grounding` = solid: no pin `g` either, the capacitances return to the ground net. No reference frequency: L and C are physical.
  * `tau` (s): numerical regularization, so that lines, transformers and sources can share a bus (two inductors in series or two capacitors in parallel are singular for the network solver):
  * rpar = Lkk/tau across each phase inductor and rser = tau/Ckk in series with each capacitor. The relative error in steady state is about 2πf·tau (4·10⁻⁶ at 60 Hz with 10 ns); 0 = ideal elements.
  */
@@ -450,11 +451,11 @@ export function lineElements(c, { zero } = {}) {
     const a = c.ports['abc'[k]], b = c.ports[`${'abc'[k]}2`], tag = 'abc'[k];
     return m.R[k][k] > 0 ? { id: `${id}_R${tag}`, kind: 'R', a, b, value: m.R[k][k] } : { id: `${id}_W${tag}`, kind: 'V', a, b, gain: 0, input: zero?.() ?? 0 };
   });
-  const div = (M, q) => M.map((r) => r.map((x) => x / q)), R = div(m.R, N), L = div(m.L, N), el = [];
+  const div = (M, q) => M.map((r) => r.map((x) => x / q)), R = div(m.R, N), L = div(m.L, N), earth = lineGroundPin(p) ? c.ports.g : '0', el = [];
   const at = (s, k) => (s === 0 ? c.ports['abc'[k]] : s === N ? c.ports[`${'abc'[k]}2`] : `${id}.s${s}${'abc'[k]}`);
   for (let s = 1; s <= N; s++) el.push(...coupledSeries(`${id}_${s}`, [0, 1, 2].map((k) => at(s - 1, k)), [0, 1, 2].map((k) => at(s, k)), R, L, tau));
   if (m.C) for (let s = 0; s <= N; s++) {
-    const C = div(m.C, s === 0 || s === N ? 2 * N : N), caps = [0, 1, 2].map((k) => ({ id: `${id}_C${s}${'abc'[k]}`, kind: 'C', a: at(s, k), b: c.ports.g, value: C[k][k], v0: 0, ...(tau > 0 ? { rser: tau / C[k][k] } : {}) }));
+    const C = div(m.C, s === 0 || s === N ? 2 * N : N), caps = [0, 1, 2].map((k) => ({ id: `${id}_C${s}${'abc'[k]}`, kind: 'C', a: at(s, k), b: earth, value: C[k][k], v0: 0, ...(tau > 0 ? { rser: tau / C[k][k] } : {}) }));
     el.push(...caps);
     for (let i = 0; i < 3; i++) for (let j = 0; j < i; j++) if (C[i][j] !== 0) el.push({ kind: 'MC', c1: caps[j].id, c2: caps[i].id, value: C[i][j] });
   }
@@ -799,7 +800,10 @@ export function optionalPorts(type, params = {}, specs = null) {
   if (poleCount(params) > 1 && CONTACTS[type]) return new Set((specs ?? portSpecs(type, params)).filter((p) => p.dir === 'e').map((p) => p.id));
   return new Set();
 }
-export function validateFlat(flat) {
+/** Pinos que o ponto de operação de uma Região SEP não lê (docs/SEP-FLOW-CANVAS.md): nele podem ficar sem ligação. */
+const FLOW_UNREAD = Object.freeze({ induction_motor: ['shaft'], pmsm: ['shaft'], wfsm: ['shaft', 'f', 'fn'], cpl_ac3: ['theta'], switch: ['g'], switch_nc: ['g'] });
+/** `flow`: o modelo só será usado no ponto de operação de Regiões SEP. */
+export function validateFlat(flat, { flow = false } = {}) {
   const errors = [], warnings = [];
   const ids = new Set();
   const netInfo = new Map(flat.nets.map((n) => [n.id, { drivers: [], sinks: [], dirs: new Set() }]));
@@ -812,7 +816,7 @@ export function validateFlat(flat) {
     for (const p of specs) {
       const net = c.ports[p.id];
       if (net === undefined) {
-        if (optional.has(p.id)) continue;
+        if (optional.has(p.id) || (flow && FLOW_UNREAD[c.type]?.includes(p.id))) continue;
         if (p.dir === 'out') continue;
         if (c.type === 'port') continue;
         errors.push(`${c.id}.${p.id}: porta não conectada`);
@@ -839,8 +843,8 @@ export function validateFlat(flat) {
   }
   return { ok: errors.length === 0, errors, warnings };
 }
-/** validateModel(model, library?) -> {ok, errors, warnings, flat?}. */
-export function validateModel(model, library) {
+/** validateModel(model, library?, {flow}?) -> {ok, errors, warnings, flat?}; `flow` as in validateFlat. */
+export function validateModel(model, library, options) {
   const errors = [], warnings = [];
   if (!isObj(model)) return { ok: false, errors: ['modelo não é objeto'], warnings };
   if (model.format !== MODEL_FORMAT) errors.push(`format deve ser "${MODEL_FORMAT}"`);
@@ -848,7 +852,7 @@ export function validateModel(model, library) {
   if (errors.length) return { ok: false, errors, warnings };
   let flat;
   try { flat = flattenModel(model, library); } catch (e) { return { ok: false, errors: [String(e.message ?? e)], warnings }; }
-  const r = validateFlat(flat);
+  const r = validateFlat(flat, options);
   const sim = flat.simulation;
   const full = { ...DEFAULT_SIM, ...sim };
   if (!(full.dt > 0) || !Number.isFinite(full.dt) || !(full.tStop > 0) || !Number.isFinite(full.tStop)) r.errors.push('simulation.dt e tStop devem ser finitos e > 0');
@@ -896,6 +900,14 @@ export function resolvedParams(c, resolved = {}) {
       }
     }
     params[k] = val;
+  }
+  // transformer3ph in plate form (`inputMode = plate`): the nameplate is the source, so n, R, L, lm and rpar are derived here for every origin (diagram, EVLM text, JSON) from the evaluated values and
+  // never read stale; an invalid plate is an error naming the field
+  if (c.type === 'transformer3ph' && params.inputMode === 'plate') {
+    if (String(params.windings ?? '2') === '3') throw new Error(`fastsim: ${c.id}: inputMode = plate vale só com dois enrolamentos (windings = 2)`);
+    const q = plateModelParams(params, (v) => v);
+    if (!q.ok) throw new Error(`fastsim: ${c.id}: ${q.error}`);
+    Object.assign(params, q.set);
   }
   return params;
 }
