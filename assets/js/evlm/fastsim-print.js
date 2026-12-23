@@ -314,13 +314,14 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
     const D = (d.components ?? []).filter((c) => isDrawingType(c.type)).map((c) => drawingLine(c, identOf(c.id, drawn), textName));
     if (D.length) { L.push(`${I(1)}drawings`); L.push(...D.map((x) => I(2) + x)); L.push(`${I(1)}end`); }
   }
-  const ext = model.external;
-  if (isObj(ext) && ((ext.ports ?? []).length || ['label', 'width', 'height', 'drawings'].some((k) => ext.symbol?.[k]))) {
+  const ext = model.external ?? {}, sepLine = model.sep && (model.sep.analyses?.length || model.sep.representations?.length) ? `sep = sep_profile(analyses=${quote((model.sep.analyses ?? []).join(' '))}, representations=${quote((model.sep.representations ?? []).join(' '))})` : '';
+  if (isObj(ext) && (sepLine || (ext.ports ?? []).length || ['label', 'width', 'height', 'drawings'].some((k) => ext.symbol?.[k]))) {
     L.push(`${I(1)}external`);
     const box = [...['width', 'height'].filter((k) => ext.symbol?.[k]).map((k) => `${k}=${num(ext.symbol[k])}`), ...(ext.symbol?.label ? [`label=${quote(ext.symbol.label)}`] : [])];
     if (box.length) L.push(`${I(2)}symbol = box(${box.join(', ')})`);
     for (const p of ext.ports ?? []) if (SIDE_WORD[p.side]) L.push(`${I(2)}${identOf(p.id)} = pin(side=${SIDE_WORD[p.side]}${Number.isInteger(p.order) ? `, order=${p.order + 1}` : ''})`);
     for (const c of ext.symbol?.drawings ?? []) L.push(I(2) + drawingLine(c, identOf(c.id)));
+    if (sepLine) L.push(I(2) + sepLine);
     L.push(`${I(1)}end`);
   }
   for (const w of ['init', 'functions', 'post']) { const t = String(model.scripts?.[w] ?? ''); if (t.trim()) fences.push({ lang: 'evls', target: w, text: t }); }
