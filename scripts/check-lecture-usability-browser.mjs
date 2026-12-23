@@ -33,7 +33,10 @@ try {
   const doubleClick = async selector => {
     const box = await rect(selector);
     const at = { x: box.x + Math.min(40, box.width / 2), y: box.y + box.height / 2, button: 'left' };
-    for (const clickCount of [1, 2]) for (const kind of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', { type: kind, ...at, clickCount, buttons: kind === 'mousePressed' ? 1 : 0 });
+    for (const clickCount of [1, 2]) for (const kind of ['mousePressed', 'mouseReleased']) {
+      await page.cdp('Input.dispatchMouseEvent', { type: kind, ...at, clickCount, buttons: kind === 'mousePressed' ? 1 : 0 });
+      if (kind === 'mousePressed') await page.sleep(90);
+    }
   };
   const visible = selector => ev(`(() => { const x = document.querySelector(${JSON.stringify(selector)}), r = x.getBoundingClientRect(); return r.width > 0 && r.x >= 0 && r.right <= innerWidth + .5 && r.y >= 0 && r.bottom <= innerHeight + .5; })()`);
 

@@ -328,6 +328,9 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
       return true;
     },
     place() { if (target?.rich) rich.renumber(); if (target) place(); },
+    /** Around a window that takes the focus. */
+    hold() { if (target?.rich) rich.hold(); },
+    resume() { if (target?.rich) rich.resume(); },
     /** Puts a reference in the text that is open. Returns false when it is a text that has none, as a title or the LaTeX. */
     reference(id, word) {
       if (!target?.rich) return false;

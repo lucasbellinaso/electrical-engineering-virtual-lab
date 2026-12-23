@@ -35,6 +35,7 @@ try {
     const at = await ev(`(() => { const x = document.querySelector(${JSON.stringify(selector)}); x.scrollIntoView({ block: 'nearest' }); const r = x.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     for (let clickCount = 1; clickCount <= clicks; clickCount++) for (const kind of ['mousePressed', 'mouseReleased']) {
       await page.cdp('Input.dispatchMouseEvent', { type: kind, ...at, button: 'left', clickCount, buttons: kind === 'mousePressed' ? 1 : 0 });
+      if (kind === 'mousePressed') await page.sleep(90);
     }
     await page.sleep(40);
   };
@@ -57,6 +58,8 @@ try {
   await mouse('[data-offer="text"]');
   await type('A tensão é $$v = R\\,i$$');
   await type('no resistor. ');
+  // The first drawing loads the fonts, and moves the lines below it.
+  await page.wait(() => count('.rich-edit [data-math] svg'), 'Equação desenhada');
   await mouse('.rich-edit [data-math]', 2);
   assert.equal(await ev("document.querySelector('.math-edit:not(.is-lone) input').checked"), false, 'Desmarcada por padrão');
   await mouse('.math-edit:not(.is-lone) .math-number');
@@ -240,15 +243,27 @@ try {
   // A click selects a reference and another one changes its target. Escape gives the text back as it was.
   await slide(4);
   await mouse('#blocks [data-object]', 2);
-  for (const key of ['Escape', 'Enter']) {
-    await mouse('.rich-edit [data-ref="slide-2"]');
-    if (key === 'Escape') await page.sleep(500);
-    await mouse('.rich-edit [data-ref="slide-2"]');
-    assert.equal(await ev("document.querySelector('#reference-list [aria-current]').dataset.target"), 'slide-2');
-    if (key === 'Enter') await type('potencia 3');
-    await press(key);
-    assert.equal(await ev("document.activeElement.className"), 'rich-edit');
+  const picking = () => ev("document.querySelector('#reference-dialog').open");
+  const before = await ev("document.querySelector('.rich-edit').textContent");
+  await mouse('.rich-edit [data-ref="slide-2"]');
+  await page.sleep(500);
+  assert.deepEqual([await picking(), await count('.rich-edit [data-ref="slide-2"][data-chosen]')], [false, 1], 'O primeiro clique escolhe');
+  await mouse('.rich-edit [data-ref="slide-2"]');
+  assert.equal(await ev("document.querySelector('#reference-list [aria-current]').dataset.target"), 'slide-2');
+  await press('Escape');
+  await page.sleep(100);
+  assert.deepEqual([await ev("document.activeElement.className"), await count('.rich-edit [data-ref="slide-2"][data-chosen]')], ['rich-edit', 1]);
+  // It is still chosen: a double click opens the window, and its second half does not choose what is under the pointer.
+  const spot = await ev("(() => { const r = document.querySelector('.rich-edit [data-ref=\"slide-2\"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+  for (const clickCount of [1, 2]) for (const kind of ['mousePressed', 'mouseReleased']) {
+    await page.cdp('Input.dispatchMouseEvent', { type: kind, ...spot, button: 'left', clickCount, buttons: kind === 'mousePressed' ? 1 : 0 });
+    if (kind === 'mousePressed') await page.sleep(60);
   }
+  assert.deepEqual([await picking(), await ev("document.querySelector('.rich-edit').textContent")], [true, before]);
+  await mouse('#reference-search');
+  await type('potencia 3');
+  await press('Enter');
+  assert.equal(await ev("document.activeElement.className"), 'rich-edit');
   assert.match(await ev("document.querySelector('.rich-edit').textContent"), /no slide\u00a03\. seção\u00a01/);
   await press('Escape');
   await click('#undo');

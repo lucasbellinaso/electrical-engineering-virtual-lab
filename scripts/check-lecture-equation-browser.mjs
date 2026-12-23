@@ -34,6 +34,7 @@ try {
     const at = await ev(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     for (let clickCount = 1; clickCount <= clicks; clickCount++) for (const kind of ['mousePressed', 'mouseReleased']) {
       await page.cdp('Input.dispatchMouseEvent', { type: kind, ...at, button: 'left', clickCount, buttons: kind === 'mousePressed' ? 1 : 0 });
+      if (kind === 'mousePressed') await page.sleep(90);
     }
     await page.sleep(30);
   };
@@ -95,6 +96,16 @@ try {
   await press('z', CTRL, 2);
   assert.equal(await field(), text.replace('$x$', '$\\frac{1}{$'));
   await press('y', CTRL);
+  // Two separate clicks: the first one chooses the equation, wherever it is pressed, and the next one opens it.
+  for (const target of ['.rich-edit p [data-math="inline"]', '.rich-edit p [data-math="display"]']) {
+    await page.sleep(600);
+    await mouse(target);
+    await page.sleep(600);
+    assert.deepEqual([await latex(), await ev(`document.querySelector('${target}').hasAttribute('data-chosen')`)], [null, true]);
+    await mouse(target);
+    assert.notEqual(await latex(), null, target);
+    await press('Escape');
+  }
   // From the line to the center, and back.
   await mouse('.rich-edit p [data-math="inline"]', 2);
   await mouse('.math-edit [data-math-mode="display"]');

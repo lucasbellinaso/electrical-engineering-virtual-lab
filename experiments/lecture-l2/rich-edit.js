@@ -55,6 +55,8 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
   let typed = 0;
   let lastKind = null;
   let composing = null;
+  // The text and its selection while a window over the page has the focus.
+  let held = null;
 
   function onChange(lines, box) {
     write(lines, box);
@@ -578,7 +580,7 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
   }
 
   document.addEventListener('selectionchange', () => {
-    if (!state || open || composing || !host.isConnected || !host.contains(getSelection().anchorNode)) return;
+    if (!state || open || held || composing || !host.isConnected || !host.contains(getSelection().anchorNode)) return;
     const { start, end } = state;
     sync();
     if (richPointOrder(start, state.start) || richPointOrder(end, state.end)) pending = null;
@@ -586,13 +588,26 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
     if (raw && rawAt(state.start) !== raw && rawAt(state.end) !== raw) closeRaw();
     else refresh();
   });
+  // The first click chooses the equation and the next one opens it. The browser moves the selection between the press and the click,
+  // so what counts is what was chosen when the button went down.
+  let armed = null;
+  const isChosen = atom => {
+    const { start, end } = chosen(atom);
+    return richPointOrder(state.start, start) === 0 && richPointOrder(state.end, end) === 0;
+  };
+  host.addEventListener('mousedown', event => {
+    const atom = event.target.closest('[data-atom]');
+    armed = atom && isChosen(atom) ? atom.dataset.atom : null;
+  });
   host.addEventListener('click', event => {
     const atom = event.target.closest('[data-atom]');
     if (!atom) return;
-    // The first click chooses the equation and the next one opens it.
-    if (atom.hasAttribute('data-chosen') && openAtom()) return;
+    const again = armed === atom.dataset.atom;
+    armed = null;
     state = { ...state, ...chosen(atom) };
+    // The page has the same selection before anything opens: a late event of the browser would change what is chosen.
     restore();
+    if (again) openAtom();
   });
   const chosen = atom => {
     const start = pointAt(atom, 0);
@@ -638,10 +653,25 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
     insert(text) { sync(); type(text); },
     /** Puts a reference at the caret, over the selection. */
     insertReference(id, word) {
-      sync();
+      if (held) state = held;
+      else sync();
+      held = null;
       if (rawAt(state.start)) closeRaw(true);
       host.focus({ preventScroll: true });
       apply(insertRichReference(state, id, word, richMarksAt(state)));
+    },
+    /** Keeps the selection while a window is open. resume() gives it back when nothing was chosen there. */
+    hold() {
+      if (open) return;
+      sync();
+      held = state;
+    },
+    resume() {
+      if (!held) return;
+      state = held;
+      held = null;
+      host.focus({ preventScroll: true });
+      restore();
     },
     /** The numbers changed somewhere else in the lesson. */
     renumber,
@@ -652,7 +682,7 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
     /** Draws the lines. Then select() needs the text in its place. `box` is the font of the whole object, or null. */
     open(lines, box) {
       state = { box, lines, start: { line: 0, offset: 0 }, end: { line: 0, offset: 0 } };
-      [undo, redo, pending, composing, lastKind] = [[], [], null, null, null];
+      [undo, redo, pending, composing, lastKind, held] = [[], [], null, null, null, null];
       buildBar(!!lines[0].type);
       render();
     },

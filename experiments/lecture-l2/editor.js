@@ -714,6 +714,7 @@ const takesReference = (object, path) => !!object && object.id !== TITLE && !obj
 function openReferences(current = null) {
   const field = document.activeElement?.closest?.('.inspector textarea');
   const inField = field && ['box', 'inline'].includes(field.dataset.kind) ? field : null;
+  inlineEdit.hold();
   picker.open(current, (id, kind) => {
     const word = kind === 'section' || kind === 'slide' ? lectureWords(lesson.lang)[kind] : '';
     if (inlineEdit.reference(id, current ? '' : word)) return;
@@ -738,7 +739,7 @@ function openReferences(current = null) {
       if (!box) slide.objects.push(box = { id: target, content: lectureTextBox([paragraph()]) });
       appendLectureReference(box.content, id, word);
     })) { selectObject(target); canvas.focus(target); }
-  });
+  }, () => inlineEdit.resume());
 }
 // The open text keeps the focus and the selection.
 get('add-reference').addEventListener('mousedown', event => event.preventDefault());

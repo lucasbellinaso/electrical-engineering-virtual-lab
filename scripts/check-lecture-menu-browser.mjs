@@ -40,12 +40,14 @@ try {
   const menuAt = async at => {
     if (typeof at === 'string') at = await center(at);
     await mouse('mousePressed', at, 'right');
+    await page.sleep(90);
     await mouse('mouseReleased', at, 'right');
     return items();
   };
   const choose = async id => {
     const at = await center(`.s-ctx [data-id="${id}"]`);
     await mouse('mousePressed', at);
+    await page.sleep(90);
     await mouse('mouseReleased', at);
     await settle();
     assert.equal(await ev("document.querySelector('.s-ctx')"), null);
@@ -111,7 +113,7 @@ try {
 
   // The keys of the selected object, through the clipboard of the system.
   const shape = await center('[data-object="forma-1"]');
-  await mouse('mousePressed', shape); await mouse('mouseReleased', shape);
+  await mouse('mousePressed', shape); await page.sleep(90); await mouse('mouseReleased', shape);
   const [picked, x] = [await selected(), await field('x')];
   await keys.duplicate();
   assert.equal((await objects()).length, 4);

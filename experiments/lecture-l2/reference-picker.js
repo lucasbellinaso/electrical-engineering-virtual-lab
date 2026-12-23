@@ -3,22 +3,28 @@ import { lectureSourceText } from '../../assets/js/lecture/sources.js';
 import { makeElement } from './canvas.js';
 
 const get = id => document.getElementById(id);
+const DOUBLE_CLICK = 500;
 const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /**
  * Window with everything that a reference can point to: numbered equations, sections, slides and sources.
- * `state()` gives the lesson and its numbers. open(current, done): done(id, kind) runs after the window closes.
+ * `state()` gives the lesson and its numbers. open(current, done, cancel): done(id, kind) runs after the window closes, and `cancel` when nothing was chosen.
  */
 export function createReferencePicker({ label, math, state, onNewSource }) {
   const dialog = get('reference-dialog');
   const search = get('reference-search');
   const list = get('reference-list');
   let done = null;
+  let cancelled = null;
   let current = null;
   let groups = [];
+  let origin = null;
+  let last = null;
+  window.addEventListener('click', event => { last = event.detail ? { x: event.clientX, y: event.clientY, time: event.timeStamp } : null; }, true);
 
   function choose(id, kind) {
     const finish = done;
+    done = cancelled = null;
     dialog.close();
     finish(id, kind);
   }
@@ -28,7 +34,11 @@ export function createReferencePicker({ label, math, state, onNewSource }) {
     button.dataset.target = id;
     if (id === current) button.setAttribute('aria-current', 'true');
     button.append(makeElement('strong', '', number), makeElement('span', '', text));
-    button.addEventListener('click', () => choose(id, kind));
+    button.addEventListener('click', event => {
+      // The second half of the double click that opened the window, in the same place, is not a choice.
+      if (origin && event.timeStamp - origin.time < DOUBLE_CLICK && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) < 6) return;
+      choose(id, kind);
+    });
     return { button, words: plain(`${number} ${text}`) };
   }
   function build() {
@@ -86,14 +96,16 @@ export function createReferencePicker({ label, math, state, onNewSource }) {
     if (next < 0) search.focus();
     else items[next]?.focus();
   });
+  dialog.addEventListener('close', () => { const cancel = cancelled; done = cancelled = null; cancel?.(); });
   get('reference-cancel').addEventListener('click', () => dialog.close());
   get('reference-sources').addEventListener('click', () => onNewSource(() => build()));
 
   return {
-    open(id, finish) {
-      [current, done] = [id, finish];
+    open(id, finish, cancel) {
+      [current, done, cancelled] = [id, finish, cancel];
       search.value = '';
       dialog.showModal();
+      origin = last;
       build();
       search.focus();
       list.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
