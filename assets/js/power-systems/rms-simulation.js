@@ -26,7 +26,8 @@ function complex(v,name) {
  */
 export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     relTol=1e-7, absTol=1e-9, maxSteps=100000, events=[], loadFlowOptions={},
-    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20 } = {}) {
+    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[] } = {}) {
+  if (!Array.isArray(controllers)) throw new RangeError('Invalid RMS controllers');
   if (method!=='ode45'&&method!=='trapezoidal') throw new RangeError('Invalid RMS method: '+method);
   if (method==='trapezoidal'){positive(step,'step');positive(newtonTol,'newtonTol');
     if(!Number.isInteger(maxNewton)||maxNewton<1)throw new RangeError('Invalid maxNewton');}
@@ -61,13 +62,14 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
       throw new RangeError('Invalid or duplicate RMS machine/bus: '+m.id);
     machineIds.add(m.id);seen.add(m.bus);
     positive(m.x,'x');positive(m.H,'H');positive(m.rating,'rating');
+    if(m.Tdo!==undefined)positive(m.Tdo,'Tdo');
     const D=nonnegative(m.D??0,'D'), s=byId.get(m.bus);
     const E=c.add(s.voltage,c.mul(c.make(0,m.x),s.netInjection)), mag=positive(c.abs(E),'internal emf');
     const node=unique('@emf:'+m.id), branch=unique('@machine:'+m.id);
     buses.push({id:node,shunt:c.make()});
     branches.push({id:branch,from:node,to:m.bus,z:c.make(0,m.x)});
-    y0.push(c.arg(E),0);
-    M.push({...m,D,node,branch,mag,pm:s.power.re});
+    M.push({...m,D,node,branch,mag,pm:s.power.re,off:y0.length,dyn:m.Tdo!==undefined});
+    y0.push(c.arg(E),0);if(m.Tdo!==undefined)y0.push(mag);
   }
   for(const b of network.buses) if(b.type==='pv'&&!seen.has(b.id)) throw new RangeError('PV bus without RMS machine: '+b.id);
   const physical=new Set(network.buses.map(b=>b.id)), branchIds=new Set(network.branches.map(b=>b.id));
@@ -97,21 +99,84 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   };
   const state=y=>{
     const voltage=new Map(fixed);
-    M.forEach((m,i)=>voltage.set(m.node,c.fromPolar(m.mag,y[2*i])));
+    M.forEach(m=>voltage.set(m.node,c.fromPolar(m.dyn?y[m.off+2]:m.mag,y[m.off])));
     const r=solvePhasorNetwork({buses,branches},{voltages:voltage});
     const byBranch=new Map(r.branches.map(b=>[b.id,b]));
-    const gen=M.map((m,i)=>{
-      const pe=byBranch.get(m.branch).fromPower.re;
-      return {id:m.id,delta:y[2*i],speed:y[2*i+1],frequency:fNom*(1+y[2*i+1]),
-        pe,pm:m.pm,emf:m.mag,current:byBranch.get(m.branch).fromCurrent};
+    const byNode=new Map(r.buses.map(b=>[b.id,b]));
+    const gen=M.map(m=>{
+      const pe=byBranch.get(m.branch).fromPower.re, speed=y[m.off+1];
+      const meas={delta:y[m.off],speed,frequency:fNom*(1+speed),pe,
+        emf:m.dyn?y[m.off+2]:m.mag,vt:c.abs(byNode.get(m.bus).voltage)};
+      return {id:m.id,delta:meas.delta,speed,frequency:meas.frequency,
+        pe,pm:m.pm,emf:meas.emf,current:byBranch.get(m.branch).fromCurrent,vt:meas.vt};
     });
     return {r,gen};
   };
-  const rhs=(_t,y)=>{
-    const {gen}=state(y);
-    return gen.flatMap((g,i)=>[2*Math.PI*fNom*g.speed,
-      (g.pm-g.pe-M[i].D*M[i].rating*g.speed)/(2*M[i].H*M[i].rating)]);
+  // Controllers: states appended after the machine states; derivative and outputs
+  // are evaluated together with the machine equations so that implicit methods
+  // solve network, machines and control at once.
+  const C=[];
+  const ctlIds=new Set();
+  const nMachineStates=y0.length;
+  const gen0=state(y0).gen;
+  for(const k of controllers){
+    if(!k||typeof k.id!=='string'||!k.id||ctlIds.has(k.id))throw new RangeError('Invalid or duplicate RMS controller');
+    ctlIds.add(k.id);
+    const mi=M.findIndex(m=>m.id===k.machine);
+    if(mi<0)throw new RangeError('Controller machine not found: '+k.id);
+    const m=M[mi], g0=gen0[mi], ctl={id:k.id,m,off:y0.length,type:k.type};
+    if(k.type==='avr'){
+      if(!Number.isFinite(k.Ka))throw new RangeError('AVR needs Ka: '+k.id);
+      if(!m.dyn)throw new RangeError('AVR requires machine Tdo: '+k.id);
+      if(m.efdCtl)throw new RangeError('Machine already has a field controller: '+m.id);
+      m.efdCtl=ctl;positive(k.Ta??0.05,'Ta');
+      Object.assign(ctl,{Ka:k.Ka,Ta:k.Ta??0.05,vref:k.vref??g0.vt,efd0:g0.emf,
+        lo:k.efdMin??-Infinity,hi:k.efdMax??Infinity,n:1});
+      ctl.derive=(_t,x,g)=>({dx:[(ctl.efd0+ctl.Ka*(ctl.vref-g.vt)-x[0])/ctl.Ta],efd:Math.min(ctl.hi,Math.max(ctl.lo,x[0]))});
+      y0.push(g0.emf);
+    }else if(k.type==='governor'){
+      if(m.pmCtl)throw new RangeError('Machine already has a speed controller: '+m.id);
+      m.pmCtl=ctl;positive(k.R,'R');positive(k.Tg??0.2,'Tg');
+      Object.assign(ctl,{R:k.R,Tg:k.Tg??0.2,n:1});
+      ctl.derive=(_t,x,g)=>({dx:[(m.pm-m.rating/ctl.R*g.speed-x[0])/ctl.Tg],pm:x[0]});
+      y0.push(m.pm);
+    }else if(k.type==='custom'){
+      if(typeof k.derive!=='function'||typeof k.init!=='function')throw new RangeError('Custom controller needs init and derive: '+k.id);
+      const x0=k.init({...g0,pm:m.pm,efd:g0.emf,time:0});
+      if(!Array.isArray(x0)||!x0.every(Number.isFinite))throw new RangeError('Invalid controller initial state: '+k.id);
+      ctl.n=x0.length;ctl.custom=k;
+      ctl.derive=(t,x,g)=>{
+        const o=k.derive(t,x,{...g,pm:m.pm,efd:g.emf,time:t});
+        if(!o||!Array.isArray(o.dx)||o.dx.length!==x.length||!o.dx.every(Number.isFinite))throw new RangeError('Invalid controller derivative: '+k.id);
+        for(const out of ['efd','pm'])if(o[out]!==undefined){
+          if(!Number.isFinite(o[out]))throw new RangeError('Invalid controller output: '+k.id);
+          if(out==='efd'&&!m.dyn)throw new RangeError('Controller efd needs machine Tdo: '+k.id);
+          const slot=out==='efd'?'efdCtl':'pmCtl';
+          if(m[slot]&&m[slot]!==ctl)throw new RangeError('Machine already has a '+out+' controller: '+m.id);
+          m[slot]=ctl;
+        }
+        return o;
+      };
+      y0.push(...x0);
+    }else throw new RangeError('Unknown RMS controller type: '+k.type);
+    C.push(ctl);
+  }
+  const rhsFull=(t,y)=>{
+    const {gen}=state(y),out=new Map(),dyC=[];
+    for(const ctl of C){
+      const x=y.slice(ctl.off,ctl.off+ctl.n),g=gen[M.indexOf(ctl.m)];
+      const o=ctl.derive(t,x,g);out.set(ctl,o);dyC.push(...o.dx);
+    }
+    const dyM=[];
+    M.forEach((m,i)=>{
+      const g=gen[i],pmOut=m.pmCtl&&out.get(m.pmCtl)?.pm,pm=pmOut??m.pm;
+      m.pmNow=pm;
+      dyM.push(2*Math.PI*fNom*g.speed,(pm-g.pe-m.D*m.rating*g.speed)/(2*m.H*m.rating));
+      if(m.dyn){const ef=m.efdCtl&&out.get(m.efdCtl)?.efd;m.efdNow=ef??m.mag;dyM.push((m.efdNow-g.emf)/m.Tdo);}
+    });
+    return [...dyM,...dyC];
   };
+  const rhs=rhsFull;
   const first=state(y0);
   const initialResidual=Math.max(...rhs(0,y0).map(Math.abs),
     ...first.r.buses.filter(b=>physical.has(b.id)).map(b=>c.abs(c.sub(b.voltage,byId.get(b.id).voltage))));
@@ -150,7 +215,10 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   };
   const record=(time,y,side)=>{
     const {r,gen}=state(y);
+    rhs(time,y); // refreshes the actual mechanical power and field voltage of this state
+    gen.forEach((g,i)=>{g.pmMech=M[i].pmNow;if(M[i].dyn)g.efd=M[i].efdNow;});
     samples.push({time,side,buses:r.buses.filter(b=>physical.has(b.id)).map(b=>({id:b.id,voltage:b.voltage})),
+      controllers:C.map(k=>({id:k.id,machine:k.m.id,states:y.slice(k.off,k.off+k.n)})),
       machines:gen,branches:r.branches.filter(b=>branchIds.has(b.id))});
   };
   let t=0,y=y0,at=0;

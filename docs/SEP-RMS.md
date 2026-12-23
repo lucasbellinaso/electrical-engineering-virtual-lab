@@ -49,6 +49,23 @@ próximo evento (amostras antes/depois como no ode45). `stats.newtonIterations` 
 Limitação: Jacobiano numérico denso e sem controle de erro/passo adaptativo; é o ponto de partida para
 estados dinâmicos adicionais (AVR, governador) e redes maiores.
 
+## Controladores (AVR, regulador de velocidade e blocos próprios)
+`controllers:[{id,type,machine,...}]` acrescenta estados ao vetor integrado. Rede, máquinas e controle
+são resolvidos juntos em cada derivada; no Tustin o Newton resolve tudo no mesmo passo. Medidas entregues
+ao controlador (`g`): `vt` (|V| da barra da máquina, pu), `pe`, `speed` (Δω), `delta`, `frequency`, `emf`, `pm`, `time`.
+Comandos: `efd` (tensão de campo, pu de E′) e `pm` (potência mecânica, pu do sistema).
+- Máquina com `Tdo` (s) passa a ter E′ dinâmico: T′do·dE′/dt = Efd − E′ (modelo simplificado de fluxo
+  constante, sem saliência nem saturação). Sem `Tdo`, |E| segue constante e não aceita AVR.
+- `avr`: `{Ka,Ta=0.05,vref=Vt0,efdMin,efdMax}`; Ta·dx/dt = Efd0 + Ka(vref − vt) − x, Efd = limitação de x.
+- `governor`: `{R,Tg=0.2}` (R em pu de velocidade por pu de potência da máquina); Tg·dPm/dt = Pref − (rating/R)Δω − Pm.
+  O evento `mechanicalPower` muda a referência Pref.
+- `custom`: `{init(meas)->x0[], derive(t,x,meas)->{dx,efd?,pm?}}`, a base para blocos desenhados.
+Cada máquina aceita no máximo um controlador de campo e um de velocidade. Inicialização: referências
+tomadas do fluxo (Vref = Vt0, Efd0 = E′0, Pref = Pm0), sem transitório. As amostras trazem `controllers[]`
+(estados), `vt`, `efd` e `pmMech` (potência mecânica efetiva; `pm` é a referência).
+Limitações: limitadores geram descontinuidade (o ode45 encolhe o passo e o Tustin perde ordem naquele
+instante); blocos amostrados e laços algébricos entre controlador e rede ainda não são tratados.
+
 ## Validação e limites
 `node --test tests/sep-rms.test.mjs`: o trapezoidal é comparado ao ode45 de tolerância apertada
 (erro de δ < 1e-4 com h=1 ms; razão ≥ 8 ao quadruplicar o passo, ordem 2). Equilíbrio sem perturbação, abertura de linha com aceleração de rotor
