@@ -1,4 +1,5 @@
 // Inline text of a lesson as Markdown, and back to the nodes of the native format.
+// An Internet address is a link by itself: http://, https:// or www.
 // Marks: **strong**, *em*, ++u++, ~~s~~, `code`, $inline math$, $$display math$$, [text](address), ~sub~, ^sup^.
 // [@id] is a numbered reference, and $$display math$$ {#id} a numbered equation; with {#id -} it has the id and no number.
 // [text]{font=georgia size=28} is a text with its own font, size or both. A new line is a br. Between two marks that would be read as another one, \| separates them: **a**\|*b*.
@@ -19,6 +20,43 @@ const ADDRESS = /^(?:https?:\/\/[^\s]+|#[a-z][a-z0-9-]*)$/i;
 const REFERENCE = /^\[@([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\]/;
 const NUMBER = /^ ?\{#([a-z][a-z0-9]*(?:-[a-z0-9]+)*)( -)?\}/;
 const node = (tag, children, attrs = {}) => ({ tag, attrs, children });
+
+// An address is not the end of a word nor part of an e-mail.
+const BARE = /(?<![\p{L}\p{N}@/.])(?:https?:\/\/|www\.)[^\s<>"]+/iuy;
+const hrefOf = address => /^www\./i.test(address) ? `https://${address}` : address;
+
+/** The address that starts at `at`, without the punctuation and the signs of a mark that follow it: { text, href }, or null. */
+function addressAt(source, at) {
+  BARE.lastIndex = at;
+  let text = BARE.exec(source)?.[0];
+  if (!text) return null;
+  const count = sign => text.split(sign).length - 1;
+  while (/[.,;:!?'*~^\]}|\\]$|\+\+$/.test(text) || (text.endsWith(')') && count(')') > count('('))) text = text.slice(0, -1);
+  const href = hrefOf(text);
+  return /^(?:https?:\/\/|www\.)[\p{L}\p{N}[]/iu.test(text) && URL.canParse(href) ? { text, href } : null;
+}
+
+/** A link that shows its own address, which is written and edited as plain text. */
+export const isLectureBareLink = ({ tag, attrs, children }) => tag === 'a' && children.length === 1 && typeof children[0] === 'string'
+  && hrefOf(children[0]) === attrs.href && addressAt(children[0], 0)?.text === children[0];
+
+/** The inline nodes with a link over each address written in them. Links, code and equations stay as they are. */
+export function linkLectureAddresses(children) {
+  return children.flatMap(child => {
+    if (typeof child !== 'string') return ['a', 'code'].includes(child.tag) || !child.children.length ? [child] : [{ ...child, children: linkLectureAddresses(child.children) }];
+    const result = [];
+    let done = 0;
+    for (const { index } of child.matchAll(/https?:\/\/|www\./gi)) {
+      const found = index >= done && addressAt(child, index);
+      if (!found) continue;
+      if (index > done) result.push(child.slice(done, index));
+      result.push(node('a', [found.text], { href: found.href }));
+      done = index + found.text.length;
+    }
+    if (done < child.length) result.push(child.slice(done));
+    return result;
+  });
+}
 
 /** Attributes of the font written after a text, or null. */
 function fontOf(source) {
@@ -96,6 +134,8 @@ export function markdownToInline(source, inLink = false) {
     if (character === '\n') { push(node('br', [])); at++; continue; }
     const raw = lectureLiteral(source, at);
     if (raw) { push(raw.node); at = raw.end; continue; }
+    const address = inLink ? null : addressAt(source, at);
+    if (address) { push(node('a', [address.text], { href: address.href })); at += address.text.length; continue; }
     if (character === '[') {
       const reference = inLink ? null : REFERENCE.exec(source.slice(at, at + 90));
       if (reference) { push(lectureReference(reference[1])); at += reference[0].length; continue; }
@@ -150,6 +190,7 @@ function normalize(children) {
   }
   return result;
 }
+const expectedOf = children => linkLectureAddresses(normalize(children));
 
 /** What follows the signs of an equation that has an id. */
 export const lectureNumberMark = ({ attrs }) => attrs.id ? ` {#${attrs.id}${Object.hasOwn(attrs, 'data-number') ? '' : ' -'}}` : '';
@@ -157,7 +198,10 @@ export const lectureNumberMark = ({ attrs }) => attrs.id ? ` {#${attrs.id}${Obje
 function write(children, escape, separate) {
   // Two equal signs would be read as another mark, $x$ before a digit as a price and $$x$$ before {#id} as a numbered equation.
   const join = (before, after) => separate && /([*~+^$])\n\1|\$\n\d|\$\n[ {]|[\p{L}\p{N}]\n\$/u.test(`${before.at(-1) ?? ''}\n${after[0] ?? ''}`) ? `${before}\\|${after}` : before + after;
-  return children.map(child => {
+  return children.map((child, index) => {
+    // Beside other letters, an address would not be read as one: it keeps the form with the brackets.
+    const [before, after] = [children[index - 1], children[index + 1]];
+    if (isLectureBareLink(child) && (typeof before !== 'string' || /[\s(]$/.test(before)) && (typeof after !== 'string' || /^[\s.,;:!?)]/.test(after))) return child.children[0];
     if (typeof child === 'string') return escape ? child.replace(SPECIAL, '\\$&') : child;
     if (child.tag === 'br') return '\n';
     if (child.tag === 'code') {
@@ -176,11 +220,11 @@ function write(children, escape, separate) {
 /** Returns null when the nodes cannot be written in this subset without loss. */
 export function inlineToMarkdown(children) {
   if (children.some(child => typeof child !== 'string' && !INLINE.has(child.tag))) return null;
-  const expected = normalize(children);
+  const expected = expectedOf(children);
   const wanted = JSON.stringify(expected);
   for (const [escape, separate] of [[false, false], [true, false], [false, true], [true, true]]) {
     const source = write(expected, escape, separate);
-    if (JSON.stringify(normalize(markdownToInline(source))) === wanted) return source;
+    if (JSON.stringify(expectedOf(markdownToInline(source))) === wanted) return source;
   }
   return null;
 }
