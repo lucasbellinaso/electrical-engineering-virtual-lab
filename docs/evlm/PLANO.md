@@ -3,7 +3,7 @@
 Estado: **linguagem aprovada como candidata à versão 1.0** em 19/12/2026 ([README.md](README.md),
 [PROPOSTA-PADRONIZACAO.md](PROPOSTA-PADRONIZACAO.md)); a implementação segue a ordem abaixo, uma PR de cada vez.
 
-Em estudo, ainda sem aprovação: publicação e reprodução de pesquisas ([PESQUISA-REPRODUZIVEL.md](PESQUISA-REPRODUZIVEL.md)), que detalha as etapas 14, 15 e 17.
+Publicação e reprodução de pesquisas: [PESQUISA-REPRODUZIVEL.md](PESQUISA-REPRODUZIVEL.md), que detalha as etapas 14, 15 e 17 e diz o que já foi feito.
 
 Cada PR é pequena, entra sozinha e deixa o FastSim funcionando. Todas rodam `npm test`; as que mexem na página também o teste no
 Chromium. Nenhuma faz merge sozinha.

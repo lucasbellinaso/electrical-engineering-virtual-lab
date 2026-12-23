@@ -1,11 +1,22 @@
 # Pesquisa reproduzível: publicar, abrir por link, proteger e reproduzir
 
-Estado: **plano para revisão; nada daqui está implementado.** Pedido pelo autor em 22/12/2026, em três partes: publicação de modelos EVLM por link,
-proteção do modelo publicado e a mesma infraestrutura no EEVL Scripts.
+Estado em 23/12/2026: **em andamento.** No FastSim já se abre, compartilha e protege um modelo; faltam a versão registrada, os metadados do trabalho, a análise do leitor,
+os experimentos e o EEVL Scripts. Pedido pelo autor em 22/12/2026, em três partes: publicação de modelos EVLM por link, proteção do modelo publicado e a mesma infraestrutura no EEVL Scripts.
+
+**Já implementado** (o uso está na ajuda, e não aqui):
+
+| Etapa | O que faz | PR |
+|---|---|---|
+| R2 | abrir `.evlm` por link com `?model=` e `sha256`: [Abrir por link](../FAST-SIM.md#abrir-por-link) | #670 |
+| R3 | janela **Compartilhar modelo**, com link fixo e textos para README e artigo | #679 |
+| P1, P2 | [Modo protegido](../FAST-SIM.md#modo-protegido), cópia, parâmetros liberados com `open=true`, Restaurar; exemplos protegidos | #690, #699 |
+| P4, em parte | corrente de indutor lida dentro do motor, sem sensor | #734 |
+
+O que falta está na [seção 13](#13-plano-de-implementação).
 
 > Um arquivo, um link e uma pesquisa reproduzível.
 
-**Marcas:** **[Existe]** lido ou executado na `main` `a2b9d76`; **[Adaptar]** existe e precisa de mudança; **[Futuro]** não existe; **[Aprovado]** decisão do
+**Marcas:** **[Existe]** está na `main` (auditoria em `a2b9d76`, atualizada em 23/12/2026); **[Adaptar]** existe e precisa de mudança; **[Futuro]** não existe; **[Aprovado]** decisão do
 autor neste pedido; **[Decisão]** depende do autor (seção 16). Sem marca, é proposta.
 
 Continua as etapas 14, 15 e 17 do [plano da EVLM](PLANO.md) (bibliotecas locais e pacote único, arquivos por link, abrir por link), já descritas na
@@ -13,17 +24,16 @@ Continua as etapas 14, 15 e 17 do [plano da EVLM](PLANO.md) (bibliotecas locais 
 
 ## 1. Resumo executivo
 
-1. **O leitor clica e simula.** `?model=<link>` abre no FastSim um `.evlm` do repositório do pesquisador, sem conta, servidor nem download manual. O leitor de links das
-   bibliotecas `.evlib` já faz quase todo o trabalho.
-2. **O modelo aberto por link vem protegido.** O leitor roda, mede e analisa. Para mudar o circuito, cria uma cópia. A proteção evita acidentes; não
+1. **O leitor clica e simula.** **[Existe]** `?model=<link>` abre no FastSim um `.evlm` do repositório do pesquisador, sem conta, servidor nem download manual.
+2. **O modelo aberto por link vem protegido.** **[Existe]** O leitor roda, mede e analisa. Para mudar o circuito, cria uma cópia. A proteção evita acidentes; não
    esconde o código.
-3. **Medir hoje pode mudar o resultado.** Sondas de tensão não alteram nada, mas a sonda de corrente entra em série e, num exemplo do repositório, mudou
-   sinais em cerca de 2% (seção 2.3). Medição sem interferência exige ler a corrente já calculada pelo motor.
+3. **Medir pode mudar o resultado.** Sondas de tensão não alteram nada, mas a de corrente entra em série e mudou sinais de dois exemplos do repositório, em até 8,3%
+   (seção 2.3). A corrente de indutor já é lida de dentro do motor; as outras são recusadas no modelo protegido.
 4. **Um erro no script final descarta a simulação inteira.** A análise do leitor precisa rodar à parte, depois, com variáveis e figuras próprias.
 5. **O link de artigo fixa duas coisas:** o *commit* do arquivo e a versão do EEVL. A segunda só vale se a versão continuar publicada, e hoje só a versão
    atual está no ar.
 6. **EEVL Scripts usa a mesma base:** link, proteção, metadados e citação. Muda só o que é próprio dele: Workspace, funções e arquivos.
-7. **Ordem:** abrir por link, compartilhar, fixar os ajustes, citar e proteger. Depois dependências, experimentos e comparação.
+7. **Ordem do que falta:** fixar a versão e os ajustes, citar, isolar a análise do leitor e levar a base ao Scripts. Depois dependências, experimentos e comparação.
 
 ![Fluxo do link](../images/pesquisa-reproduzivel/fluxo.svg)
 
@@ -33,8 +43,8 @@ Continua as etapas 14, 15 e 17 do [plano da EVLM](PLANO.md) (bibliotecas locais 
 
 | Tema | Situação | Onde |
 |---|---|---|
-| Ler link: GitHub Raw, Gist, jsDelivr e página do arquivo no GitHub; `#sha256=`; limite de 2 MiB; sem credenciais | **[Existe]** só para `.evlib` | `component-library/link.js` |
-| `?model=<link>` e «Abrir de link» | **[Futuro]**: descritos em [README.md](README.md), sem código | etapa 17 |
+| Ler link: GitHub Raw, Gist, jsDelivr e página do arquivo no GitHub; `#sha256=`; limite de 2 MiB; sem credenciais | **[Existe]** para `.evlib` e `.evlm` | `remote-file.js` |
+| `?model=<link>`, «Abrir de link» e «Compartilhar modelo» | **[Existe]** no FastSim | `ui/open-link-dialog.js`, `ui/share-link-dialog.js` |
 | Abrir modelo em aba nova, sem tocar no projeto atual | **[Existe]** | `openModelText`, `projectTabs` |
 | Abrir não executa scripts; `init` e `post` só rodam ao simular | **[Existe]** | `fastsim/runner.js` |
 | Submodelos dentro do arquivo | **[Existe]** | EVLM |
@@ -48,7 +58,7 @@ Continua as etapas 14, 15 e 17 do [plano da EVLM](PLANO.md) (bibliotecas locais 
 | CSV experimental | **[Existe]**: `from_file` guarda a tabela no modelo, até cerca de 2 MB | `signal-file.js` |
 | Trocar parâmetros sem editar o arquivo | **[Existe]**: AI Connection, Scripts e linha de comando | `evlm/run.js` |
 | Comparar simulações salvas; exportar figura científica | **[Existe]** | `ui/compare-panel.js`, `graphics/scientific-export.js` |
-| Modo protegido, cadeado ou somente leitura | **[Futuro]**: nada encontrado | |
+| Modo protegido, cadeado, cópia e parâmetros liberados | **[Existe]** no FastSim; **[Futuro]** no Spice e no Scripts | `fast-sim/protection.js` |
 | QR Code | **[Futuro]**: não há gerador no repositório | |
 
 ### 2.2 EEVL Scripts
@@ -77,13 +87,16 @@ Duas execuções iguais do mesmo modelo, na mesma máquina, deram resultados id�
 As diferenças são eficazes, relativas ao próprio sinal. A causa é conhecida no código: a corrente da sonda é lida por um amperímetro **em série**, que
 cria um nó e muda a ordem de comutação do motor. Não foi estudado qual das duas respostas está mais próxima da exata.
 
+**Depois da #734**, a sonda num pino de indutor lê a corrente no terminal, já calculada pelo motor. Com uma sonda em cada indutor, todos os sinais ficaram idênticos em `inverter-motor`,
+`buck-submodel`, `rectifier-12-pulse-scr` e `rl-pi`. Os outros componentes continuam como na tabela.
+
 Num Buck síncrono simples, voltímetro, amperímetro em série e sondas deram resultado idêntico. Um circuito simples, portanto, não serve de prova.
 
 Outros três comportamentos confirmados:
 
 - **Script final com erro:** a execução termina em erro e os sinais já calculados não são devolvidos.
 - **Figuras:** `figure(1)` de um segundo script substitui a do primeiro, e `close all` a fecha.
-- **Sonda de fluxo num pino de submodelo** (`X1.vo`) não grava nada e não avisa.
+- **Sonda de fluxo num pino de submodelo** (`X1.vo`) não gravava nada nem avisava. Corrigido na #696.
 
 ### 2.4 Valores omitidos
 
@@ -113,9 +126,9 @@ muda junto, sem erro. Vale para componentes, ajustes numéricos e Região SEP.
 
 | Módulo | Papel | Origem |
 |---|---|---|
-| Leitor de links | origem, conversão, limite, resumo e mensagens | extraído de `component-library/link.js`, que passa a usá-lo |
+| Leitor de links | origem, conversão, limite, resumo e mensagens | **[Existe]**: `remote-file.js` |
 | Origem do documento | de onde veio, *commit*, `sha256`, versão do EEVL | novo, pequeno |
-| Proteção de documento | política por origem, comandos permitidos, adições e restauração | novo, sem regras de circuito |
+| Proteção de documento | política por origem, comandos permitidos, adições e restauração | **[Existe]** no FastSim: `protection.js` e `setGuard` |
 | Citação | mais uma parte no botão atual | `citation.js` |
 | Dependências relativas | resolve caminhos a partir da pasta ou do link | `evlm/files.js` |
 
@@ -134,18 +147,8 @@ Num arquivo, elas só existem numa **cópia editável**, que é um `.evlm` comum
 
 ### 4.3 Onde a proteção atua
 
-O editor tem um ponto por onde passam os comandos do diagrama: `run()` em `assets/js/editor/commands.js`. A política entra ali, e vale para mouse, toque,
-teclado, menus, colar, duplicar e desfazer. **Isso não basta**, porque parte do modelo não está no diagrama:
-
-| Caminho | Situação |
-|---|---|
-| Comandos do diagrama | um ponto só; mais o `replaceState` usado pelo próprio histórico |
-| Scripts, parâmetros, ajustes da simulação, sondas | alterados pela página no objeto do modelo; precisam de uma função única de escrita |
-| Aplicar texto EVLM | troca o modelo inteiro; no modo protegido, o texto é só leitura |
-| Navegar em submodelo | carrega outro documento na mesma pilha; a política vai junto |
-| Atualização de biblioteca, importação e recuperação | passam por carregar modelo; conferem a política antes |
-
-O resultado de cada recusa é o mesmo: nada muda, e uma mensagem oferece criar a cópia.
+**[Existe]** no FastSim. `setGuard`, em `assets/js/editor/commands.js`, recusa todo comando do diagrama, de qualquer origem; o que não passa por comandos (scripts, tabelas, ajustes,
+texto, submodelos) confere o cadeado na página. Detalhes em [Modo protegido](../FAST-SIM.md#modo-protegido). A camada 3 ainda só tem as sondas: o script do leitor é a P3.
 
 ## 5. Exemplos de URLs
 
@@ -159,7 +162,7 @@ Endereço-base: `https://lucasbellinaso.github.io/electrical-engineering-virtual
 | Um experimento **[Futuro]** | `…&experiment=fig5` |
 | EEVL Scripts **[Futuro]** | `experiments/scripts/?script=<link>` |
 
-- **Nome do parâmetro:** o pedido sugere `?url=`. A documentação da EVLM já usa `?model=`. Recomenda-se manter um só, `?model=` (**D1**): o link publicado num artigo não poderá mudar depois.
+- **Nome do parâmetro:** o pedido sugere `?url=`. A documentação da EVLM já usa `?model=`. Ficou um só, `?model=` (**D1**): o link publicado num artigo não poderá mudar depois.
 - **Codificar é obrigatório.** Testado: sem codificação, o navegador corta o endereço em `#sha256=` e a conferência some sem aviso. A janela gera sempre
   o link codificado, e a página **recusa** um `sha256` que apareça fora do lugar.
 - Um link fixo completo tem cerca de 285 caracteres. Cabe num hiperlink ou QR, mas é ruim impresso; daí a forma curta.
@@ -174,7 +177,8 @@ Endereço-base: `https://lucasbellinaso.github.io/electrical-engineering-virtual
 | jsDelivr | liberada | idem | aceita `@commit`; a versão de um ramo pode demorar a atualizar |
 | Zenodo e outros | bloqueada | **desconhecida** | testar antes de liberar; o leitor atual recusa |
 
-O teste de rede não foi feito nesta etapa: o ambiente usado para escrever o plano bloqueou o acesso a esses sites. Ele é o primeiro item da R2.
+**Falta conferir com a rede real.** Os testes automáticos usam respostas simuladas, porque o ambiente de desenvolvimento não alcança esses sites. Antes de publicar um link num artigo, abrir um
+arquivo real de cada origem usada.
 
 ## 6. Exemplos de sintaxe
 
@@ -215,7 +219,7 @@ Campos vazios não aparecem, e o EEVL não completa nem confere a autoria.
 O leitor atual **recusa** linhas desconhecidas no modelo (E102). Um EEVL sem rede e antigo não abriria um arquivo com esses campos, então o leitor
 passa a aceitá-los uma versão antes de a janela Compartilhar gravá-los.
 
-### 6.3 Parâmetros liberados (proposta)
+### 6.3 Parâmetros liberados **[Existe]**
 
 ```
   parameters
@@ -276,7 +280,7 @@ Só o bloco de comentários do começo do arquivo é lido. O texto nunca é exec
 
 ## 7. Fluxos de uso
 
-**Pesquisador**
+**Pesquisador** **[Existe]**
 
 1. Salva `research.evlm` no próprio repositório.
 2. **Arquivo → Compartilhar modelo**, cola o endereço da página do arquivo no GitHub.
@@ -286,7 +290,7 @@ Só o bloco de comentários do começo do arquivo é lido. O texto nunca é exec
 Para a versão fixa, o endereço precisa ter o *commit*. No GitHub, a tecla `y` na página do arquivo troca o ramo pelo *commit*; a janela explica isso. Consultar a API do GitHub
 faria sozinho, mas abre mais um endereço na CSP e tem limite de consultas (**D4**).
 
-**Leitor**
+**Leitor** (abrir, medir e copiar: **[Existe]**; autor, versão e análise própria: R4, V1 e P3)
 
 1. Clica. Vê autor, origem, versão e resumo conferido.
 2. O modelo abre numa aba própria, protegido, sem executar nada.
@@ -311,6 +315,8 @@ Um cadeado pequeno na barra mostra o estado. O projeto próprio pode ser **trava
 
 ### Matriz de permissões
 
+Vale hoje no FastSim, menos as linhas de análise própria e de exportação com identificação, que dependem da P3 e da V1.
+
 | Ação | Protegido | Experimentação | Livre |
 |---|:-:|:-:|:-:|
 | Simular, pausar, parar | ✓ | ✓ | ✓ |
@@ -322,7 +328,7 @@ Um cadeado pequeno na barra mostra o estado. O projeto próprio pode ser **trava
 | Mudar parâmetro com `open=true` | ✗ | ✓ | ✓ |
 | Mudar outro parâmetro ou condição inicial | ✗ | ✗ | ✓ |
 | Mover, girar, inserir, apagar ou ligar peças do original | ✗ | ✗ | ✓ |
-| Mudar ajustes numéricos e tempo de simulação | ✗ | ✗ (**D7**) | ✓ |
+| Mudar ajustes numéricos e tempo de simulação | ✗ | só com `open=true` em `transient(...)` (**D7**) | ✓ |
 | Editar `init`, funções, C, script final original | ✗ | ✗ | ✓ |
 | Apagar medidor ou figura do autor | ✗ | ✗ | ✓ |
 | Editar o texto EVLM ou a netlist | ✗ | ✗ | ✓ |
@@ -344,7 +350,8 @@ experimento pode não ser o publicado. As exportações levam o estado, a origem
 | Grandeza | Como medir | Situação |
 |---|---|---|
 | Tensão, velocidade, temperatura e sinais | sonda no nó | **[Existe]**; sem diferença nos exemplos medidos (tensão) |
-| Corrente de indutor | corrente interna do ramo (`measure=l`) | **[Existe]**; falta o teste de não interferência |
+| Corrente no terminal de um indutor | sonda no pino: o motor já a calcula, com a resistência do enrolamento e a paralela | **[Existe]**; sinais idênticos com e sem a sonda |
+| Corrente só do ramo indutivo | `measure=l`, propriedade do componente. Difere da corrente no terminal quando há resistência paralela | **[Existe]**, só para o autor |
 | Corrente dos demais ramos, torque e fluxo de calor | hoje, sensor em série; proposta: **ler do motor** a corrente do elemento já resolvido | **[Futuro]** |
 | Corrente num trecho de fio com derivação | exige escolher o pino; o fio não tem corrente única | recusar com explicação |
 | Corrente entre nós de impedância nula | pode ser indeterminada | recusar com explicação |
@@ -352,7 +359,7 @@ experimento pode não ser o publicado. As exportações levam o estado, a origem
 | Portas trifásicas e Região SEP | por condutor, com a identidade das PRs #638, #646 e #662 | depende delas |
 | Dentro de submodelo | caminho `X1/L1.p` | **[Existe]**; testado |
 
-Regra: enquanto a leitura direta não existir, a corrente que só o sensor em série mede é recusada no modo protegido, com o motivo e a opção de medir numa cópia. A sonda própria não tem
+Regra: a corrente que só o sensor em série mede é recusada no modo protegido, com o motivo; ela pode ser medida numa cópia. A sonda própria não tem
 saída, então não há como ligá-la ao controle.
 
 ### Script do leitor
@@ -473,8 +480,7 @@ que ela rode no futuro: navegadores mudam.
 
 ## 12. Dependências
 
-- **Bibliotecas:** o leitor de links sai de `component-library/`. Os testes atuais continuam valendo.
-- **Componentes personalizados (PR #665):** se o controlador é escolhido **dentro de um submodelo**, a escolha por instância precisa da correção F1 de lá. No modelo principal, `variants` já funciona.
+- **Componentes personalizados (PR #665):** se o controlador é escolhido **dentro de um submodelo**, a escolha por instância usa a F1 de lá, já feita. No modelo principal, `variants` já funciona.
 - **Região SEP:** as PRs abertas mexem em `app.js`, `submodel.js` e `fastsim-view.js`. Aqui, o código novo fica em módulos próprios. A política em `commands.js` é pequena e aditiva, e precisa de
   regressão no EEVL Spice, que usa o mesmo arquivo.
 - **EEVL Lecture:** consome a mesma política: uma atividade é um modelo protegido com parâmetros liberados.
@@ -483,25 +489,27 @@ que ela rode no futuro: navegadores mudam.
 
 ## 13. Plano de implementação
 
-| PR | Conteúdo | Depende de |
-|---|---|---|
-| **R1** | Este documento | |
-| **R2** | Leitor de links compartilhado; **Abrir de link** e `?model=`; aba própria com a origem; teste real das três origens | |
-| **R3** | **Compartilhar modelo**: validar, versão atual ou fixa, `sha256`, copiar, texto para artigo e README | R2 |
-| **V1** | Versão única do EEVL; «Fixar ajustes»; `tested`; aviso de sorteio sem semente | |
-| **R4** | `authors`, `version`, `license`, `publication`; botão Citar em três partes | V1 |
-| **P1** | Política nos comandos e na escrita do modelo; cadeado; cópia editável; vale para exemplos e links | R2 |
-| **P2** | Parâmetros liberados, restauração e estados | P1 |
-| **P3** | Falha do script final preserva os sinais; análise do leitor isolada | P1 |
-| **P4** | Corrente lida do motor; camada de medições | P1 |
-| **S1** | EEVL Scripts: abrir por link, metadados em `.m`, Citar | R2, R4 |
-| **S2** | EEVL Scripts: proteção, Workspace em duas partes, ações | P1, P3 |
-| **S3** | EEVL Scripts: funções em outros arquivos e subpastas | |
-| **R5** | Dependências relativas iguais por link e por pasta; pacote único | R2 |
-| **R7** | Experimentos, figuras e painel | V1, R4 |
-| **R8** | `match`, dados de referência e comparação | R7 |
-| **R6** | Repositório de versões e diagnóstico de versão ausente | V1 |
-| **E1** | Integridade e regressão dos exemplos oficiais | |
+| PR | Conteúdo | Depende de | Situação |
+|---|---|---|---|
+| **R1** | Este documento | | feito |
+| **R2** | Leitor de links compartilhado; **Abrir de link** e `?model=`; aba própria com a origem; teste real das três origens | | **feito** (#670); falta o teste com a rede real |
+| **R3** | **Compartilhar modelo**: validar, versão atual ou fixa, `sha256`, copiar, texto para artigo e README | R2 | **feito** (#679) |
+| **V1** | Versão única do EEVL; «Fixar ajustes»; `tested`; aviso de sorteio sem semente | | falta |
+| **R4** | `authors`, `version`, `license`, `publication`; botão Citar em três partes | V1 | falta |
+| **P1** | Política nos comandos e na escrita do modelo; cadeado; cópia editável; vale para exemplos e links | R2 | **feito** (#690) |
+| **P2** | Parâmetros liberados, restauração e estados | P1 | **feito** (#690, #699); faltam os estados exibidos da seção 7 |
+| **P3** | Falha do script final preserva os sinais; análise do leitor isolada | P1 | falta |
+| **P4** | Corrente lida do motor; camada de medições | P1 | **em parte** (#734): só indutor. Faltam os outros componentes e o indutor trifásico |
+| **S1** | EEVL Scripts: abrir por link, metadados em `.m`, Citar | R2, R4 | falta |
+| **S2** | EEVL Scripts: proteção, Workspace em duas partes, ações | P1, P3 | falta |
+| **S3** | EEVL Scripts: funções em outros arquivos e subpastas | | falta |
+| **R5** | Dependências relativas iguais por link e por pasta; pacote único | R2 | falta |
+| **R7** | Experimentos, figuras e painel | V1, R4 | falta |
+| **R8** | `match`, dados de referência e comparação | R7 | falta |
+| **R6** | Repositório de versões e diagnóstico de versão ausente | V1 | falta |
+| **E1** | Integridade e regressão dos exemplos oficiais | | falta |
+
+**Próxima: V1**, depois R4. P3 e S3 não dependem delas e podem andar em paralelo.
 
 **Mudanças na ordem pedida.** O versionamento foi dividido. **V1 vem antes** porque um link publicado com valores omitidos não tem conserto depois. A publicação de versões antigas (**R6**)
 vai para o fim, pois só faz diferença quando existir a segunda versão científica. **P1 vem cedo**: sem ela, o modelo aberto por link é uma cópia livre, útil, mas fácil de estragar.
@@ -570,10 +578,10 @@ O [MRAC Design](../MRAC-DESIGN.md) já existe no EEVL e deve ser a base do contr
 
 | | Decisão | Recomendação |
 |---|---|---|
-| **D1** | `?model=` ou `?url=` | `?model=`, já documentado |
+| **D1** | `?model=` ou `?url=` | **Feito:** `?model=` |
 | **D2** | Campos `publication`, `tested`, `person(...)` | como em 6.2 |
 | **D3** | Permissão por `open=true` no parâmetro | **Decidido (22/12/2026): sim.** O leitor muda só o que o autor liberar |
-| **D4** | Buscar o *commit* pela API do GitHub | não na primeira versão; instruir a tecla `y` |
+| **D4** | Buscar o *commit* pela API do GitHub | **Feito sem a API:** a janela explica a tecla `y` |
 | **D5** | Qual número identifica a versão do EEVL | a *tag* do Release |
 | **D6** | Onde publicar versões antigas | repositório separado, só marcos |
 | **D7** | O leitor pode mudar o tempo de simulação no modo Experimentação? | **Decidido: só se o autor liberar**, com `open=true` em `transient(...)` |
@@ -583,4 +591,4 @@ O [MRAC Design](../MRAC-DESIGN.md) já existe no EEVL e deve ser a base do contr
 | **D11** | Zenodo como origem | testar antes; não prometer |
 | **D12** | Prefixo dos metadados em `.m` | `% @` |
 
-Aprovado o plano, a primeira PR de código seria a **R2**, útil sozinha.
+**Em aberto:** D2, D5, D6, D10, D11 e D12. A V1 precisa da D2 (`tested`) e da D5.
