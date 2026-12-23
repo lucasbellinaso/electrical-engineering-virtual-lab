@@ -282,7 +282,8 @@ try {
   for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, await center(cell));
   assert.equal(await ev(`document.querySelector('${cell}').hasAttribute('data-cell-selected')`), true);
   for (const count of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, await center(cell), 0, count);
-  assert.equal(await ev("document.querySelector('.inline-edit').hidden"), false);
+  // A cell is edited formatted on the slide.
+  assert.equal(await ev("document.querySelector('.rich-layer').hidden"), false);
   await press('Escape', 27);
   assert.deepEqual(await history(), [true, true]);
   // Dragging from a cell moves the table and does not select the cell.
