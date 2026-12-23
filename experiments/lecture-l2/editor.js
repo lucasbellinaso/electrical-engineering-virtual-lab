@@ -631,6 +631,7 @@ function inspector() {
     grid.append(field);
   }
   panel.append(grid);
+  if (object.id !== TITLE) panel.append(orderTools());
   if (object.group) panel.append(groupTools(), makeElement('p', 'hint', label('group-member-hint')));
   panel.append(removeButton());
 }
@@ -660,6 +661,25 @@ function groupTools() {
   return actions;
 }
 
+/** The order in depth, as in the menu of the right button. */
+function orderTools() {
+  const actions = makeElement('div', 'text-tools order-tools');
+  actions.setAttribute('role', 'group');
+  actions.setAttribute('aria-label', label('layer'));
+  for (const where of ['front', 'forward', 'backward', 'back']) {
+    const button = makeElement('button');
+    button.type = 'button';
+    button.dataset.order = where;
+    button.disabled = !newLayers(where);
+    button.title = label(`menu-${where}`);
+    button.setAttribute('aria-label', button.title);
+    button.append(strokeIcon(`layer-${where}`, { className: 'tool-icon' }));
+    button.addEventListener('click', () => arrange(where));
+    actions.append(button);
+  }
+  return actions;
+}
+
 /** Properties of several objects: what applies to them together. */
 function severalPanel(panel) {
   const whole = lectureGroupOf(currentSlide().objects, objectIds);
@@ -677,7 +697,7 @@ function severalPanel(panel) {
     });
     grid.append(field);
   }
-  panel.append(grid, removeButton());
+  panel.append(grid, orderTools(), removeButton());
 }
 
 /** Why the selection cannot become a group, or null: a key of the messages. */

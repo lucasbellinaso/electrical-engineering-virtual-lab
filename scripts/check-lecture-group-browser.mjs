@@ -229,6 +229,8 @@ try {
   await menuAt(at(A)); await choose('center-x');
   assert.deepEqual(await boxes(A, B), ['287 62 100 60', '487 62 100 60']);
   // Depth: the group passes to the front together.
+  // The same order is in the panel, with one button for each step.
+  assert.equal(await ev("[...document.querySelectorAll('#object-properties [data-order]')].map(x => x.dataset.order).join()"), 'front,forward,backward,back');
   await menuAt(at(A)); await choose('front');
   const layers = await ev(`['${A}', '${B}', '${C}'].map(id => Number(document.querySelector('[data-object="' + id + '"]').style.zIndex))`);
   assert.ok(layers[0] > layers[2] && layers[1] >= layers[0], layers.join());

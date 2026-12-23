@@ -4,7 +4,7 @@ import { bindContextMenu, openContextMenu } from '../../assets/js/ui/figures/con
 
 const SEPARATOR = { separator: true };
 /** The same drawings as in the menu of the Canvas. */
-const ICONS = { copy: 'copy', paste: 'paste', duplicate: 'duplicate', delete: 'clear', group: 'group', ungroup: 'ungroup', front: 'layer-front', back: 'layer-back' };
+const ICONS = { copy: 'copy', paste: 'paste', duplicate: 'duplicate', delete: 'clear', group: 'group', ungroup: 'ungroup', front: 'layer-front', forward: 'layer-forward', backward: 'layer-backward', back: 'layer-back' };
 const EDITING = '.inline-edit, .rich-layer, .rich-bar';
 
 /**
