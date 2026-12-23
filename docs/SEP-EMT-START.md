@@ -30,7 +30,9 @@ Uma falta ou manobra com instante marcado age normalmente depois da partida.
 A simulação roda como sem a opção, e o motivo aparece em Avisos:
 
 - fontes de frequências diferentes, ou nenhuma fonte senoidal;
-- fonte, torque ou chave comandada por sinal que varia no tempo;
+- fonte ou torque comandado por sinal que varia no tempo;
+- chave cujo comando muda no ciclo, ou não dá para garantir que fica parado. Uma tensão ou corrente medida entra com os extremos exatos, `média ± amplitude`, e ganho, soma, módulo, comparação e lógica têm regra própria; outro bloco no caminho só serve com entradas constantes;
+- máquina síncrona com ondulação na corrente de campo, ou máquina com corrente contínua no estator;
 - carga de potência constante com ângulo externo;
 - diodo ou tiristor que conduz, IGBT, MOSFET, gerador fotovoltaico;
 - elemento não linear que sai do trecho inicial da curva durante o ciclo, como um núcleo que satura;

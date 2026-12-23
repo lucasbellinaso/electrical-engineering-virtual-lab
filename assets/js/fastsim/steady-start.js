@@ -12,7 +12,7 @@ import { csolve } from '../core/cmatrix.js';
 import { BLOCKS } from './blocks.js';
 import { phasorMachine } from './sep-machine.js';
 
-const ZERO = c.make(), A1 = c.fromPolar(1, 2 * Math.PI / 3), A2 = c.conj(A1), TAU = 2 * Math.PI, INSTANTS = 32;
+const ZERO = c.make(), A1 = c.fromPolar(1, 2 * Math.PI / 3), A2 = c.conj(A1), TAU = 2 * Math.PI;
 const refuse = (reason) => { throw Object.assign(new Error(reason), { steadyStart: true }); };
 const at = (X, angle) => X.re * Math.cos(angle) - X.im * Math.sin(angle);   // Re(X·e^{jθ})
 /** Fasores de pico das sequências positiva e negativa de um trio. */
@@ -172,12 +172,17 @@ function operatingPoint({ plan, sigs, inst, motors, sw, devices }) {
     for (let k = 0; k < nu; k++) { const g = D[o][k]; if (g) v = c.add(v, c.scale(input[k], g)); }
     return { v, d: ydc(o) };
   });
-  const wave = ({ v, d }) => Float64Array.from({ length: INSTANTS }, (_, n) => at(v, TAU * n / INSTANTS) + d);
-  const trace = commands({ producer, inst, sigs, sensor: (g) => (outOf.has(g) ? wave(all[outOf.get(g)]) : null) });
+  const trace = commands({ producer, inst, sigs, sensor: (g) => (outOf.has(g) ? all[outOf.get(g)] : null) });
   E.swSig.forEach((g, k) => {
-    const y = g === undefined ? null : trace(g);
-    if (g !== undefined && (!y || y.some((v) => (v > 0.5) !== (sw[k] === 1) !== !!E.swInv?.[k]))) refuse(`o comando de ${E.net.switchIds[k]} varia no tempo`);
+    if (g === undefined) return;
+    const on = above(range(trace(g)), 0.5);
+    if (on === null || on !== (sw[k] === 1) !== !!E.swInv?.[k]) refuse(`o comando de ${E.net.switchIds[k]} varia no tempo, ou não dá para garantir que fica parado`);
   });
+  for (const k of machines) {   // o equilíbrio dos rotores é o da fundamental no estator com corrente de campo constante
+    const small = 1e-6 * Vtop, P = k.motor.params;
+    if (k.motor.hasField && w * Math.abs(P.field.Maf) * c.abs(all[k.mo.m.iOut[3]].v) > small) refuse(`${k.mo.m.id}: a corrente de campo tem parcela alternada`);
+    if (k.currents.some((o) => w * (k.motor.Leq ?? k.motor.L0) * Math.abs(all[o].d) > small)) refuse(`${k.mo.m.id}: há corrente contínua no estator`);
+  }
   for (const g of E.net.initialSegments) {
     const swing = g.state < 0 ? Infinity : c.abs(state[g.state]), mid = g.state < 0 ? 0 : xdc[g.state];
     if (mid - swing < g.lo || mid + swing > g.hi) refuse(`${g.id}: o elemento não linear sai do trecho inicial da curva durante o ciclo`);
@@ -246,32 +251,74 @@ function operatingPoint({ plan, sigs, inst, motors, sw, devices }) {
 }
 const name = (id) => String(id).replace(/^__cplcore_/, '');
 
+/** Faixa [mínimo, máximo] de um valor de `commands` ao longo do ciclo; null se não há limite conhecido. */
+function range(x) {
+  if (!x || x.lo !== undefined) return x;
+  const a = c.abs(x.v), [lo, hi] = [x.d - a, x.d + a];
+  return x.abs ? { lo: lo > 0 ? lo : hi < 0 ? -hi : 0, hi: Math.max(-lo, hi) } : { lo, hi };
+}
+/** `x > level` em todo o ciclo: true, false ou null (muda, ou passa rente demais para decidir). */
+function above(x, level) {
+  if (!x) return null;
+  const tol = x.lo === x.hi ? 0 : 1e-9 * Math.max(Math.abs(x.lo), Math.abs(x.hi), Math.abs(level));
+  return x.lo > level + tol ? true : x.hi <= level - tol ? false : null;
+}
 /**
- * Comando de uma chave ao longo do ciclo, com as medidas já em regime: função `sinal -> amostras em INSTANTS pontos`, ou null se não dá para saber. Os blocos sem memória são os do próprio motor; um
- * atraso só tem regime com a entrada parada, e num laço vale o seu valor inicial, conferido depois.
+ * Comando de uma chave ao longo do ciclo, com as medidas já em regime: função `sinal -> valor`, ou null se não dá para saber. O valor é uma onda `{v, d}` (fasor e média; constante com v = 0), o módulo dela
+ * (`abs: true`) ou uma faixa `{lo, hi}`. Ganho, soma, módulo, comparação e lógica têm regra exata ou conservadora; outro bloco sem memória só serve com entradas constantes. Um atraso só tem regime com a
+ * entrada parada, e num laço vale o seu valor inicial, conferido depois.
  */
 function commands({ producer, inst, sigs, sensor }) {
-  const nodes = new Map(inst.map((i) => [i.pb, i])), flat = (v) => new Float64Array(INSTANTS).fill(v), open = new Map();
+  const nodes = new Map(inst.map((i) => [i.pb, i])), flat = (d) => ({ v: ZERO, d }), open = new Map(), EITHER = { lo: 0, hi: 1 };
+  const value = (x) => { const r = range(x); return r && r.lo === r.hi ? r.lo : null; };   // só de um valor constante
+  const scaled = (x, k) => { if (x.lo === undefined && (!x.abs || k >= 0)) return { ...x, v: c.scale(x.v, k), d: x.d * k }; const r = range(x); return k < 0 ? { lo: k * r.hi, hi: k * r.lo } : { lo: k * r.lo, hi: k * r.hi }; };
+  const total = (list) => (list.every((x) => x.lo === undefined && !x.abs) ? list.reduce((t, x) => ({ v: c.add(t.v, x.v), d: t.d + x.d })) : list.map(range).reduce((t, x) => ({ lo: t.lo + x.lo, hi: t.hi + x.hi })));
+  /** Módulos de duas ondas proporcionais (tensão e corrente de uma resistência): os zeros coincidem, e a comparação que admite a igualdade vale o ciclo todo. */
+  const moduli = (op, x, y) => {
+    const X = c.abs(x.v) + Math.abs(x.d), Y = c.abs(y.v) + Math.abs(y.d);
+    if (!x.abs || !y.abs || !(X > 0) || !(Y > 0)) return null;
+    const same = (s) => c.abs(c.sub(c.scale(x.v, 1 / X), c.scale(y.v, s / Y))) + Math.abs(x.d / X - s * y.d / Y) < 1e-9;
+    if (!same(1) && !same(-1)) return null;
+    return X <= Y ? { '>': 0, '<=': 1 }[op] ?? null : { '<': 0, '>=': 1 }[op] ?? null;
+  };
+  const compare = (op, x, y) => {
+    if (!x || !y) return null;
+    const known = moduli(op, x, y); if (known !== null) return known;
+    const strict = op === '>' || op === '<', diff = op === '>' || op === '<=' ? total([x, scaled(y, -1)]) : total([y, scaled(x, -1)]), r = above(range(diff), 0);   // > e ≤ olham x − y > 0; < e ≥, y − x > 0
+    return r === null ? null : Number(r === strict);
+  };
   const trace = (sig) => {
     const b = producer.get(sig), measured = sensor(sig);
     if (measured) return measured;
-    if (!b || sigs[sig].length !== 1 && !BLOCKS[b.type].pure) return null;
+    if (!b || sigs[sig].length !== 1) return null;
     if (b.type === 'constant' || b.type === 'step') return flat(sigs[sig][0]);
     if (['delay', 'delayn', 'gatedelay'].includes(b.type)) {
       if (open.has(b)) { open.set(b, true); return flat(sigs[sig][0]); }
       open.set(b, false);
-      const u = trace(b.inSig[0]), looped = open.get(b), i = nodes.get(b);
+      const u = value(trace(b.inSig[0])), looped = open.get(b), i = nodes.get(b);
       open.delete(b);
-      if (!u || u.some((v) => v !== u[0])) return null;
-      const y = b.type === 'gatedelay' ? Number((u[0] > 0.5) !== i.state.inv) : u[0];
+      if (u === null) return null;
+      const y = b.type === 'gatedelay' ? Number((u > 0.5) !== i.state.inv) : u;
       return looped && y !== sigs[sig][0] ? null : flat(y);
     }
     if (!BLOCKS[b.type].pure || !b.inSig.length) return null;
-    const i = nodes.get(b), u = b.inSig.map((g) => (sigs[g].length === 1 ? trace(g) : settled(g, producer) ? sigs[g] : null));
-    if (u.some((v) => !v)) return null;
-    const outs = i.outs.map((y) => new Float64Array(y.length)), at = b.outSig.indexOf(sig);
-    if (outs[at].length !== 1) return null;
-    return Float64Array.from({ length: INSTANTS }, (_, n) => { i.B.output(i.state, u.map((v, k) => (sigs[b.inSig[k]].length === 1 ? Float64Array.of(v[n]) : v)), outs, { t: 0, k: 0, dry: true }); return outs[at][0]; });
+    const i = nodes.get(b), scalar = b.inSig.every((g) => sigs[g].length === 1), u = scalar ? b.inSig.map(trace) : [];
+    const run = (ins) => { const outs = i.outs.map((y) => new Float64Array(y.length)); i.B.output(i.state, ins, outs, { t: 0, k: 0, dry: true }); return outs[b.outSig.indexOf(sig)][0]; };
+    if (scalar && u.every((x) => value(x) !== null)) return flat(run(u.map((x) => Float64Array.of(value(x)))));
+    if (b.inSig.every((g) => settled(g, producer))) return flat(run(b.inSig.map((g) => sigs[g])));
+    if (!scalar) return null;
+    if (b.type === 'logic' || b.type === 'not') {   // vale se a saída é a mesma para os dois estados de cada entrada indefinida
+      const states = u.map((x) => { const r = range(x); return !r || r.lo <= 0 && r.hi >= 0 && r.lo !== r.hi ? [0, 1] : [Number(r.lo !== 0)]; });
+      if (states.filter((x) => x.length > 1).length > 8) return EITHER;
+      const seen = new Set(states.reduce((all, x) => all.flatMap((head) => x.map((v) => [...head, v])), [[]]).map((x) => run(x.map((v) => Float64Array.of(v)))));
+      return seen.size === 1 ? flat([...seen][0]) : EITHER;
+    }
+    if (b.type === 'compare') { const r = compare(b.params.op ?? '>', ...u); return r === null ? EITHER : flat(r); }
+    if (u.some((x) => !x)) return null;
+    if (b.type === 'gain' && i.state.m === null) return scaled(u[0], i.state.k);
+    if (b.type === 'sum' && u.length === i.state.sg.length) return total(u.map((x, k) => scaled(x, i.state.sg[k])));
+    if (b.type === 'mathfn' && b.params.fn === 'abs') return u[0].lo === undefined ? { ...u[0], abs: true } : { lo: u[0].lo > 0 ? u[0].lo : u[0].hi < 0 ? -u[0].hi : 0, hi: Math.max(-u[0].lo, u[0].hi) };
+    return null;
   };
   return trace;
 }
