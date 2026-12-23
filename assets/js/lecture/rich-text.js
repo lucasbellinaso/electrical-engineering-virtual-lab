@@ -4,7 +4,7 @@
 import { LECTURE_FONT_KEYS, readLectureStyle, writeLectureStyle } from './font.js';
 import { isLectureReference, lectureReference } from './numbering.js';
 import {
-  inlineToMarkdown, isLectureInline, isLectureList, isLectureShapeBlocks, isLectureTextBox, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
+  inlineToMarkdown, isLectureBareLink, isLectureInline, isLectureList, isLectureShapeBlocks, isLectureTextBox, LECTURE_INLINE_CONTAINERS, linkLectureAddresses, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
 } from './text.js';
 
 const ORDER = ['strong', 'em', 'u', 's', 'sub', 'sup'];
@@ -27,6 +27,8 @@ export function unitsOfInline(children, marks = []) {
     if (child.tag === 'span') {
       return unitsOfInline(child.children, LECTURE_FONT_KEYS.reduce((list, key) => child.attrs[`data-${key}`] ? withFont(list, key, child.attrs[`data-${key}`]) : list, marks));
     }
+    // Read as text, so that the link follows what is typed over the address.
+    if (isLectureBareLink(child)) return unitsOfInline(child.children, marks);
     const mark = child.tag === 'a' ? LINK + child.attrs.href : child.tag;
     return unitsOfInline(child.children, marks.includes(mark) ? marks : [...marks, mark]);
   });
@@ -98,7 +100,7 @@ function build(units, applied) {
   return result;
 }
 
-export const inlineOfUnits = units => build(closeRawUnits(units).units, []);
+export const inlineOfUnits = units => linkLectureAddresses(build(closeRawUnits(units).units, []));
 
 const aligned = ({ align: _, ...line }, align) => align ? { ...line, align } : line;
 /**
