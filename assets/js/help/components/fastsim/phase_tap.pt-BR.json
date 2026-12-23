@@ -1,0 +1,83 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "phase_tap",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Derivação de fases (início de um ramal)",
+  "summary": "Início de um ramal monofásico ou bifásico: liga as fases escolhidas em phases às de mesmo nome de uma rede trifásica. É uma ligação ideal, sem impedância: os dois lados são a mesma barra. Porta P (ABC) e porta Q (as fases do ramal), ou os pinos a, b, c e a2, b2, c2 no desenho por fase.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a do lado trifásico (condutor A da porta P).",
+      "example": "a=bus.A"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b do lado trifásico (condutor B da porta P).",
+      "example": "b=bus.B"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c do lado trifásico (condutor C da porta P).",
+      "example": "c=bus.C"
+    },
+    {
+      "id": "a2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a do ramal (condutor A da porta Q). Só existe se a fase estiver em phases.",
+      "example": "a2=lat.A"
+    },
+    {
+      "id": "b2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b do ramal (condutor B da porta Q). Só existe se a fase estiver em phases.",
+      "example": "b2=lat.B"
+    },
+    {
+      "id": "c2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c do ramal (condutor C da porta Q). Só existe se a fase estiver em phases.",
+      "example": "c2=lat.C"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "phases": {
+        "text": "Fases do ramal: A, B, C, AB, BC ou AC. Cada condutor mantém o nome, então um ramal da fase B continua com o condutor B.",
+        "example": "A"
+      }
+    },
+    "notes": [
+      "Portas agrupadas só se ligam a portas com as mesmas fases. É por isso que um ramal começa aqui: a barra tem ABC e a linha do ramal tem só as fases dele.",
+      "Depois da derivação, use os mesmos componentes da rede trifásica com o parâmetro phases: linha, chave de 3 ou 4 polos, bancos, carga, falta e transformador. Um componente novo adota as fases ao ser ligado ao ramal.",
+      "No fluxo de potência e no curto-circuito, use a representação ABC ou 012: a sequência positiva não descreve um ramal e é recusada. As tabelas mostram só as fases que existem.",
+      "Na simulação no tempo, cada fase é uma fonte de 0 V entre os dois lados, como na linha de impedância zero.",
+      "Para medir uma fase do ramal, use Separar com o conjunto dele (conductors, por exemplo A) e ligue o voltímetro ao condutor. Modelo e limites: docs/SEP-LATERALS.md."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "busbar",
+    "line",
+    "cpl_ac3",
+    "demux"
+  ],
+  "todo": []
+}

@@ -219,6 +219,10 @@
       "inputMode": {
         "text": "Model input: `inputMode` = electrical (default: ratio, R, L, lm, rpar typed in) or plate (SEP, two windings): `Snom`, `Vn1`, `Vn2` (line voltages), `zpct`, `xr`, `i0pct`, `p0pct` and `fn` generate n, R, L, lm and rpar when edited, and are stored in the electrical fields.",
         "example": "inputMode=plate, Snom=10e6, Vn1=69000, Vn2=13800, zpct=8"
+      },
+      "phases": {
+        "text": "Single-phase units present: ABC (default) or only some of them. Unit A connects phase A to neutral in Y and A to B in Δ (B: B to C; C: C to A); each side has the pins of the phases that those units touch. With A and Δ–Y, the primary is AB and the secondary is A; with AB, Y–Δ is the open-wye–open-delta connection. Snom is the rating of the units present together. The shared core (lm0) applies only with all three.",
+        "example": "A"
       }
     },
     "notes": [
@@ -230,7 +234,8 @@
   "seeAlso": [
     "transformer",
     "vsine",
-    "isine"
+    "isine",
+    "phase_tap"
   ],
   "todo": [
     "Confirm whether Yd and Dy should also be named by clock index (Yd1, Dy11) in the text, after reviewing the convention with the professor.",

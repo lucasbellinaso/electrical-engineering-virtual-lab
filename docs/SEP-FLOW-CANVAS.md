@@ -82,4 +82,4 @@ núcleo acoplado, terciário em Δ e linha não transposta; cargas por fase em Y
 
 ## Limites atuais
 
-Sem ramais monofásicos ou bifásicos como barras, sem PV em ABC e 012, sem despacho de várias fontes numa barra ou controle automático de tap. A matriz é densa.
+Ramais de uma e duas fases: [SEP-LATERALS.md](SEP-LATERALS.md), só em ABC e 012. Sem PV em ABC e 012, sem despacho de várias fontes numa barra ou controle automático de tap. A matriz é densa.

@@ -146,6 +146,10 @@
       "tau": {
         "text": "Time constant of the numerical regularization (s): rpar = L/τ across each inductor and rser = τ/C in each capacitor. 0 = ideal elements.",
         "example": "1e-8"
+      },
+      "phases": {
+        "text": "Phases present: ABC (default) or, on a lateral, AB, BC, AC, A, B or C. Only the pins and the grouped port of those phases exist, with the same names (a phase-B lateral has only b). The matrices keep only the rows and columns of those phases; for the capacitances the absent conductor has zero charge. Changing the phases of a wired part releases the wires of the pins that change; a new part without wires takes the phases of the grouped port it is connected to.",
+        "example": "A"
       }
     },
     "notes": [
@@ -162,7 +166,8 @@
     "equivalent_grid",
     "fault",
     "capacitor3ph",
-    "transformer3ph"
+    "transformer3ph",
+    "phase_tap"
   ],
   "todo": []
 }

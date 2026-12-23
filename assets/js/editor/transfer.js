@@ -30,7 +30,7 @@ function classifySide(state, id, side, moving, destinationOf) {
   // o par vira feixe se o outro componente também vai (ou já está) em `uni` e os três fios chegam aos pinos A, B, C do MESMO lado dele, na mesma ordem
   const peerView = moving.has(peerId) ? destinationOf(peer) : viewOf(peer.params);
   const peerSides = uniSides(peer.type, peer.params);
-  const peerSide = peerSides.find((s) => ends.every((e, k) => e.portId === s.pins[k]));
+  const peerSide = peerSides.find((s) => s.set === side.set && ends.every((e, k) => e.portId === s.pins[k]));
   if (peerSide && peerView === 'uni') {
     // reciprocidade: o outro lado também tem UM fio por fase, e cada um é o mesmo fio que chega aqui. Sem isso (derivação, fio a mais, fase solta) a fusão é unilateral e
     // removeria fios de que o outro lado precisa: o lado fica ambíguo e pede decisão.
@@ -86,7 +86,7 @@ export function planTransfer(state, ids, destino, {keep = null, registry = null}
       if (s.neutral?.pins.length > 1 && !tied(state, registry, c.id, s.neutral.pins)) plan.decisions.push({id: c.id, group: s.group, reason: 'neutral-not-common', options: ['keep-conventional', 'cancel']});
       const r = classifySide(state, c.id, s, moving, destinationOf);
       if (r.kind === 'ambiguous') plan.decisions.push({id: c.id, group: s.group, reason: r.reason, options: ['keep-conventional', 'insert-adapters', 'cancel']});
-      if (r.kind === 'boundary') plan.warnings.push(`${c.id}.${s.group}: fios de fronteira; será inserido um adaptador Agrupar (ABC) por lado`);
+      if (r.kind === 'boundary') plan.warnings.push(`${c.id}.${s.group}: fios de fronteira; será inserido um adaptador Agrupar (${s.set}) por lado`);
       return {group: s.group, ...r};
     });
     plan.items.push({id: c.id, type: c.type, change: 'set-view', from, to: destino, sides});

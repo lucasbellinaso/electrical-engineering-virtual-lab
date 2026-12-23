@@ -86,6 +86,10 @@
       "grounding": {
         "text": "pin: the return of ground faults comes out at pin n (Fn in the one-line view), to be connected to ground (default, older drawings); solid: tied to ground inside, with no pin (a fault inserted in a SEP Region starts this way). The calculation is the same as with the pin connected to ground.",
         "example": "solid"
+      },
+      "phases": {
+        "text": "Phases present: ABC (default) or, on a lateral, AB, BC, AC, A, B or C. Only the pins and the grouped port of those phases exist, with the same names (a phase-B lateral has only b). On a lateral, abc and abcg mean all the phases it has; the other types need the phases they name, and with a single phase the fault needs ground. The vector command has one element per phase present plus the ground one. Changing the phases of a wired part releases the wires of the pins that change; a new part without wires takes the phases of the grouped port it is connected to.",
+        "example": "A"
       }
     },
     "notes": [
@@ -103,7 +107,8 @@
   "seeAlso": [
     "equivalent_grid",
     "switch",
-    "transformer3ph"
+    "transformer3ph",
+    "phase_tap"
   ],
   "todo": []
 }

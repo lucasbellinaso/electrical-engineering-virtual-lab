@@ -9,6 +9,7 @@
  */
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
 import { applyZip } from './zip.js';
+import { isLateral, loadWye, phaseSet } from '../editor/phase-sets.js?v=1.1.183';
 
 /** Fator de potência mínimo aceito (evita tan φ → ∞). */
 export const FP_MIN = 0.01;
@@ -229,8 +230,13 @@ export function dampingConductance(p, V, n) {
 }
 /** Pinos de sinal de entrada do trifásico, de cima para baixo: `theta` (só com `angle` = ext), `P` (extP), `Q` (extQ), `FP` (extFP); os que a forma não usa não existem. */
 export function cplAc3Inputs(p) { return [...(internalAngle(p) ? [] : ['theta']), ...(cplAc3Split(p) ? [] : refInputs(p))]; }   // com uma carga por fase não há controles externos de P, Q e FP: nem pinos
-/** O `cpl_ac3` é formado por três cargas monofásicas? Sim em estrela (conn = 'Y') e no triângulo por fase (`perphase`); o triângulo sem `perphase` é o núcleo trifásico em dq. */
-export const cplAc3Split = (p) => p.conn === 'Y' || on(p.perphase);
+/** O `cpl_ac3` é formado por cargas monofásicas? Sim em estrela (conn = 'Y'), no triângulo por fase (`perphase`) e num ramal (`phases` com uma ou duas fases); o triângulo sem `perphase` é o núcleo trifásico em dq. */
+export const cplAc3Split = (p) => p.conn === 'Y' || on(p.perphase) || isLateral(p);
+/** Cargas monofásicas presentes de um `cpl_ac3` formado por elas: `[sufixo, k, terminal de saída]` com k = fase de entrada e saída 'n' ou a outra fase. Em estrela, uma por fase; em triângulo, as que têm as duas fases. */
+export function loadBranches(p) {
+  const set = phaseSet(p), has = (k) => set.includes('ABC'[k]);
+  return [0, 1, 2].filter((k) => has(k) && (loadWye(p) || has((k + 1) % 3))).map((k) => ['abc'[k], k, loadWye(p) ? 'n' : 'abc'[(k + 1) % 3]]);
+}
 /**
  * Pinos de sinal de entrada do monofásico: `theta`, `amp` (ampsrc = ext), `f` (extF, só com ampsrc = internal, que é onde a frequência é usada), depois P, Q, FP.
  * @param {object} p  parâmetros (`ampsrc`, `extF`, `pqmode`, `extP`, `extQ`, `extFP`)
@@ -252,18 +258,19 @@ const SPLIT = Object.freeze({
 /**
  * `cpl_ac3` com uma carga por fase (Etapa Z2, docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, R4): três cargas monofásicas, entre cada fase e o neutro `n` (conn = 'Y') ou entre
  * fases (triângulo com `perphase`: ab, bc e ca), cada uma um `cpl_ac1_core` com o seu voltímetro, o seu ângulo e a sua fonte de corrente controlada. Sem `perphase` (só em Y),
- * P e Q totais dividem-se por 3; com `perphase`, `Pa/Pb/Pc` e `Qa/Qb/Qc` são as potências das três cargas (em triângulo, ab, bc e ca). `Slim` divide-se por 3 e o ZIP vale em
+ * P e Q totais dividem-se pelas cargas presentes (3, ou menos num ramal: `loadBranches`); com `perphase`, `Pa/Pb/Pc` e `Qa/Qb/Qc` são as potências das três cargas (em triângulo, ab, bc e ca). `Slim` divide-se do mesmo modo e o ZIP vale em
  * cada carga. `V0`, `Vmin` e `Imax` são sempre grandezas de fase (tensão fase–neutro e corrente de linha, de pico): em triângulo o ramo recebe √3·V0, √3·Vmin e Imax/√3, de
  * modo que trocar a ligação de uma carga equilibrada não muda a potência nem os limites. Não há controles externos de P, Q e FP. Devolve null: o componente é substituído.
  */
 function expandSplit(c, tag, net, add) {
   checkRated(c);
-  const p = cplAc3Params(c.params), wye = p.conn === 'Y', perphase = on(p.perphase), ports = c.ports, { ratio, branches } = wye ? SPLIT.Y : SPLIT.delta;
-  const what = wye ? 'a ligação em estrela (conn = Y)' : 'o triângulo por fase (perphase)', back = wye ? 'volte a conn = delta' : 'desligue perphase';
+  const p = cplAc3Params(c.params), wye = loadWye(p), perphase = on(p.perphase), ports = c.ports, there = loadBranches(p), { ratio } = wye ? SPLIT.Y : SPLIT.delta, branches = (wye ? SPLIT.Y : SPLIT.delta).branches.filter(([k]) => there.some(([t]) => t === k));
+  if (!branches.length) throw new Error(`fastsim: ${c.id}: phases inválido (${p.phases})`);
+  const what = isLateral(p) ? 'a carga de um ramal (phases)' : wye ? 'a ligação em estrela (conn = Y)' : 'o triângulo por fase (perphase)', back = isLateral(p) ? 'volte a phases = ABC' : wye ? 'volte a conn = delta' : 'desligue perphase';
   if (refInputs(p).length) throw new Error(`fastsim: ${c.id}: ${what} não aceita controle externo de ${refInputs(p).join(', ')}; ${back}, desligue ${refInputs(p).map((x) => 'ext' + x).join(', ')} e troque de novo (as ligações do componente ficam como estão)`);
-  if (['a', 'b', 'c', ...(wye ? ['n'] : [])].some((k) => ports[k] === undefined)) return c;   // a validação aponta a porta não conectada
+  if (branches.some(([, from, to]) => ports[from] === undefined || ports[to] === undefined)) return c;   // a validação aponta a porta não conectada
   const num = (name) => { const x = Number(p[name] ?? 0); if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: ${name} inválido para ${what} (use um número)`); return x; };
-  const slim = p.Slim === '' || p.Slim === undefined ? 0 : num('Slim') / 3;
+  const slim = p.Slim === '' || p.Slim === undefined ? 0 : num('Slim') / branches.length;
   const scaled = wye ? {} : { Vmin: num('Vmin') * ratio, Imax: num('Imax') / ratio, ...(p.V0 === undefined ? {} : { V0: num('V0') * ratio }) };
   branches.forEach(([k, from, to, off]) => {
     const t = `${tag}_${k}`, th = internalAngle(p) ? undefined : off === 0 ? ports.theta : net(`theta_${k}`);
@@ -272,8 +279,8 @@ function expandSplit(c, tag, net, add) {
       add({ id: `__cplts_${t}`, type: 'sum', params: { signs: '++' }, ports: { u1: ports.theta, u2: net(`off_${k}`), y: th } });
     }
     add({ id: `__cplvm_${t}`, type: 'voltmeter', params: {}, ports: { p: ports[from], n: ports[to], v: net(`v_${k}`) }, recordAs: `${c.id}.v${k}` });
-    const params = { ...p, ...scaled, Slim: String(slim), P: perphase ? num('P' + k) : num('P') / 3, Q: perphase ? num('Q' + k) : num('Q') / 3, ampsrc: 'internal', extP: false, extQ: false, extFP: false, extF: false };
-    for (const x of ['conn', 'perphase', 'Pa', 'Pb', 'Pc', 'Qa', 'Qb', 'Qc', 'pqform', 'view', 'Vn']) delete params[x];
+    const params = { ...p, ...scaled, Slim: String(slim), P: perphase ? num('P' + k) : num('P') / branches.length, Q: perphase ? num('Q' + k) : num('Q') / branches.length, ampsrc: 'internal', extP: false, extQ: false, extFP: false, extF: false };
+    for (const x of ['conn', 'perphase', 'Pa', 'Pb', 'Pc', 'Qa', 'Qb', 'Qc', 'pqform', 'view', 'Vn', 'phases']) delete params[x];
     const G = internalAngle(p) ? dampingConductance(params, Number(params.V0), 1) : 0;
     if (G > 0) { params.Gd = G; add({ id: `__cplgd_${t}`, type: 'resistor', params: { R: 1 / G }, ports: { p: ports[from], n: ports[to] } }); }
     add({ id: `__cplcore_${t}`, type: 'cpl_ac1_core', params, ports: { v: net(`v_${k}`), ...(th === undefined ? {} : { theta: th }), i: net(`i_${k}`) } });
@@ -290,14 +297,16 @@ const safe = (id) => String(id).replace(/[^A-Za-z0-9_]/g, '_');
  * corrente controladas em triângulo. Monofásico: um voltímetro (a, an), o bloco `cpl_ac1_core` e uma fonte de corrente controlada. A corrente responde um passo depois,
  * como toda fonte controlada (`icontrolled`, ganho 1).
  * @param {{components:object[], nets?:object[]}} flat
+ * @param {{params?:Record<string,Record<string,any>>}} [resolved]  valores avaliados dos parâmetros escritos como expressão (compileModel)
  * @returns {object|null} modelo achatado expandido, ou null se não há `cpl_ac3` nem `cpl_ac1`
  */
-export function expandCplAc(flat) {
+export function expandCplAc(flat, resolved = {}) {
   if (!flat.components.some((c) => c.type === 'cpl_ac3' || c.type === 'cpl_ac1')) return null;
   const used = new Set(flat.components.map((c) => c.id)), extra = [];
   const add = (comp) => { if (!used.has(comp.id)) { used.add(comp.id); extra.push(comp); } };
-  const comps = flat.components.map((c) => {
-    if (c.type !== 'cpl_ac3' && c.type !== 'cpl_ac1') return c;
+  const comps = flat.components.map((c0) => {
+    if (c0.type !== 'cpl_ac3' && c0.type !== 'cpl_ac1') return c0;
+    const c = { ...c0, params: { ...c0.params, ...resolved.params?.[c0.id] } };   // the shares per phase and the damping need numbers
     const tag = safe(c.id), net = (n) => `__cpl_${tag}_${n}`, three = c.type === 'cpl_ac3';
     if (three && cplAc3Split(c.params ?? {})) return expandSplit(c, tag, net, add);   // uma carga por fase: estrela com neutro ou triângulo por fase (Etapa Z2)
     if ((three ? ['a', 'b', 'c'] : ['a', 'an']).some((k) => c.ports[k] === undefined)) return c;   // a validação aponta a porta não conectada

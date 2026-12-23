@@ -86,6 +86,10 @@
       "grounding": {
         "text": "pin: o retorno das faltas com terra sai no pino n (Fn no unifilar), a ligar à terra (padrão, desenhos antigos); solid: ligado à terra por dentro, sem pino (a falta inserida numa Região SEP nasce assim). O cálculo é o mesmo do pino ligado à terra.",
         "example": "solid"
+      },
+      "phases": {
+        "text": "Fases presentes: ABC (padrão) ou, num ramal, AB, BC, AC, A, B ou C. Só existem os pinos e a porta agrupada dessas fases, com o mesmo nome (um ramal da fase B tem só b). Num ramal, abc e abcg valem para todas as fases que ele tem; os outros tipos precisam das fases que nomeiam, e com uma fase só a falta precisa de terra. No comando vetorial há um elemento por fase presente mais o da terra. Trocar as fases de um componente já ligado solta os fios dos pinos que mudam; um componente novo, sem fios, adota as fases da porta agrupada a que é ligado.",
+        "example": "A"
       }
     },
     "notes": [
@@ -103,7 +107,8 @@
   "seeAlso": [
     "equivalent_grid",
     "switch",
-    "transformer3ph"
+    "transformer3ph",
+    "phase_tap"
   ],
   "todo": []
 }

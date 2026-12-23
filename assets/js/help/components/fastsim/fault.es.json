@@ -86,6 +86,10 @@
       "grounding": {
         "text": "pin: el retorno de las fallas con tierra sale en el pin n (Fn en el unifilar), que se conecta a tierra (predeterminado, dibujos antiguos); solid: conectado a tierra por dentro, sin pin (la falla insertada en una Región SEP nace así). El cálculo es el mismo que con el pin conectado a tierra.",
         "example": "solid"
+      },
+      "phases": {
+        "text": "Fases presentes: ABC (por defecto) o, en un ramal, AB, BC, AC, A, B o C. Solo existen los pines y el puerto agrupado de esas fases, con el mismo nombre (un ramal de la fase B tiene solo b). En un ramal, abc y abcg valen para todas las fases que tiene; los otros tipos necesitan las fases que nombran, y con una sola fase la falla necesita tierra. En el comando vectorial hay un elemento por fase presente más el de tierra. Cambiar las fases de un componente ya conectado suelta los cables de los pines que cambian; un componente nuevo, sin cables, adopta las fases del puerto agrupado al que se conecta.",
+        "example": "A"
       }
     },
     "notes": [
@@ -103,7 +107,8 @@
   "seeAlso": [
     "equivalent_grid",
     "switch",
-    "transformer3ph"
+    "transformer3ph",
+    "phase_tap"
   ],
   "todo": []
 }

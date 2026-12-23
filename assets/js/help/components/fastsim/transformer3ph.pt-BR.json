@@ -219,6 +219,10 @@
       "inputMode": {
         "text": "Entrada do modelo: `inputMode` = elétricos (padrão: relação, R, L, lm, rpar digitados) ou placa (SEP, dois enrolamentos): `Snom`, `Vn1`, `Vn2` (tensões de linha), `zpct`, `xr`, `i0pct`, `p0pct` e `fn` geram n, R, L, lm e rpar ao editar, e ficam gravados nos campos elétricos.",
         "example": "inputMode=plate, Snom=10e6, Vn1=69000, Vn2=13800, zpct=8"
+      },
+      "phases": {
+        "text": "Unidades monofásicas presentes: ABC (padrão) ou só parte delas. A unidade A liga a fase A ao neutro em Y e A a B em Δ (B: B a C; C: C a A); os pinos de cada lado são os das fases que essas unidades tocam. Com A e Δ–Y, o primário é AB e o secundário é A; com AB, Y–Δ é a ligação estrela aberta–triângulo aberto. Snom é a potência das unidades presentes juntas. O núcleo comum (lm0) só vale com as três.",
+        "example": "A"
       }
     },
     "notes": [
@@ -230,7 +234,8 @@
   "seeAlso": [
     "transformer",
     "vsine",
-    "isine"
+    "isine",
+    "phase_tap"
   ],
   "todo": [
     "Confirmar se Yd e Dy devem ser nomeados também pelo índice horário (Yd1, Dy11) no texto, depois de revisar a convenção com o professor.",

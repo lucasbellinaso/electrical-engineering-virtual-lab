@@ -10,6 +10,7 @@ import {blockSymbol, sequentialSymbol, Q_BAR} from '../block-symbols.js?v=1.1.18
 import {addLabel, rm, nameTex, exprTex, polyTex, displayTex} from './fastsim-tex.js?v=1.1.183';
 import {returnPin} from '../port-profile.js?v=1.1.183';
 import {lineGroundPin, lineHasShunt} from '../line-parameters.js?v=1.1.183';
+import {bankConnection, legTerminals, loadWye, phaseList, phaseSet} from '../phase-sets.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
@@ -101,17 +102,20 @@ function thermalMark(path, text, p, canBeBare = false) {
 export {rateReadoutLines};   // fs and ωs are shown by the inspector under the Ts field (fastsim.js fieldHint), not on the canvas
 /** Switch symbols: leads, blade, command down to the blade (`tip`) or written above, and the contact dots. With poles the same contact repeats every 40 px,
  *  tied to the first one by the dashed mechanical link. */
+/** Oblique ticks of a single-line diagram, one per conductor, from `x` on a lead at y = 20. */
+const conductorTicks = (x, n) => Array.from({length: n}, (_, k) => `M${x + 3 * k} 25L${x + 4 + 3 * k} 15`).join('');
 function contactDrawing({path, add, text, p, spec}, blade, tip, dots, leads) {
   if (p.symbolStyle === 'timed') blade = (p.contact0 ?? 'closed') === 'closed' ? 'M16 20H44' : 'M16 20L42 8';   // a breaker with its own command is drawn in its initial state
-  const uni = spec.ports.some((q) => q.id === 'P'), poles = uni ? (spec.ports.some((q) => q.id === 'Pn') ? 2 : 1) : spec.ports.filter((q) => q.id.startsWith('p')).length || 1;
-  if (uni) path('M5 25L9 15M8 25L12 15M11 25L15 15M46 25L50 15M49 25L53 15M52 25L56 15', {'stroke-width': 1});   // three conductors
+  const uni = spec.ports.some((q) => q.id === 'P'), poles = uni ? (spec.ports.some((q) => q.id === 'Pn') ? [0, 1] : [0]) : spec.ports.filter((q) => /^p\d?$/.test(q.id)).map((q) => Math.max(0, Number(q.id.slice(1)) - 1));   // rows of the poles drawn: a lateral skips the absent phases
+  if (!poles.length) poles.push(0);
+  if (uni) path(conductorTicks(5, phaseList(p).length) + conductorTicks(46, phaseList(p).length), {'stroke-width': 1});   // one per conductor
   const named = p.symbolStyle === 'name', timed = p.symbolStyle === 'timed';
-  path(named || timed ? leads + blade : `${leads}${blade}M30 0V${tip}`);
-  for (let k = 0; k < poles; k++) {
-    if (k) path(leads + blade, {transform: `translate(0 ${40 * k})`});
+  if (!named && !timed) path(`M30 0V${tip + 40 * poles[0]}`);
+  for (const k of poles) {
+    path(leads + blade, k ? {transform: `translate(0 ${40 * k})`} : {});
     for (const [x, y] of dots) add('circle', {...dot([x, y + 40 * k], 2), 'class': 'fs-fill'});
   }
-  if (poles > 1) path(`M30 ${tip}V${tip + 40 * (poles - 1)}`, {'stroke-dasharray': '3 3', 'stroke-width': 1});
+  if (poles.length > 1) path(`M30 ${tip + 40 * poles[0]}V${tip + 40 * poles.at(-1)}`, {'stroke-dasharray': '3 3', 'stroke-width': 1});
   if (named && p.signal) text(String(p.signal).length > 10 ? String(p.signal).slice(0, 9) + '…' : String(p.signal), 30, 3, 10);
 }
 /** Clarke / Park: "from → to" with the axes of the signals (γ / 0 when the zero component is carried), thick leads on the vector pins, the angle from below. */
@@ -151,12 +155,40 @@ function cplInputLabels({text, spec}) {
 /** Symbol of a three-phase R/L/C bank: `glyph(y)` is the path of one element centred on row y. Conventional: three rows (pins a, b, c), the common bus on the right for a shunt bank (neutral n
  *  when grounded) and the pins a2 b2 c2 for a series one; uni: a single row on the grouped port. */
 function bank3Symbol({path, text, p}, glyph) {
-  const series = String(p.role) === 'series', yg = !series && p.connection === 'Yg';
-  if (p.view === 'uni') { path(glyph(50) + (yg ? 'M30 50V100' : '')); text(series ? '3~' : p.connection === 'D' ? 'Δ' : 'Y', 30, 28, 10); return; }
-  path([20, 50, 80].map(glyph).join('') + (series ? '' : p.connection === 'D' ? 'M60 20V80' : `M60 20V80${yg ? 'M60 80V90H30V100' : ''}`));
-  text(series ? '3~' : p.connection === 'D' ? 'Δ' : 'Y', 30, 3, 9);
+  const series = String(p.role) === 'series', conn = bankConnection(p), yg = !series && conn === 'Yg', set = phaseSet(p), rows = phaseList(p).map((k) => 20 + 30 * k), [y0, y1] = [rows[0], rows.at(-1)];
+  const mark = set.length === 1 || (series && set !== 'ABC') ? set : series ? '3~' : conn === 'D' ? 'Δ' : 'Y';   // a lateral names its phases where the three-phase bank says 3~
+  if (p.view === 'uni') { path(glyph(50) + (yg ? 'M30 50V100' : '')); text(mark, 30, 28, 10); return; }
+  if (!series && conn === 'D' && rows.length === 2) path(`${glyph(y0)}M60 ${y0}V${y1}H0`);   // two phases in delta: one element between them
+  else path(rows.map(glyph).join('') + (series ? '' : conn === 'D' ? 'M60 20V80' : `M60 ${y0}V${y1}${yg ? `M60 ${y1}V90H30V100` : ''}`));
+  text(mark, 30, 3, 9);
 }
 // Componentes exclusivos da Região SEP: no perfil unifilar, uma ligação por porta agrupada; no convencional, uma por fase.
+/**
+ * The two windings of the legs present in a transformer with fewer than three units (docs/SEP-LATERALS.md), in the 80×160 box of the three-legged drawing: each coil goes from its phase terminal to the
+ * other phase (delta) or to the neutral bus (star), as the model connects it (`legTerminals`, clock included). Returns the path data and the dots. A lead that crosses another hops over it.
+ */
+function lateralLegs(p) {
+  const Y = [20, 60, 100], legs = phaseList(p), d = [], dots = [], polarity = [];
+  for (const side of [0, 1]) {
+    const X = (x) => (side ? 80 - x : x), sweep = side ? 0 : 1, wires = legs.map((leg) => ({leg, y: Y[leg], t: legTerminals(p, side, leg)}));
+    const lines = [], leads = new Map(), touch = (row, x) => leads.set(row, Math.max(leads.get(row) ?? 0, x));   // vertical wires [x, y0, y1]; how far each phase lead goes in
+    const star = wires.some(({t}) => t[1] === null);
+    for (const {y, t: [m, o, flip]} of wires) {
+      const [top, bottom] = [y - 14, y + 14], own = flip ? bottom : top, far = flip ? top : bottom;
+      d.push(`M${X(26)} ${top}${`a3.5 3.5 0 0 ${sweep} 0 7`.repeat(4)}M${X(16)} ${Y[m]}V${own}H${X(26)}`); touch(m, 16);
+      polarity.push([X(21), own - 4]);
+      if (o === null) d.push(`M${X(26)} ${far}H${X(10)}`);
+      else { const x = Math.abs(Y[o] - y) > 40 ? 6 : 12; d.push(`M${X(26)} ${far}H${X(x)}V${Y[o]}`); lines.push([x, Math.min(far, Y[o]), Math.max(far, Y[o])]); touch(o, x); dots.push([X(x), Y[o]]); }
+    }
+    if (star) { const y0 = Math.min(...wires.map(({y, t}) => (t[2] ? y - 14 : y + 14))); d.push(`M${X(10)} ${y0}V126`); lines.push([10, y0, 126]); }
+    for (const [row, end] of leads) {
+      const hops = lines.filter(([x, a, b]) => x < end && a < Y[row] && Y[row] < b).map(([x]) => x).sort((a, b) => a - b);
+      d.push(`M${X(0)} ${Y[row]}${hops.map((x) => `H${X(x - 3)}a3 3 0 0 ${sweep} ${side ? -6 : 6} 0`).join('')}H${X(end)}`);
+    }
+  }
+  for (const leg of legs) d.push(`M38 ${Y[leg] - 16}V${Y[leg] + 16}M42 ${Y[leg] - 16}V${Y[leg] + 16}`);
+  return {d: d.join(''), dots, polarity};
+}
 const phaseLeads = (spec, x) => spec.ports.filter((q) => q.offset.x === 0 || q.offset.x === spec.W).map(({offset: q}) => `M${q.x} ${q.y}H${q.x === 0 ? x : spec.W - x}`).join('');
 const DRAW = {
   equivalent_grid: ({path, spec, p}) => {   // quadrado hachurado: o sistema externo
@@ -180,6 +212,11 @@ const DRAW = {
     if (p.view === 'uni') { const {y} = spec.ports[0].offset; path(`${phaseLeads(spec, 12)}${pin ? `M50 ${y}V${spec.H}` : ''}`); path(`M12 ${y}H88`, {'stroke-width': 3.5}); return; }
     path(`${phaseLeads(spec, 20)}M20 10H80V90H20Z${pin ? 'M50 90V100' : ''}`);
     text(!lineHasShunt(p) ? 'Z' : 'π', 50, 54, 14);
+  },
+  phase_tap: ({path, add, p}) => {   // the three phases on the left; only those of the lateral go on to the right
+    if (p.view === 'uni') { path('M0 20H40'); path(conductorTicks(4, 3) + conductorTicks(26, phaseList(p).length), {'stroke-width': 1}); add('circle', {...dot([20, 20], 3), class: 'fs-fill'}); return; }
+    path('M20 8H40V92H20Z', {'stroke-dasharray': '4 3', 'stroke-width': 1});
+    path([0, 1, 2].map((k) => `M0 ${20 + 30 * k}H${phaseList(p).includes(k) ? 60 : 24}`).join(''));
   },
   busbar: ({path, spec, W}) => { path(spec.ports.map(({offset: {x, y}}) => `M${x} ${y}V20`).join('')); path(`M8 20H${W - 8}`, {'stroke-width': 6, 'stroke-linecap': 'round', class: 'fs-bus-bar'}); },
   abc2ab: clarkePark('abc', 'ab'), ab2abc: clarkePark('ab', 'abc'), abc2dq: clarkePark('abc', 'dq'), dq2abc: clarkePark('dq', 'abc'), ab2dq: clarkePark('ab', 'dq'), dq2ab: clarkePark('dq', 'ab'),
@@ -270,7 +307,8 @@ const DRAW = {
   // polarity dot at the phase terminal). A star side ties the coil ends to a neutral bus leading to the N / n pin; a delta side joins the end of each coil to the
   // terminal of the next phase (the last one back to the first). A wire that only crosses another hops over it with a small arc; a dot marks a connection.
   // The connection of each side is also drawn below the legs as a small star or triangle.
-  transformer3ph: ({path, add, p}) => {
+  transformer3ph: ({path, add, p, spec}) => {
+    const there = new Set(spec.ports.map((q) => q.id)), leads = (o) => path(Object.entries(o).filter(([id]) => there.has(id)).map(([, d]) => d).join(''));   // leads of the phases present
     // the connection mark of a side (`connIcon`): the star or the upright triangle drawn with the symbol's own strokes, or none
     const mark = (conn, star, delta) => { if (p.connIcon !== 'off') path(conn === 'D' ? delta : star); };
     // neutral of a star side: a lead to the pin (`pin`), a lead ending in the ground symbol (`solid`, Y aterrado) or none (`open`, Y isolado)
@@ -302,9 +340,9 @@ const DRAW = {
       const ring = ([cx, cy]) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
       const edge = (cy, off) => (90 + Math.sqrt(r * r - (cy - off) ** 2)).toFixed(1);   // x where a horizontal lead at height `off` meets a circle of the right column centred at y = cy
       path(`${ring(P)}${ring(S)}${ring(T)}`);
-      path(`M0 40H${P[0] - dx}V${(P[1] - dy).toFixed(2)}M0 70H${P[0] - r + 0}M0 100H${P[0] - dx}V${(P[1] + +dy).toFixed(2)}`);
-      path(`M130 20H${S[0] + dx}V${(S[1] - dy).toFixed(2)}M130 40H${edge(50, 40)}M130 60H${edge(50, 60)}`);
-      path(`M130 80H${edge(90, 80)}M130 100H${edge(90, 100)}M130 120H${T[0] + dx}V${(T[1] + +dy).toFixed(2)}`);
+      leads({A: `M0 40H${P[0] - dx}V${(P[1] - dy).toFixed(2)}`, B: `M0 70H${P[0] - r + 0}`, C: `M0 100H${P[0] - dx}V${(P[1] + +dy).toFixed(2)}`});
+      leads({a: `M130 20H${S[0] + dx}V${(S[1] - dy).toFixed(2)}`, b: `M130 40H${edge(50, 40)}`, c: `M130 60H${edge(50, 60)}`});
+      leads({t1: `M130 80H${edge(90, 80)}`, t2: `M130 100H${edge(90, 100)}`, t3: `M130 120H${T[0] + dx}V${(T[1] + +dy).toFixed(2)}`});
       if (gnd(1) === 'pin') path('M50 91.9V130'); else if (gnd(1) === 'solid') path('M50 91.9V112' + earth(50, 112));
       if (gnd(2) === 'pin') path('M90 28V0'); else if (gnd(2) === 'solid') path('M90 28V14' + earth(90, 14, true));
       if (gnd(3) === 'pin') path('M90 112V130'); else if (gnd(3) === 'solid') path('M90 112V118' + earth(90, 118));
@@ -316,7 +354,8 @@ const DRAW = {
       // two overlapping circles, primary on the left and secondary on the right, with the connection mark inside; the outer phase leads are square elbows, the neutral
       // of a star side goes straight down. (The shared core `lm0` has no mark in this drawing.)
       const r = 22, cy = 50, ring = (cx) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
-      path(`${ring(40)}${ring(80)}M0 20H24V34.9M0 50H18M0 80H24V65.1M120 20H96V34.9M120 50H102M120 80H96V65.1`);
+      path(`${ring(40)}${ring(80)}`);
+      leads({A: 'M0 20H24V34.9', B: 'M0 50H18', C: 'M0 80H24V65.1', a: 'M120 20H96V34.9', b: 'M120 50H102', c: 'M120 80H96V65.1'});
       if (gnd(1) === 'pin') path('M40 72V100'); else if (gnd(1) === 'solid') path('M40 72V82' + earth(40, 82));
       if (gnd(2) === 'pin') path('M80 72V100'); else if (gnd(2) === 'solid') path('M80 72V82' + earth(80, 82));
       const Ystar = (cx) => `M${cx - 6} 42L${cx} 50L${cx + 6} 42M${cx} 50V59`, Dtri = (cx) => `M${cx} 41L${cx + 8} 57H${cx - 8}Z`;   // an upright Δ
@@ -327,7 +366,9 @@ const DRAW = {
     const side1 = p.conn1 !== 'D', side2 = p.conn2 !== 'D', Y = [20, 60, 100];
     const shared = Number(p.lm0) > 0;   // lm0 > 0: the three legs share one core (zero-sequence coupling), drawn as one pair of continuous bars
     const dot = (cx, cy) => add('circle', {cx, cy, r: 2, class: 'fs-fill'});
-    Y.forEach((y, i) => {
+    const few = phaseSet(p) !== 'ABC' ? lateralLegs(p) : null;
+    if (few) { path(few.d); few.dots.forEach(([x, y]) => dot(x, y)); for (const [cx, cy] of few.polarity) add('circle', {cx, cy, r: 1.8, class: 'fs-fill'}); }
+    else Y.forEach((y, i) => {
       const next = Y[(i + 1) % 3], wrap = i === 2;
       // pin leads: the one of phases B and C crosses the neutral bus (star, x = 10 / 70) or the wrap-around wire of the delta (x = 6 / 74)
       const hop1 = i > 0 ? `H${side1 ? 7 : 3}a3 3 0 0 1 6 0H16` : 'H16', hop2 = i > 0 ? `H${side2 ? 73 : 77}a3 3 0 0 0 -6 0H64` : 'H64';
@@ -337,9 +378,9 @@ const DRAW = {
       if (side1) { if (i > 0) dot(10, y + 14); } else dot(wrap ? 6 : 12, next);
       if (side2) { if (i > 0) dot(70, y + 14); } else dot(wrap ? 74 : 68, next);
     });
-    if (shared) path('M38 4V116M42 4V116');
-    if (side1 && gnd(1) === 'pin') path('M10 34V140H0'); else if (side1 && gnd(1) === 'solid') path('M10 34V126' + earth(10, 126));
-    if (side2 && gnd(2) === 'pin') path('M70 34V140H80'); else if (side2 && gnd(2) === 'solid') path('M70 34V126' + earth(70, 126));
+    if (shared && !few) path('M38 4V116M42 4V116');
+    if (side1 && gnd(1) === 'pin') path(`M10 ${few ? 126 : 34}V140H0`); else if (side1 && gnd(1) === 'solid') path((few ? '' : 'M10 34V126') + earth(10, 126));
+    if (side2 && gnd(2) === 'pin') path(`M70 ${few ? 126 : 34}V140H80`); else if (side2 && gnd(2) === 'solid') path((few ? '' : 'M70 34V126') + earth(70, 126));
     mark(p.conn1, star(27), delta(27)); mark(p.conn2, star(53), delta(53));
   },
   mosfet: ({path, text, p}) => {
@@ -364,13 +405,13 @@ const DRAW = {
   // constant-power load / generator (three-phase AC): rectangle with P and 3~; the arrow beside it shows the configured active-power direction (toward = load, away = generator)
   cpl_ac3: ({path, add, text, p, W, H, spec}) => {
     if (p.view === 'uni' && !spec.ports.some((q) => q.kind !== 'bundle' && q.domain !== 'electrical')) {   // carga do unifilar: seta para fora da barra (gerador: para a barra)
-      path(`M20 0V${p.pdir === 'gen' ? 60 : 44}${p.conn === 'Y' ? 'M20 40H40' : ''}`); path(p.pdir === 'gen' ? 'M12 26L20 10L28 26Z' : 'M12 42H28L20 58Z', {fill: 'currentColor'});
+      path(`M20 0V${p.pdir === 'gen' ? 60 : 44}${loadWye(p) ? 'M20 40H40' : ''}`); path(p.pdir === 'gen' ? 'M12 26L20 10L28 26Z' : 'M12 42H28L20 58Z', {fill: 'currentColor'});
       return;
     }
     cplInputLabels({text, spec});
     const cy = H / 2;
     add('rect', {x: 0, y: 10, width: W, height: H - 20, rx: 8, fill: 'none'});   // rounded corners; the terminals a, b, c (right) and the inputs (left) touch the edges
-    text('P', W / 2 + 2, cy - 8, 16); text('3~', W / 2 + 2, cy + 12, 11);
+    text('P', W / 2 + 2, cy - 8, 16); text(`${phaseSet(p).length}~`, W / 2 + 2, cy + 12, 11);
     path(p.pdir === 'gen' ? `M${W / 2 + 26} ${cy + 10}V${cy - 10}M${W / 2 + 23} ${cy - 6}L${W / 2 + 26} ${cy - 10}L${W / 2 + 29} ${cy - 6}` : `M${W / 2 + 26} ${cy - 10}V${cy + 10}M${W / 2 + 23} ${cy + 6}L${W / 2 + 26} ${cy + 10}L${W / 2 + 29} ${cy + 6}`);
   },  // constant-power load / generator (single-phase AC): same rectangle with 1~ and the two terminals a, an
   cpl_ac1: ({path, add, text, p, W, H, spec}) => {

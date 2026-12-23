@@ -40,6 +40,7 @@ const FAST_CEILING = {
   'rectifier-12-pulse.json': { throughBody: 3, uTurns: 2 },   // measured when added (12 diodes, three-winding transformer, GridRouter)
   'rectifier-12-pulse-scr.json': { throughBody: 6, uTurns: 6, crossings: 1 }, // automatic rebuild only, without stored gate labels
   'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
+  'distribution-feeder.evlm': { uTurns: 4 },   // automatic rebuild only; the stored single-line drawing is hand arranged (checked below)
   // auto-layout of the bare netlist (110 blocks, three submodel instances); this test ignores `layout`/`wires`, so the ceiling is the automatic result with the unit symbol of the example (electrical pins on the right), measured with the straight shafts of the auto-layout (no net labels on mechanical nets): 5/4/6/6/0/0, was 9/9/9/9/1/3 with the default pin sides. The hand-arranged stored drawing is checked below.
   'synchronous-generators.evlm': { throughBody: 5, uTurns: 4, crossings: 6, crossingsNearPin: 6 },
 };
@@ -111,8 +112,8 @@ test('FastSim examples (rebuilt from their netlists): legibility ceilings', () =
   }
 });
 
-test('synchronous-generators.evlm: the stored drawing (layout + wires, hand arranged) is clean and is restored exactly, without re-routing', () => {
-  const parsed = parseExample('synchronous-generators.evlm');
+for (const file of ['synchronous-generators.evlm', 'distribution-feeder.evlm']) test(`${file}: the stored drawing (layout + wires, hand arranged) is clean and is restored exactly, without re-routing`, () => {
+  const parsed = parseExample(file);
   assert.ok(parsed.ok && parsed.warnings.length === 0, JSON.stringify([parsed.errors, parsed.warnings]));
   const merged = mergeTextIntoModel(null, parsed);
   assert.deepEqual([merged.mode, merged.layout.placed, merged.layout.netsRouted, merged.layout.labelsAdded, merged.warnings], ['generated', 0, 0, 0, []], 'the stored wires are consistent with the netlist (nothing placed or re-routed)');
@@ -120,7 +121,7 @@ test('synchronous-generators.evlm: the stored drawing (layout + wires, hand arra
   const subs = merged.model.submodels, r = createFastSimRegistry(subs);
   const levels = [['main', merged.model.diagram], ...Object.entries(subs).map(([k, m]) => [k, m.diagram])];
   for (const [name, diagram] of levels) {
-    const state = fromJSON(diagram, r).state;
+    const state = fromJSON({ ...diagram, components: diagram.components.filter((c) => c.type !== 'sep_region') }, r).state;   // the region is the frame around its members, not an obstacle
     const a = analyzeWires(state, r, { bodyOf: (k) => { const b = boxOf(k, sizeOf(k)); return { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }; } });
     assert.deepEqual([a.throughBody, a.uTurns, a.crossings, a.crossingsNearPin, a.pinsOnWire, a.overlaps, a.bodyOverlaps].map((l) => l.length), [0, 0, 0, 0, 0, 0, 0], `${name}: stored drawing`);
     // the shaft chain (machine, speed meter, torque source) and the nets of the shafts are straight, with no net label on them
