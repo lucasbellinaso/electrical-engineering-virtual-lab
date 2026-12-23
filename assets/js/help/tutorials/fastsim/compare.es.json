@@ -59,7 +59,7 @@
       "items": [
         "Todo se guarda solo en la memoria del navegador, separado por pestaña de proyecto. Nada va al archivo del modelo; cerrar la pestaña del navegador borra las ejecuciones.",
         "Cada curva se guarda con como máximo unos 20 000 puntos. Una curva más larga se reduce (diezmado): el tiempo se divide en 10 000 tramos y de cada tramo se conservan la muestra mínima y la máxima, además de la primera y la última muestra de la señal. Se preserva la envolvente (picos y valles); los puntos intermedios no. Las curvas de hasta 20 000 puntos se guardan completas. Pase el cursor sobre el nombre de la ejecución en la lista: la sugerencia muestra la hora, el tamaño y, si hubo reducción, «reducida a ≤20 000 puntos por curva».",
-        "Caben hasta 16 ejecuciones por pestaña de proyecto, sumando como máximo 150 MB. Al superar el límite, se elimina la ejecución más antigua que no sea la referencia ★, con el aviso «Límite alcanzado: eliminada(s) …». Una ejecución que por sí sola supere 150 MB no se guarda.",
+        "Caben hasta 24 ejecuciones por pestaña de proyecto, sumando como máximo 150 MB. Al superar el límite, se elimina la ejecución más antigua que no sea la referencia ★, con el aviso «Límite alcanzado: eliminada(s) …». Una ejecución que por sí sola supere 150 MB no se guarda.",
         "Los nombres automáticos son `Run 1`, `Run 2`…; el título de la lista muestra cuántas ejecuciones hay (por ejemplo 3/8) y cuánta memoria ocupan. **Borrar todas** vacía la lista."
       ]
     },

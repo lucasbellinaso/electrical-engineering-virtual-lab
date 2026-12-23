@@ -201,8 +201,8 @@ class ModelExpander {
     if (Object.keys(tables).length) ir.tables = tables;
     ir.states = Object.fromEntries(calls(this.section(items, 'states')).map((s) => [s.name, formatExpr(s.value.args[0])]));
     const scenarios = calls(this.section(items, 'scenarios')).map((s) => {
-      const values = kwOf(s.value, 'values'), label = kwOf(s.value, 'label'), time = kwOf(s.value, 'tStop'), tStop = time ? scenarioLiteral(time) : undefined;
-      return { name: s.name, label: label?.type === 'string' && label.value.trim() ? label.value : s.name, ...(tStop !== undefined ? { tStop } : {}), ...(kwOf(s.value, 'disabled')?.type === 'list' ? { disabled: kwOf(s.value, 'disabled').rows.flat().map((x) => (x.type === 'string' ? x.value : x.type === 'name' ? x.name : null)).filter(Boolean) } : {}), ...(scenarioLiteral(kwOf(s.value, 'save')) === true ? { save: true } : {}),
+      const values = kwOf(s.value, 'values'), label = kwOf(s.value, 'label'), settings = Object.fromEntries(['tStop', 'dt', 'decimation'].map((k) => [k, kwOf(s.value, k) ? scenarioLiteral(kwOf(s.value, k)) : undefined]).filter(([, v]) => v !== undefined));
+      return { name: s.name, label: label?.type === 'string' && label.value.trim() ? label.value : s.name, ...settings, ...(kwOf(s.value, 'disabled')?.type === 'list' ? { disabled: kwOf(s.value, 'disabled').rows.flat().map((x) => (x.type === 'string' ? x.value : x.type === 'name' ? x.name : null)).filter(Boolean) } : {}), ...(scenarioLiteral(kwOf(s.value, 'save')) === true ? { save: true } : {}),
         values: Object.fromEntries((values?.type === 'map' ? values.entries : []).map((e) => [e.key, scenarioLiteral(e.value)]).filter(([, v]) => v !== undefined)) };
     });
     if (scenarios.length) ir.scenarios = scenarios;

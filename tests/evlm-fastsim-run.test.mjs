@@ -80,7 +80,7 @@ test('a change of numbers only: the last run\'s model with just those numbers, e
     if (!hit) continue;
     const scaled = String(Number(hit[3]) * 1.25 || 0.5);
     let next = doc.text.replace(NUM, `${hit[1]}${hit[2]} = param(${scaled}${hit[4]}`);
-    next = next.replace(/tStop=([\d.eE+-]+)/, (_, t) => `tStop=${Number(t) * 2}`);
+    next = next.replace(/(transient\([^)]*?tStop=)([\d.eE+-]+)/, (_, a, t) => `${a}${Number(t) * 2}`);   // not the one of a scenario
     doc.setText(next);
     const r = prepareDocumentRun({ doc, model: structuredClone(doc.view.model), ...opts, last });
     assert.equal(r.ok, true, p);

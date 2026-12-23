@@ -208,7 +208,7 @@ const fence = (f, pad) => {
 };
 
 /** One scenario: `scenario(label='Sombra', values={G: 50, ctrl: 'pi'}, tStop=0.2)`. */
-export const scenarioCall = (s) => `scenario(label=${quote(String(s.label ?? s.name).replace(/\s*\n\s*/g, ' '))}, values={${Object.entries(s.values ?? {}).map(([k, v]) => `${k}: ${literalText(v)}`).join(', ')}}${s.tStop !== undefined ? `, tStop=${num(s.tStop)}` : ''}${s.disabled?.length ? `, disabled=[${s.disabled.map(quote).join(', ')}]` : ''}${s.save ? ', save=true' : ''})`;
+export const scenarioCall = (s) => `scenario(label=${quote(String(s.label ?? s.name).replace(/\s*\n\s*/g, ' '))}, values={${Object.entries(s.values ?? {}).map(([k, v]) => `${k}: ${literalText(v)}`).join(', ')}}${['tStop', 'dt', 'decimation'].filter((k) => s[k] !== undefined).map((k) => `, ${k}=${num(s[k])}`).join('')}${s.disabled?.length ? `, disabled=[${s.disabled.map(quote).join(', ')}]` : ''}${s.save ? ', save=true' : ''})`;
 /** `eevl(version='1.0.0', date='2026-12-23')`, or '' when nothing was recorded. */
 export const testedCall = (t) => { const args = MODEL_LINES.tested.eevl.kw.filter((k) => typeof t?.[k] === 'string' && t[k]).map((k) => `${k}=${quote(t[k].replace(/\s*\n\s*/g, ' '))}`); return args.length ? `eevl(${args.join(', ')})` : ''; };
 const PROVENANCE_KEYS = MODEL_LINES.provenance.source.kw;

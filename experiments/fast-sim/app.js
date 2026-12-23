@@ -69,7 +69,7 @@ import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
-import {MAX_SCENARIOS, STOP_TIME, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, setSave, snapshot, twin, unfold, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
+import {MAX_SCENARIOS, RUN_SETTINGS, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, setSave, settingsIn, snapshot, twin, unfold, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
 import {createScenarioPanel} from './scenario-panel.js';
 import {runScenarios, workerLimit} from './scenario-runs.js';
 import {EEVL_VERSION, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
@@ -2093,11 +2093,11 @@ function setScenarios(list, said = '', {took = false} = {}) {
 /** Puts the values of a scenario in the model. In a protected model too: the author wrote them. */
 function openScenario(name) {
   const s = scenarioList().find((x) => x.name === name); if (!s || path.length) return false;
-  const {[STOP_TIME]: tStop, ...all} = valuesOf(s), before = currentValues(), parts = Object.entries(all).filter(([k]) => isOff(k)), values = Object.fromEntries(Object.entries(all).filter(([k]) => !isOff(k)));
+  const all = valuesOf(s), settings = settingsIn(all), before = currentValues(), parts = Object.entries(all).filter(([k]) => isOff(k)), values = Object.fromEntries(Object.entries(all).filter(([k]) => !isOff(k) && !(k in RUN_SETTINGS)));
   try { whileLoading(() => setParts(parts.filter(([, off]) => off).map(([k]) => offId(k)), parts.filter(([, off]) => !off).map(([k]) => offId(k)))); }
   catch (e) { say(tr('scn.notOpened', {name: s.label, message: String(e?.message ?? e)})); return false; }
   modelPanel.setValues(values); Object.assign(model.parameters, modelPanel.getTables(model).parameters);
-  if (tStop !== undefined) { model.simulation = {...model.simulation, tStop}; showSimFields(); }
+  if (Object.keys(settings).length) { model.simulation = {...model.simulation, ...settings}; showSimFields(); }
   scnBase = currentValues(); scnLast = name;
   if (changedFrom(before, scnBase).length) { invalidateSimulationResults(); if (!lock) projectTabs.markDirty(); }
   say(tr('scn.opened', {name: s.label})); refreshScenarios();
@@ -2151,9 +2151,9 @@ const scenarioActions = {
 };
 /** The model of one scenario: the text as it is, compiled with the values of the scenario as a run with other parameters is (`whole`: the open model, for a tab without a document). */
 function scenarioModel(s, whole) {
-  const {[STOP_TIME]: tStop, ...own} = valuesOf(s), values = Object.fromEntries(Object.entries(own).filter(([k]) => whole.parameters?.[k])), out = new Map(Object.entries(own).filter(([k]) => isOff(k)).map(([k, off]) => [offId(k), off]));
+  const own = valuesOf(s), values = Object.fromEntries(Object.entries(own).filter(([k]) => whole.parameters?.[k])), out = new Map(Object.entries(own).filter(([k]) => isOff(k)).map(([k, off]) => [offId(k), off]));
   const done = (m, ids) => {
-    if (tStop !== undefined) m.simulation.tStop = tStop;
+    Object.assign(m.simulation, settingsIn(own));
     // what is off comes from the names the scenario keeps, read in the drawing this scenario compiles (a count or a group can differ from the open one)
     const mine = ids ? unfold(model.scenarios ?? [], partsOf(m.diagram, partOf, ids)).find((x) => x.name === s.name) : null;
     const off = mine ? new Map(Object.entries(mine.values).filter(([k]) => isOff(k)).map(([k, v]) => [offId(k), v])) : out;

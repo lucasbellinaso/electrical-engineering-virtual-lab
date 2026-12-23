@@ -1,6 +1,6 @@
 // Scenarios tab of FastSim (docs/FAST-SIM.md, "Cenários"): the list of assets/js/fastsim/scenarios.js as cards. It only shows and asks: the page keeps
 // the model and does what `actions` say. No innerHTML.
-import {STOP_TIME, isOff, offId, shortNames, valueText, valuesOf} from '../../assets/js/fastsim/scenarios.js';
+import {RUN_SETTINGS, isOff, offId, shortNames, valueText, valuesOf} from '../../assets/js/fastsim/scenarios.js';
 
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -17,7 +17,7 @@ const shown = (v) => { const t = valueText(v), m = /^'([\s\S]*)'$/.exec(t); retu
  */
 export function createScenarioPanel({host, tr, getState, actions}) {
   let draft = null, renaming = null, removing = null, leaving = null, naming = null;
-  const nameOf = (k) => (k === STOP_TIME ? tr('scn.stopTime') : k);
+  const nameOf = (k) => (RUN_SETTINGS[k] ? tr('scn.set.' + RUN_SETTINGS[k]) : k);
   const namesOf = (keys, parts) => [...keys.filter((k) => !isOff(k)).map(nameOf), ...shortNames(keys.filter(isOff).map(offId), parts)].join(', ');
   /** A text field in the place of a name: Enter or leaving it accepts, Esc gives up. */
   function nameField(edit, label, max, accept) {
@@ -44,7 +44,7 @@ export function createScenarioPanel({host, tr, getState, actions}) {
       if (on || changed) head.append(el('span', {class: 'fs-scn-badge', 'data-kind': on ? 'open' : 'changed'}, tr(on ? 'scn.isOpen' : 'scn.isChanged')));
     }
     const {rows} = st, own = valuesOf(s), list = el('dl', {class: 'fs-scn-values'});
-    for (const {keys: [k], name, off} of rows) list.append(el('div', {}, el('dt', {}, nameOf(name)), el('dd', {}, !(k in own) ? tr('scn.unset') : off ? tr(own[k] ? 'grp.off' : 'grp.on') : shown(own[k]) + (k === STOP_TIME ? ' s' : ''))));
+    for (const {keys: [k], name, off} of rows) list.append(el('div', {}, el('dt', {}, nameOf(name)), el('dd', {}, !Object.hasOwn(own, k) ? tr('scn.unset') : off ? tr(own[k] ? 'grp.off' : 'grp.on') : shown(own[k]) + (RUN_SETTINGS[k] && k !== '@decimation' ? ' s' : ''))));
     const li = el('li', {class: 'fs-scn', 'data-name': s.name, 'data-on': on}, head, ...(rows.length ? [list] : []));
     if (!st.locked) {
       const save = el('input', {type: 'checkbox', disabled: busy}); save.checked = s.save === true; save.addEventListener('change', () => actions.save(s.name, save.checked));

@@ -101,3 +101,20 @@ test('the output script gets the name of the scenario, and what it writes is ans
   assert.deepEqual((await runScriptRole(m, 'post', params, { loader, result: named, scenario: 'de_novo' })).files, { 'de_novo.csv': '1,2\n' });
   rmSync(dir, { recursive: true, force: true });
 });
+
+test('a scenario has its own step and decimation, as it has its stop time', () => {
+  const text = (kw) => `evlm 1\nmodel m\n  scenarios\n    a = scenario(label='A', values={}, ${kw})\n  end\n  netlist\n    G = ground(p=gnd)\n    V = vdc(p=x, n=gnd, V=1)\n    R = resistor(p=x, n=gnd, R=1)\n  end\n  simulation = transient(tStop=1, dt=1e-3, decimation=2)\nend\n`;
+  const v = createEvlmDocument(text('tStop=5, dt=0.01, decimation=20')).view, [a] = v.model.scenarios;
+  assert.deepEqual([a.tStop, a.dt, a.decimation], [5, 0.01, 20]); assert.match(printEvlmModel(v.model).text, /tStop=5, dt=0\.01, decimation=20/);
+  const now = { parameters: {}, simulation: { tStop: 1, dt: 1e-3, decimation: 2 } }, all = complete([a, { name: 'b', label: 'B', values: {}, dt: 1e-4 }], snapshot(now));
+  assert.deepEqual([all[1].tStop, all[1].dt, all[1].decimation], [1, 1e-4, 2], 'what it leaves out is the setting of the model'); assert.equal(activeScenario(all, snapshot(now)), null);
+  for (const bad of ['dt=0', "dt='x'", 'decimation=1.5']) assert.ok(createEvlmDocument(text(bad)).view.problems.validation.some((p) => p.code === 'E123'), bad);
+});
+
+test('a parameter with the name of something every object has is a value as any other', () => {
+  const src = (g) => `evlm 1\nmodel m\n  parameters\n    constructor = param(${g})\n    toString = param(1)\n  end\n  netlist\n    G = ground(p=gnd)\n    V = vdc(p=x, n=gnd, V=constructor)\n    R = resistor(p=x, n=gnd, R=toString)\n  end\nend\n`;
+  const m = createEvlmDocument(src(5)).view.model; assert.ok(m && Object.hasOwn(m.parameters, 'constructor'), 'the language takes the name');
+  const base = snapshot(m), now = { ...base, constructor: 7 }, one = addScenario([], { label: 'A', current: base, base }), two = addScenario(one.scenarios, { label: 'B', current: now, base });
+  assert.deepEqual(two.scenarios.map((s) => Object.hasOwn(s.values, 'constructor') && Number(s.values.constructor)), [5, 7]);
+  assert.deepEqual(setSave(two.scenarios, 'b', true)[1].values, two.scenarios[1].values); assert.equal(activeScenario(two.scenarios, now).name, 'b');
+});
