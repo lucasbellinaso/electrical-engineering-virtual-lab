@@ -51,7 +51,7 @@ export const SINGLE_PHASE = new Set(['resistor', 'inductor', 'capacitor']);
 const isSwitch = (x) => x.type === 'switch' || x.type === 'switch_nc', singlePole = (x) => isSwitch(x) && !(Number(x.params.poles) > 1);
 /** Pinos de neutro e de retorno e o lado (terminal trifásico) a que pertencem; o `n` do transformador é do lado 2. */
 const NEUTRAL_PINS = Object.freeze([['N', 0], ['tn', 2], ['n', 1], ['n', 0], ['g', 0], ['an', 0], ['p4', 0], ['n4', 1]]);
-const METERS = new Set(['voltmeter', 'ammeter', 'power_meter', 'power_split', 'harmonic_meter', 'probe', 'pll']);
+export const METERS = new Set(['voltmeter', 'ammeter', 'power_meter', 'power_split', 'harmonic_meter', 'probe', 'pll']);
 const topId = (id) => String(id).split('/')[0];
 const on = (v) => v === true || v === 1 || v === 'true' || v === '1';
 const phaseOf = (k) => c.fromPolar(1, -TAU * k / 3);

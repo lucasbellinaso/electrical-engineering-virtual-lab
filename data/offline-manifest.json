@@ -2938,6 +2938,7 @@
         "assets/js/editor/region-messages.js",
         "assets/js/editor/region-pu-fields.js",
         "assets/js/editor/regions.js",
+        "assets/js/editor/sep-profile.js",
         "assets/js/editor/series-insert.js",
         "assets/js/editor/shunt-equivalents.js",
         "assets/js/editor/transfer-apply.js",
