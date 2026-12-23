@@ -1054,21 +1054,53 @@ fases; T = torque eletromagnético médio; P = soma da perda média dos 6 IGBTs)
 **Exemplo `pv-boost-mrac.evlm` (modelo que acompanha um artigo).** Dois conversores boost fotovoltaicos iguais, com 2 µF na entrada, um com o controle adaptativo (MRAC) do artigo e outro com um PI de
 ganhos fixos: A. C. Lima, C. Schardong, L. V. Bellinaso, R. V. Tambara e L. Michels, *IEEE Open Journal of Industry Applications*, vol. 7, pp. 547-562, 2026, [10.1109/OJIA.2026.3687471](https://doi.org/10.1109/OJIA.2026.3687471)
 (CC BY 4.0). O título, os autores, a citação e o resumo estão no Canvas, e a citação vai no botão **Citar** (`references`). O circuito é desenhado; o controlador é um bloco Simple C dentro do submodelo `dsp`, com a malha de
-corrente a 40 kHz e a de tensão a 10 kHz no mesmo código. O parâmetro `test` escolhe um dos oito ensaios da Tabela 5.
+corrente a 40 kHz e a de tensão a 10 kHz no mesmo código. O parâmetro `test` escolhe o ensaio.
+
+**Um [cenário](#cenários) para cada resultado do artigo**, 18 ao todo:
+
+| Cenários | Resultado do artigo | Conversor |
+|---|---|---|
+| `fig7a`, `fig7b`, `case3` a `case8` | Tabela 5, Fig. 7 e as mesmas condições das Figs. 9(c) e 9(d) | chaveado |
+| `fig6`, `fig9b` | referência 67 → 90 V (Fig. 6, PI; Fig. 9(a), MRAC) e 67 → 85 V a 50 W/m² (Fig. 9(b)) | chaveado |
+| `mpp` | energia captada em 100 ms no ponto de máxima potência | chaveado |
+| `fig10`, `fig12` | irradiância triangular de 100 a 1000 W/m², a 100 W/m²/s, com referência fixa e com MPPT | médio |
+| `fig11` | varredura da referência, de condução contínua (CCM) para descontínua (DCM) | médio |
+| `table8_1` a `table8_4` | Tabela 8: energia com MPPT em quatro rampas de irradiância | médio |
+
+Os ensaios de segundos usam um **conversor médio** (`simple_c` mais fonte controlada), com CCM e DCM, no lugar do MOSFET e do diodo. São dois [grupos de componentes](#grupos-de-componentes): cada cenário desliga
+o que não usa e tem o próprio passo (`dt`). As taxas são as do artigo, sem acelerar o tempo; a irradiância muda a cada 50 ms, como no emulador do artigo. `fig10` e `fig12` levam cerca de 40 s cada um; **Simular todos**, perto de 2 min em dois núcleos.
+O MPPT é o do artigo (perturba e observa, 500 Hz, 0,25 V).
 
 Do artigo: Tabelas 2, 4 e 6 e equações (11) a (17). **Não estão no artigo e foram escolhidos aqui:** ganhos do PI de tensão (critério do artigo: cruzamento em 400 Hz a 1000 W/m²), amplitude, frequência e tempo da perturbação,
-ganhos adaptativos iniciais, tempo da variação de irradiância e a pausa da adaptação com a referência de corrente saturada. As equações (14) e (15) usam aqui o sinal negativo do ganho da planta dentro de γ, como o apêndice do artigo prevê.
+ganhos adaptativos iniciais, tempo da variação de irradiância nos degraus, irradiância da Fig. 11 (250 W/m², que dá a corrente da figura), o instante em que o MPPT mede a potência (fim de cada período) e a pausa da adaptação com a referência de corrente saturada. As equações (14) e (15) usam aqui o sinal negativo do ganho da planta dentro de γ, como o apêndice do artigo prevê.
 
 | MRAC | Artigo, simulação (Tabela 5) | Esta simulação |
 |---|---|---|
 | 50 → 1000 W/m² | 6,55 ms; 24 % | 6,9 ms; 26 % |
 | 1000 → 50 W/m² | 7 ms; −29,8 % | 10,3 ms; −60 % |
 | 500 → 1000 W/m² | 5,4 ms; 5,97 % | 5,3 ms; 9 % |
-| 1000 → 500 W/m² | 6,7 ms; −22,33 % | 5,3 ms; −24 % |
-| 67 → 87 V | 6,9 ms; 0 % | 6,8 ms; 0 % |
-| 87 → 67 V | 7 ms; 0 % | 6,0 ms; 1,3 % |
+| 1000 → 500 W/m² | 6,7 ms; −22,33 % | 5,3 ms; −28 % |
+| 67 → 87 V | 6,9 ms; 0 % | 6,9 ms; 0 % |
+| 87 → 67 V | 7 ms; 0 % | 6,1 ms; 1,3 % |
 | 67 → 73,5 V | 7 ms; 0 % | 3,4 ms; 0 % |
-| 73,5 → 67 V | 6,5 ms; 0 % | 2,5 ms; 1,3 % |
+| 73,5 → 67 V | 6,5 ms; 0 % | 2,6 ms; 1,3 % |
+
+| MRAC, tempo de acomodação | Artigo, experimento (Fig. 9) | Esta simulação |
+|---|---|---|
+| (a) 67 → 90 V, 1000 W/m² | 7 ms | 7,5 ms |
+| (b) 67 → 85 V, 50 W/m² | 2,3 ms | 2,4 ms |
+| (c) 50 → 1000 W/m² | 6,94 ms | 6,9 ms |
+| (d) 1000 → 50 W/m² | 5,71 ms | 10,3 ms |
+
+| Rampa (Tabela 8) | Energia, artigo | Energia, aqui | MRAC, artigo | MRAC, aqui | PI, artigo | PI, aqui |
+|---|---|---|---|---|---|---|
+| 875–1000 W/m², 15 W/m²/s | 0,1428 Wh | 1,106 Wh | 99,7 % | 99,1 % | 98,4 % | 100,0 % |
+| 625–875 W/m², 100 W/m²/s | 0,4597 Wh | 0,275 Wh | 99,3 % | 100,0 % | 99,15 % | 100,0 % |
+| 400–625 W/m², 65 W/m²/s | 0,34 Wh | 0,273 Wh | 99,1 % | 100,1 % | 89,4 % | 100,1 % |
+| 100–250 W/m², 25 W/m²/s | 0,339 Wh | 0,167 Wh | 98,3 % | 100,1 % | 67,46 % | 100,1 % |
+
+As porcentagens têm incerteza de cerca de 0,1. A **energia disponível não é a do artigo**: aqui é a de uma rampa só de subida, na taxa informada, e o artigo não diz a duração nem se há descida. O PI daqui não perde energia nas
+rampas porque os ganhos não são os do artigo.
 
 Tempo de acomodação em 5 % (o artigo não informa a faixa) e maior desvio, sobre a média de quatro períodos de chaveamento. A 50 W/m² o PI oscila sem parar e o MRAC não, como na Fig. 7 do artigo. A maior diferença é o afundamento
 em 1000 → 50 W/m², que depende da variação de irradiância e de valores não informados. O PI deste modelo é mais rápido que o do artigo nos outros ensaios, porque os ganhos não são os mesmos: a comparação entre os dois controladores **não reproduz
@@ -1339,7 +1371,7 @@ compara o modelo antes e depois de cada tentativa.
 
 ## Cenários
 
-Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo principal, e do tempo total, para o mesmo circuito. Ficam no `.evlm` (`scenarios`, [linguagem](evlm/README.md)).
+Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo principal, e do tempo total, do passo e da decimação, para o mesmo circuito. Ficam no `.evlm` (`scenarios`, [linguagem](evlm/README.md)).
 
 - **Salvar como novo cenário** guarda os valores atuais da aba Modelo. **Abrir** um cenário põe os valores dele no modelo. **Atualizar** grava os valores atuais no cenário aberto.
 - **Um cenário guarda só o que varia.** Quando um parâmetro muda entre dois cenários, os anteriores passam a dizer o valor que tinham. Os outros parâmetros valem para todos; a aba avisa

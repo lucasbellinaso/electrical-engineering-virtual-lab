@@ -3,7 +3,7 @@
  * model. Pure data: no DOM and no engine. A scenario holds only what varies: when a new one changes a parameter the others did not have, each of
  * the others keeps the value it had until then, so every scenario always says all the `controlled` values and the rest of the model is common.
  *
- *   model.scenarios = [{name: 'sombra', label: 'Sombra', values: {G: 50, ctrl: "'pi'"}, tStop?: 0.2, save?: true}]
+ *   model.scenarios = [{name: 'sombra', label: 'Sombra', values: {G: 50, ctrl: "'pi'"}, tStop?: 0.2, dt?: 5e-6, decimation?: 20, save?: true}]
  *
  * What is in or out of the simulation varies too: `disabled: ['MRAC', 'R3']` names groups of components and components. A name that some scenario lists is in
  * the simulation in the scenarios that do not list it. Everything below works on scenarios as `unfold` gives them, with one value `@off:<component>` for each
@@ -13,7 +13,11 @@
  * `current` and `base` below are what `snapshot(model)` gives; `base` is the model when a scenario was last opened or saved.
  * @module fastsim/scenarios
  */
-export const STOP_TIME = '@tStop';   // the stop time among the parameters: not a name a parameter can have
+export const STOP_TIME = '@tStop';   // a run setting among the parameters: not a name a parameter can have
+/** The run settings a scenario can have of its own, and their names among the values: a long test needs another step. */
+export const RUN_SETTINGS = Object.freeze({ [STOP_TIME]: 'tStop', '@dt': 'dt', '@decimation': 'decimation' });
+/** {tStop, dt, ...}: the run settings among some values. */
+export const settingsIn = (values) => Object.fromEntries(Object.entries(RUN_SETTINGS).filter(([k]) => values[k] !== undefined).map(([k, name]) => [name, values[k]]));
 export const MAX_SCENARIOS = 50;
 const OFF = '@off:';
 export const isOff = (key) => key.startsWith(OFF);
@@ -81,10 +85,13 @@ export function followNames(scenarios, before, after) {
 }
 
 /** {parameter: value, '@tStop': seconds, '@off:R3': true | false} of the root model as it is. */
-export const snapshot = (model, parts = NO_PARTS) => ({ ...Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, p.value])), [STOP_TIME]: model.simulation?.tStop, ...Object.fromEntries(parts.ids.map((id) => [offKey(id), parts.off.has(id)])) });
+export const snapshot = (model, parts = NO_PARTS) => ({ ...Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, p.value])), ...Object.fromEntries(Object.entries(RUN_SETTINGS).map(([k, name]) => [k, model.simulation?.[name]])), ...Object.fromEntries(parts.ids.map((id) => [offKey(id), parts.off.has(id)])) });
 /** The same of a scenario: only what it says. */
-export const valuesOf = (s) => ({ ...s.values, ...(s.tStop !== undefined ? { [STOP_TIME]: s.tStop } : {}) });
-const withValues = (s, v) => { const { [STOP_TIME]: tStop, ...values } = v, { tStop: old, ...rest } = s; void old; return { ...rest, values, ...(tStop !== undefined ? { tStop } : {}) }; };
+export const valuesOf = (s) => ({ ...s.values, ...Object.fromEntries(Object.entries(RUN_SETTINGS).filter(([, name]) => s[name] !== undefined).map(([k, name]) => [k, s[name]])) });
+const withValues = (s, v) => {
+  const rest = { ...s }; for (const name of Object.values(RUN_SETTINGS)) delete rest[name];
+  return { ...rest, values: Object.fromEntries(Object.entries(v).filter(([k]) => !(k in RUN_SETTINGS))), ...settingsIn(v) };
+};
 
 /** Everything some scenario sets, in the order first seen. */
 export const controlled = (scenarios) => [...new Set((scenarios ?? []).flatMap((s) => Object.keys(valuesOf(s))))];

@@ -3,7 +3,10 @@ evlm 1
 % A. C. Lima, C. Schardong, L. V. Bellinaso, R. V. Tambara and L. Michels, IEEE Open J. Ind. Appl., vol. 7, pp. 547-562, 2026.
 % From the paper: tables 2, 4 and 6 and equations 11 to 17. NOT in the paper, chosen for this model: the gains of the PI voltage controller,
 % the amplitude, frequency and dwell time of the disturbance, the initial adaptive gains, the time the irradiance takes to change and
-% the hold of the adaptation while the current reference is saturated. Each one is marked below.
+% the hold of the adaptation while the current reference is saturated. Each one is marked below. Also not in the paper: the irradiance of
+% Fig. 11 and when the MPPT measures the power.
+% The step tests use the switched converter. The tests that last seconds (Figs. 10 to 12, Table 8) use an averaged converter, with
+% continuous and discontinuous conduction, at the rates of the paper: each scenario leaves out the group of components it does not use.
 model pv_boost_mrac
   title = text(
     en='PV boost converter: MRAC and PI voltage control (paper)',
@@ -21,8 +24,8 @@ model pv_boost_mrac
   parameters
     test = param(
       'G 50-1000',
-      label='test of Table 5: irradiance step (W/m2) or voltage reference step (V)',
-      choices=['G 50-1000', 'G 1000-50', 'G 500-1000', 'G 1000-500', 'V 67-87', 'V 87-67', 'V 67-73.5', 'V 73.5-67'],
+      label='test: step of irradiance (W/m2) or of voltage reference (V), slow profile, or steady state at the MPP',
+      choices=['G 50-1000', 'G 1000-50', 'G 500-1000', 'G 1000-500', 'V 67-87', 'V 87-67', 'V 67-73.5', 'V 73.5-67', 'V 67-90', 'V 67-85, 50 W/m2', 'MPP', 'triangle', 'V sweep', 'triangle, MPPT', 'ramp 875-1000', 'ramp 625-875', 'ramp 400-625', 'ramp 100-250'],
       open=true,
     )
     L = param(0.0005, unit='H', label='boost inductor (Table 2)', min=0.000001, group='Converter', open=true)
@@ -52,21 +55,166 @@ model pv_boost_mrac
     tG = param(
       0.004,
       unit='s',
-      label='time the irradiance takes to change (not in the paper)',
+      label='time an irradiance step takes (not in the paper)',
       min=0.00001,
+      group='Test',
+      open=true,
+    )
+    Gsweep = param(
+      250,
+      unit='W/m2',
+      label='irradiance of Fig. 11 (not in the paper)',
+      min=50,
+      max=1000,
       group='Test',
       open=true,
     )
   end
   scenarios
-    g_50_1000 = scenario(label='Irradiance 50 to 1000 W/m2', values={test: 'G 50-1000'})
-    g_1000_50 = scenario(label='Irradiance 1000 to 50 W/m2', values={test: 'G 1000-50'})
-    g_500_1000 = scenario(label='Irradiance 500 to 1000 W/m2', values={test: 'G 500-1000'})
-    g_1000_500 = scenario(label='Irradiance 1000 to 500 W/m2', values={test: 'G 1000-500'})
-    v_67_87 = scenario(label='Reference 67 to 87 V', values={test: 'V 67-87'})
-    v_87_67 = scenario(label='Reference 87 to 67 V', values={test: 'V 87-67'})
-    v_67_73_5 = scenario(label='Reference 67 to 73.5 V', values={test: 'V 67-73.5'})
-    v_73_5_67 = scenario(label='Reference 73.5 to 67 V', values={test: 'V 73.5-67'})
+    fig7a = scenario(
+      label='Fig. 7(a), 9(c), Table 5 case 1: irradiance 50 to 1000 W/m2',
+      values={test: 'G 50-1000'},
+      tStop=0.08,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+    )
+    fig7b = scenario(
+      label='Fig. 7(b), 9(d), Table 5 case 2: irradiance 1000 to 50 W/m2',
+      values={test: 'G 1000-50'},
+      tStop=0.08,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+    )
+    case3 = scenario(
+      label='Table 5 case 3: irradiance 500 to 1000 W/m2',
+      values={test: 'G 500-1000'},
+      tStop=0.08,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+    )
+    case4 = scenario(
+      label='Table 5 case 4: irradiance 1000 to 500 W/m2',
+      values={test: 'G 1000-500'},
+      tStop=0.08,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+    )
+    case5 = scenario(
+      label='Table 5 case 5: reference 67 to 87 V',
+      values={test: 'V 67-87'},
+      tStop=0.08,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+    )
+    case6 = scenario(
+      label='Table 5 case 6: reference 87 to 67 V',
+      values={test: 'V 87-67'},
+      tStop=0.08,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+    )
+    case7 = scenario(
+      label='Table 5 case 7: reference 67 to 73.5 V',
+      values={test: 'V 67-73.5'},
+      tStop=0.08,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+    )
+    case8 = scenario(
+      label='Table 5 case 8: reference 73.5 to 67 V',
+      values={test: 'V 73.5-67'},
+      tStop=0.08,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+    )
+    fig6 = scenario(
+      label='Fig. 6 (PI), 9(a) (MRAC): reference 67 to 90 V',
+      values={test: 'V 67-90'},
+      tStop=0.08,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+    )
+    fig9b = scenario(
+      label='Fig. 9(b): reference 67 to 85 V at 50 W/m2',
+      values={test: 'V 67-85, 50 W/m2'},
+      tStop=0.08,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+    )
+    mpp = scenario(
+      label='Section I: energy captured in 100 ms at the MPP',
+      values={test: 'MPP'},
+      tStop=0.14,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+    )
+    fig10 = scenario(
+      label='Fig. 10: triangular irradiance, 100 to 1000 W/m2',
+      values={test: 'triangle'},
+      tStop=18.5,
+      dt=0.0000025,
+      decimation=400,
+      disabled=['Switched converter'],
+    )
+    fig11 = scenario(
+      label='Fig. 11: CCM to DCM, reference sweep',
+      values={test: 'V sweep'},
+      tStop=8.9,
+      dt=0.0000025,
+      decimation=400,
+      disabled=['Switched converter'],
+    )
+    fig12 = scenario(
+      label='Fig. 12: triangular irradiance with MPPT',
+      values={test: 'triangle, MPPT'},
+      tStop=18.5,
+      dt=0.0000025,
+      decimation=400,
+      disabled=['Switched converter'],
+    )
+    table8_1 = scenario(
+      label='Table 8: MPPT, 875 to 1000 W/m2 at 15 W/m2/s',
+      values={test: 'ramp 875-1000'},
+      tStop=8.84,
+      dt=0.0000025,
+      decimation=400,
+      disabled=['Switched converter'],
+    )
+    table8_2 = scenario(
+      label='Table 8: MPPT, 625 to 875 W/m2 at 100 W/m2/s',
+      values={test: 'ramp 625-875'},
+      tStop=3,
+      dt=0.0000025,
+      decimation=400,
+      disabled=['Switched converter'],
+    )
+    table8_3 = scenario(
+      label='Table 8: MPPT, 400 to 625 W/m2 at 65 W/m2/s',
+      values={test: 'ramp 400-625'},
+      tStop=3.97,
+      dt=0.0000025,
+      decimation=400,
+      disabled=['Switched converter'],
+    )
+    table8_4 = scenario(
+      label='Table 8: MPPT, 100 to 250 W/m2 at 25 W/m2/s',
+      values={test: 'ramp 100-250'},
+      tStop=6.5,
+      dt=0.0000025,
+      decimation=400,
+      disabled=['Switched converter'],
+    )
   end
   probes
     v_mrac = probe(net=VMA.v)
@@ -75,23 +223,22 @@ model pv_boost_mrac
     i_pi = probe(net=AMB.i)
   end
   netlist
-    SG = step(y=n1, t0=t0, before=G1, after=G2)
-    RG = rate_limiter(u=n1, y=g, rising=abs(G2 - G1)/tG + 1, falling=-abs(G2 - G1)/tG - 1, y0=G1)
+    SG = points(y=g, t=tI, values=yI)
     TC = constant(y=tc, value=25)
-    SV = step(y=vref, t0=t0, before=V1, after=V2)
-    PVA = pv_generatorc(p=n2, n=gnd, G=g, T=tc, Voc=95, Isc=8.33, Vmp=67, Imp=7.5, cells=144)
-    CA = capacitor(p=n2, n=gnd, C=Cpv, v0=V1)
-    VMA = voltmeter(p=n2, n=gnd, v=va, symbolStyle='differential')
-    AMA = ammeter(p=n2, n=n3, i=ia)
-    LA = inductor(p=n3, n=n4, L=L)
-    QA = mosfet(d=n4, s=gnd, g=ga, Ron=0.05)
-    DA = diode(a=n4, k=n5, Ron=0.05, Vf=0.8)
-    VA = vdc(p=n5, n=gnd, V=Vout)
+    SV = points(y=vref, t=tV, values=yV)
+    PVA = pv_generatorc(p=n1, n=gnd, G=g, T=tc, Voc=95, Isc=8.33, Vmp=67, Imp=7.5, cells=144)
+    CA = capacitor(p=n1, n=gnd, C=Cpv, v0=V1)
+    VMA = voltmeter(p=n1, n=gnd, v=va, symbolStyle='differential')
+    AMA = ammeter(p=n1, n=n2, i=ia)
+    LA = inductor(p=n2, n=xa, L=L)
+    QA = mosfet(d=xa, s=gnd, g=ga, Ron=0.05, group='Switched converter')
+    DA = diode(a=xa, k=n3, Ron=0.05, Vf=0.8, group='Switched converter')
+    VA = vdc(p=n3, n=gnd, V=Vout, group='Switched converter')
     DSPA = dsp(
       vref=vref,
       vpv=va,
       iL=ia,
-      gate=ga,
+      d=da,
       gam=gam,
       th0=th0,
       Adist=Adist,
@@ -99,20 +246,40 @@ model pv_boost_mrac
       KpV=KpV,
       KiV=KiV,
       Vout=Vout,
+      mppt=mppt,
     )
+    PWA = pwm(m=da, g=ga, carrier=triangle, f=40000, min=0, group='Switched converter')
+    AVA = simple_c(
+      u1=da,
+      u2=ia,
+      u3=va,
+      y1=sa,
+      y2=n4,
+      y3=n5,
+      Ts=2.5e-5,
+      nin=3,
+      nout=3,
+      inNames='d, i, v',
+      outNames='sw, pk, ccm',
+      parNames='L, Vout',
+      args='L, Vout',
+      disabled=true,
+      group='Averaged converter',
+    )
+    EA = vcontrolled(p=xa, n=gnd, u=sa, disabled=true, group='Averaged converter')
     PVB = pv_generatorc(p=n6, n=gnd, G=g, T=tc, Voc=95, Isc=8.33, Vmp=67, Imp=7.5, cells=144)
     CB = capacitor(p=n6, n=gnd, C=Cpv, v0=V1)
     VMB = voltmeter(p=n6, n=gnd, v=vb, symbolStyle='differential')
     AMB = ammeter(p=n6, n=n7, i=ib)
-    LB = inductor(p=n7, n=n8, L=L)
-    QB = mosfet(d=n8, s=gnd, g=gb, Ron=0.05)
-    DB = diode(a=n8, k=n9, Ron=0.05, Vf=0.8)
-    VB = vdc(p=n9, n=gnd, V=Vout)
+    LB = inductor(p=n7, n=xb, L=L)
+    QB = mosfet(d=xb, s=gnd, g=gb, Ron=0.05, group='Switched converter')
+    DB = diode(a=xb, k=n8, Ron=0.05, Vf=0.8, group='Switched converter')
+    VB = vdc(p=n8, n=gnd, V=Vout, group='Switched converter')
     DSPB = dsp(
       vref=vref,
       vpv=vb,
       iL=ib,
-      gate=gb,
+      d=db,
       mrac=0,
       gam=gam,
       th0=th0,
@@ -121,10 +288,38 @@ model pv_boost_mrac
       KpV=KpV,
       KiV=KiV,
       Vout=Vout,
+      mppt=mppt,
     )
+    PWB = pwm(m=db, g=gb, carrier=triangle, f=40000, min=0, group='Switched converter')
+    AVB = simple_c(
+      u1=db,
+      u2=ib,
+      u3=vb,
+      y1=sb,
+      Ts=2.5e-5,
+      nin=3,
+      nout=3,
+      inNames='d, i, v',
+      outNames='sw, pk, ccm',
+      parNames='L, Vout',
+      args='L, Vout',
+      disabled=true,
+      group='Averaged converter',
+    )
+    EB = vcontrolled(p=xb, n=gnd, u=sb, disabled=true, group='Averaged converter')
+    MA = product(u1=va, u2=ia, y=n9)
+    IA = integrator(u=n9, y=n10)
+    PWRA = probe(u=n10, name='energy_mrac')
+    MB = product(u1=vb, u2=ib, y=n11)
+    IB = integrator(u=n11, y=n12)
+    PWRB = probe(u=n12, name='energy_pi')
+    PKA = probe(u=n4, name='ripple_mrac', disabled=true, group='Averaged converter')
+    PCA = probe(u=n5, name='ccm_mrac', disabled=true, group='Averaged converter')
     PG = probe(u=g, name='irradiance')
     GNDA = ground(p=gnd)
     GNDB = ground(p=gnd)
+    GNDC = ground(p=gnd)
+    GNDD = ground(p=gnd)
   end
   simulation = transient(
     tStop=0.08,
@@ -135,8 +330,7 @@ model pv_boost_mrac
     diodeLocalization=precise,
   )
   layout
-    SG = place(x=200, y=940)
-    RG = place(x=320, y=940)
+    SG = place(x=240, y=940)
     TC = place(x=640, y=940)
     SV = place(x=860, y=940)
     PVA = place(x=200, y=450)
@@ -148,6 +342,9 @@ model pv_boost_mrac
     DA = place(x=800, y=410)
     VA = place(x=940, y=460, rot=90)
     DSPA = place(x=1140, y=440)
+    PWA = place(x=1360, y=440)
+    AVA = place(x=240, y=1160)
+    EA = place(x=640, y=1170, rot=90)
     PVB = place(x=200, y=710)
     CB = place(x=360, y=720, rot=90)
     VMB = place(x=400, y=720)
@@ -157,9 +354,22 @@ model pv_boost_mrac
     DB = place(x=800, y=670)
     VB = place(x=940, y=720, rot=90)
     DSPB = place(x=1140, y=700)
+    PWB = place(x=1360, y=700)
+    AVB = place(x=900, y=1160)
+    EB = place(x=1300, y=1170, rot=90)
+    MA = place(x=1500, y=1130)
+    IA = place(x=1600, y=1140)
+    PWRA = place(x=1720, y=1140)
+    MB = place(x=1500, y=1300)
+    IB = place(x=1600, y=1310)
+    PWRB = place(x=1720, y=1310)
+    PKA = place(x=440, y=1200)
+    PCA = place(x=440, y=1250)
     PG = place(x=480, y=990)
     GNDA = place(x=600, y=570)
     GNDB = place(x=600, y=830)
+    GNDC = place(x=600, y=1250)
+    GNDD = place(x=1260, y=1250)
   end
   wires
     NA1 = net_label('va', x=490, y=480)
@@ -170,7 +380,15 @@ model pv_boost_mrac
     NA6 = net_label('va', x=1120, y=450, mirror=true)
     NA7 = net_label('ia', x=1120, y=470, mirror=true)
     NA8 = net_label('vref', x=1120, y=490, mirror=true)
-    NA9 = net_label('ga', x=1300, y=450)
+    NA9 = net_label('ga', x=1460, y=450)
+    NA10 = net_label('da', x=1320, y=480, rot=90)
+    NA11 = net_label('xa', x=750, y=410, rot=270)
+    NA12 = net_label('da', x=220, y=1170, mirror=true)
+    NA13 = net_label('ia', x=220, y=1190, mirror=true)
+    NA14 = net_label('va', x=220, y=1210, mirror=true)
+    NA15 = net_label('sa', x=360, y=1170)
+    NA16 = net_label('sa', x=660, y=1190)
+    NA17 = net_label('xa', x=610, y=1150, rot=270)
     NB1 = net_label('vb', x=490, y=740)
     NB2 = net_label('ib', x=590, y=730, rot=90)
     NB3 = net_label('gb', x=720, y=740, mirror=true)
@@ -179,16 +397,29 @@ model pv_boost_mrac
     NB6 = net_label('vb', x=1120, y=710, mirror=true)
     NB7 = net_label('ib', x=1120, y=730, mirror=true)
     NB8 = net_label('vref', x=1120, y=750, mirror=true)
-    NB9 = net_label('gb', x=1300, y=710)
+    NB9 = net_label('gb', x=1460, y=710)
+    NB10 = net_label('db', x=1320, y=740, rot=90)
+    NB11 = net_label('xb', x=750, y=670, rot=270)
+    NB12 = net_label('db', x=880, y=1170, mirror=true)
+    NB13 = net_label('ib', x=880, y=1190, mirror=true)
+    NB14 = net_label('vb', x=880, y=1210, mirror=true)
+    NB15 = net_label('sb', x=1020, y=1170)
+    NB16 = net_label('sb', x=1320, y=1190)
+    NB17 = net_label('xb', x=1270, y=1150, rot=270)
     NS1 = net_label('g', x=480, y=950)
     NS2 = net_label('tc', x=740, y=950)
     NS3 = net_label('vref', x=960, y=950)
+    NA18 = net_label('va', x=1480, y=1150, mirror=true)
+    NA19 = net_label('ia', x=1540, y=1200, rot=90)
+    NB18 = net_label('vb', x=1480, y=1320, mirror=true)
+    NB19 = net_label('ib', x=1540, y=1370, rot=90)
     JA1 = junction(x=340, y=430)
     JA2 = junction(x=420, y=430)
     JA3 = junction(x=760, y=430)
     JA4 = junction(x=340, y=550)
     JA5 = junction(x=420, y=550)
     JA6 = junction(x=620, y=550)
+    JA8 = junction(x=1310, y=460)
     JA7 = junction(x=760, y=550)
     JB1 = junction(x=340, y=690)
     JB2 = junction(x=420, y=690)
@@ -196,6 +427,7 @@ model pv_boost_mrac
     JB4 = junction(x=340, y=810)
     JB5 = junction(x=420, y=810)
     JB6 = junction(x=620, y=810)
+    JB8 = junction(x=1310, y=720)
     JB7 = junction(x=760, y=810)
     JS1 = junction(x=440, y=960)
     WA1 = wire(PVA.p, JA1, via=[220 430])
@@ -225,7 +457,18 @@ model pv_boost_mrac
     WA25 = wire(DSPA.vpv, NA6.p)
     WA26 = wire(DSPA.iL, NA7.p)
     WA27 = wire(DSPA.vref, NA8.p)
-    WA28 = wire(DSPA.gate, NA9.p)
+    WA28 = wire(DSPA.d, JA8)
+    WA29 = wire(JA8, PWA.m)
+    WA30 = wire(JA8, NA10.p)
+    WA31 = wire(PWA.g, NA9.p)
+    WA32 = wire(JA3, NA11.p)
+    WA33 = wire(AVA.u1, NA12.p)
+    WA34 = wire(AVA.u2, NA13.p)
+    WA35 = wire(AVA.u3, NA14.p)
+    WA36 = wire(AVA.y1, NA15.p)
+    WA37 = wire(EA.u, NA16.p)
+    WA38 = wire(EA.p, NA17.p)
+    WA39 = wire(EA.n, GNDC.p)
     WB1 = wire(PVB.p, JB1, via=[220 690])
     WB2 = wire(JB1, JB2)
     WB3 = wire(JB2, AMB.p)
@@ -253,9 +496,29 @@ model pv_boost_mrac
     WB25 = wire(DSPB.vpv, NB6.p)
     WB26 = wire(DSPB.iL, NB7.p)
     WB27 = wire(DSPB.vref, NB8.p)
-    WB28 = wire(DSPB.gate, NB9.p)
-    WS1 = wire(SG.y, RG.u)
-    WS2 = wire(RG.y, JS1)
+    WB28 = wire(DSPB.d, JB8)
+    WB29 = wire(JB8, PWB.m)
+    WB30 = wire(JB8, NB10.p)
+    WB31 = wire(PWB.g, NB9.p)
+    WB32 = wire(JB3, NB11.p)
+    WB33 = wire(AVB.u1, NB12.p)
+    WB34 = wire(AVB.u2, NB13.p)
+    WB35 = wire(AVB.u3, NB14.p)
+    WB36 = wire(AVB.y1, NB15.p)
+    WB37 = wire(EB.u, NB16.p)
+    WB38 = wire(EB.p, NB17.p)
+    WB39 = wire(EB.n, GNDD.p)
+    WC1 = wire(AVA.y2, PKA.u, via=[400 1200; 400 1220])
+    WC2 = wire(AVA.y3, PCA.u, via=[380 1220; 380 1270])
+    WEA1 = wire(MA.u1, NA18.p)
+    WEA2 = wire(MA.u2, NA19.p)
+    WEA3 = wire(MA.y, IA.u)
+    WEA4 = wire(IA.y, PWRA.u)
+    WEB1 = wire(MB.u1, NB18.p)
+    WEB2 = wire(MB.u2, NB19.p)
+    WEB3 = wire(MB.y, IB.u)
+    WEB4 = wire(IB.y, PWRB.u)
+    WS2 = wire(SG.y, JS1)
     WS3 = wire(JS1, NS1.p)
     WS4 = wire(JS1, PG.u, via=[440 1010])
     WS5 = wire(TC.y, NS2.p)
@@ -293,7 +556,7 @@ model pv_boost_mrac
       y=150,
     )
     T6 = note(
-      text='Paper text under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Not given in the paper and chosen for this model: PI voltage gains, disturbance, initial adaptive gains and irradiance ramp.',
+      text='Paper text under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Not given in the paper and chosen for this model: PI voltage gains, disturbance, initial adaptive gains, irradiance ramp of the steps, irradiance of Fig. 11 and instant at which the MPPT measures the power.',
       size=12,
       x=60,
       y=318,
@@ -305,7 +568,44 @@ model pv_boost_mrac
       x=60,
       y=898,
     )
+    T10 = note(text='Averaged converters, for the tests that last seconds', x=60, y=1062)
   end
+
+  ```c AVA
+  /* Average of one switching period of the MOSFET and the diode: voltage of their common node, for continuous (CCM) and
+     discontinuous (DCM) conduction. d: duty cycle, i: mean inductor current, v: PV voltage. */
+  float ts = 2.5e-5f, ii = i < 0.0f ? 0.0f : i;
+  float vd = Vout + 0.8f + 0.05f*ii;         /* node voltage with the diode on */
+  sw = d*0.05f*ii + (1.0f - d)*vd;           /* CCM */
+  ccm = 1.0f;
+  pk = d*v*ts/L;                             /* peak-to-peak ripple */
+  if (vd > v) {
+    float d2 = d*v/(vd - v);                 /* fraction of the period the current takes to fall to zero */
+    if (d + d2 < 1.0f || ii < 0.5f*pk) {     /* DCM: triangles of height pk; the mean current gets to their mean in one period */
+      if (d2 > 1.0f - d) d2 = 1.0f - d;
+      float x = v - L*(0.5f*pk*(d + d2) - ii)/ts;
+      if (x < sw) { sw = x; ccm = 0.0f; }
+    }
+  }
+  ```
+
+  ```c AVB
+  /* Average of one switching period of the MOSFET and the diode: voltage of their common node, for continuous (CCM) and
+     discontinuous (DCM) conduction. d: duty cycle, i: mean inductor current, v: PV voltage. */
+  float ts = 2.5e-5f, ii = i < 0.0f ? 0.0f : i;
+  float vd = Vout + 0.8f + 0.05f*ii;         /* node voltage with the diode on */
+  sw = d*0.05f*ii + (1.0f - d)*vd;           /* CCM */
+  ccm = 1.0f;
+  pk = d*v*ts/L;                             /* peak-to-peak ripple */
+  if (vd > v) {
+    float d2 = d*v/(vd - v);                 /* fraction of the period the current takes to fall to zero */
+    if (d + d2 < 1.0f || ii < 0.5f*pk) {     /* DCM: triangles of height pk; the mean current gets to their mean in one period */
+      if (d2 > 1.0f - d) d2 = 1.0f - d;
+      float x = v - L*(0.5f*pk*(d + d2) - ii)/ts;
+      if (x < sw) { sw = x; ccm = 0.0f; }
+    }
+  }
+  ```
 
   ```evls init
   t0 = 0.04;                     % instant of the step, after the start-up
@@ -313,6 +613,9 @@ model pv_boost_mrac
   G2 = 1000;
   V1 = 67;
   V2 = 67;
+  mppt = 0;                      % 1: the reference comes from the MPPT
+  rate = 0;                      % slope of a slow irradiance profile (W/m2/s); 0 = a step
+  kind = 1;                      % 1: step, 2: steady state, 3: triangle, 4: sweep of the reference, 5: ramp
   switch test
     case 'G 50-1000'
       G1 = 50;
@@ -330,63 +633,156 @@ model pv_boost_mrac
       V2 = 73.5;
     case 'V 73.5-67'
       V1 = 73.5;
+    case 'V 67-90'
+      V2 = 90;
+    case 'V 67-85, 50 W/m2'
+      V2 = 85; G1 = 50; G2 = 50;
+    case 'MPP'
+      kind = 2;
+    case 'triangle'
+      kind = 3; G1 = 100; rate = 100;
+    case 'triangle, MPPT'
+      kind = 3; G1 = 100; rate = 100; mppt = 1;
+    case 'V sweep'
+      kind = 4; G1 = Gsweep; G2 = Gsweep; V1 = 90; V2 = 76;
+    case 'ramp 875-1000'
+      kind = 5; G1 = 875; rate = 15; mppt = 1;
+    case 'ramp 625-875'
+      kind = 5; G1 = 625; G2 = 875; rate = 100; mppt = 1;
+    case 'ramp 400-625'
+      kind = 5; G1 = 400; G2 = 625; rate = 65; mppt = 1;
+    case 'ramp 100-250'
+      kind = 5; G1 = 100; G2 = 250; rate = 25; mppt = 1;
+  end
+  tI = [0 t0 t0+tG];             % irradiance: points joined by straight lines
+  yI = [G1 G1 G2];
+  tV = [0 t0 t0+1e-6];           % voltage reference
+  yV = [V1 V1 V2];
+  if rate > 0                    % the PV emulator of the paper changes its curve every 50 ms: a staircase with the slope of the profile
+    t0 = 0.5;                    % time at the first irradiance, for the start-up
+    n = round((G2 - G1)/rate/0.05);
+    level = G1 + (G2 - G1)*(1:n)/n;
+    if kind == 3
+      level = [level, G2 - (G2 - G1)*(1:n)/n];
+    end
+    at = t0 + 0.05*(1:numel(level));
+    tI = [0, reshape([at - 1e-4; at], 1, [])];
+    yI = [G1, reshape([[G1, level(1:end-1)]; level], 1, [])];
+  end
+  if kind == 4       % Fig. 11: from the open-circuit region (DCM) down to 76 V (CCM) and back, period of 4.2 s
+    t0 = 0.5;
+    tV = t0 + [-t0, 0, 1.9, 3.8, 4.2, 6.1, 8, 8.4];
+    yV = [90, 90, 76, 90, 90, 76, 90, 90];
   end
   ```
 
   ```evls post
-  % Waveforms of both converters, as in Fig. 7 of the paper, and the indices of Table 5 measured in this simulation.
-  if G1 ~= G2
-    testName = sprintf('Irradiance step: %g to %g W/m^2', G1, G2);
-  else
-    testName = sprintf('Reference step: %g to %g V', V1, V2);
-  end
-  ms = 1000*(t - t0);
-  xl = [ms(1) ms(end)];
-  if ms(end) > 0
-    xl(1) = -10;
-  end
-  figure(1);
-  subplot(2,1,1); plot(ms, v_mrac, 'r', ms, v_pi, 'b', [ms(1) 0 0 ms(end)], [V1 V1 V2 V2], 'k--');
-  legend('$v_{PV}$ (MRAC)', '$v_{PV}$ (PI)', 'reference', 'Location', 'southeast'); ylabel('$v_{PV}$ (V)'); title(testName); ylim([0 100]); xlim(xl); grid on;
-  subplot(2,1,2); plot(ms, i_mrac, 'r', ms, i_pi, 'b');
-  legend('$i_L$ (MRAC)', '$i_L$ (PI)', 'Location', 'northeast'); ylim([-1 12]); xlabel('time after the step (ms)'); ylabel('$i_L$ (A)'); xlim(xl); grid on;
-  figure(2);
-  subplot(2,1,1); plot(1000*(DSPA_theta1_t - t0), DSPA_theta1, 1000*(DSPA_theta2_t - t0), DSPA_theta2);
-  legend('$\theta_1$', '$\theta_2$'); ylabel('gain (A/V)'); title('Adaptive gains'); xlim(xl); grid on;
-  rs = V1 + (V2 - V1)*(DSPA_disturbance_t >= t0);
-  subplot(2,1,2); plot(1000*(DSPA_v_model_t - t0), DSPA_v_model, 1000*(DSPA_disturbance_t - t0), rs + DSPA_disturbance);
-  legend('reference model', 'reference with the probing signal'); xlabel('time after the step (ms)'); ylabel('V'); xlim(xl); grid on;
-
-  N = round(1e-4/(t(2) - t(1)));                 % mean of 4 switching periods: the ripple is left out of the indices
-  w = ones(1, N)/N;
+  % Each test draws the figure of the paper it corresponds to and prints the numbers of the table. All of them come from this simulation.
   names = {'MRAC', 'PI  '};
-  vs = {filter(w, 1, v_mrac(:)), filter(w, 1, v_pi(:))};
-  after = find(t(:) >= t0);
-  if numel(after) > 2000
-    fprintf('%s: settling time (5 %%), largest deviation, error at the end\n', testName);
-    for k = 1:2
-      e = (vs{k}(after) - V2)/V2*100;
-      out = find(abs(e) > 5);
-      if isempty(out)
-        ts = 0;
+  Gp = 0:100:1000;               % maximum power (W) of the array of Table 2 at 25 C, for the irradiances Gp (the percentages hold to about 0.1)
+  Pp = [0 57.31 115.22 171.55 225.84 277.92 327.65 375.00 419.93 462.42 502.49];
+  switch kind
+    case 1                       % step
+      if G1 ~= G2
+        testName = sprintf('Irradiance step: %g to %g W/m^2', G1, G2);
+      elseif G1 < 1000
+        testName = sprintf('Reference step: %g to %g V at %g W/m^2', V1, V2, G1);
       else
-        ts = 1000*(t(after(out(end))) - t0);
+        testName = sprintf('Reference step: %g to %g V', V1, V2);
       end
-      if ts > 0.95*1000*(t(end) - t0)
-        txt = 'does not settle';
+      ms = 1000*(t - t0);
+      xl = [ms(1) ms(end)];
+      if ms(end) > 0
+        xl(1) = -10;
+      end
+      figure(1);
+      subplot(2,1,1); plot(ms, v_mrac, 'r', ms, v_pi, 'b', [ms(1) 0 0 ms(end)], [V1 V1 V2 V2], 'k--');
+      legend('$v_{PV}$ (MRAC)', '$v_{PV}$ (PI)', 'reference', 'Location', 'southeast'); ylabel('$v_{PV}$ (V)'); title(testName); ylim([0 100]); xlim(xl); grid on;
+      subplot(2,1,2); plot(ms, i_mrac, 'r', ms, i_pi, 'b');
+      legend('$i_L$ (MRAC)', '$i_L$ (PI)', 'Location', 'northeast'); ylim([-1 12]); xlabel('time after the step (ms)'); ylabel('$i_L$ (A)'); xlim(xl); grid on;
+      figure(2);
+      subplot(2,1,1); plot(1000*(DSPA_theta1_t - t0), DSPA_theta1, 1000*(DSPA_theta2_t - t0), DSPA_theta2);
+      legend('$\theta_1$', '$\theta_2$'); ylabel('gain (A/V)'); title('Adaptive gains'); xlim(xl); grid on;
+      rs = V1 + (V2 - V1)*(DSPA_disturbance_t >= t0);
+      subplot(2,1,2); plot(1000*(DSPA_v_model_t - t0), DSPA_v_model, 1000*(DSPA_disturbance_t - t0), rs + DSPA_disturbance);
+      legend('reference model', 'reference with the probing signal'); xlabel('time after the step (ms)'); ylabel('V'); xlim(xl); grid on;
+
+      N = round(1e-4/(t(2) - t(1)));             % mean of 4 switching periods: the ripple is left out of the indices
+      w = ones(1, N)/N;
+      vs = {filter(w, 1, v_mrac(:)), filter(w, 1, v_pi(:))};
+      after = find(t(:) >= t0);
+      if numel(after) > 2000
+        fprintf('%s: settling time (5 %%), largest deviation, error at the end\n', testName);
+        for k = 1:2
+          e = (vs{k}(after) - V2)/V2*100;
+          out = find(abs(e) > 5);
+          if isempty(out)
+            ts = 0;
+          else
+            ts = 1000*(t(after(out(end))) - t0);
+          end
+          if ts > 0.95*1000*(t(end) - t0)
+            txt = 'does not settle';
+          else
+            txt = sprintf('%.1f ms', ts);
+          end
+          if V1 == V2
+            [m, j] = max(abs(e));
+            dev = e(j);
+          else
+            dev = max(0, max(sign(V2 - V1)*e));    % beyond the new reference
+          end
+          fprintf('  %s  %s   %.1f %%   %.1f %%\n', names{k}, txt, dev, mean(e(end-2000:end)));
+        end
       else
-        txt = sprintf('%.1f ms', ts);
+        fprintf('The simulation ends too soon after the step for the indices.\n');
       end
-      if V1 == V2
-        [m, j] = max(abs(e));
-        dev = e(j);
+    case 2                       % steady state at the MPP
+      figure(1);
+      subplot(2,1,1); plot(1000*t, v_mrac, 'r', 1000*t, v_pi, 'b'); legend('$v_{PV}$ (MRAC)', '$v_{PV}$ (PI)', 'Location', 'southeast'); ylabel('$v_{PV}$ (V)'); title('Steady state at the MPP, 1000 W/m^2'); ylim([0 100]); grid on;
+      subplot(2,1,2); plot(1000*t, i_mrac, 'r', 1000*t, i_pi, 'b'); legend('$i_L$ (MRAC)', '$i_L$ (PI)', 'Location', 'southeast'); xlabel('time (ms)'); ylabel('$i_L$ (A)'); grid on;
+      k = find(t >= t(end) - 0.1, 1);
+      Ea = Pp(end)*(t(end) - t(k));
+      fprintf('Energy captured in the last 100 ms, of the maximum available: MRAC %.2f %%, PI %.2f %%\n', 100*(energy_mrac(end) - energy_mrac(k))/Ea, 100*(energy_pi(end) - energy_pi(k))/Ea);
+    otherwise
+      if kind == 4
+        testName = sprintf('CCM to DCM at %g W/m^2 (Fig. 11)', G1);
+      elseif kind == 5
+        testName = sprintf('MPPT, irradiance %g to %g W/m^2 at %g W/m^2/s (Table 8)', G1, G2, rate);
+      elseif mppt
+        testName = 'Triangular irradiance with MPPT (Fig. 12)';
       else
-        dev = max(0, max(sign(V2 - V1)*e));        % beyond the new reference
+        testName = 'Triangular irradiance, fixed reference (Fig. 10)';
       end
-      fprintf('  %s  %s   %.1f %%   %.1f %%\n', names{k}, txt, dev, mean(e(end-2000:end)));
-    end
-  else
-    fprintf('The simulation ends too soon after the step for the indices.\n');
+      tt = t - t0;
+      xl = [0 tt(end)];
+      pm = v_mrac.*i_mrac; pp = v_pi.*i_pi;
+      figure(1);
+      if mppt                      % no legends: one box for the three axes would cover the curves
+        subplot(3,1,1); plot(tt, pp, 'b', tt, pm, 'r', tt, interp1(Gp, Pp, irradiance), 'k--');
+        ylabel('$P_{PV}$ (W)'); xlabel(' '); title('MRAC red, PI blue, maximum dashed'); xlim(xl); grid on; legend('off');
+        subplot(3,1,2); plot(tt, v_pi, 'b', tt, v_mrac, 'r'); ylabel('$v_{PV}$ (V)'); xlabel(' '); ylim([0 100]); xlim(xl); grid on; legend('off');
+        subplot(3,1,3); plot(tt, i_pi, 'b', tt, i_mrac, 'r'); ylabel('$i_L$ (A)'); xlabel('time (s)'); xlim(xl); grid on; legend('off');
+      else
+        rp = interp1(ripple_mrac_t, ripple_mrac, t); cc = interp1(ccm_mrac_t, ccm_mrac, t, 'previous');
+        hi = max(i_mrac + rp/2, rp); lo = max(i_mrac - rp/2, 0);
+        hi(cc < 0.5) = rp(cc < 0.5); lo(cc < 0.5) = 0;
+        subplot(3,1,1); plot(tt, v_mrac, 'r'); ylabel('$v_{PV}$ (V)'); xlabel(' '); title('MRAC'); ylim([0 100]); xlim(xl); grid on; legend('off');
+        ic = i_mrac; id = i_mrac; ic(cc < 0.5) = NaN; id(cc >= 0.5) = NaN;
+        subplot(3,1,2); plot(tt, ic, 'b', tt, id, 'r', tt, hi, 'k:', tt, lo, 'k:'); title('CCM blue, DCM red, ripple dotted'); xlabel(' '); ylabel('$i_L$ (A)'); xlim(xl); grid on; legend('off');
+        subplot(3,1,3); plot(DSPA_theta1_t - t0, DSPA_theta1, 'r', DSPA_theta2_t - t0, DSPA_theta2, 'b'); title('$\theta_1$ red, $\theta_2$ blue'); ylabel('gain (A/V)'); xlabel('time (s)'); xlim(xl); grid on; legend('off');
+      end
+      w = tt >= 0;
+      k = find(w, 1);
+      fprintf('%s\n', testName);
+      if mppt
+        Pa = interp1(Gp, Pp, irradiance);
+        Ea = mean(Pa(w))*(t(end) - t(k));
+        fprintf('Available energy: %.4f Wh. Captured: MRAC %.2f %%, PI %.2f %%\n', Ea/3600, 100*(energy_mrac(end) - energy_mrac(k))/Ea, 100*(energy_pi(end) - energy_pi(k))/Ea);
+      else
+        vr = interp1(tV, yV, t); vr(t > tV(end)) = yV(end);
+        fprintf('Largest voltage error: MRAC %.1f V, PI %.1f V. Time in DCM (MRAC): %.0f %%\n', max(abs(v_mrac(w) - vr(w))), max(abs(v_pi(w) - vr(w))), 100*mean(cc(w) < 0.5));
+      end
   end
   figure(1);
   ```
@@ -394,14 +790,14 @@ model pv_boost_mrac
   model dsp
     title = text(en='Digital controller (C)', pt_BR='Controlador digital (C)', es='Controlador digital (C)')
     description = text(
-      en='Anti-aliasing filters (Table 6), one C routine at 40 kHz with both control loops, and the PWM. Open the block to read the C code.',
-      pt_BR='Filtros anti-aliasing (Tabela 6), uma rotina em C a 40 kHz com as duas malhas de controle, e o PWM. Abra o bloco para ler o código C.',
+      en='Anti-aliasing filters (Table 6), one C routine at 40 kHz with both control loops and the MPPT. Open the block to read the C code.',
+      pt_BR='Filtros anti-aliasing (Tabela 6), uma rotina em C a 40 kHz com as duas malhas de controle e o MPPT. Abra o bloco para ler o código C.',
     )
     ports
       vpv = input()
       iL = input()
       vref = input()
-      gate = output()
+      d = output()
     end
     parameters
       mrac = param(1, label='voltage loop: 1 = adaptive (MRAC), 0 = PI')
@@ -412,6 +808,7 @@ model pv_boost_mrac
       KpV = param(0.01, label='voltage PI: proportional gain')
       KiV = param(282, label='voltage PI: integral gain')
       Vout = param(200, unit='V', label='output voltage, for the initial duty cycle')
+      mppt = param(0, label='1 = the voltage reference comes from the MPPT (perturb and observe), 0 = from the input')
     end
     netlist
       FV = tf(u=vpv, y=n1, num=1, den=[1/(2*pi*38000), 1])
@@ -425,33 +822,36 @@ model pv_boost_mrac
         y3=th2,
         y4=vm,
         y5=dist,
+        y6=vrf,
         Ts=2.5e-5,
         nin=3,
-        nout=5,
+        nout=6,
         inNames='v, i, r',
-        outNames='d, y_th1, y_th2, y_vm, y_dist',
-        parNames='mrac, gam, th0, Adist, fdist, KpV, KiV, Vout',
-        args='mrac, gam, th0, Adist, fdist, KpV, KiV, Vout',
+        outNames='d, y_th1, y_th2, y_vm, y_dist, y_ref',
+        parNames='mrac, gam, th0, Adist, fdist, KpV, KiV, Vout, mppt',
+        args='mrac, gam, th0, Adist, fdist, KpV, KiV, Vout, mppt',
       )
-      PW = pwm(m=n3, g=gate, carrier=triangle, f=40000, min=0)
+      LD = gain(u=n3, y=d)
       P1 = probe(u=th1, name='theta1')
       P2 = probe(u=th2, name='theta2')
       P3 = probe(u=vm, name='v_model')
       P4 = probe(u=dist, name='disturbance')
+      P5 = probe(u=vrf, name='v_ref')
     end
     layout
       FV = place(x=250, y=60)
       FI = place(x=250, y=180)
       CTL = place(x=480, y=160)
-      PW = place(x=800, y=160)
+      LD = place(x=800, y=160)
       P1 = place(x=740, y=300)
       P2 = place(x=740, y=380)
       P3 = place(x=740, y=460)
       P4 = place(x=740, y=540)
+      P5 = place(x=740, y=620)
       vpv = place(x=40, y=60)
       iL = place(x=40, y=180)
       vref = place(x=40, y=300)
-      gate = place(x=960, y=160)
+      d = place(x=960, y=160)
     end
     wires
       NL1 = net_label('vm', x=600, y=230)
@@ -462,10 +862,14 @@ model pv_boost_mrac
       NL6 = net_label('th1', x=720, y=310, mirror=true)
       NL7 = net_label('th2', x=680, y=210)
       NL8 = net_label('th2', x=720, y=390, mirror=true)
+      NL9 = net_label('vrf', x=600, y=270)
+      NL10 = net_label('vrf', x=720, y=630, mirror=true)
       W1 = wire(FV.u, vpv)
       W2 = wire(FI.u, iL)
-      W3 = wire(CTL.y1, PW.m)
-      W4 = wire(PW.g, gate)
+      W3 = wire(CTL.y1, LD.u)
+      W4 = wire(LD.y, d)
+      W16 = wire(CTL.y6, NL9.p)
+      W17 = wire(P5.u, NL10.p)
       W5 = wire(FV.y, CTL.u1, via=[370 80; 370 180])
       W6 = wire(FI.y, CTL.u2)
       W7 = wire(CTL.y2, NL5.p)
@@ -483,7 +887,7 @@ model pv_boost_mrac
       vpv = pin(side=left, order=1)
       iL = pin(side=left, order=2)
       vref = pin(side=left, order=3)
-      gate = pin(side=right, order=1)
+      d = pin(side=right, order=1)
     end
 
     ```c CTL
@@ -502,13 +906,28 @@ model pv_boost_mrac
     static float sat = 0.0f;                 /* -1: reference stuck at 0 A; +1: at IMAX */
     static float phase = 0.0f, dwell = 0.0f;
     static float dk = 0.0f, ek = 0.0f;
+    static float vr = 0.0f, dir = 0.25f;     /* MPPT, Section V: perturb and observe at 500 Hz, steps of 0.25 V */
+    static float pw = 0.0f, pw0 = 0.0f;
+    static int m = 0;
 
     if (first) {                             /* first call: start from the measured voltage */
       first = 0;
+      vr = r;
       th1 = th0; th2 = th0;                  /* theta1 = theta2: iref = 0 when v = r */
       vm = r; zr = r; zy = v; xi = 0.0f;
       dk = 1.0f - v/Vout;                    /* limited to 0 to 0.95 below */
     }
+
+    if (mppt > 0.5f) {
+      if (m >= 70) pw += v*i;                /* power at the end of each 2 ms, mean of 10 samples (not in the paper) */
+      if (++m == 80) {
+        if (pw < pw0) dir = -dir;            /* the last step lowered the power: turn back */
+        pw0 = pw; pw = 0.0f; m = 0;
+        vr += dir;
+        if (vr < 40.0f) vr = 40.0f;
+        if (vr > 95.0f) vr = 95.0f;
+      }
+    } else vr = r;
 
     if (n == 0) {
       float u, dist = 0.0f;
@@ -532,14 +951,14 @@ model pv_boost_mrac
           float ax = x < 0.0f ? -x : x;
           dist = -Adist*4.0f*x*(1.0f - ax);
         }
-        float rd = r + dist;
+        float rd = vr + dist;
         u = th1*rd - th2*v;                  /* control law (16) */
         zr = BM*rd - AM*zr;                  /* filters (12) and (13) */
         zy = BM*v - AM*zy;
         vm = BM*rd - AM*vm;                  /* reference model (11) */
       } else {
         /* --- Fixed-gain PI, for comparison --- */
-        float e = v - r;
+        float e = v - vr;
         float x = xi + KiV*T_V*e;
         u = KpV*e + x;
         if (u >= 0.0f && u <= IMAX) xi = x;  /* conditional integration */
@@ -561,6 +980,7 @@ model pv_boost_mrac
     y_th1 = th1;
     y_th2 = th2;
     y_vm = vm;
+    y_ref = vr;
     ```
   end
 end

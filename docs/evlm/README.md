@@ -175,8 +175,8 @@ FastSim troca esses valores ([FAST-SIM.md](../FAST-SIM.md#cenários)). Não muda
 
 - `values`: número, texto, `true`, `false` ou matriz, sem depender de outros parâmetros (**E123**). Um nome que não é parâmetro é ignorado, com aviso (**W212**).
 - `disabled`: componentes e grupos de componentes fora da simulação nesse cenário; nos que não os citam, estão na simulação. Um nome que não existe é ignorado, com aviso (**W212**).
-- Um valor que um cenário não diz e outro diz é o que está em `parameters` (ou em `simulation`, para `tStop`). O FastSim completa os cenários com esses valores ao abrir o arquivo.
-- `tStop`: o tempo total desse cenário. `save=true`: grava os resultados num CSV ao simular. `label`: o nome mostrado.
+- Um valor que um cenário não diz e outro diz é o que está em `parameters` (ou em `simulation`, para `tStop`, `dt` e `decimation`). O FastSim completa os cenários com esses valores ao abrir o arquivo.
+- `tStop`, `dt` e `decimation`: tempo total, passo e decimação desse cenário, para um ensaio longo ter outro passo. `save=true`: grava os resultados num CSV ao simular. `label`: o nome mostrado.
 
 **Parâmetro estrutural** (`structural=true`): muda a topologia, como o número de fases `N` de um `for`. Mudar o valor monta a
 netlist de novo; os outros parâmetros só mudam valores e não reconstroem o modelo. Um `for` só pode usar parâmetros estruturais.

@@ -6,7 +6,7 @@
 import {decimate, PALETTE_SIZE} from '../script/runtime/figures.js';
 import {estimateBytes} from './state-size.js?v=1.1.183';
 
-export const SAVED_RUN_LIMITS = Object.freeze({maxRuns: 16, maxBytes: 150 * 1024 * 1024, maxPoints: 20000});
+export const SAVED_RUN_LIMITS = Object.freeze({maxRuns: 24, maxBytes: 150 * 1024 * 1024, maxPoints: 20000});
 const STYLES = ['--', ':', '-.'];   // line styles of the overlaid runs (the current run stays solid)
 
 /** Copy of one curve, reduced to at most `maxPoints` points keeping the envelope (decimate). Float64Array out. */
