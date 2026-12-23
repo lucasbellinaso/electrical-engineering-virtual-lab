@@ -182,6 +182,16 @@ test('Lecture: equação e código digitados, abertos como texto e copiados', ()
   const after = { ...dollar, lines: [{ ...dollar.lines[0], units: [...dollar.lines[0].units, ...lectureUnits('x$')] }], start: { line: 0, offset: 7 }, end: { line: 0, offset: 7 } };
   assert.equal(closeTypedLiteral(after), null);
   assert.equal(closeTypedDollar(paragraph('5 \\$', 3)), null);
+  // "$x\$" stays as text, and the next dollar closes the equation with the \$ in its LaTeX.
+  const append = (state, more) => {
+    const all = [...state.lines[0].units, ...lectureUnits(more)];
+    return { ...state, lines: [{ ...state.lines[0], units: all }], start: { line: 0, offset: all.length }, end: { line: 0, offset: all.length } };
+  };
+  const kept = closeTypedDollar(append({ lines: [{ depth: 0, type: null, units: [] }] }, '$x\\$'));
+  assert.equal(kept.lines[0].units.map(({ text }) => text).join(''), '$x$');
+  assert.equal(closeTypedLiteral(kept), null);
+  assert.deepEqual(written(closeTypedLiteral(append(kept, '$'))).children, [node('code', ['x\\$'], { 'data-math': 'inline' })]);
+  assert.deepEqual(written(typed('$$x$$')).children, [node('code', ['x'], { 'data-math': 'display' })]);
   // The button: the selected text becomes the LaTeX. Without LaTeX nothing is left.
   const inserted = insertRichMath(paragraph('o ganho A_v é', 8, 11));
   assert.deepEqual([markdown(inserted), inserted.start.offset], ['o ganho $A_v$ é', 8]);
