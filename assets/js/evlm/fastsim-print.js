@@ -201,6 +201,8 @@ const fence = (f, pad) => {
   return [`${pad}${ticks}${f.lang} ${f.target}`, ...String(f.text).replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n').map((l) => (l.trim() ? pad + l : '')), `${pad}${ticks}`];
 };
 
+/** `eevl(version='1.0.0', date='2026-12-23')`, or '' when nothing was recorded. */
+export const testedCall = (t) => { const args = MODEL_LINES.tested.eevl.kw.filter((k) => typeof t?.[k] === 'string' && t[k]).map((k) => `${k}=${quote(t[k].replace(/\s*\n\s*/g, ' '))}`); return args.length ? `eevl(${args.join(', ')})` : ''; };
 const PROVENANCE_KEYS = MODEL_LINES.provenance.source.kw;
 export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
   // a submodel's own library (`submodels` inside it) is written inside its block: the same scope, the inner name first
@@ -213,6 +215,8 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
   if (works.length) L.push(`${I(1)}references = works(${works.map((t) => quote(t.replace(/\s*\n\s*/g, ' '))).join(', ')})`);
   const from = isObj(model.provenance) ? PROVENANCE_KEYS.filter((k) => typeof model.provenance[k] === 'string' && model.provenance[k]) : [];
   if (from.length) L.push(`${I(1)}provenance = source(${from.map((k) => `${k}=${quote(model.provenance[k].replace(/\s*\n\s*/g, ' '))}`).join(', ')})`);
+  const tested = testedCall(model.tested);
+  if (tested) L.push(`${I(1)}tested = ${tested}`);
   const comps = readableNetlist(model, subs);
   const used = new Set(), ids = new Map(), portName = new Map();
   for (const c of comps) if (c.type === 'port') portName.set(c.id, identOf(c.params?.name ?? c.id, used));

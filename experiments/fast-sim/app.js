@@ -64,6 +64,7 @@ import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
+import {EEVL_VERSION, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
 import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
 import {classifyChange} from '../../assets/js/evlm/compile-fastsim.js';
 import {fileRefs} from '../../assets/js/evlm/files.js';
@@ -1271,8 +1272,20 @@ function setLock(next) {
 }
 function syncLock() {
   const released = Object.values(model.parameters ?? {}).filter((p) => p.open === true).length + (model.simulation?.open === true ? 1 : 0);
-  lockBar?.show(lock, released);
+  lockBar?.show(lock, released, testedNote(model.tested));
+  $('#menu-tested')?.toggleAttribute('hidden', !!lock);
   const b = $('#menu-lock'); if (b) { b.hidden = !!lock && lock.kind !== 'own'; b.textContent = tr(lock ? 'lock.unlock' : 'lock.lock'); }
+}
+/** With which EEVL the author tested the model, and whether this is another version. Empty when the model does not say. */
+const testedNote = (tested) => (testedLabel(tested) ? tr(tested.version === EEVL_VERSION ? 'tested.with' : 'tested.other', {tested: testedLabel(tested), version: EEVL_VERSION}) : '');
+/** Writes in the model the version of EEVL, the day and every run setting: only after a run of the model as it is now, or it would not be true. */
+function recordTested() {
+  if (refuseLocked()) return;
+  if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }
+  if (textDirty) { say(tr('tested.pendingText')); return; }
+  if (!lastResult || simStale) { say(tr('tested.runFirst')); return; }
+  model.tested = testedNow(); model.simulation = {...DEFAULT_SIM, ...model.simulation};
+  projectTabs.markDirty(); say(tr('tested.done', {tested: testedLabel(model.tested)}));
 }
 const authorProbes = () => (model.probes ?? []).map((p) => p.name);
 /** The owner locks (against slips in class or in a talk) and unlocks the open project; nothing of this goes to the file. */
@@ -1400,11 +1413,16 @@ async function checkSharedModel(link) {
     if (ir && published.ir) add(...(['none', 'graphic'].includes(classifyChange(withSimDefaults(ir), withSimDefaults(published.ir)).kind) ? ['ok', 'share.same'] : ['warn', 'share.different']));
   }
   add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
+  const main = published.ir?.models?.[published.ir.root]?.simulation ?? {}, left = Object.keys(DEFAULT_SIM).filter((k) => !(k in main));
+  if (!testedLabel(published.model.tested)) add('warn', 'share.untested');
+  else if (left.length) add('warn', 'share.leftOut', {tested: testedLabel(published.model.tested), names: left.join(', ')});
+  else add('ok', 'share.tested', {tested: testedLabel(published.model.tested)});
   const title = published.model.title?.[lang] || published.model.name || file.name;
   return {ok: true, notes, fixed, build: ({pin}) => {
     const sha256 = pin ? sha256Text(file.text) : '', url = shareLink(location.href, file.url, {sha256});
     return {link: url, readme: `[${tr('share.readme', {title: title.replace(/([\\[\]])/g, '\\$1')})}](${url})`,
-      article: tr(`share.article${runs ? '' : 'Open'}${fixed ? 'Fixed' : ''}`, {title, link: url, file: file.url, commit: ref}) + (sha256 ? ` SHA-256: ${sha256}.` : '')};
+      article: tr(`share.article${runs ? '' : 'Open'}${fixed ? 'Fixed' : ''}`, {title, link: url, file: file.url, commit: ref}) + (sha256 ? ` SHA-256: ${sha256}.` : '')
+        + (testedLabel(published.model.tested) ? ` ${tr('tested.with', {tested: testedLabel(published.model.tested)})}` : '')};
   }};
 }
 const shareLinkDialog = createShareLinkDialog({tr, check: checkSharedModel, say});
@@ -2349,7 +2367,7 @@ async function boot() {
   on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close());
   $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
-  on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click()); on('#menu-open-link', () => openLinkDialog.show()); on('#menu-share-link', () => shareLinkDialog.show());
+  on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click()); on('#menu-open-link', () => openLinkDialog.show()); on('#menu-tested', recordTested); on('#menu-share-link', () => shareLinkDialog.show());
   on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
   on('#run-sim', runSimulation); on('#stop-sim', stopSimulation);
   $('#file-input').addEventListener('change', async (e) => {
