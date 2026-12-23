@@ -492,3 +492,29 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
   .inspector { flex: 0 0 15rem; max-height: none; }
   #slide-list { display: grid; }
 }
+
+/* Files of a folder (assets/js/ui/folder-panel.js), with the measures of assets/css/editor-shell.css. */
+.rail > .tabs { flex-wrap: nowrap; margin-bottom: .8rem; }
+.rail > .tabs > button { flex: 1 1 0; min-width: 0; padding-inline: .3rem; font-size: .85rem; }
+.fs-folder .ce-folder-bar { display: flex; gap: 4px; }
+.fs-folder .ce-icon-btn { display: grid; place-items: center; min-width: 2.5rem; padding: 4px; }
+.fs-folder .ce-icon { width: 20px; height: 20px; }
+.fs-folder .ce-hint { margin: .4rem 0; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.fs-folder .ce-hint[data-state="error"] { color: #b02a2a; }
+.fs-folder .ce-flink { min-height: 0; padding: .2rem 0; border: 0; background: none !important; color: var(--blue); font-size: .8rem; font-weight: 500; text-decoration: underline; }
+.fs-folder-h { margin: .6rem 0 .2rem; color: var(--muted); font-size: .74rem; overflow-wrap: anywhere; }
+.fs-flist { margin: 0; padding: 0; list-style: none; }
+.ce-frow, .fs-fitem-row { display: flex; align-items: center; min-width: 0; }
+.ce-fitem { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; min-height: 30px; padding: 2px 6px; border-color: transparent; background: transparent; font-size: .82rem; font-weight: 500; text-align: start; }
+.ce-fitem[draggable="true"] { cursor: grab; }
+.ce-fitem:focus-visible { outline-offset: -2px; }
+.ce-ficon { flex: none; width: 14px; height: 14px; }
+.ce-fname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eevl-directory-actions { display: none; flex: none; }
+@media (hover: hover) { .ce-frow:is(:hover, :focus-within) > .eevl-directory-actions { display: inline-flex; } }
+.eevl-directory-action { display: grid; place-items: center; width: 24px; height: 24px; min-height: 0; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.eevl-directory-action > svg { width: 15px; height: 15px; }
+.ce-ctx { position: fixed; z-index: 60; display: flex; flex-direction: column; min-width: 200px; max-width: min(320px, calc(100vw - 8px)); padding: 4px; border: 1px solid #1569a8; border-radius: 8px; background: #fff; box-shadow: 0 8px 28px #0005; }
+.ce-ctx-item { min-height: 34px; padding: 5px 10px; border-color: transparent; font-size: .88rem; font-weight: 500; text-align: start; }
+.workspace[data-file-over] { outline: 3px dashed #2380d5; outline-offset: -6px; }
+@media (pointer: coarse) { .ce-fitem, .ce-ctx-item { min-height: 44px; } }

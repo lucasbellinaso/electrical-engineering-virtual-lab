@@ -171,6 +171,32 @@ A [janela](../experiments/lecture-l2/background-dialog.js) abre pelo menu do sli
 
 A imagem cobre o slide e pode ter as bordas cortadas. Acima de 1 MB, uma foto é reduzida ao tamanho de uma tela de 1920 × 1080, e o resultado pode ter até 3 MB. Um GIF animado reduzido fica parado. O SVG é saneado como as demais imagens. O formato está em [Temas](EEVL-LECTURE-L2B.md#imagem-de-fundo).
 
+## Arquivos
+
+A coluna esquerda tem as abas **Slides** e **Arquivos**. Em Arquivos fica o [painel de pasta](SHARED-COMPONENTS.md#painel-de-pastas-e-ações-de-arquivo) do FastSim: abre uma pasta do computador, lembra dela na próxima visita e permite renomear, duplicar e excluir. Aparecem ali também os modelos que o FastSim salvou neste navegador.
+
+| Arquivo | No slide |
+| --- | --- |
+| PNG, JPEG, GIF, WebP, SVG | Imagem |
+| `.evlm` e `.json` do FastSim; `.cir`, `.sp`, `.spice`, `.net`, `.ckt`, `.asc` | Desenho do circuito, em SVG |
+| `.csv`, `.tsv` | Tabela, com até 30 linhas e 12 colunas |
+| `.evls`, `.m`, `.txt`, `.c`, `.h`, `.py`, `.js` | Bloco de código, com até 20.000 caracteres |
+
+- **Arrastar** põe o arquivo onde foi solto, ou preenche a área vazia do layout. Uma simulação pergunta antes se entra como cópia ou vinculada. Arquivos arrastados direto do computador entram como cópia, em qualquer navegador.
+- **Clicar**, ou Enter, mostra as mesmas duas opções. O botão direito também.
+- Cada inserção é um passo do desfazer, mesmo com vários arquivos.
+
+**Cópia** não muda mais. **Vinculado** acompanha o arquivo: ao voltar para a janela do editor, atualizar a lista ou abrir a aula, o que mudou é relido, em um passo do desfazer. Texto alternativo, recorte, posição e formatação da tabela ficam; o resto do conteúdo é trocado, inclusive o que foi editado no slide. O que foi desfeito não volta sozinho até o arquivo mudar de novo. Em Propriedades há **Atualizar agora** e **Desvincular**.
+
+A aula salva leva o conteúdo atual e não depende da pasta. O nome da pasta e o caminho do arquivo vinculado vão no HTML.
+
+### Limites
+
+- Do FastSim e do Spice entra o desenho do circuito, sem simular. Os resultados não ficam no arquivo do modelo, e calculá-los no Lecture exige afrouxar a CSP (módulos por Blob) e o painel de figuras. Para uma forma de onda, exporte a figura para a pasta e insira a imagem vinculada: gravar por cima dela atualiza o slide.
+- A aba precisa do Chrome ou do Edge para abrir pastas. O vínculo exige HTTPS, ou o endereço local.
+- O navegador pede para reabrir a pasta a cada visita, conforme a permissão dada. Até lá, os objetos vinculados ficam como foram salvos.
+- Ao vincular um circuito, só o próprio arquivo é observado, e não os que ele inclui.
+
 ## Início
 
 O editor começa com uma aula nova, com uma capa vazia, já com o tema do professor, se houver. O exemplo abre pelo menu Mais ou pelo endereço, com `?example=sistemas-arquivos`.
@@ -196,6 +222,8 @@ node --test tests/lecture-shape.test.mjs tests/lecture-table.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-shapes-table-browser.mjs
 node --test tests/lecture-guides.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-guides-browser.mjs
+node --test tests/lecture-files.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-files-browser.mjs
 node --test tests/lecture-layouts.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-layouts-browser.mjs
 ```

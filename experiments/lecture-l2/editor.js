@@ -39,6 +39,7 @@ import { createNumberingDialog } from './numbering-dialog.js';
 import { createReferencePicker } from './reference-picker.js';
 import { createAppDialog, loadApps } from './app-dialog.js';
 import { findLectureApp, isLectureApp, lectureAppLink } from '../../assets/js/lecture/app.js';
+import { createFilesPanel } from './files-panel.js';
 import { createImportDialog } from './import-dialog.js';
 import { createBackgroundDialog } from './background-dialog.js';
 import { createObjectClipboard } from './clipboard.js';
@@ -300,10 +301,11 @@ const presentation = createPresentation({
 // On a narrow screen the properties open when there is something to change.
 const revealProperties = () => { if (toolbar.compact) toolbar.showPanel('inspector', true); };
 
-function say(key, error) {
+function say(key, error, params = {}) {
   const status = get('status');
+  const text = Object.entries(params).reduce((result, [name, value]) => result.replaceAll(`{${name}}`, value), label(key));
   status.dataset.error = String(!!error);
-  status.textContent = error?.message ? `${label(key)} ${error.message}` : label(key);
+  status.textContent = error?.message ? `${text} ${error.message}` : text;
 }
 
 function beforeUnload(event) {
@@ -571,6 +573,7 @@ function inspector() {
   }
 
   cropPanel(panel, object);
+  files.properties(panel, object);
   panel.append(makeElement('h3', '', label('position')));
   const grid = makeElement('div', 'dimensions');
   const layout = canvas.layoutOf(object.id);
@@ -655,6 +658,7 @@ function install(model, name, handle = null, options = {}) {
   get('workspace').scrollTo(0, 0);
   render();
   say('loaded');
+  files.follow();
 }
 
 const mayDiscard = () => !editor.dirty || window.confirm(label('discard'));
@@ -951,6 +955,7 @@ function translate() {
     if (element.tagName === 'BUTTON') element.title = label(element.dataset.aria);
   }
   for (const element of document.querySelectorAll('textarea[data-placeholder]')) element.placeholder = label(element.dataset.placeholder);
+  files.translate();
   render();
 }
 
@@ -1129,6 +1134,11 @@ async function addImage(file) {
     if (removed) say('svg-cleaned');
   } catch (error) { if (version === loadVersion) say('error-image', error); }
 }
+
+const files = createFilesPanel({
+  label, language: () => language, state: () => ({ lesson, slideId, version: origin }), say, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), canvas,
+  freeArea: slide => freeArea(false, slide), onAdded: id => showNew(id, false), busy: () => inlineEdit.open || !!document.querySelector('dialog[open]'),
+});
 
 function removeFrom(draft, id) {
   const slide = changeSlide(draft);

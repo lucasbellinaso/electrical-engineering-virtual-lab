@@ -70,6 +70,12 @@
   </div>
   <div class="editor">
     <aside class="rail" id="rail" aria-labelledby="rail-title">
+      <div class="tabs" role="tablist" data-aria="rail-tabs">
+        <button type="button" role="tab" id="tab-slides" aria-controls="rail-slides" data-label="slides"></button>
+        <button type="button" role="tab" id="tab-files" aria-controls="rail-files" data-label="files"></button>
+      </div>
+      <div role="tabpanel" id="rail-files" aria-labelledby="tab-files" hidden><p class="hint" data-label="files-hint"></p></div>
+      <div role="tabpanel" id="rail-slides" aria-labelledby="tab-slides">
       <div class="panel-title">
         <h2 id="rail-title" data-label="slides"></h2>
         <button type="button" id="add-blank" data-aria="menu-blank-slide"></button>
@@ -83,6 +89,7 @@
         <button type="button" id="earlier" data-aria="earlier">↑</button>
         <button type="button" id="later" data-aria="later">↓</button>
         <button type="button" id="delete-slide" data-aria="delete-slide">×</button>
+      </div>
       </div>
     </aside>
     <div class="split-rail" id="split-rail" data-aria="resize-rail"></div>

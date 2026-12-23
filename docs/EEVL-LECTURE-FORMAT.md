@@ -70,6 +70,10 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 - **Imagem.** Use `img` ou `figure` com `img` e `figcaption`. Forneça `alt`, inclusive `alt=""` para imagem decorativa. `src` aceita caminho relativo dentro do projeto para PNG, APNG, JPEG, GIF, WebP ou SVG. PNG, JPEG, GIF, WebP e SVG também podem ser incorporados como dados Base64. Caminhos relativos usam barras `/`, sem parâmetros, fragmentos ou escapes percentuais. O recorte opcional usa os atributos `data-crop*` do [L4c](EEVL-LECTURE-L4C.md).
 - **Formas e setas.** `div` com `data-shape`, rótulo opcional e layout obrigatório. Os atributos estão no [L4](EEVL-LECTURE-L4.md#formas-e-setas).
 - **Aplicativo do EEVL.** `div` com `data-app` e um único link para o aplicativo no site. As regras estão no [L5](EEVL-LECTURE-L5.md).
+- **Arquivo vinculado.** Um objeto `img`, `pre` ou `table` pode ter `data-file`, `data-file-from` e `data-file-hash`, sempre os três. O conteúdo está inteiro na aula; os atributos só dizem ao editor onde procurar uma versão mais nova.
+  - `data-file-from="folder"`: `data-file` é o caminho na pasta aberta, a começar pelo nome dela, como `Aula 1/figuras/onda.svg`.
+  - `data-file-from="fast-sim"`: `data-file` é o nome de um modelo salvo pelo FastSim no navegador.
+  - `data-file-hash`: SHA-256, em hexadecimal, do arquivo que gerou o conteúdo.
 - **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden><p>…</p></aside>`. São as [anotações do apresentador](EEVL-LECTURE-UI.md#anotações-do-apresentador) do slide. Ao abrir, o editor junta várias notas de um slide em uma, na ordem de leitura, e retira a posição delas. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
 
 ## Leitura, validação e salvamento

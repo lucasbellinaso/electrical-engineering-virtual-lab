@@ -50,7 +50,7 @@ export function addLectureCopy(lesson, slideId, source, after = null, { foreign 
   const id = nextLectureId(lesson, prefixOf(source.id));
   const known = new Set(lesson.slides.flatMap(slide => [slide.id, ...slide.objects.map(object => object.id)]));
   const content = adoptLectureContent(lesson, source.content, target => target === source.id ? id : known.has(target) ? target : null, { foreign });
-  const copy = { id, content, ...(source.area === undefined ? {} : { area: source.area }) };
+  const copy = { id, content, ...(source.area === undefined ? {} : { area: source.area }), ...(source.file ? { file: { ...source.file } } : {}) };
   if (source.layout) {
     copy.layout = { ...source.layout };
     // Far beyond the slide a step is lost in the precision of the numbers, and the search below would never end.

@@ -73,9 +73,10 @@ export function bindSlideSort(list, { onMove, onHold }) {
     event.preventDefault();
     drag.to = target(event);
     mark(drag.to);
-    const box = list.parentElement.getBoundingClientRect();
-    if (event.clientY < box.top + 40) list.parentElement.scrollTop -= 12;
-    else if (event.clientY > box.bottom - 40) list.parentElement.scrollTop += 12;
+    const rail = list.closest('.rail');
+    const box = rail.getBoundingClientRect();
+    if (event.clientY < box.top + 40) rail.scrollTop -= 12;
+    else if (event.clientY > box.bottom - 40) rail.scrollTop += 12;
   });
   window.addEventListener('pointerup', event => { if (drag?.pointer === event.pointerId) end(true); });
   window.addEventListener('pointercancel', event => { if (drag?.pointer === event.pointerId) end(false); });
