@@ -578,7 +578,7 @@ O [MRAC Design](../MRAC-DESIGN.md) já existe no EEVL e deve ser a base do contr
 | **D6** | Onde publicar versões antigas | repositório separado, só marcos |
 | **D7** | O leitor pode mudar o tempo de simulação no modo Experimentação? | **Decidido: só se o autor liberar**, com `open=true` em `transient(...)` |
 | **D8** | Exemplos oficiais passam a abrir protegidos | **Decidido: sim**, com «Criar cópia» a um toque |
-| **D9** | Corrente enquanto não houver leitura direta | recusar no protegido, com explicação e o caminho para criar uma cópia |
+| **D9** | Corrente enquanto não houver leitura direta | **Decidido (23/12/2026): só a de indutores**, lida dentro do motor. As outras são recusadas no protegido, com explicação |
 | **D10** | QR Code | depois; exige gerador próprio ou biblioteca nova |
 | **D11** | Zenodo como origem | testar antes; não prometer |
 | **D12** | Prefixo dos metadados em `.m` | `% @` |
