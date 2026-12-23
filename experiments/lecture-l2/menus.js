@@ -8,7 +8,7 @@ const EDITING = '.inline-edit, .rich-layer, .rich-bar';
  * Menus of the right button, of the menu key (or Shift+F10) and of a long press: on an object, on the slide and on a miniature.
  * `actions` are the operations of the editor. While a text is being edited, the menu of the browser stays.
  */
-export function createMenus({ workspace, slideList, sheet, label, actions }) {
+export function createMenus({ workspace, slideList, sheet, rulers, label, actions }) {
   const item = (id, onSelect, options = {}) => ({ id, label: label(`menu-${id}`), onSelect, ...options });
 
   function objectItems({ object, cell, text, reference, numbered, croppable, orders, automatic, full, empty, list }) {
@@ -43,6 +43,19 @@ export function createMenus({ workspace, slideList, sheet, label, actions }) {
   const newItems = () => [item('new-slide', () => actions.newSlide()), item('choose-slide', actions.chooseSlide), item('blank-slide', () => actions.newSlide('blank'))];
   const slideCopy = generated => item('duplicate-slide', actions.duplicateSlide, { disabled: generated });
 
+  const viewItems = () => {
+    const { rulers: withRulers, guides } = actions.view();
+    return [item('rulers', () => actions.toggle('rulers'), { checked: withRulers }), item('guides', () => actions.toggle('guides'), { checked: guides })];
+  };
+  const guideItems = guide => [
+    guide && item('remove-guide', () => actions.removeGuide(guide), { hint: 'Delete' }),
+    guide && SEPARATOR,
+    ...['x', 'y'].map(axis => item(`add-guide-${axis}`, () => actions.addGuide(axis))),
+    item('clear-guides', actions.clearGuides, { disabled: !actions.view().any }),
+    SEPARATOR,
+    ...viewItems(),
+  ].filter(Boolean);
+
   const slideItems = ({ full, single, generated }) => [
     item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
     SEPARATOR,
@@ -56,10 +69,13 @@ export function createMenus({ workspace, slideList, sheet, label, actions }) {
     item('background', actions.background),
     item('numbering', actions.numbering),
     item('theme', actions.theme),
+    SEPARATOR,
+    ...viewItems(),
   ];
 
-  bindContextMenu(workspace, '.stage-object, .sheet-title, .selection, .workspace', (target, event) => {
+  bindContextMenu(workspace, '.stage-object, .sheet-title, .selection, .slide-guide, .workspace', (target, event) => {
     if (event.target.closest(EDITING)) return null;
+    if (target.matches('.slide-guide')) return { label: label('menu-guides'), items: guideItems(actions.guideAt(target)) };
     const state = actions.point(target, event.target.closest('[data-cell]'));
     return {
       label: label(state.object ? 'object' : 'stage'), returnFocus: state.element ?? workspace,
@@ -71,6 +87,10 @@ export function createMenus({ workspace, slideList, sheet, label, actions }) {
       return { x: box.x + Math.min(40, box.width / 2), y: box.y + Math.min(40, box.height / 2) };
     },
   });
+
+  for (const ruler of rulers) bindContextMenu(ruler, '.ruler, .ruler-guide', target => ({
+    label: label('menu-rulers'), returnFocus: workspace, items: guideItems(actions.guideAt(target)),
+  }));
 
   function miniature(id) {
     // The slide of the menu is the current one: the miniature is drawn again, and takes the focus.

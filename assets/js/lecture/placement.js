@@ -50,7 +50,9 @@ export function resizeLectureLayout(layout, handle, dx, dy, { keep = false, fram
   const sx = handle.includes('e') ? 1 : handle.includes('w') ? -1 : 0;
   const sy = handle.includes('s') ? 1 : handle.includes('n') ? -1 : 0;
   const local = rotateLecturePoint({ x: dx, y: dy }, -(layout.rotation ?? 0));
-  const [gx, gy] = [sx * snap(local.x, grid), sy * snap(local.y, grid)];
+  // Without a grid, the pointer or a guide says exactly where the side goes.
+  const step = value => grid ? snap(value, grid) : value;
+  const [gx, gy] = [sx * step(local.x), sy * step(local.y)];
   const [low, lower] = [Math.min(MINIMUM.width, layout.width), Math.min(MINIMUM.height, layout.height)];
   let width = Math.max(low, layout.width + gx);
   let height = Math.max(lower, layout.height + gy);
@@ -70,15 +72,43 @@ export const lectureGuides = boxes => ({
   x: boxes.flatMap(({ x, width }) => lines(x, width)), y: boxes.flatMap(({ y, height }) => lines(y, height)),
 });
 
+/** Nearest guide for one of the positions `own`: { shift, at }, or null. */
+function nearest(own, targets, tolerance) {
+  let best = null;
+  for (const at of targets) for (const from of own) {
+    const shift = at - from;
+    if (Math.abs(shift) <= tolerance && (!best || Math.abs(shift) < Math.abs(best.shift) - 1e-6)) best = { shift, at };
+  }
+  return best;
+}
+
 /** Nearest guide for a side or the center of a box: { shift, at } in each axis, or null. */
-export function alignLectureBox(box, guides, tolerance) {
-  const nearest = (own, targets) => {
-    let best = null;
-    for (const at of targets) for (const from of own) {
-      const shift = at - from;
-      if (Math.abs(shift) <= tolerance && (!best || Math.abs(shift) < Math.abs(best.shift) - 1e-6)) best = { shift, at };
-    }
-    return best;
-  };
-  return { x: nearest(lines(box.x, box.width), guides.x), y: nearest(lines(box.y, box.height), guides.y) };
+export const alignLectureBox = (box, guides, tolerance) => ({
+  x: nearest(lines(box.x, box.width), guides.x, tolerance), y: nearest(lines(box.y, box.height), guides.y, tolerance),
+});
+
+/**
+ * resizeLectureLayout with the side that moves on the nearest guide: { layout, x, y }, with the guide of each axis or null.
+ * The sides of an object turned by another angle than 90 degrees are not parallel to the guides, and do not follow them.
+ * With the proportion kept, only one of the two sides can be on a guide: the nearest one.
+ */
+export function alignLectureResize(layout, handle, dx, dy, guides, tolerance, { grid = 1, ...options } = {}) {
+  const { rotation = 0 } = layout;
+  if (rotation % 90) return { layout: resizeLectureLayout(layout, handle, dx, dy, { ...options, grid }), x: null, y: null };
+  const way = rotateLecturePoint({ x: handle.includes('e') - handle.includes('w'), y: handle.includes('s') - handle.includes('n') }, rotation);
+  const sideOf = (box, axis) => way[axis] > 0 ? box[axis] + box[axis === 'x' ? 'width' : 'height'] : box[axis];
+  const [before, free] = [layout, resizeLectureLayout(layout, handle, dx, dy, { ...options, grid: 0 })].map(lectureBounds);
+  const found = { x: null, y: null };
+  for (const axis of ['x', 'y']) if (way[axis]) found[axis] = nearest([sideOf(free, axis)], guides[axis], tolerance);
+  const single = !!options.keep && handle.length === 2;
+  if (single && found.x && found.y) found[Math.abs(found.x.shift) <= Math.abs(found.y.shift) ? 'y' : 'x'] = null;
+  const step = (value, axis) => found[axis] ? found[axis].at - sideOf(before, axis) : grid ? snap(value, grid) : value;
+  let next;
+  if (single && (found.x || found.y)) {
+    next = resizeLectureLayout(layout, handle, found.x ? step(dx, 'x') : 0, found.y ? step(dy, 'y') : 0, { ...options, grid: 0, single: true });
+  } else next = single ? resizeLectureLayout(layout, handle, dx, dy, { ...options, grid }) : resizeLectureLayout(layout, handle, step(dx, 'x'), step(dy, 'y'), { ...options, grid: 0 });
+  // The smallest size can keep a side from the guide.
+  const reached = lectureBounds(next);
+  for (const axis of ['x', 'y']) if (found[axis] && Math.abs(sideOf(reached, axis) - found[axis].at) > .02) found[axis] = null;
+  return { layout: next, ...found };
 }

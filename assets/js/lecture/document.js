@@ -2,6 +2,7 @@ import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
 import { LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
+import { LECTURE_GUIDE_AXES, lectureGuidesProblem } from './guides.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
 import { isLectureReference, LECTURE_NUMBERING, lectureNumbers, resolveLectureNode } from './numbering.js';
@@ -216,6 +217,12 @@ function validateNumbering(document) {
   for (const [key, value] of Object.entries(numbering)) requireValue(LECTURE_NUMBERING[key].includes(value), 'invalid-number', `aula.numbering.${key}`, `Use ${LECTURE_NUMBERING[key].join(' ou ')}.`);
 }
 
+function validateGuides(document) {
+  if (!Object.hasOwn(document, 'guides')) return;
+  const problem = lectureGuidesProblem(document.guides);
+  if (problem) throw new LectureFormatError('invalid-guide', ['aula.guides', problem.field].filter(Boolean).join('.'), problem.message);
+}
+
 function validateSources(document, ids) {
   if (!Object.hasOwn(document, 'sources')) return;
   requireValue(Array.isArray(document.sources) && document.sources.length > 0, 'invalid-model', 'aula.sources', 'As referências bibliográficas precisam ser uma lista.');
@@ -229,7 +236,7 @@ function validateSources(document, ids) {
 }
 
 export function validateLecture(document) {
-  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme', 'images', 'numbering', 'sources']);
+  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme', 'images', 'numbering', 'sources', 'guides']);
   const { version, lang, title, slides } = document;
   requireValue(version === LECTURE_VERSION, 'unsupported-version', 'aula', `Versão ${String(version)} sem migração disponível.`);
   requireValue(typeof lang === 'string' && LOCALE.test(lang), 'invalid-language', 'aula.lang', 'Informe o idioma, como pt-BR.');
@@ -240,6 +247,7 @@ export function validateLecture(document) {
   const images = validateImages(document, ids);
   validateTheme(document, 'aula', images);
   validateNumbering(document);
+  validateGuides(document);
   validateSources(document, ids);
   const references = [];
   for (const [index, slide] of slides.entries()) {
@@ -313,13 +321,14 @@ const themeAttributes = theme => LECTURE_THEME_FIELDS.filter(field => theme && O
 
 export function serializeLecture(document) {
   validateLecture(document);
-  const { version, lang, title, slides, theme, images = [], numbering = {}, sources = [] } = document;
+  const { version, lang, title, slides, theme, images = [], numbering = {}, sources = [], guides = {} } = document;
   const numbers = lectureNumbers(document);
   const stylesheet = lectureThemeStylesheet(document);
   const style = stylesheet && `<style data-eevl-lecture-theme>\n${stylesheet}\n</style>\n`;
   const metadata = ['author', 'license'].filter(key => Object.hasOwn(document, key))
     .map(key => ` data-${key}="${normalizedText(document[key])}"`)
-    .concat(Object.keys(LECTURE_NUMBERING).filter(key => numbering[key]).map(key => ` data-number-${key}="${numbering[key]}"`)).join('');
+    .concat(Object.keys(LECTURE_NUMBERING).filter(key => numbering[key]).map(key => ` data-number-${key}="${numbering[key]}"`))
+    .concat(LECTURE_GUIDE_AXES.filter(axis => guides[axis]).map(axis => ` data-guides-${axis}="${guides[axis].join(' ')}"`)).join('');
   const sectionOf = ({ section }) => section ? ` data-section="${section.id}" data-section-title="${normalizedText(section.title)}"` : '';
   const body = slides.map(slide => [
     `  <section${slide.layout ? ` data-layout="${slide.layout}"` : ''}${sectionOf(slide)} id="${slide.id}"${themeAttributes(slide.theme)}>`, `    ${serializeTitle(slide)}`,

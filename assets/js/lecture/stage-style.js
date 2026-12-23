@@ -9,7 +9,6 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .sheet .title-ghost { visibility: hidden; margin-bottom: calc(22px - var(--lecture-spacing)); }
 .blocks { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lecture-spacing); align-content: start; }
 .object-slot { min-width: 0; }
-.object-slot[data-note] { order: 1; }
 .object-ghost { visibility: hidden; }
 .stage-object { position: relative; border: 2px solid transparent; border-radius: 4px; min-width: 0; }
 .stage-object[data-positioned] { position: absolute; }

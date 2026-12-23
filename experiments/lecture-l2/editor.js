@@ -14,6 +14,8 @@ import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.
 import { lectureNumbers, resolveLectureSlide } from '../../assets/js/lecture/numbering.js';
 import { isReferencesSlide, removeLectureSlide, repairLectureEquations, setLectureNumbering, syncLectureReferences } from '../../assets/js/lecture/numbering-edit.js';
 import { lectureWords } from '../../assets/js/lecture/sources.js';
+import { lectureGuidesOf } from '../../assets/js/lecture/guides.js';
+import { isLectureNote, joinLectureNotes } from '../../assets/js/lecture/notes.js';
 import { createLectureEditor, lectureNodeAt, nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { isLecturePlaceholder, LECTURE_LAYOUTS, lectureLayoutBox } from '../../assets/js/lecture/layouts.js';
 import {
@@ -39,6 +41,8 @@ import { createBackgroundDialog } from './background-dialog.js';
 import { createObjectClipboard } from './clipboard.js';
 import { createLayoutGallery, layoutPreview } from './layout-gallery.js';
 import { createMenus } from './menus.js';
+import { createNotesPanel } from './notes-panel.js';
+import { createRulers } from './rulers.js';
 import { readLectureImage } from './image-file.js';
 import { importLectureHtml } from '../../assets/js/lecture/import.js';
 import { createPresentation } from './presentation.js';
@@ -83,6 +87,8 @@ const titleOf = slide => slide.title || slide.titleLayout ? {
 const objectOf = (slide, id) => id === TITLE ? titleOf(slide) : slide.objects.find(object => object.id === id);
 const changeObject = (draft, id = objectId) => objectOf(changeSlide(draft), id);
 
+let rulers = null;
+const toolbar = createToolbar({ onLayout: () => { if (!rulers) return; canvas.fit(); showView(); } });
 prepareOfflineMath(document);
 const math = createLectureMath(document);
 const textPanel = createTextPanel({ label, math, editSources: () => openSources(), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive });
@@ -92,9 +98,17 @@ const importDialog = createImportDialog({ label });
 const backgroundDialog = createBackgroundDialog({ label });
 const thumbnails = createThumbnails({ label, math });
 const gallery = createLayoutGallery({ label });
+// What is shown around the slide is of this browser. A narrow screen starts without the rulers.
+const view = {
+  guides: storage.get('eevl-lecture-guides') !== 'off',
+  rulerChoice: storage.get('eevl-lecture-rulers'),
+  get rulers() { return this.rulerChoice ? this.rulerChoice === 'on' : !toolbar.compact; },
+};
 const canvas = createLectureCanvas({
   workspace: get('workspace'), frame: get('sheet-frame'), sheet: get('sheet'),
   blocks: get('blocks'), title: get('current-title'), label, math,
+  guides: () => view.guides ? lectureGuidesOf(lesson) : { x: [], y: [] },
+  onView: () => rulers?.update(),
   onSelect(id, cell) {
     // A click beside the objects keeps the theme open.
     if (id) themes.show(false);
@@ -117,6 +131,33 @@ const canvas = createLectureCanvas({
     if (focus) canvas.focus(id, focus);
   },
 });
+
+rulers = createRulers({
+  stage: get('stage-area'), workspace: get('workspace'), sheet: get('sheet'), rulers: { x: get('ruler-x'), y: get('ruler-y') }, label,
+  guides: () => lectureGuidesOf(lesson), edit: operation => { editor.endGroup(); return edit(operation); }, bounds: canvas.selectedBounds,
+  onReveal: () => toggleView('guides', true),
+});
+const notes = createNotesPanel({ stage: get('stage-area'), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), bindMarks: textPanel.bindMarks, slide: currentSlide });
+
+/** Shows or hides the rulers, the guides or the notes. */
+function toggleView(name, visible = name === 'notes' ? !notes.visible : !view[name]) {
+  if (name === 'notes') { notes.show(visible); if (visible) notes.focus(); }
+  else {
+    storage.set(`eevl-lecture-${name}`, visible ? 'on' : 'off');
+    if (name === 'guides') view.guides = visible;
+    else view.rulerChoice = visible ? 'on' : 'off';
+  }
+  showView();
+}
+function showView() {
+  rulers.show({ rulers: view.rulers, guides: view.guides });
+  for (const [name, on] of [['rulers', view.rulers], ['guides', view.guides], ['notes', notes.visible]]) get(`show-${name}`).setAttribute('aria-pressed', String(on));
+  get('clear-guides').disabled = !rulers.any;
+}
+for (const name of ['rulers', 'guides', 'notes']) get(`show-${name}`).addEventListener('click', () => toggleView(name));
+for (const axis of ['x', 'y']) get(`add-guide-${axis}`).addEventListener('click', () => rulers.add(axis));
+get('clear-guides').addEventListener('click', () => rulers.clear());
+showView();
 
 const symbols = createSymbols({ label, language: () => SUPPORTED_LANGUAGES.indexOf(language), insert: insertSymbol });
 symbols.bind(get('add-symbols'));
@@ -211,7 +252,6 @@ function editText(id, cell) {
   if (object && !inlineEdit.object(object, cell)) showProperties();
 }
 
-const toolbar = createToolbar({ onLayout: () => canvas.fit() });
 const presentation = createPresentation({
   label,
   onClose(index) {
@@ -494,6 +534,9 @@ function render({ preserveFields = false } = {}) {
   const theme = themes.resolve(currentSlide());
   canvas.render(resolveLectureSlide(lesson, lesson.slides.indexOf(currentSlide()), numbers), objectId, cellPath, theme, lectureBackgroundImage(lesson, theme));
   inlineEdit.place();
+  rulers.render();
+  notes.render(preserveFields);
+  get('clear-guides').disabled = !rulers.any;
   themes.render();
   status();
   if (!preserveFields) inspector();
@@ -503,7 +546,7 @@ function render({ preserveFields = false } = {}) {
 function edit(operation, options = {}) {
   const missing = numbers.broken.length;
   try {
-    if (!editor.change(draft => { operation(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
+    if (!editor.change(draft => { operation(draft); joinLectureNotes(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
   } catch (error) {
     say('error-change', error);
     return false;
@@ -515,6 +558,7 @@ function edit(operation, options = {}) {
 }
 
 function install(model, name, handle = null, options = {}) {
+  joinLectureNotes(model);
   // The list of references of a file written by hand can be missing or out of date.
   repairLectureEquations(model);
   syncLectureReferences(model);
@@ -669,7 +713,7 @@ function writeInArea(list = null) {
 /** A special character goes to the caret of the text or of the field in use, to the end of the selected text or to a new box. */
 function insertSymbol(text, place) {
   if (inlineEdit.open) { inlineEdit.insert(text); return; }
-  if (place?.matches?.('.inspector textarea, #slide-title, #lesson-title, .inspector input[data-field="alt"]')) { typeInField(place, text); return; }
+  if (place?.matches?.('.inspector textarea, #notes-field:not([readonly]), #slide-title, #lesson-title, .inspector input[data-field="alt"]')) { typeInField(place, text); return; }
   const object = currentObject();
   if (object?.id === TITLE) { edit(draft => setLectureTitle(changeSlide(draft), currentSlide().title + text)); return; }
   if (object && !['pre', 'img'].includes(object.content.tag) && (object.content.tag !== 'table' || cellPath)) {
@@ -712,7 +756,7 @@ const takesReference = (object, path) => !!object && object.id !== TITLE && !obj
   && !!richLinesOf(lectureNodeAt(object.content, path ?? []));
 /** Chooses a target and puts the reference where a special character would go: at the caret, at the end of the selected text or in a new box. */
 function openReferences(current = null) {
-  const field = document.activeElement?.closest?.('.inspector textarea');
+  const field = document.activeElement?.closest?.('.inspector textarea, #notes-field:not([readonly])');
   const inField = field && ['box', 'inline'].includes(field.dataset.kind) ? field : null;
   inlineEdit.hold();
   picker.open(current, (id, kind) => {
@@ -750,6 +794,7 @@ get('broken-references').addEventListener('click', () => {
   seen = (seen + 1) % numbers.broken.length;
   const { slideId: slide, objectId: object } = numbers.broken[seen];
   goToSlide(slide);
+  if (currentSlide().objects.some(item => item.id === object && isLectureNote(item))) { notes.focus(); return; }
   selectObject(object);
   canvas.focus(object);
 });
@@ -823,6 +868,7 @@ function translate() {
     element.setAttribute('aria-label', label(element.dataset.aria));
     if (element.tagName === 'BUTTON') element.title = label(element.dataset.aria);
   }
+  for (const element of document.querySelectorAll('textarea[data-placeholder]')) element.placeholder = label(element.dataset.placeholder);
   render();
 }
 
@@ -1022,7 +1068,7 @@ function newLayers(where) {
   const slide = currentSlide();
   // The title takes part when it is the one that moves. In the flow it has no layer.
   if (objectId === TITLE && !slide.layout) return null;
-  const objects = slide.objects.filter(object => object.id === objectId || !isLecturePlaceholder(object));
+  const objects = slide.objects.filter(object => object.id === objectId || (!isLecturePlaceholder(object) && !isLectureNote(object)));
   return arrangeLectureObjects(objectId === TITLE ? [titleOf(slide), ...objects] : objects, objectId, where, id => {
     const box = lectureBounds(canvas.layoutOf(id));
     return box.x < own.x + own.width && own.x < box.x + box.width && box.y < own.y + own.height && own.y < box.y + box.height;
@@ -1093,8 +1139,14 @@ function canBeAutomatic(object) {
 }
 
 const menus = createMenus({
-  workspace: get('workspace'), slideList: get('slide-list'), sheet: get('sheet'), label,
+  workspace: get('workspace'), slideList: get('slide-list'), sheet: get('sheet'), rulers: [get('ruler-x'), get('ruler-y')], label,
   actions: {
+    view: () => ({ rulers: view.rulers, guides: view.guides, any: rulers.any }),
+    toggle: name => toggleView(name),
+    guideAt: element => rulers.guideAt(element),
+    addGuide: axis => rulers.add(axis),
+    removeGuide: ({ axis, at }) => rulers.remove(axis, at),
+    clearGuides: () => rulers.clear(),
     /** Selects what is under the menu, and says what can be done with it. */
     point(target, cell) {
       canvas.release();

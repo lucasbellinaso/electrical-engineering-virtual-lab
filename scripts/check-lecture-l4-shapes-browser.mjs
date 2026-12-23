@@ -59,8 +59,9 @@ try {
   await set(field('text-1'), 'Cliente **NFS** $\\tau$', 'input');
   await page.wait(() => ev("!!document.querySelector('[data-object=\"forma-1\"] .shape-label svg')"), 'Equação no rótulo');
   assert.equal(await css('[data-object="forma-1"] .shape-label', 'color'), await css('#sheet', 'background-color'));
-  await drag('.selection [data-resize="se"]', 40, 20);
-  assert.deepEqual(await layout(), { x: 280, y: 120, width: 260, height: 116 });
+  // Beyond the reach of the center of the slide, where the side would align.
+  await drag('.selection [data-resize="se"]', 40, 32);
+  assert.deepEqual(await layout(), { x: 280, y: 120, width: 260, height: 128 });
   assert.equal(await ev("document.querySelector('[data-object=\"forma-1\"] [data-shape] > svg').getAttribute('width')"), '260');
   await click('#add-shape');
   await set(field('shape'), 'ellipse');
@@ -75,8 +76,8 @@ try {
   await set(field('x'), '410');
   await set(field('y'), '228');
   // The end crosses to the left and up, and the direction follows it.
-  await drag('.selection [data-end]', -300, -100);
-  assert.deepEqual(await layout(), { x: 330, y: 136, width: 80, height: 100 });
+  await drag('.selection [data-end]', -300, -88);
+  assert.deepEqual(await layout(), { x: 330, y: 148, width: 80, height: 88 });
   assert.equal(await ev("document.querySelector('[data-object=\"seta-1\"] [data-shape]').dataset.direction"), 'left-up');
   await click('#undo');
   await drag('.selection [data-end]', 0, 104);

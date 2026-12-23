@@ -71,7 +71,19 @@ export function createTextPanel({ label, math, edit, editSources, endGroup, labe
     return tools;
   }
 
-  return { styleTools, panel: (panel, object, cellPath, find, alignment) => {
+  /** Shortcuts of the marks in a field written with them. */
+  function bindMarks(element) {
+    element.addEventListener('keydown', event => {
+      const mark = markOfKey(event);
+      const command = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+      const format = FORMATS.find(([name, , , , shortcut]) => name === mark || (command && shortcut === event.key.toLowerCase()));
+      if (!format || element.readOnly) return;
+      event.preventDefault();
+      apply(element, format);
+    });
+  }
+
+  return { styleTools, bindMarks, panel: (panel, object, cellPath, find, alignment) => {
     const { content, generated } = object;
     const isTable = content.tag === 'table';
     const path = cellPath ?? [];
@@ -188,14 +200,7 @@ export function createTextPanel({ label, math, edit, editSources, endGroup, labe
       if (item.kind === 'inline' || item.kind === 'box') {
         last ??= element;
         element.addEventListener('focus', () => { last = element; });
-        element.addEventListener('keydown', event => {
-          const mark = markOfKey(event);
-          const command = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
-          const format = FORMATS.find(([name, , , , shortcut]) => name === mark || (command && shortcut === event.key.toLowerCase()));
-          if (!format) return;
-          event.preventDefault();
-          apply(element, format);
-        });
+        bindMarks(element);
       }
       bindLive(element, `${object.id}:${item.path.join('.')}`, (draft, next) => {
         const target = find(draft, object.id).content;

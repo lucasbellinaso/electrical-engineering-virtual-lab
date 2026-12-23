@@ -52,6 +52,12 @@
     <div class="tool-menu">
       <button type="button" class="tool" id="more-menu" data-icon="more" data-menu-button aria-expanded="false" aria-controls="more-items"><span class="tool-name" data-label="more"></span></button>
       <div class="tool-items" id="more-items">
+        <button type="button" class="tool" id="show-rulers" data-icon="ruler"><span class="tool-name" data-label="menu-rulers"></span></button>
+        <button type="button" class="tool" id="show-guides" data-icon="align-center"><span class="tool-name" data-label="menu-guides"></span></button>
+        <button type="button" class="tool" id="add-guide-x" data-icon="plus"><span class="tool-name" data-label="menu-add-guide-x"></span></button>
+        <button type="button" class="tool" id="add-guide-y" data-icon="plus"><span class="tool-name" data-label="menu-add-guide-y"></span></button>
+        <button type="button" class="tool" id="clear-guides" data-icon="trash"><span class="tool-name" data-label="menu-clear-guides"></span></button>
+        <button type="button" class="tool" id="show-notes" data-icon="text"><span class="tool-name" data-label="notes"></span></button>
         <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
       </div>
     </div>
@@ -77,14 +83,26 @@
       </div>
     </aside>
     <div class="split-rail" id="split-rail" data-aria="resize-rail"></div>
-    <main id="workspace" class="workspace" data-aria="stage" tabindex="0">
-      <div id="sheet-frame" class="sheet-frame">
-        <article id="sheet" class="sheet">
-          <h1 id="current-title" class="sheet-title"></h1>
-          <div id="blocks" class="blocks"></div>
-        </article>
+    <div class="stage-area" id="stage-area">
+      <div class="stage-view">
+        <div class="ruler-corner" aria-hidden="true"></div>
+        <div class="ruler" id="ruler-x" data-axis="x" aria-hidden="true"></div>
+        <div class="ruler" id="ruler-y" data-axis="y" aria-hidden="true"></div>
+        <main id="workspace" class="workspace" data-aria="stage" tabindex="0">
+          <div id="sheet-frame" class="sheet-frame">
+            <article id="sheet" class="sheet">
+              <h1 id="current-title" class="sheet-title"></h1>
+              <div id="blocks" class="blocks"></div>
+            </article>
+          </div>
+        </main>
       </div>
-    </main>
+      <div class="split-notes" id="split-notes" data-aria="resize-notes"></div>
+      <section class="notes-panel" id="notes-panel" data-aria="notes">
+        <p class="hint" hidden><span data-label="notes-structure"></span> <button type="button" id="notes-convert" data-label="notes-convert"></button></p>
+        <textarea id="notes-field" data-kind="box" data-aria="notes" data-placeholder="notes-placeholder"></textarea>
+      </section>
+    </div>
     <aside class="inspector" id="inspector" data-aria="properties">
       <div id="property-panel">
       <h2 id="property-title" data-label="properties"></h2>

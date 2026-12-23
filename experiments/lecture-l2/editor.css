@@ -62,7 +62,7 @@ button:hover:not(:disabled) { background: #e9f2fc; border-color: #7494b6; }
 .editor { display: flex; min-height: 0; }
 .rail { flex: 0 0 var(--rail-width, 12.5rem); }
 .inspector { flex: 0 0 17rem; }
-.workspace { flex: 1 1 0; }
+.stage-area { flex: 1 1 0; }
 .rail, .inspector { overflow: auto; }
 .rail, .inspector { padding: 1rem; background: #fbfcfe; min-width: 0; }
 .split-rail { flex: 0 0 7px; cursor: col-resize; touch-action: none; border-inline: 1px solid var(--line); border-inline-end-color: transparent; background: #fbfcfe; }
@@ -114,7 +114,61 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 #grid-list li { min-width: 0; }
 .grid-arrows { display: flex; justify-content: flex-end; gap: .3rem; margin-top: .3rem; }
 
-.workspace { min-width: 0; overflow: auto; padding: 1.35rem; background: #e8eef5; }
+.stage-area { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.stage-view { flex: 1 1 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 8rem; }
+.stage-area[data-rulers] > .stage-view { grid-template: 20px minmax(0, 1fr) / 20px minmax(0, 1fr); }
+.stage-area:not([data-rulers]) > .stage-view > :is(.ruler, .ruler-corner) { display: none; }
+.ruler, .ruler-corner { position: relative; overflow: hidden; background: #dbe3ec; color: #40566d; }
+.ruler { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ruler[data-axis="x"] { cursor: row-resize; border-bottom: 1px solid #aebed1; }
+.ruler[data-axis="y"] { cursor: col-resize; border-right: 1px solid #aebed1; }
+.ruler > * { position: absolute; left: 0; top: 0; pointer-events: none; }
+.ruler-scale { background: #fff; }
+.ruler-scale > path { fill: none; stroke: #7f97b2; stroke-width: 1; }
+.ruler-scale > text { fill: #40566d; font: 9.5px/1 system-ui, sans-serif; }
+/* Over the white of the scale, with the numbers still readable. */
+.ruler-range { z-index: 1; background: #2380d538; }
+.ruler[data-axis="x"] > .ruler-range { height: 100%; border-inline: 1px solid #1569a8; }
+.ruler[data-axis="y"] > .ruler-range { width: 100%; border-block: 1px solid #1569a8; }
+.ruler-pointer { z-index: 3; background: #c2255c; }
+.ruler[data-axis="x"] > .ruler-pointer { width: 1px; height: 100%; }
+.ruler[data-axis="y"] > .ruler-pointer { width: 100%; height: 1px; }
+.ruler-marks { z-index: 2; }
+.ruler-guide { position: absolute; left: 0; top: 0; pointer-events: auto; }
+.ruler-guide[data-guide="x"] { width: 15px; height: 20px; margin-left: -7px; cursor: ew-resize; }
+.ruler-guide[data-guide="y"] { width: 20px; height: 15px; margin-top: -7px; cursor: ns-resize; }
+.ruler-guide::before { content: ""; position: absolute; background: #b34700; }
+.ruler-guide[data-guide="x"]::before { inset: 10px 2px 0 3px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.ruler-guide[data-guide="y"]::before { inset: 3px 0 2px 10px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+/* The guide is seen over the objects, but only the free parts of the slide and its margins take the pointer: an object stays at hand. */
+.slide-guide, .slide-guide-line { position: absolute; --out: calc(14 * var(--pixel, 1px)); }
+.slide-guide { z-index: -1; touch-action: none; }
+.slide-guide-line { z-index: 997; pointer-events: none; background: #d9480f; }
+.slide-guide[data-guide="x"] { top: calc(-1 * var(--out)); bottom: calc(-1 * var(--out)); width: calc(9 * var(--pixel, 1px)); margin-left: calc(-4 * var(--pixel, 1px)); cursor: ew-resize; }
+.slide-guide[data-guide="y"] { left: calc(-1 * var(--out)); right: calc(-1 * var(--out)); height: calc(9 * var(--pixel, 1px)); margin-top: calc(-4 * var(--pixel, 1px)); cursor: ns-resize; }
+.slide-guide-line[data-guide="x"] { top: calc(-1 * var(--out)); bottom: calc(-1 * var(--out)); width: var(--pixel, 1px); }
+.slide-guide-line[data-guide="y"] { left: calc(-1 * var(--out)); right: calc(-1 * var(--out)); height: var(--pixel, 1px); }
+.slide-guide:focus { outline: none; }
+.slide-guide:is(:hover, :focus) + .slide-guide-line { box-shadow: 0 0 0 var(--pixel, 1px) #d9480f; }
+.slide-guide[data-away] + .slide-guide-line, .ruler-guide[data-away] { opacity: .35; }
+.stage-area[data-guide-drag="x"], .stage-area[data-guide-drag="x"] * { cursor: ew-resize !important; }
+.stage-area[data-guide-drag="y"], .stage-area[data-guide-drag="y"] * { cursor: ns-resize !important; }
+.guide-tip { position: fixed; z-index: 80; padding: 2px 7px; border-radius: 4px; background: #15273c; color: #fff; font-size: .78rem; font-variant-numeric: tabular-nums; pointer-events: none; }
+@media (any-pointer: coarse) {
+  .slide-guide[data-guide="x"] { width: calc(21 * var(--pixel, 1px)); margin-left: calc(-10 * var(--pixel, 1px)); }
+  .slide-guide[data-guide="y"] { height: calc(21 * var(--pixel, 1px)); margin-top: calc(-10 * var(--pixel, 1px)); }
+}
+.split-notes { flex: none; height: 8px; cursor: row-resize; touch-action: none; border-top: 1px solid var(--line); background: #fbfcfe; }
+.split-notes::before { content: ""; display: block; width: 34px; height: 3px; margin: 2px auto 0; border-radius: 2px; background: #aebed1; }
+.split-notes:is(:hover, :focus-visible, .is-drag) { background: #2380d5; }
+.stage-area.is-dragging { cursor: row-resize; user-select: none; }
+.notes-panel { flex: 0 1 var(--notes-height, 84px); display: flex; flex-direction: column; min-height: 3rem; background: #fff; }
+.notes-panel > .hint { margin: 0; padding: .3rem .85rem; }
+.notes-panel button { min-height: 1.9rem; padding: .1rem .6rem; }
+#notes-field { flex: 1 1 0; width: 100%; min-height: 0; padding: .35rem .85rem .5rem; border: 0; border-radius: 0; resize: none; background: #fff; color: #1e2c40; font-size: .95rem; line-height: 1.45; }
+#notes-field::placeholder { color: var(--muted); opacity: 1; }
+#notes-field:focus-visible { outline-offset: -3px; }
+.workspace { min-width: 0; min-height: 0; overflow: auto; padding: 1.35rem; background: #e8eef5; }
 .workspace:focus-visible { outline-offset: -3px; }
 .sheet-frame { margin-inline: auto; }
 /* The slide itself uses LECTURE_STAGE_RULES, shared with the presentation. */
@@ -143,8 +197,6 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .stage-object[data-placeholder="heading"]::before { font-size: 1.17em; line-height: 1.2; }
 .stage-object:has(> .object-content [data-editing])::before, .stage-object:has(> .object-content [data-editing]) > .area-offers { display: none; }
 .stage-object[data-placeholder]:not([data-positioned]) { min-height: 3.4em; }
-/* With everything placed there is no flow for a note: it stays below the slide. */
-.blocks[data-placed] > .object-slot[data-note] { position: absolute; top: calc(100% + 52px); left: 0; right: 0; }
 .object-slot[data-empty] { display: contents; }
 .area-offers { position: absolute; inset: auto 8px; top: 50%; translate: 0 -50%; display: flex; flex-wrap: wrap; justify-content: center; gap: calc(6px * var(--grip-scale, 1)); pointer-events: none; }
 .area-offers > button { display: grid; place-items: center; width: calc(42px * var(--grip-scale, 1)); height: calc(42px * var(--grip-scale, 1)); min-height: 0; padding: 0; border: 1px solid color-mix(in srgb, var(--lecture-muted) 45%, transparent); border-radius: 6px; background: var(--lecture-background); color: var(--lecture-muted); pointer-events: auto; }
@@ -377,7 +429,12 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
   .rail, .inspector { flex: 0 1 auto; border-inline: 0; padding: .6rem; }
   .rail { border-bottom: 1px solid var(--line); }
   .inspector { max-height: 52%; border-top: 1px solid var(--line); }
-  .workspace { padding: .6rem; min-height: 8rem; }
+  .workspace { padding: .6rem; }
+  .slide-guide, .slide-guide-line { --out: calc(7 * var(--pixel, 1px)); }
+  .split-notes { height: 14px; }
+  .split-notes::before { margin-top: 5px; }
+  /* A smaller letter makes the browser of a phone zoom in when the field is used. */
+  #notes-field { font-size: 16px; }
   .workspace .sheet { border-radius: 4px; }
   #slide-list { display: flex; overflow: auto; margin: .4rem 0; }
   #slide-list li { flex: 0 0 7.5rem; }

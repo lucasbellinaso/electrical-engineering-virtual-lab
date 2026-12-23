@@ -191,7 +191,7 @@ try {
 
   // Slide and miniatures.
   assert.deepEqual(await menuAt(await spot(900, 500)), ['paste-', 'text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'shape', 'arrow',
-    'new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'delete-slide-', 'layout', 'background', 'numbering', 'theme']);
+    'new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'delete-slide-', 'layout', 'background', 'numbering', 'theme', 'rulers', 'guides']);
   assert.equal(await selected(), null);
   await page.shot('menu-slide');
   await choose('numbered');
@@ -226,7 +226,7 @@ try {
   assert.deepEqual([await items(), await focused()], [[], 'forma-1']);
   await ev("document.querySelector('#workspace').focus()");
   await press('ContextMenu', 93);
-  assert.equal((await items()).at(-1), 'theme');
+  assert.equal((await items()).at(-1), 'guides');
   await press('Escape', 27);
   await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   const hold = async (selector, time) => {

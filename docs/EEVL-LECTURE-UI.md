@@ -88,12 +88,40 @@ O título do slide, um bloco de código e um parágrafo só com uma equação us
 | Girar | Alça redonda acima do objeto, ou abaixo dele quando não há espaço | Setas na alça; Shift vai ao próximo múltiplo de 15° |
 
 - **Shift** ao mover mantém a horizontal ou a vertical, e ao girar encaixa em 15°. Em um canto, preserva a proporção; nas imagens ela já é preservada, e Shift a libera.
-- **Alt** desativa as guias e a grade de quatro unidades. As guias tracejadas indicam o centro do slide e os lados e centros dos outros objetos.
+- **Encaixe.** Ao mover e ao redimensionar, os lados do objeto encaixam nas guias da aula, nas bordas e no centro do slide e nos lados e centros dos outros objetos. Ao mover, o centro do objeto também encaixa. Uma linha tracejada indica o alinhamento. As pontas de linhas e setas seguem a mesma regra. Um objeto girado fora dos ângulos retos só encaixa ao ser movido.
+- **Alt** desativa o encaixe e a grade de quatro unidades.
 - **Escape** durante o gesto o cancela. Cada gesto conta como uma ação no histórico.
 - Um clique fora dos objetos tira a seleção. Linhas e setas têm só as duas pontas.
 - Um objeto pode ir até a borda do slide, inclusive sobre o título.
 
 A geometria está no [módulo de posicionamento](../assets/js/lecture/placement.js), sem DOM. A rotação fica no atributo opcional `data-layout-rotation` da [convenção](EEVL-LECTURE-FORMAT.md) e aparece também no campo Rotação. Em tela estreita, um slide com objeto girado mantém o layout em escala, como o das formas. As miniaturas são esquemáticas e não mostram a rotação. Versões anteriores do editor recusam aulas que usam esse atributo.
+
+## Réguas e guias
+
+As réguas contam a partir do canto superior esquerdo do slide, na unidade dele, 960 × 540. Elas mostram a posição do ponteiro e a extensão do objeto selecionado. Os campos X e Y das propriedades partem da área de conteúdo, em (43, 38) nos slides com layout, e por isso são menores que os valores da régua.
+
+| Ação | Ponteiro | Teclado e menus |
+| --- | --- | --- |
+| Criar | Arrastar da régua de cima (guia horizontal) ou da esquerda (guia vertical) | "Adicionar guia", no menu Mais e no botão direito da régua |
+| Mover | Arrastar a linha, em uma parte livre do slide ou na margem, ou a marca dela na régua. Perto do centro, encaixa nele; Alt desativa. | Setas na guia; Shift amplia o passo |
+| Remover | Arrastar de volta à régua ou para fora do slide | Delete, ou "Excluir guia" no botão direito |
+| Mostrar e ocultar | | "Réguas" e "Guias", no menu Mais e no menu do slide |
+
+As guias são da aula: valem para todos os slides, são salvas no arquivo e entram no histórico. Não aparecem nas miniaturas, na apresentação, na página do aluno nem no PDF. Guias ocultas não atraem os objetos. Mostrar e ocultar é uma escolha do navegador. Até 900 px de largura, as réguas começam ocultas.
+
+A guia aparece por cima dos objetos, mas o ponteiro continua sendo deles. Quando um objeto cobre a guia, ela é arrastada pela marca na régua.
+
+O [módulo de guias](../assets/js/lecture/guides.js) não usa DOM; as [réguas](../experiments/lecture-l2/rulers.js) cuidam do ponteiro e do desenho.
+
+## Anotações do apresentador
+
+O [campo abaixo do slide](../experiments/lecture-l2/notes-panel.js) guarda as anotações do slide atual, com as [marcas](EEVL-LECTURE-L4.md#marcas) do painel lateral: listas, equações, negrito e referências. A borda de cima ajusta a altura, também com as setas; dois cliques voltam à altura inicial. "Anotações do apresentador", no menu Mais, mostra ou oculta o campo. Em janelas com menos de 540 px de altura, ele começa oculto.
+
+O que se escreve até sair do campo é um passo do histórico. Duplicar o slide copia as anotações. Elas não aparecem no slide, nas miniaturas, na apresentação nem no PDF.
+
+**As anotações vão no arquivo da aula**, ocultas. Quem recebe o HTML pode lê-las no código da página. O Lecture ainda não tem modo apresentador; quando tiver, as anotações serão mostradas nele.
+
+Uma nota escrita fora do editor pode ter uma estrutura sem marca correspondente. Ela aparece só para leitura, com um botão que a converte em texto simples.
 
 ## Menu de contexto e teclas do objeto
 
@@ -102,7 +130,8 @@ O botão direito, a tecla de menu, Shift+F10 ou um toque longo abrem o [menu](..
 | Lugar | Ações |
 | --- | --- |
 | Objeto | Editar texto, recortar, copiar, colar, duplicar, excluir, ordem em profundidade, centralizar, voltar à posição automática e propriedades. Em imagem incorporada, recortar a imagem. Em célula de tabela, inserir e excluir linha e coluna. |
-| Slide | Colar, inserir cada tipo de objeto ou uma referência, novo slide, novo slide com layout ou em branco, duplicar, excluir, layout, plano de fundo e tema |
+| Slide | Colar, inserir cada tipo de objeto ou uma referência, novo slide, novo slide com layout ou em branco, duplicar, excluir, layout, plano de fundo, tema, réguas e guias |
+| Guia ou régua | Excluir a guia, adicionar guia vertical ou horizontal, excluir todas, réguas e guias |
 | Miniatura | Novo slide, novo slide com layout ou em branco, duplicar, mover, layout, plano de fundo e excluir. No toque, segure e solte no mesmo lugar; segurar e arrastar reordena. |
 
 Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D e Delete agem no objeto selecionado quando o foco está no slide, e não nos campos. Ctrl+V também cola imagem ou texto puro de outro programa, e objetos de outra aba do editor. Colar pelo menu usa o último objeto copiado nesta aba. O conteúdo colado passa pela validação do formato, e um link sem destino na aula vira texto.
@@ -140,6 +169,8 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-symbols-browser.mjs
 node --test tests/lecture-font.test.mjs
 node --test tests/lecture-objects.test.mjs tests/lecture-background.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-menu-browser.mjs
+node --test tests/lecture-guides.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-guides-browser.mjs
 node --test tests/lecture-layouts.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-layouts-browser.mjs
 ```

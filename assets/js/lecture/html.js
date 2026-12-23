@@ -1,6 +1,7 @@
 import { LECTURE_LAYOUT_FIELDS, LECTURE_VERSION, LectureFormatError, lectureAcceptsText, validateLecture } from './document.js';
 import { isLecturePlaceholder, LECTURE_LAYOUTS, LECTURE_TITLE_BOX, lectureLayoutBox } from './layouts.js';
 import { LECTURE_STYLE_ATTRIBUTES } from './font.js';
+import { LECTURE_GUIDE_AXES, LECTURE_SLIDE_SIZE, readLectureGuides } from './guides.js';
 import { LECTURE_NUMBERING } from './numbering.js';
 import { LECTURE_SOURCE_FIELDS } from './sources.js';
 import { LECTURE_THEME_FIELDS, lectureThemeFromText } from './theme.js';
@@ -16,6 +17,7 @@ const COLUMN_ATTRIBUTE = 'data-column';
 const EQUATION_ATTRIBUTES = ['data-math', 'id', 'data-number'];
 const GENERATED_ATTRIBUTE = 'data-generated';
 const NUMBERING_ATTRIBUTES = Object.keys(LECTURE_NUMBERING).map(key => `data-number-${key}`);
+const GUIDE_ATTRIBUTES = LECTURE_GUIDE_AXES.map(axis => `data-guides-${axis}`);
 const THEME_ATTRIBUTES = LECTURE_THEME_FIELDS.map(field => `data-theme-${field}`);
 const DERIVED = [['style', 'data-eevl-lecture-theme'], ['style', 'data-eevl-lecture-player'], ['script', 'data-eevl-lecture-player'],
   ['template', 'data-eevl-lecture-math']];
@@ -154,6 +156,15 @@ function readImage(element, index) {
   return { id: element.getAttribute('id'), src: element.getAttribute('src') };
 }
 
+function readGuides(main) {
+  const guides = LECTURE_GUIDE_AXES.filter(axis => main.hasAttribute(`data-guides-${axis}`)).map(axis => {
+    const positions = readLectureGuides(main.getAttribute(`data-guides-${axis}`), axis);
+    if (!positions) throw new LectureFormatError('invalid-guide', `aula.guides.${axis}`, `Informe posições decimais de 0 a ${LECTURE_SLIDE_SIZE[axis]}, separadas por espaço.`);
+    return [axis, positions];
+  });
+  return guides.length ? { guides: Object.fromEntries(guides) } : {};
+}
+
 /** The bibliographic sources come after the slides too. */
 function readSource(element, index) {
   const path = `aula.sources[${index}]`;
@@ -233,7 +244,7 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
     throw new LectureFormatError('unsupported-version', 'aula', `Versão ${version} sem migração disponível.`);
   }
 
-  attributes(main, ['data-eevl-lecture-version', 'lang', 'data-author', 'data-license', ...NUMBERING_ATTRIBUTES, ...THEME_ATTRIBUTES], 'aula');
+  attributes(main, ['data-eevl-lecture-version', 'lang', 'data-author', 'data-license', ...NUMBERING_ATTRIBUTES, ...GUIDE_ATTRIBUTES, ...THEME_ATTRIBUTES], 'aula');
   for (const element of roots) {
     if (element === main) continue;
     if (element.localName === 'title') {
@@ -261,7 +272,7 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
     .map(key => [key, main.getAttribute(`data-${key}`)]));
   return validateLecture({
     version: LECTURE_VERSION, lang: main.getAttribute('lang'), title: heading(title, 'h1', 'aula'),
-    slides: slides.map(readSlide), ...metadata, ...readTheme(main),
+    slides: slides.map(readSlide), ...metadata, ...readGuides(main), ...readTheme(main),
     ...(images.length ? { images: images.map(readImage) } : {}),
     ...(Object.keys(numbering).length ? { numbering } : {}),
     ...(sources.length ? { sources: sources.map(readSource) } : {}),
