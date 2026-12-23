@@ -1,3 +1,4 @@
+import {guardReload, reloadConfirmed} from '../../assets/js/ui/reload-guard.js?v=1.1.183';
 import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 import { handoffIdFrom, peekScriptsHandoff, dropScriptsHandoff } from '../../assets/js/scripts-handoff.js';
 import { parse as parseProjectSource } from '../../assets/js/script/parser.js';
@@ -1074,7 +1075,8 @@ stopBtn.addEventListener('click', () => {
   finishRun({ key: 'stateStopped', params: {} });
 });
 // F5 executa; com a execução parada, continua (como no MATLAB). Os demais atalhos da depuração: ver debugKey.
-document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'r') { e.preventDefault(); return; } if (!e.defaultPrevented && debugKey(e)) e.preventDefault(); });   // Ctrl+R never reloads the page
+document.addEventListener('keydown', (e) => { if (!e.defaultPrevented && debugKey(e)) e.preventDefault(); });
+guardReload();   // Ctrl+R asks before reloading
 
 // ---- Depuração: Run Section/Selection, passos, pilha e breakpoints ----------------------
 // Atalhos (MATLAB, com a exceção de Ctrl+Enter, que sempre foi Run): F5 Run (parado: Continue), Shift+F5 Stop, F10 Step
@@ -2726,7 +2728,7 @@ function persistNow() {
 window.addEventListener('pagehide', () => { if (filesStore) persistNow(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && filesStore) persistNow(); });
 window.addEventListener('beforeunload', (e) => {
-  if ((persist === 'error' || persist === 'off') && model.modified().length) { e.preventDefault(); e.returnValue = ''; }
+  if (!reloadConfirmed() && (persist === 'error' || persist === 'off') && model.modified().length) { e.preventDefault(); e.returnValue = ''; }
 });
 
 async function initFiles() {

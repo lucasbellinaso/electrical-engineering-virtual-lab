@@ -1,4 +1,5 @@
 import { sha256Text } from '../evlm/sha256.js';
+import { EEVL_SITE, isLectureApp, lectureAppSource } from './app.js';
 import { cropLectureImage } from './crop.js';
 import { serializeLecture } from './document.js';
 import { lecturePlayer } from './player.js';
@@ -24,6 +25,7 @@ const PLAYER_RULES = `[hidden] { display: none !important; }
 [data-lecture-flow] .stage-object[data-positioned] > .object-content:has(> .crop-frame) { container-type: normal; display: block; }
 [data-lecture-flow] .stage-object[data-positioned] > .object-content > .crop-frame { width: min(100%, var(--crop-width, 100%), calc(440px * var(--crop-ratio, 1))); }
 [data-lecture-flow] .blocks { min-height: 0 !important; }
+[data-lecture-flow] .object-content > [data-app] { height: 70vh !important; }
 [data-lecture-flow] .object-ghost { display: none; }
 }
 main .sheet:focus { outline: none; }
@@ -45,7 +47,8 @@ main :focus-visible:not(.sheet) { outline: 3px solid var(--lecture-accent); outl
 .lecture-bar, [data-lecture-player] main > h1 { display: none !important; }
 [data-lecture-player] main > section, [data-lecture-player] main > section[hidden] { display: block !important; padding: 0; border: 0; break-after: page; }
 [data-lecture-player] main > section:last-of-type { break-after: auto; }
-[data-lecture-live] { display: none !important; }
+[data-lecture-live], .app-frame, .app-status { display: none !important; }
+.object-content [data-app] > a::after { content: attr(href); display: block; font-size: .7em; font-weight: 400; overflow-wrap: anywhere; }
 .sheet-frame { width: auto !important; height: auto !important; }
 .sheet { transform: none !important; zoom: var(--lecture-print, 1); min-height: 539px; margin-inline: auto; }
 .object-content :is(pre, tr, img) { break-inside: avoid; }
@@ -59,15 +62,18 @@ const cspHash = text => {
 /**
  * Lesson file for the student: the canonical HTML plus the presentation engine, under its own CSP.
  * `equations` are the drawings of createLectureMath. An equation without one is shown as LaTeX.
+ * `site` is where the applications open: the EEVL site, or a local copy in the checks.
  * `views` is the source of a project function (document) => views for the engine. Never pass user text.
  */
-export function buildLecturePage(document, { views = '', equations = [] } = {}) {
+export function buildLecturePage(document, { views = '', equations = [], site = EEVL_SITE } = {}) {
+  // Only a lesson with applications can reach the site, and only for them.
+  const apps = document.slides.some(({ objects }) => objects.some(({ content }) => isLectureApp(content)));
   const lesson = serializeLecture(document);
   const theme = `\n${lectureThemeStylesheet(document, true)}\n`;
   const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n`;
-  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage});`;
+  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}${apps ? `, ${lectureAppSource(site)}` : ''});`;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
-  const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", "img-src 'self' data:",
+  const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${apps ? ` ${site}logoEEVL.svg` : ''}`, ...(apps ? [`frame-src ${site}`] : []),
     `script-src ${cspHash(script)}`, `style-src ${cspHash(theme)} ${cspHash(rules)}`].join('; ');
   const styles = `<style data-eevl-lecture-theme>${theme}</style>\n<style data-eevl-lecture-player>${rules}</style>\n`;
   const [, start, end] = /^([\s\S]*?<title>[^<]*<\/title>\n)(?:<style[\s\S]*?<\/style>\n)?([\s\S]*)<\/body>\n<\/html>\n$/.exec(lesson);

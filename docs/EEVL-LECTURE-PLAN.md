@@ -83,6 +83,9 @@ apresentar e editar no próprio slide.
 A [primeira parte do L1b](EEVL-LECTURE-L1B.md) converte HTML de fora da convenção, com relatório. Os
 blocos opacos dependem da decisão 17 da seção 12.1.
 
+A [primeira parte do L5](EEVL-LECTURE-L5.md) insere no slide os aplicativos do catálogo, com a página
+inteira. Conteúdo externo entra como link. O contrato de montagem continua pendente.
+
 ## 4. Inventário da infraestrutura existente do EEVL
 
 Estado conferido no repositório em 19/12/2026. "Reutilizável" significa que existe e é
