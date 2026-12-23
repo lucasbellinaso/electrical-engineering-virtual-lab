@@ -56,6 +56,11 @@ test('várias máquinas: em barras diferentes cada uma mantém a sua; na mesma b
 
 test('sem corrente de campo a tensão ainda fica acima da pedida: aviso, com campo nulo', async () => {
   const r = await study([{...GRID, params: {...GRID.params, Scc: 2e9}}, SM({flowPm: 0, flowV: 13000, lambda: 5}, 'M', 'g')]); assert.ok(r.ok, JSON.stringify(r.diagnostics)); assert.deepEqual(codes(r), ['flow-machine-no-field']); assert.equal(el(r, 'M').machine.field, 0);
+  // com campo nulo os limites de potência reativa continuam valendo
+  const strong = {...GRID, params: {...GRID.params, Scc: 2e9}}, zero = {flowPm: 0, flowV: 13000, lambda: 5}, run = (p, o) => study([strong, SM({...zero, ...p}, 'M', 'g')], o), q0 = Q(r, 'M'); assert.ok(q0 < -3e6);
+  for (const o of [{}, {representation: 'positive'}, {solver: {method: 'sweep'}}]) { const m = await run({flowQmin: 0}, o); assert.ok(m.ok, JSON.stringify(m.diagnostics)); near(Q(m, 'M'), 0, 5); near(el(m, 'M').machine.field, 83.239, 0.01); assert.deepEqual(m.diagnostics.map((d) => [d.code, d.param]), [['flow-machine-q-limit', 'flowQmin']]); }
+  assert.deepEqual(codes(await run({flowQmin: q0 - 1e5, flowQmax: 0})), ['flow-machine-no-field']);
+  for (const p of [{flowQmin: 2 * q0, flowQmax: 1.5 * q0}, {flowQmax: 1.5 * q0}, {flowV: 14500, flowQmax: 1.5 * q0}]) { const bad = await run(p); assert.equal(bad.ok, false, JSON.stringify(p)); assert.deepEqual([codes(bad), bad.buses], [['flow-machine-q-infeasible'], []]); }
 });
 
 test('curto-circuito parte da excitação achada; o painel mostra o campo', async () => {
