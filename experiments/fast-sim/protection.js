@@ -26,11 +26,11 @@ export function createLockBar({host, tr, onCopy, onRestore, onUnlock}) {
   host.append(strokeIcon('lock', {className: 'ce-icon'}), text, copy, restore, unlock);
   let timer = 0;
   return {
-    /** `released`: how many things the reader may change. */
-    show(lock, released) {
+    /** `released`: how many things the reader may change; `note`: what else the model says of itself. */
+    show(lock, released, note = '') {
       host.hidden = !lock; if (!lock) return;
       host.setAttribute('aria-label', tr('lock.title'));
-      text.textContent = `${tr('lock.' + lock.kind)} ${tr(released ? 'lock.released' : 'lock.nothing', {n: released})}`;
+      text.textContent = `${tr('lock.' + lock.kind)} ${tr(released ? 'lock.released' : 'lock.nothing', {n: released})}${note ? ` ${note}` : ''}`;
       copy.textContent = tr('lock.copy'); copy.title = tr('lock.copyTip');
       restore.textContent = tr('lock.restore'); restore.title = tr('lock.restoreTip'); restore.hidden = lock.kind === 'own';
       unlock.textContent = tr('lock.unlock'); unlock.hidden = lock.kind !== 'own';

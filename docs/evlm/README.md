@@ -67,6 +67,7 @@ model nome                                    ← o modelo principal; as portas 
   description = text(pt_BR='...')
   references = works('AUTOR. Título. Ano. DOI: ...')   ← os trabalhos a citar por quem usa o modelo; opcional, só informação
   provenance = source(library='...', ...)       ← de que biblioteca o modelo foi copiado (docs/EVLIB.md); só informação
+  tested = eevl(version='1.0.0', date='2026-12-23')   ← com que versão do EEVL o autor simulou o modelo, e quando; opcional, só informação
   lib = library('caminho.evlm')               ← outro .evlm usado por referência (arquivo ou link)
   files ... end                               ← .h, .c e .wasm por link
   ports ... end                               ← tipo de cada porta
@@ -527,6 +528,7 @@ wires
   NL1 = net_label('Vbus', x=320, y=120, mirror=true)
   SX = demux(n=3, as=bundle, conductors='ABC', x=700, y=300)   % Separar (Agrupar: mux), só no desenho
   BB = busbar(taps=4, pitch=60, x=300, y=60)        % barramento, só no desenho
+  SA = demux(n=1, as=bundle, conductors='A', x=800, y=220)     % Separar de um ramal monofásico
 end
 drawings
   TXT1 = note(text=['linha 1', 'linha 2'], size=14, x=200, y=380)

@@ -100,7 +100,7 @@ class Compiler {
   }
 
   model(m, subsOut, taken) {
-    const out = { format: this.E.format, version: 1, name: m.name, title: m.title ?? {}, description: m.description ?? {}, ...(m.references ? { references: [...m.references] } : {}), ...(m.provenance ? { provenance: { ...m.provenance } } : {}) };
+    const out = { format: this.E.format, version: 1, name: m.name, title: m.title ?? {}, description: m.description ?? {}, ...(m.references ? { references: [...m.references] } : {}), ...(m.provenance ? { provenance: { ...m.provenance } } : {}), ...(m.tested ? { tested: { ...m.tested } } : {}) };
     const sources = {}, ids = {};
     // editor ids are plain names: an instance of an array, S(2), is drawn as S_2 (ids maps the editor id back to the name in the text)
     const used = new Set(m.components.map((c) => c.name).filter((n) => this.E.keyRe.test(n)));
@@ -298,8 +298,8 @@ const mapValues = (o, f) => (isObj(o) ? Object.fromEntries(Object.entries(o).map
  */
 function meaning(ir) {
   const of = (m) => {
-    const { layout, wires, drawings, ...rest } = m;
-    void layout; void wires; void drawings;
+    const { layout, wires, drawings, tested, ...rest } = m;
+    void layout; void wires; void drawings; void tested;
     return {
       ...rest,
       parameters: mapValues(m.parameters, (e) => dropAt(e, [])),

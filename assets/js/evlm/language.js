@@ -57,7 +57,7 @@ export const SECTION_CALLS = Object.freeze({
   drawings: {
     ...Object.fromEntries(['pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'image', 'note'].map((k) => [k, { pos: [0, 0], kw: DRAW }])),
     // Região SEP (docs/SEP-REGION-CANVAS.md): retângulo, configurações da região e membros por nome; só gráfico, sem efeito nos motores
-    sep_region: { pos: [0, 0], kw: [...PLACE, 'width', 'height', 'label', 'mode', 'drawing', 'representation', 'analysis', 'flow_method', 'flow_tolerance', 'flow_iterations', 'f_nom', 'S_base', 'V_base', 'unit_power',
+    sep_region: { pos: [0, 0], kw: [...PLACE, 'width', 'height', 'label', 'mode', 'drawing', 'representation', 'analysis', 'flow_method', 'flow_tolerance', 'flow_iterations', 'rms_method', 'rms_step', 'rms_t_stop', 'f_nom', 'S_base', 'V_base', 'unit_power',
       'unit_voltage', 'unit_impedance', 'init', 'show_flow', 'show_flow_buses', 'show_flow_branches', 'collapsed', 'members', 'extra', 'phases', 'anchor', 'bases', 'base_decisions', 'conversions'] },
   },
 });
@@ -68,6 +68,7 @@ export const MODEL_LINES = Object.freeze({
   description: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
   references: { works: { pos: [1, 10], kw: [] } },   // os trabalhos a citar por quem usa o modelo (docs/EVLIB.md): citações completas, só informação
   provenance: { source: { pos: [0, 0], kw: ['library', 'title', 'version', 'component', 'sha256', 'authors', 'license'] } },   // de que biblioteca o modelo foi copiado (docs/EVLIB.md)
+  tested: { eevl: { pos: [0, 0], kw: ['version', 'date'] } },   // a versão do EEVL e o dia em que o autor simulou o modelo: só informação
   simulation: { transient: { pos: [0, 0], kw: ['tStop', 'tStart', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter',
     'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant', 'steadyStart', 'open'] } },   // `open=true`: the reader of a protected model may change it
   system: { power_system: { pos: [0, 0], kw: ['f_nom', 'S_base', 'frame', 'angle_ref'] } },   // settings of the phasor domain (docs/evlm/FASORIAL.md)

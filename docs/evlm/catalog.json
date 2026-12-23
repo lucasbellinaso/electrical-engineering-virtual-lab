@@ -729,6 +729,7 @@
    ],
    "portsFrom": [
     "role",
+    "phases",
     "connection",
     "view"
    ],
@@ -755,6 +756,24 @@
       "es": "Posición en el circuito"
      }
     },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
     "connection": {
      "kind": "choice",
      "default": "Y",
@@ -766,6 +785,12 @@
      "when": {
       "role": [
        "shunt"
+      ],
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "AC"
       ]
      },
      "label": {
@@ -1873,6 +1898,7 @@
    ],
    "portsFrom": [
     "view",
+    "phases",
     "extP",
     "extQ",
     "angle",
@@ -1900,6 +1926,24 @@
       "uni"
      ],
      "hidden": true
+    },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
     },
     "pqmode": {
      "kind": "choice",
@@ -1970,6 +2014,9 @@
       ],
       "perphase": [
        false
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -2011,6 +2058,9 @@
       ],
       "perphase": [
        false
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -2050,6 +2100,9 @@
       ],
       "perphase": [
        false
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -2276,6 +2329,14 @@
       "delta",
       "Y"
      ],
+     "when": {
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "AC"
+      ]
+     },
      "label": {
       "pt-BR": "Ligação",
       "en": "Connection",
@@ -2460,6 +2521,19 @@
      ],
      "hidden": true
     },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ]
+    },
     "pqmode": {
      "kind": "choice",
      "default": "pq",
@@ -2529,6 +2603,9 @@
       ],
       "perphase": [
        false
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -2565,6 +2642,9 @@
       ],
       "perphase": [
        false
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -2599,6 +2679,9 @@
       ],
       "perphase": [
        false
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {
@@ -2764,7 +2847,15 @@
      "choices": [
       "delta",
       "Y"
-     ]
+     ],
+     "when": {
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "AC"
+      ]
+     }
     },
     "perphase": {
      "kind": "bool",
@@ -3328,7 +3419,7 @@
     "n": {
      "kind": "integer",
      "default": 2,
-     "min": 2,
+     "min": 1,
      "max": 16,
      "label": {
       "pt-BR": "Quantidade",
@@ -4894,6 +4985,7 @@
     }
    ],
    "portsFrom": [
+    "phases",
     "control",
     "grounding",
     "view"
@@ -4913,6 +5005,24 @@
     ]
    },
    "params": {
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
     "control": {
      "kind": "choice",
      "default": "time",
@@ -6633,6 +6743,7 @@
    ],
    "portsFrom": [
     "role",
+    "phases",
     "connection",
     "view"
    ],
@@ -6659,6 +6770,24 @@
       "es": "Posición en el circuito"
      }
     },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
     "connection": {
      "kind": "choice",
      "default": "Y",
@@ -6670,6 +6799,12 @@
      "when": {
       "role": [
        "shunt"
+      ],
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "AC"
       ]
      },
      "label": {
@@ -7538,6 +7673,7 @@
    ],
    "portsFrom": [
     "lineModel",
+    "phases",
     "grounding",
     "view"
    ],
@@ -7573,6 +7709,24 @@
       "pt-BR": "Modelo",
       "en": "Model",
       "es": "Modelo"
+     }
+    },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
      }
     },
     "grounding": {
@@ -8625,7 +8779,7 @@
     "n": {
      "kind": "integer",
      "default": 2,
-     "min": 2,
+     "min": 1,
      "max": 16,
      "label": {
       "pt-BR": "Quantidade",
@@ -9080,6 +9234,81 @@
       "en": "Output resistance Rout",
       "es": "Resistencia de salida Rout"
      }
+    }
+   }
+  },
+  "phase_tap": {
+   "category": null,
+   "palette": false,
+   "prefix": "DF",
+   "name": {
+    "pt-BR": "Derivação de fases",
+    "en": "Phase tap",
+    "es": "Derivación de fases"
+   },
+   "primary": "phases",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "a2",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "phases",
+    "view"
+   ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Q",
+      "kind": "e",
+      "conductors": "A"
+     }
+    ]
+   },
+   "params": {
+    "phases": {
+     "kind": "choice",
+     "default": "A",
+     "choices": [
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -11576,6 +11805,7 @@
    ],
    "portsFrom": [
     "role",
+    "phases",
     "connection",
     "view"
    ],
@@ -11602,6 +11832,24 @@
       "es": "Posición en el circuito"
      }
     },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
     "connection": {
      "kind": "choice",
      "default": "Y",
@@ -11613,6 +11861,12 @@
      "when": {
       "role": [
        "shunt"
+      ],
+      "phases": [
+       "ABC",
+       "AB",
+       "BC",
+       "AC"
       ]
      },
      "label": {
@@ -12944,6 +13198,30 @@
       "es": "Polos"
      }
     },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "when": {
+      "poles": [
+       "3",
+       "4"
+      ]
+     },
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
+     }
+    },
     "poleControl": {
      "kind": "choice",
      "default": "common",
@@ -13152,6 +13430,30 @@
       "pt-BR": "Polos",
       "en": "Poles",
       "es": "Polos"
+     }
+    },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "when": {
+      "poles": [
+       "3",
+       "4"
+      ]
+     },
+     "label": {
+      "pt-BR": "Fases",
+      "en": "Phases",
+      "es": "Fases"
      }
     },
     "poleControl": {
@@ -14121,6 +14423,7 @@
    ],
    "portsFrom": [
     "windings",
+    "phases",
     "view"
    ],
    "unifilar": {
@@ -14172,6 +14475,24 @@
       "pt-BR": "Enrolamentos por fase",
       "en": "Windings per phase",
       "es": "Devanados por fase"
+     }
+    },
+    "phases": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Fases (unidades presentes)",
+      "en": "Phases (units present)",
+      "es": "Fases (unidades presentes)"
      }
     },
     "conn1": {
@@ -14545,6 +14866,9 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "phases": [
+       "ABC"
       ]
      },
      "label": {

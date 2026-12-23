@@ -15,6 +15,7 @@ export const EXAMPLES = Object.freeze([
   {id: 'pv-generator', path: 'examples/pv-generator.evlm', format: 'text'},   // photovoltaic generator with irradiance and temperature inputs (De Soto model of the photovoltaic app) under a step in irradiance
   {id: 'pv-boost-mrac', path: 'examples/pv-boost-mrac.evlm', format: 'text'},   // companion of a published paper: PV boost with adaptive (MRAC) and PI voltage control, controller in C, citation on the canvas
   {id: 'synchronous-generators', path: 'examples/synchronous-generators.evlm', format: 'text'},   // three wound-field synchronous machines in parallel: torque sources as prime movers, governor, AVR, AGC and central voltage control; unbalanced load and induction motor
+  {id: 'distribution-feeder', path: 'examples/distribution-feeder.evlm', format: 'text'},   // SEP region: power flow per phase of a feeder with a phase-A lateral (pole-mounted transformer) and a two-phase lateral; the same drawing runs in time (docs/SEP-LATERALS.md)
 ]);
 export const EXAMPLE_MAX_BYTES = 4 * 1024 * 1024;
 /** Fetches one example: the parsed JSON model, or the source text for `format: 'text'`; rejects with an Error (message already readable) when it is missing or invalid JSON. */

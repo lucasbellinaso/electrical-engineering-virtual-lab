@@ -1,0 +1,156 @@
+evlm 1
+% EEVL FastSim: alimentador de distribuição radial com um ramal monofásico (fase A) e um bifásico (fases B e C), resolvido no Ponto de operação da Região SEP e, com o mesmo desenho, no tempo.
+% Cada ramal começa numa derivação de fases; os componentes dele têm o parâmetro phases. Ver docs/SEP-LATERALS.md.
+model distribution_feeder
+  title = text(
+    en='Distribution feeder with single-phase and two-phase laterals',
+    pt_BR='Alimentador de distribuição com ramais monofásico e bifásico',
+    es='Alimentador de distribución con ramales monofásico y bifásico',
+  )
+  description = text(
+    en='A 13.8 kV source feeds a radial line with one three-phase load, a phase-A lateral with a pole-mounted transformer, and a two-phase (B and C) lateral. The main line and the laterals use the same impedance matrix per km: a lateral keeps only the rows and columns of its phases. Simulate solves the power flow of the region per phase; choosing Transient in the simulation options runs the same drawing in time.',
+    pt_BR='Uma fonte de 13,8 kV alimenta uma linha radial com uma carga trifásica, um ramal da fase A com transformador de poste e um ramal bifásico (fases B e C). O tronco e os ramais usam a mesma matriz de impedâncias por km: um ramal fica só com as linhas e colunas das suas fases. Simular resolve o fluxo de potência da região por fase; a opção Transitório nas opções de simulação roda o mesmo desenho no tempo.',
+    es='Una fuente de 13,8 kV alimenta una línea radial con una carga trifásica, un ramal de la fase A con transformador de poste y un ramal bifásico (fases B y C). El tronco y los ramales usan la misma matriz de impedancias por km: un ramal conserva solo las filas y columnas de sus fases. Simular resuelve el flujo de potencia de la región por fase; la opción Transitorio en las opciones de simulación ejecuta el mismo dibujo en el tiempo.',
+  )
+  parameters
+    Rkm = param(
+      [0.29 0.097 0.095; 0.097 0.3 0.098; 0.095 0.098 0.295],
+      unit='ohm/km',
+      label='resistências por km',
+      open=true,
+    )
+    Lkm = param(
+      [0.0018 0.0008 0.00065; 0.0008 0.00175 0.0007; 0.00065 0.0007 0.00178],
+      unit='H/km',
+      label='indutâncias por km',
+      open=true,
+    )
+    len_tronco = param(4, unit='km', label='comprimento do tronco', open=true)
+    len_A = param(3, unit='km', label='comprimento do ramal da fase A', open=true)
+    len_BC = param(2, unit='km', label='comprimento do ramal das fases B e C', open=true)
+    P_3f = param(1500000, unit='W', label='carga trifásica: potência ativa', open=true)
+    Q_3f = param(500000, unit='var', label='carga trifásica: potência reativa', open=true)
+    P_A = param(250000, unit='W', label='carga do ramal A em média tensão: potência ativa', open=true)
+    Q_A = param(90000, unit='var', label='carga do ramal A em média tensão: potência reativa', open=true)
+    P_BC = param(400000, unit='W', label='carga entre B e C: potência ativa', open=true)
+    Q_BC = param(150000, unit='var', label='carga entre B e C: potência reativa', open=true)
+    P_BT = param(60000, unit='W', label='carga em baixa tensão: potência ativa', open=true)
+    Q_BT = param(25000, unit='var', label='carga em baixa tensão: potência reativa', open=true)
+  end
+  netlist
+    EQ1 = equivalent_grid(S=n1, grounding=solid, Scc=150e6, view=uni)
+    LT1 = line(P=n1, Q=n2, lineModel=series, grounding=solid, input=matrix, len=len_tronco, Rm=Rkm, Lm=Lkm, view=uni)
+    DF1 = phase_tap(P=n2, Q=n3, view=uni)
+    LA = line(
+      P=n3,
+      Q=n4,
+      lineModel=series,
+      phases=A,
+      grounding=solid,
+      input=matrix,
+      len=len_A,
+      Rm=Rkm,
+      Lm=Lkm,
+      view=uni,
+    )
+    TR1 = transformer3ph(
+      H=n4,
+      X=n5,
+      phases=A,
+      grounding1=solid,
+      grounding2=solid,
+      view=uni,
+      inputMode=plate,
+      Snom=100e3,
+      Vn1=13800,
+      Vn2=380,
+      zpct=4,
+      xr=3,
+    )
+    CP1 = cpl_ac3(S=n5, Sn=gnd, view=uni, phases=A, P=P_BT, Q=Q_BT, Imax=1000, angle=int, Vn=380)
+    CP2 = cpl_ac3(S=n4, Sn=gnd, view=uni, phases=A, P=P_A, Q=Q_A, Imax=500, Vmin=100, angle=int)
+    DF2 = phase_tap(P=n2, Q=n6, phases=BC, view=uni)
+    LBC = line(
+      P=n6,
+      Q=n7,
+      lineModel=series,
+      phases=BC,
+      grounding=solid,
+      input=matrix,
+      len=len_BC,
+      Rm=Rkm,
+      Lm=Lkm,
+      view=uni,
+    )
+    CP3 = cpl_ac3(S=n7, view=uni, phases=BC, P=P_BC, Q=Q_BC, Imax=500, Vmin=100, angle=int)
+    CP4 = cpl_ac3(S=n2, view=uni, P=P_3f, Q=Q_3f, Imax=500, Vmin=100, angle=int)
+    GN1 = ground(p=gnd)
+    GN2 = ground(p=gnd)
+    VMA = voltmeter(p=n4.A, v=n8, grounded=1)
+    VML = voltmeter(p=n5.A, v=n9, grounded=1)
+    PRA = probe(u=n8, name='vA_ramal')
+    PRL = probe(u=n9, name='vA_BT')
+  end
+  simulation = transient(tStop=0.2, dt=0.00002, decimation=1)
+  layout
+    EQ1 = place(x=40, y=330)
+    LT1 = place(x=150, y=310)
+    DF1 = place(x=400, y=340)
+    LA = place(x=490, y=310)
+    TR1 = place(x=800, y=310)
+    CP1 = place(x=1080, y=400)
+    CP2 = place(x=780, y=520)
+    DF2 = place(x=400, y=460)
+    LBC = place(x=490, y=430)
+    CP3 = place(x=620, y=560)
+    CP4 = place(x=400, y=640)
+    GN1 = place(x=1100, y=470)
+    GN2 = place(x=800, y=600)
+    VMA = place(x=930, y=260)
+    VML = place(x=1150, y=550)
+    PRA = place(x=1070, y=230)
+    PRL = place(x=1250, y=580)
+  end
+  wires
+    BB1 = busbar(taps=6, pitch=120, x=340, y=340, rot=90)
+    BB2 = busbar(conductors=A, taps=6, pitch=120, x=720, y=220, rot=90)
+    BB3 = busbar(conductors=A, pitch=160, x=1000, y=340, rot=90)
+    SPA = demux(n=1, as=bundle, conductors='A', x=800, y=220)
+    SPL = demux(n=1, as=bundle, conductors='A', x=1060, y=500)
+    W1 = wire(EQ1.S, LT1.P)
+    W2 = wire(LT1.Q, BB1.T2)
+    W3 = wire(BB1.T1, DF1.P)
+    W4 = wire(DF1.Q, LA.P)
+    W5 = wire(LA.Q, BB2.T4)
+    W6 = wire(BB2.T1, SPA.u)
+    W7 = wire(SPA.y1, VMA.p, via=[950 240])
+    W8 = wire(BB2.T3, TR1.H)
+    W9 = wire(TR1.X, BB3.T2)
+    W10 = wire(BB3.T1, CP1.S, via=[1100 360])
+    W11 = wire(CP1.Sn, GN1.p)
+    W12 = wire(BB2.T5, CP2.S, via=[800 480])
+    W13 = wire(CP2.Sn, GN2.p)
+    W14 = wire(BB1.T3, DF2.P)
+    W15 = wire(DF2.Q, LBC.P)
+    W16 = wire(LBC.Q, CP3.S, via=[640 480])
+    W17 = wire(BB1.T5, CP4.S, via=[420 600])
+    W18 = wire(BB3.T3, SPL.u)
+    W19 = wire(SPL.y1, VML.p, via=[1170 520])
+    W20 = wire(VMA.v, PRA.u, via=[1030 290; 1030 250])
+    W21 = wire(VML.v, PRL.u, via=[1230 580; 1230 600])
+  end
+  drawings
+    SEP1 = sep_region(
+      label='Alimentador de distribuição',
+      width=1360,
+      height=600,
+      representation=abc,
+      S_base=1000000,
+      V_base=13800,
+      show_flow=true,
+      members=['BB1', 'BB2', 'BB3', 'CP1', 'CP2', 'CP3', 'CP4', 'DF1', 'DF2', 'EQ1', 'GN1', 'GN2', 'LA', 'LBC', 'LT1', 'PRA', 'PRL', 'SPA', 'SPL', 'TR1', 'VMA', 'VML'],
+      x=0,
+      y=160,
+    )
+  end
+end

@@ -1074,6 +1074,8 @@ Tempo de acomodação em 5 % (o artigo não informa a faixa) e maior desvio, sob
 em 1000 → 50 W/m², que depende da variação de irradiância e de valores não informados. O PI deste modelo é mais rápido que o do artigo nos outros ensaios, porque os ganhos não são os mesmos: a comparação entre os dois controladores **não reproduz
 os números do PI da Tabela 5**. Testes: `tests/fastsim-example-pv-boost.test.mjs`, com limites largos; eles conferem esta simulação e não validam o artigo.
 
+**Exemplo `distribution-feeder.evlm` (Região SEP).** Rede de 13,8 kV, tronco trifásico, ramal da fase A com transformador de poste e ramal B–C, todos com a mesma matriz de impedâncias por km. Simular resolve o fluxo por fase; em Transitório, o mesmo desenho roda no tempo. Teste: `tests/fastsim-distribution-feeder.test.mjs`.
+
 **Exemplo `synchronous-generators.evlm` (três geradores síncronos em paralelo; categoria "Cargas e Geradores").** Três máquinas `wfsm` de 15 kVA, 220 V de linha, 60 Hz, `p = 2`
 (`Ld = Lq = 8,56 mH` = 1 pu, `Rs = 0,1 Ω`, `Maf = 95,3 mH`, `Rf = 4 Ω`, `Lf = 3 H`, `J = 2,5 kg·m²`, H = 3 s) no barramento, cada uma no submodelo `gen_unit`. **Máquina primária: fonte de torque**
 (`shaft_torque`) alimentada pela saída de uma turbina de primeira ordem (`Tt = 0,4 s`, limite 0–1,1 pu) somada a um **distúrbio de torque** em degrau (unidade 2: −20 N·m em 14 s; unidade 3: +15 N·m em 18 s).
@@ -1188,6 +1190,8 @@ neutro solto = nó flutuante) ou `D` (enrolamento da fase k à fase k+1). `n1:n2
 **Linha trifásica (`line`) e acoplamentos `MR` e `MC`.** `lineElements` (`model.js`) monta `sections` células π iguais com as matrizes 3×3 de `assets/js/editor/line-parameters.js`. Na rede (`network.js`), `M` acopla indutâncias, `MR {l1, l2, value}` acrescenta a queda `R·i(l2)` no ramo do indutor `l1` (e vice-versa; `l1 = l2` é a resistência própria) e `MC {c1, c2, value}` é um termo fora da diagonal da matriz de capacitâncias: `dI/dt = L⁻¹(v − R·I)` e `dV/dt = C⁻¹·i`, com as matrizes completas e sem nós nem estados extras. O parâmetro `tau` (padrão 10 ns) põe `rpar = L/tau` nos indutores e `rser = tau/C` nos capacitores, com erro relativo de cerca de `2πf·tau` em regime; sem ele, uma barra só com indutâncias ou com capacitâncias em paralelo é singular. O modelo é concentrado: não há tempo de propagação. A tensão numa barra só com indutâncias é algébrica e tem erro de primeira ordem no passo (medido em `tests/sep-line.test.mjs`: cai à metade com metade do `dt`).
 
 **Barra (`busbar`; `bus(...)` é reservado na EVLM).** Só existe no desenho: as derivações `T1..Tn` são um nó por condutor. O descritor tem `tie: true`, `computeNets` (`document.js`) une os pinos em uma rede e `toNetlist` retira o componente; não há elemento, nó nem estado a mais.
+**Ramais (`phases` e `phase_tap`).** O parâmetro `phases` (`ABC` por padrão) diz quais fases existem em linha, chave de 3 ou 4 polos, bancos, `cpl_ac3`, falta e transformador; `phase_tap` começa um ramal numa rede trifásica. O núcleo comum ao editor, ao EMT e ao fluxo é `assets/js/editor/phase-sets.js`. Modelo e limites: [SEP-LATERALS.md](SEP-LATERALS.md).
+
 **Arquivos de sinais** (categoria "Entradas e saídas de sinais"; `assets/js/fastsim/signal-file.js`).
 - `from_file` (leitura): o botão nas propriedades lê um CSV, TSV ou texto em colunas (cabeçalho é ignorado; com `;` ou tabulação, a vírgula é decimal) e guarda a tabela no modelo (`fileData`, até cerca de 2 MB). `timeColumn` `yes`: a primeira coluna é o tempo, crescente; `no`: todas as colunas são sinais amostrados a cada `Ts`. `interp` `pwl` (linear) ou `steps` (degraus). Antes do primeiro instante vale a primeira amostra; depois do último, a última. A saída `y` é vetorial quando há mais de um sinal.
 - `to_file` (gravação): a entrada `u` (vetorial com mais de um sinal) é registrada como um sinal; o CSV (`t` e uma coluna por sinal) é baixado ao terminar cada simulação (`save` = `on-run`) ou pelo botão (`button`). Só os blocos do diagrama principal baixam sozinhos.
@@ -1297,6 +1301,11 @@ A face do bloco mostra só a equação padrão (`\dot{x}=f(x,u,t)`, `y=g(x,u,t)`
 - **⋯ → Compartilhar modelo…** monta esse link. Cole o endereço público do arquivo; a janela o lê e diz se ele abre e simula, se é o mesmo modelo que está aberto e se o endereço
   é fixo (tem o *commit*) ou acompanha um ramo ou uma tag. Só o endereço fixo oferece o `sha256`: num ramo, a próxima mudança quebraria o link. No GitHub, a tecla `Y` na
   página do arquivo troca o ramo pelo *commit*. Copia o link, um texto em Markdown para README e uma frase para artigo. Nada é enviado, e o documento aberto não muda.
+- **Registrar versão testada** (menu ⋯) grava no modelo `tested = eevl(version=…, date=…)` e todos os ajustes da simulação, também os iguais ao padrão. Só funciona depois de simular o
+  modelo como ele está. A versão é a publicada no GitHub, com DOI no Zenodo (`assets/js/eevl-version.js`); como a página muda entre duas versões, a data completa a informação. Compartilhar
+  avisa quando falta esse registro ou algum ajuste e leva a versão para o texto do artigo; a barra do modelo protegido a mostra, e diz quando a página é de outra versão. O registro não muda
+  sozinho se o modelo for editado depois: simule e registre de novo.
+- **Valores padrão dos componentes** não vão para o arquivo. Para que um modelo publicado não mude sem aviso, `tests/fastsim-defaults.test.mjs` falha quando um padrão existente muda ou some.
 - **Ainda não há:** a forma curta `github:dono/repo@versão/caminho`, arquivos ao lado do modelo e outras origens
   ([plano](evlm/PLANO.md), etapas 14, 15 e 17).
 

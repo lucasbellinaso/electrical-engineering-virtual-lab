@@ -23,7 +23,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { isVisualBlock, groupNetsOf } from '../fastsim/visual-blocks.js?v=1.1.183';
 import { groupsOf, hiddenPhysicalPins } from '../editor/port-profile.js?v=1.1.183';
-import { instanceLine, drawingLine, junctionValue, labelValue, blockValue, literalText, quote, textMap, exprText, modelLines, SIDE_WORD } from './fastsim-print.js';
+import { instanceLine, drawingLine, junctionValue, labelValue, blockValue, literalText, quote, textMap, exprText, modelLines, SIDE_WORD, testedCall } from './fastsim-print.js';
 
 /** Parameters the view derives from the text (pin lists, code, function name): changed only in the text. */
 const DERIVED = new Set(['nin', 'nout', 'inNames', 'outNames', 'parNames', 'fn', 'cSource', 'cWasm', 'cStamp']);
@@ -417,6 +417,8 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
     const t = textMap(ed[f]);
     if (t) steps.push(['setTop', { model: key, name: f, value: `text(${t})` }]);
   }
+  const tested = testedCall(ed.tested);
+  if (tested && tested !== testedCall(base.tested)) steps.push(['setTop', { model: key, name: 'tested', value: tested }]);
   const bx = base.external ?? {}, ex = ed.external ?? {};
   const irNames = new Map((view.ir?.models?.[key]?.external ?? []).map((e) => [e.name, e.type])), bs = bx.symbol ?? {}, es = ex.symbol ?? {};
   const box = Object.fromEntries(['width', 'height', 'label'].filter((k) => es[k]).map((k) => [k, k === 'label' ? quote(es.label) : literalText(es[k])]));

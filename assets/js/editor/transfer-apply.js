@@ -1,12 +1,13 @@
 // Etapa U4 (parte 2): aplicação ATÔMICA de um plano de `planTransfer` sobre a pilha de comandos. Tudo corre numa transação: um único passo de desfazer/refazer.
-//  conv -> uni: cada lado `merge` troca três fios por um fio agrupado; cada lado de fronteira (ou ambíguo com a decisão `insert-adapters`) ganha um Agrupar ABC ao lado do
-//               transformador (os três fios reaproveitados, sem tocar na outra ponta); em seguida `view` muda e o neutro mantém o fio (portCarry).
-//  uni -> conv: cada fio de grupo passa por um Separar ABC junto do transformador, ligado aos pinos físicos; `view` muda. Nada se descarta.
+//  conv -> uni: cada lado `merge` troca três fios por um fio agrupado; cada lado de fronteira (ou ambíguo com a decisão `insert-adapters`) ganha um Agrupar (ABC, ou as fases do ramal) ao lado do
+//               transformador (os fios reaproveitados, sem tocar na outra ponta); em seguida `view` muda e o neutro mantém o fio (portCarry).
+//  uni -> conv: cada fio de grupo passa por um Separar junto do transformador, ligado aos pinos físicos; `view` muda. Nada se descarta.
 import {EditorError, portsOf} from './document.js?v=1.1.183';
 import {groupsOf, uniSides} from './port-profile.js?v=1.1.183';
 import {planTransfer} from './transfer.js?v=1.1.183';
 
-const ADAPTER = {n: 3, as: 'bundle', conductors: 'ABC'};
+/** Agrupar ou Separar com os condutores do lado: ABC, ou só as fases de um ramal (docs/SEP-LATERALS.md). */
+const adapterFor = (side) => ({n: side.set.length, as: 'bundle', conductors: side.set});
 const wiresAt = (doc, id, pin) => doc.state.wires.filter((w) => [w.from, w.to].some((e) => e.componentId === id && e.portId === pin));
 const endAt = (w, id, pin) => (w.from.componentId === id && w.from.portId === pin ? 'from' : 'to');
 
@@ -48,7 +49,7 @@ export function applyTransfer({doc, stack, registry}, ids, destino, {choices = {
           const pin = ports.find((p) => p.id === (destino === 'uni' ? phys.pins[0] : side.group)) ?? ports[0], d = pin.dir;
           const at = {x: pin.position.x + (d.x || -1) * 60, y: pin.position.y + (d.y || 0) * 60 - 20};
           const type = destino === 'uni' ? 'mux' : 'demux';
-          const id = s.addComponent({type, position: {x: Math.round(at.x / 10) * 10, y: Math.round(at.y / 10) * 10}, params: {...ADAPTER}});
+          const id = s.addComponent({type, position: {x: Math.round(at.x / 10) * 10, y: Math.round(at.y / 10) * 10}, params: adapterFor(phys)});
           if (destino === 'uni') {
             phys.pins.forEach((p, k) => { for (const w of wiresAt(doc, it.id, p)) s.connectWireEnd(w.id, endAt(w, it.id, p), {componentId: id, portId: `u${k + 1}`}); });
             adapters.push({id, bundlePin: 'y', to: {componentId: it.id, portId: side.group}});

@@ -29,6 +29,9 @@
       "flow_method": "Power flow method: Newton-Raphson (any network) or radial sweep (backward/forward sweep), only for radial networks without a PV source. Both solve the same equations.",
       "flow_tolerance": "Tolerance of the radial sweep: largest residual per bus, in pu of the base power.",
       "flow_iterations": "Iteration limit of the radial sweep. Without convergence no value is shown.",
+      "rms_method": "Integration method of the RMS dynamics: implicit Tustin (fixed step, also stable with fast control) or ode45 (adaptive step).",
+      "rms_step": "Step of the implicit Tustin method, in seconds.",
+      "rms_t_stop": "Duration of the RMS simulation, in seconds.",
       "f_nom": {
         "text": "Nominal frequency of the region, in Hz. Two regions can be 50 and 60 Hz.",
         "example": "60"

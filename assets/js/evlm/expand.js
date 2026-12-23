@@ -124,6 +124,8 @@ class ModelExpander {
     // de que biblioteca o modelo foi copiado: só informação, nenhum efeito na simulação
     const from = m.items.find((i) => i.type === 'statement' && i.name === 'provenance')?.value;
     if (from?.type === 'call') ir.provenance = Object.fromEntries(from.kwargs.filter((k) => k.value.type === 'string').map((k) => [k.name, k.value.value]));
+    const tested = m.items.find((i) => i.type === 'statement' && i.name === 'tested')?.value;
+    if (tested?.type === 'call') ir.tested = Object.fromEntries(tested.kwargs.filter((k) => k.value.type === 'string').map((k) => [k.name, k.value.value]));
     const works = m.items.find((i) => i.type === 'statement' && i.name === 'references')?.value, cited = works?.type === 'call' ? works.args.filter((a) => a.type === 'string' && a.value.trim()).map((a) => a.value) : [];
     if (cited.length) ir.references = cited;
     ir.parameters = {};

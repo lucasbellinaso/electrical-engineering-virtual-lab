@@ -44,7 +44,7 @@
       "kind": "sinal (entrada)",
       "var": "signal",
       "unit": "",
-      "text": "Comando externo, só com control = signal (escalar) ou vector (vetor de 4 elementos: A, B, C e terra). Acima de 0,5 aplica; abaixo, inicia a eliminação.",
+      "text": "Comando externo, só com control = signal (escalar) ou vector (vetor com um elemento por fase presente, na ordem A, B, C, e o da terra por último: 4 elementos com ABC, 2 num ramal de uma fase). Acima de 0,5 aplica; abaixo, inicia a eliminação.",
       "example": "cmd=trip"
     }
   ],
@@ -52,7 +52,7 @@
   "common": {
     "params": {
       "control": {
-        "text": "time: aplica em t_on e elimina a partir de t_off. signal: o pino cmd aplica a falta de faultType enquanto estiver acima de 0,5. vector: cmd = [A, B, C, terra], um comando por caminho; faultType não é lido.",
+        "text": "time: aplica em t_on e elimina a partir de t_off. signal: o pino cmd aplica a falta de faultType enquanto estiver acima de 0,5. vector: cmd = [A, B, C, terra], um comando por caminho, só com as fases presentes (num ramal da fase B, [B, terra]); faultType não é lido.",
         "example": "time"
       },
       "faultType": {
@@ -86,6 +86,10 @@
       "grounding": {
         "text": "pin: o retorno das faltas com terra sai no pino n (Fn no unifilar), a ligar à terra (padrão, desenhos antigos); solid: ligado à terra por dentro, sem pino (a falta inserida numa Região SEP nasce assim). O cálculo é o mesmo do pino ligado à terra.",
         "example": "solid"
+      },
+      "phases": {
+        "text": "Fases presentes: ABC (padrão) ou, num ramal, AB, BC, AC, A, B ou C. Só existem os pinos e a porta agrupada dessas fases, com o mesmo nome (um ramal da fase B tem só b). Num ramal, abc e abcg valem para todas as fases que ele tem; os outros tipos precisam das fases que nomeiam, e com uma fase só a falta precisa de terra. No comando vetorial há um elemento por fase presente mais o da terra. Trocar as fases de um componente já ligado solta os fios dos pinos que mudam; um componente novo, sem fios, adota as fases da porta agrupada a que é ligado.",
+        "example": "A"
       }
     },
     "notes": [
@@ -103,7 +107,8 @@
   "seeAlso": [
     "equivalent_grid",
     "switch",
-    "transformer3ph"
+    "transformer3ph",
+    "phase_tap"
   ],
   "todo": []
 }
