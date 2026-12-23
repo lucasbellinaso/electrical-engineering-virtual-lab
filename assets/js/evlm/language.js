@@ -26,7 +26,7 @@ export const SECTION_CALLS = Object.freeze({
   parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'group', 'when', 'structural', 'interface', 'open'] } },
   requirements: { require: { pos: [1, 1], kw: ['message'] } },
   states: { state: { pos: [1, 1], kw: [] } },
-  scenarios: { scenario: { pos: [0, 0], kw: ['label', 'values', 'tStop', 'save'] } },   // sets of values of the root parameters (docs/FAST-SIM.md, "Cenários"): `values={G: 50, ctrl: 'pi'}`
+  scenarios: { scenario: { pos: [0, 0], kw: ['label', 'values', 'tStop', 'disabled', 'save'] } },   // sets of values of the root parameters (docs/FAST-SIM.md, "Cenários"): `values={G: 50, ctrl: 'pi'}`
   probes: { probe: { pos: [0, 0], kw: ['net', 'vars', 'label'] } },
   files: { remote: { pos: [1, 1], kw: ['name', 'auth', 'sha256', 'commit'] } },
   checks: {
@@ -92,7 +92,7 @@ export const LIBRARY_CALL = Object.freeze({ library: { pos: [1, 1], kw: [] } });
 /** Arguments of a submodel instance besides its ports and parameters: the size of its symbol box. */
 export const SUBMODEL_INSTANCE_ARGS = Object.freeze(['symbolCols', 'symbolRows']);
 /** Arguments every netlist component accepts. */
-export const UNIVERSAL_ARGS = Object.freeze({ disabled: 'bool', bypass: 'bool' });
+export const UNIVERSAL_ARGS = Object.freeze({ disabled: 'bool', bypass: 'bool', group: 'text' });   // `group='MRAC'`: parts that go in and out of the simulation together
 
 /**
  * Netlist arguments and components of the language 1.0 that the catalog does not list yet (docs/evlm/PLANO.md, PRs 7 and 13).

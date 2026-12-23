@@ -819,7 +819,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     };
     const cw = []; for (const w of wires) { const from = ep(w.from), to = ep(w.to); if (from && to) cw.push({from, to, vertices: (w.vertices ?? []).map((v) => ({...v}))}); }
     clip = {
-      comps: st.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, disabled: c.disabled === true, params: structuredClone(c.params)})),
+      comps: st.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, disabled: c.disabled === true, group: c.group ?? '', params: structuredClone(c.params)})),
       junctions: st.junctions.filter((j) => juncIds.has(j.id)).map((j) => ({id: j.id, position: {...j.position}})),
       wires: cw,
     };
@@ -838,7 +838,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       for (const c of clip.comps) {
         const params = structuredClone(c.params);
         if (params.groupId) { if (!groups.has(params.groupId)) groups.set(params.groupId, newGroupId()); params.groupId = groups.get(params.groupId); }
-        map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, disabled: c.disabled === true, params}));
+        map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, disabled: c.disabled === true, group: c.group ?? '', params}));
       }
       for (const j of clip.junctions ?? []) jmap.set(j.id, s.addJunction({position: {x: j.position.x + d, y: j.position.y + d}}));
       const ep = (e) => e.componentId !== undefined ? {componentId: map.get(e.componentId), portId: e.portId} : e.junctionId !== undefined ? {junctionId: jmap.get(e.junctionId)} : {point: {x: e.point.x + d, y: e.point.y + d}};

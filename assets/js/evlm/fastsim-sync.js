@@ -39,6 +39,7 @@ const MESSAGES = {
     merge: 'A ligação em {what} junta {a} e {b}, redes que o texto usa pelo nome (terra, porta ou ponta de prova); para juntá-las, edite o texto (aba Texto).',
     buses: 'Dois barramentos do diagrama dividem um condutor (Separar ligado a Separar), e o texto não tem nome para essa rede; ligue os barramentos por um feixe ou use os pinos convencionais.',
     arrayWire: '{id}: as ligações de uma instância de array vêm da linha do for; edite-as no texto.',
+    arrayGroup: '{id}: uma instância de array não muda de grupo sozinha; use group=... na linha do for, no texto.',
     arrayFlag: '{id}: uma instância de array não é desabilitada sozinha; use disabled=true na linha do for, no texto.',
     name: '{id}: o nome de um componente novo tem de ser um nome livre do .evlm (letras, números e _).',
     level: 'O submodelo {key} não está no texto: as mudanças dentro dele não podem ser escritas.',
@@ -56,6 +57,7 @@ const MESSAGES = {
     merge: 'The connection at {what} joins {a} and {b}, nets the text uses by name (ground, port or probe); to join them, edit the text (Text tab).',
     buses: 'Two buses of the diagram share one conductor (Split wired to Split), and the text has no name for that net; join the buses with a bundle or use the conventional pins.',
     arrayWire: '{id}: the connections of an array instance come from the line of the for; edit them in the text.',
+    arrayGroup: '{id}: an array instance does not change its group on its own; write group=... in the line of the for, in the text.',
     arrayFlag: '{id}: an array instance is not disabled on its own; write disabled=true in the line of the for, in the text.',
     name: '{id}: the name of a new component must be a free .evlm name (letters, digits and _).',
     level: 'Submodel {key} is not in the text: changes inside it cannot be written.',
@@ -73,6 +75,7 @@ const MESSAGES = {
     merge: 'La conexión en {what} une {a} y {b}, redes que el texto usa por nombre (tierra, puerto o sonda); para unirlas, edite el texto (pestaña Texto).',
     buses: 'Dos barras del diagrama comparten un conductor (Separar conectado a Separar), y el texto no tiene nombre para esa red; una las barras con un haz o use los pines convencionales.',
     arrayWire: '{id}: las conexiones de una instancia de array vienen de la línea del for; edítelas en el texto.',
+    arrayGroup: '{id}: una instancia de array no cambia de grupo sola; escriba group=... en la línea del for, en el texto.',
     arrayFlag: '{id}: una instancia de array no se deshabilita sola; escriba disabled=true en la línea del for, en el texto.',
     name: '{id}: el nombre de un componente nuevo debe ser un nombre libre del .evlm (letras, números y _).',
     level: 'El submodelo {key} no está en el texto: los cambios dentro de él no se pueden escribir.',
@@ -142,6 +145,8 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     else steps.push(['addLine', { model: key, section: 'drawings', line }]);
   }
   for (const [id, c] of bc) if (isDrawingType(c.type) && !ec.has(id) && sources[`drawing:${id}`]) steps.push(['removeLine', { model: key, key: `drawing:${id}` }]);
+  // a mark of the instances of an array is in the line of the for: it can be written when all of them have it alike
+  const marks = new Map(), mark = (id, name, value) => marks.set(`${name} ${sources[id].span[0]}`, { id, name, value });
   for (const [id, c] of ec) {
     if (isDrawingType(c.type) || (stored && isLabel(c))) continue;   // a net label of a stored drawing is a line of its wires (below)
     const b = bc.get(id);
@@ -149,7 +154,8 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     if (isAuto(b)) { if (!same(pos(b), pos(c))) notes.push(say(lang, 'auto', { id })); continue; }
     const moved = !same(pos(b), pos(c));
     if (moved) steps.push(['move', { id, model: key, ...pos(c) }]);
-    if ((b.disabled === true) !== (c.disabled === true)) { if (sources[id]?.index) refused.push(say(lang, 'arrayFlag', { id })); else steps.push(['setFlag', { id, model: key, name: 'disabled', on: c.disabled === true }]); }
+    if ((b.disabled === true) !== (c.disabled === true)) { if (sources[id]?.index) mark(id, 'disabled', c.disabled === true); else steps.push(['setFlag', { id, model: key, name: 'disabled', on: c.disabled === true }]); }
+    if ((b.group ?? '') !== (c.group ?? '')) { if (sources[id]?.index) mark(id, 'group', c.group ?? ''); else steps.push(['setFlag', { id, model: key, name: 'group', on: !!c.group, value: quote(c.group ?? '') }]); }
     // another type (the editor keeps the parameters both types have and maps the pins): the line is written again, with its nets
     if (b.type !== c.type || profilePins(b) !== profilePins(c)) { if (sources[id]?.index) refused.push(say(lang, 'type', { id })); else retyped.push(c); continue; }
     const changed = Object.keys({ ...b.params, ...c.params }).filter((k) => !same(b.params?.[k], c.params?.[k]));
@@ -158,6 +164,11 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
       if (id.startsWith('PORT_') || DERIVED.has(k) || (k === 'args' && c.type === 'simple_c') || (desc && !desc.params?.[k] && subKeyOf(c.type) === null)) { refused.push(say(lang, 'derived', { id, name: k })); continue; }
       steps.push(['setParam', { id, model: key, name: k, value: valueText(desc?.params?.[k], k, c.params[k], irc?.params?.[k]?.expr) }]);
     }
+  }
+  for (const { id, name, value } of marks.values()) {
+    const all = [...ec.values()].filter((c) => sources[c.id]?.index && sources[c.id].span[0] === sources[id].span[0]);
+    if (all.some((c) => (name === 'group' ? c.group ?? '' : c.disabled === true) !== value)) refused.push(say(lang, name === 'group' ? 'arrayGroup' : 'arrayFlag', { id }));
+    else steps.push(['setFlag', { id, model: key, name, on: !!value, all: true, ...(name === 'group' ? { value: quote(value) } : {}) }]);
   }
   for (const [id, b] of bc) if (!ec.has(id) && !isDrawingType(b.type) && named(id)) removed.push(id);
   // a component that left with one name and came back with another, the same type, place and parameters: the editor renamed it

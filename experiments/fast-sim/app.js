@@ -9,7 +9,7 @@ import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/
 // EEVL FastSim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
-import {createDocument, fromJSON, emptyState, componentPorts, descriptorPorts, endpointPosition, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
+import {canDisable, createDocument, fromJSON, emptyState, componentPorts, descriptorPorts, endpointPosition, isGroupName, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
 import {isDrawingType} from '../../assets/js/editor/drawing.js?v=1.1.183';
 import {whenActive} from '../../assets/js/fastsim/param-when.js';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
@@ -69,7 +69,7 @@ import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
-import {MAX_SCENARIOS, STOP_TIME, activeScenario, addScenario, changedFrom, complete, controlled, releaseKey, removeScenario, renameScenario, setSave, snapshot, twin, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
+import {MAX_SCENARIOS, STOP_TIME, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, setSave, snapshot, twin, unfold, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
 import {createScenarioPanel} from './scenario-panel.js';
 import {runScenarios, workerLimit} from './scenario-runs.js';
 import {EEVL_VERSION, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
@@ -989,7 +989,7 @@ async function runScriptTab() {
   scriptRunning = true; status.textContent = tr('scriptRun.running'); syncScriptRun();
   const out = runMessage(m, m.diagram);
   out.type = 'script'; out.role = role; out.engine = kernelEngine();
-  out.scenario = activeScenario(model.scenarios, currentValues(), scnLast)?.name ?? '';
+  out.scenario = activeScenario(scenarioList(), currentValues(), scnLast)?.name ?? '';
   if (role === 'post') out.result = {t: lastResult.t, signals: lastResult.signals, times: lastResult.times ?? {}};
   const w = new Worker(WORKER_URL, {type: 'module'});
   const timer = setTimeout(() => { w.terminate(); stop(tr('run.error', {message: 'timeout'}), 'error'); }, 30000);   // an endless loop in the script must not freeze the page
@@ -1727,7 +1727,7 @@ async function runSimulation() {
       window.__fastSimLastResult = msg;
     }
   };
-  const ranScenario = activeScenario(model.scenarios, currentValues(), scnLast)?.name ?? '';
+  const ranScenario = activeScenario(scenarioList(), currentValues(), scnLast)?.name ?? '';
   const out = runMessage(m, m.diagram); out.scenario = ranScenario;
   const tranRun = an.type === 'tran';
   runContinuous = tranRun && contOn;
@@ -2003,13 +2003,17 @@ function wireInfo(wireId) {
 // `scnBase`: the values when a scenario was last opened or saved (or the model was opened): what changed since then; `scnLast`: the scenario last opened.
 let scenarioPanel = null, scnBase = null, scnLast = null, scnBusy = false, scnFrame = 0;
 const reservedWord = (n) => /^(end|for|if|while|function|case|variant|variants|model|true|false|inf|pi|none|inherit|continuous|auto|gnd)$/.test(n);
-const currentValues = () => snapshot({parameters: path.length ? model.parameters : modelPanel.getTables(model).parameters, simulation: model.simulation});
+const partOf = (c) => registry.hasType(c.type) && canDisable(registry.getType(c.type), c);
+/** What can be in or out of the simulation in the root model, as it is now. */
+const rootParts = (diagram = path.length ? model.diagram : doc.state) => partsOf(diagram, partOf, evlmDoc?.view?.ids?.[evlmDoc.view.root]);
+const currentValues = () => snapshot({parameters: path.length ? model.parameters : modelPanel.getTables(model).parameters, simulation: model.simulation}, rootParts());
+const scenarioList = () => unfold(model.scenarios, rootParts());
 /** A model came from a file or from the Text tab: what a scenario leaves out is the value in the model as written. */
-function startScenarios() { scnBase = currentValues(); if (model.scenarios) model.scenarios = complete(model.scenarios, scnBase); scnLast = activeScenario(model.scenarios, scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
+function startScenarios() { scnBase = currentValues(); if (model.scenarios) model.scenarios = complete(model.scenarios, scnBase); scnLast = activeScenario(scenarioList(), scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
 function refreshScenarios() { if (!scenarioPanel || $('#pane-scenarios').hidden) return; cancelAnimationFrame(scnFrame); scnFrame = requestAnimationFrame(() => scenarioPanel.render()); }
 function scenarioState() {
-  const scenarios = model.scenarios ?? [], current = currentValues(), active = activeScenario(scenarios, current, scnLast), known = new Set(controlled(scenarios));
-  return {scenarios, active: active?.name ?? null, preferred: scnLast, modified: scenarios.length > 0 && !active, shared: scenarios.length ? changedFrom(scnBase, current).filter((k) => !known.has(k)) : [],
+  const parts = rootParts(), scenarios = unfold(model.scenarios, parts), current = currentValues(), active = activeScenario(scenarios, current, scnLast), known = new Set(controlled(scenarios));
+  return {scenarios, parts, rows: rowsOf(scenarios, parts), groups: groupState(), unknown: [...new Set(scenarios.flatMap((s) => s.unknown ?? []))], active: active?.name ?? null, preferred: scnLast, modified: scenarios.length > 0 && !active, shared: scenarios.length ? changedFrom(scnBase, current).filter((k) => !known.has(k)) : [],
     locked: !!lock, inSub: path.length > 0, errors: modelPanel.hasErrors(), running: running() || scnBusy};
 }
 /**
@@ -2017,14 +2021,16 @@ function scenarioState() {
  * scenario, so what changes is counted from here on; a new name, the CSV box or a removal leave the changes still to be saved as they were.
  */
 function setScenarios(list, said = '', {took = false} = {}) {
-  if (list.length) model.scenarios = list; else delete model.scenarios;
+  if (list.length) model.scenarios = fold(list, rootParts()); else delete model.scenarios;
   if (took) scnBase = currentValues();
   projectTabs.markDirty(); if (said) say(said); refreshScenarios();
 }
 /** Puts the values of a scenario in the model. In a protected model too: the author wrote them. */
 function openScenario(name) {
-  const s = model.scenarios?.find((x) => x.name === name); if (!s || path.length) return false;
-  const {[STOP_TIME]: tStop, ...values} = valuesOf(s), before = currentValues();
+  const s = scenarioList().find((x) => x.name === name); if (!s || path.length) return false;
+  const {[STOP_TIME]: tStop, ...all} = valuesOf(s), before = currentValues(), parts = Object.entries(all).filter(([k]) => isOff(k)), values = Object.fromEntries(Object.entries(all).filter(([k]) => !isOff(k)));
+  try { whileLoading(() => setParts(parts.filter(([, off]) => off).map(([k]) => offId(k)), parts.filter(([, off]) => !off).map(([k]) => offId(k)))); }
+  catch (e) { say(tr('scn.notOpened', {name: s.label, message: String(e?.message ?? e)})); return false; }
   modelPanel.setValues(values); Object.assign(model.parameters, modelPanel.getTables(model).parameters);
   if (tStop !== undefined) { model.simulation = {...model.simulation, tStop}; showSimFields(); }
   scnBase = currentValues(); scnLast = name;
@@ -2032,24 +2038,60 @@ function openScenario(name) {
   say(tr('scn.opened', {name: s.label})); refreshScenarios();
   return true;
 }
+/** Takes components out of the simulation and puts others back, in one step of undo. Out first: one that comes back may take the place of one that leaves. */
+function setParts(off, on) {
+  if (off.some((id) => doc.getComponent(id)?.disabled !== true) || on.some((id) => doc.getComponent(id)?.disabled === true)) stack.transaction(tr('grp.undo'), (s) => { if (off.length) s.setDisabled(off, true); if (on.length) s.setDisabled(on, false); });
+}
+/** Groups of components of the open level: [{name, ids, on: number of components in the simulation}]. */
+function groupState() { const p = partsOf(doc.state, partOf); return [...p.groups].map(([name, ids]) => ({name, ids, on: ids.filter((id) => !p.off.has(id)).length})).sort((a, b) => a.name.localeCompare(b.name, lang)); }
+const groupIds = (name) => doc.state.components.filter((c) => c.group === name).map((c) => c.id);
+/** Puts the components in a group; '' takes them out of theirs. */
+function putInGroup(ids, name) { if (refuseLocked() || !ids.length) return; try { if (stack.setGroup(ids, name)) say(name ? tr('grp.put', {name, n: groupIds(name).length}) : tr('grp.out')); } catch (e) { say(String(e?.message ?? e)); } refreshScenarios(); }
+const groupActions = {
+  toggle(name, on) { if (refuseLocked()) return; const ids = groupIds(name); try { if (on) setParts([], ids); else setParts(ids, []); say(tr(on ? 'grp.isOn' : 'grp.isOff', {name})); } catch (e) { say(String(e?.message ?? e)); } refreshScenarios(); },
+  select(name) { if (mobile?.isPhone()) mobile.showPanel('canvas'); view.selectComponents(groupIds(name)); },
+  rename(name, next) {
+    const to = next.trim(); if (refuseLocked() || !isGroupName(to) || to === name) return refreshScenarios();
+    if (groupTaken(to)) { say(tr('grp.taken', {name: to})); return refreshScenarios(); }
+    putInGroup(groupIds(name), to);
+  },
+  remove(name) { putInGroup(groupIds(name), ''); },
+};
+const groupTaken = (name) => doc.state.components.some((c) => c.id === name || c.group === name);
+/** The items of the context menu for the selection: put in a group that exists, in a new one, or take out. */
+function groupMenu(ids) {
+  const parts = ids.filter((id) => { const c = doc.getComponent(id); return c && partOf(c); }); if (lock || !parts.length) return [];
+  const mine = new Set(parts.map((id) => doc.getComponent(id).group ?? '')), names = groupState().map((g) => g.name).filter((n) => !(mine.size === 1 && mine.has(n)));
+  return [{id: 'fs-group', label: tr('grp.menu'), children: [
+    ...names.map((name, i) => ({id: `fs-group-${i}`, label: tr('grp.menuPut', {name}), run: () => putInGroup(parts, name)})),
+    {id: 'fs-group-new', label: tr('grp.menuNew'), run: () => { let n = 1; while (groupTaken(tr('grp.default', {n}))) n++; const name = tr('grp.default', {n}); putInGroup(parts, name); shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'scenarios'); scenarioPanel.nameGroup(name); }},
+    ...(mine.size === 1 && !mine.has('') ? [{id: 'fs-group-select', label: tr('grp.menuSelect', {name: [...mine][0]}), run: () => groupActions.select([...mine][0])}] : []),
+    ...(mine.size > 1 || !mine.has('') ? [{id: 'fs-group-out', label: tr('grp.menuOut'), run: () => putInGroup(parts, '')}] : []),
+  ]}];
+}
 const scenarioActions = {
   add(label) {
     if (refuseLocked() || modelPanel.hasErrors()) return;
     if ((model.scenarios?.length ?? 0) >= MAX_SCENARIOS) { say(tr('scn.tooMany', {max: MAX_SCENARIOS})); return; }
-    const r = addScenario(model.scenarios, {label, current: currentValues(), base: scnBase, reserved: reservedWord}), same = twin(r.scenarios, r.scenarios.at(-1));
+    const r = addScenario(scenarioList(), {label, current: currentValues(), base: scnBase, reserved: reservedWord}), same = twin(r.scenarios, r.scenarios.at(-1));
     scnLast = r.name; setScenarios(r.scenarios, tr('scn.added', {name: label.trim()}) + (same ? ' ' + tr('scn.twin', {name: same.label}) : ''), {took: true});
   },
   open: openScenario,
-  update(name) { if (refuseLocked() || modelPanel.hasErrors()) return; scnLast = name; setScenarios(updateScenario(model.scenarios, name, {current: currentValues(), base: scnBase}), tr('scn.updated', {name: model.scenarios.find((s) => s.name === name).label}), {took: true}); },
-  rename(name, label) { if (!refuseLocked()) setScenarios(renameScenario(model.scenarios, name, label)); },
-  remove(name) { if (!refuseLocked()) setScenarios(removeScenario(model.scenarios, name)); },
-  release(key) { if (!refuseLocked()) setScenarios(releaseKey(model.scenarios, key)); },
-  save(name, on) { if (!refuseLocked()) setScenarios(setSave(model.scenarios, name, on)); },
-  runAll: runAllScenarios,
+  update(name) { if (refuseLocked() || modelPanel.hasErrors()) return; scnLast = name; setScenarios(updateScenario(scenarioList(), name, {current: currentValues(), base: scnBase}), tr('scn.updated', {name: model.scenarios.find((s) => s.name === name).label}), {took: true}); },
+  rename(name, label) { if (!refuseLocked()) setScenarios(renameScenario(scenarioList(), name, label)); },
+  remove(name) { if (!refuseLocked()) setScenarios(removeScenario(scenarioList(), name)); },
+  release(key) { if (!refuseLocked()) setScenarios(releaseKey(scenarioList(), key)); },
+  save(name, on) { if (!refuseLocked()) setScenarios(setSave(scenarioList(), name, on)); },
+  runAll: runAllScenarios, groups: groupActions,
 };
 /** The model of one scenario: the text as it is, compiled with the values of the scenario as a run with other parameters is (`whole`: the open model, for a tab without a document). */
 function scenarioModel(s, whole) {
-  const {[STOP_TIME]: tStop, ...own} = valuesOf(s), values = Object.fromEntries(Object.entries(own).filter(([k]) => whole.parameters?.[k])), done = (m) => { if (tStop !== undefined) m.simulation.tStop = tStop; return {model: m}; };
+  const {[STOP_TIME]: tStop, ...own} = valuesOf(s), values = Object.fromEntries(Object.entries(own).filter(([k]) => whole.parameters?.[k])), out = new Map(Object.entries(own).filter(([k]) => isOff(k)).map(([k, off]) => [offId(k), off]));
+  const done = (m) => {
+    if (tStop !== undefined) m.simulation.tStop = tStop;
+    for (const c of [...(m.diagram?.components ?? []), ...(m.netlist?.components ?? [])]) if (out.has(c.id)) { if (out.get(c.id)) c.disabled = true; else delete c.disabled; }
+    return {model: m};
+  };
   if (!evlmDoc) { const m = structuredClone(whole); for (const [k, v] of Object.entries(values)) m.parameters[k].value = v; return done(m); }
   const plain = (v) => (typeof v === 'string' && /^'[\s\S]*'$/.test(v) ? v.slice(1, -1).replace(/''/g, "'") : v);
   const {view: v} = createEvlmDocument(evlmDoc.text, {lang, values: Object.fromEntries(Object.entries(values).map(([k, x]) => [k, plain(x)]))}), blocked = simulateBlock(v, {lang});
@@ -2417,6 +2459,7 @@ async function boot() {
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
+      if (!seg) return groupMenu(view.getSelection().filter((k) => k[0] === 'c').map((k) => k.slice(2)));
       const net = seg && !path.length ? doc.nets().find((n) => n.wires.includes(seg.wireId)) : null;
       if (!net) return [];
       const has = probeList().some((p) => !p.vars && netOfRef(probePin(p), doc)?.id === net.id);
@@ -2536,6 +2579,7 @@ async function boot() {
   $('#dock-folder-pick').addEventListener('click', async () => { await folder.pick(); if (folder.hasFolder()) { shell.expand('left'); selectTab('edit', 'folder'); } });
   $('#palette-folder-search').addEventListener('click', () => openModelSearch());
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
+  stack.subscribe((e) => { if (path.length || !['do', 'undo', 'redo'].includes(e.type)) return; const next = followNames(model.scenarios, e.previous, e.state); if (next) model.scenarios = next; });
   stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty()); stack.subscribe(invalidateSimulationResults);
   stack.subscribe(() => subPanel.renderExternal()); stack.subscribe(() => syncSepContext());
   $('#sep-bases').addEventListener('toggle', () => syncSepBases(true)); $('#sep-flow').addEventListener('toggle', () => syncRegionFlow());
