@@ -12,7 +12,7 @@ a comparação de ferramentas, os experimentos e suas limitações.
 
 A diretriz arquitetural geral está em
 [ARCHITECTURE.md](../ARCHITECTURE.md#composição-e-incorporação-de-aplicativos); o resumo do
-produto, em [ROADMAP.md](../ROADMAP.md#eevl-lecture-planejado-sem-implementação).
+produto, em [ROADMAP.md](../ROADMAP.md#eevl-lecture-experimental-editor-em-desenvolvimento).
 
 ## 0. Como ler este documento
 

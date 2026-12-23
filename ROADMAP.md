@@ -155,7 +155,7 @@ restrições adicionais devem ser especificadas e testadas separadamente. O obje
 é garantir uma experiência local, determinística e independente de serviços externos,
 adequada para atividades didáticas e avaliações em que essa condição seja suficiente.
 
-A composição de aulas que reúnam texto, equações e aplicativos interativos em um só ambiente está registrada, como proposta, em [EEVL Lecture](#eevl-lecture-planejado-sem-implementação).
+A composição de aulas que reúnam texto, equações e aplicativos interativos em um só ambiente está registrada, como proposta, em [EEVL Lecture](#eevl-lecture-experimental-editor-em-desenvolvimento).
 
 ## Modo Apresentador (entregue; manutenção incremental)
 
