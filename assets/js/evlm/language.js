@@ -40,6 +40,7 @@ export const SECTION_CALLS = Object.freeze({
   external: {
     box: { pos: [0, 0], kw: ['width', 'height', 'label'] },
     pin: { pos: [0, 0], kw: ['side', 'order'] },
+    sep_profile: { pos: [0, 0], kw: ['analyses', 'representations'] },
     pen: { pos: [0, 0], kw: DRAW }, highlight: { pos: [0, 0], kw: DRAW }, line: { pos: [0, 0], kw: DRAW }, arrow: { pos: [0, 0], kw: DRAW },
     circle: { pos: [0, 0], kw: DRAW }, image: { pos: [0, 0], kw: DRAW }, note: { pos: [0, 0], kw: DRAW },
   },
