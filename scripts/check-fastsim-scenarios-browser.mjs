@@ -107,6 +107,16 @@ try {
   await settle(); await ev("document.querySelector('[data-act=rename-text]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))"); await settle(); assert.equal(await ev("document.querySelector('.fs-scn[data-name=sol] [data-act=open]').textContent"), 'Sol pleno');
   await click('[data-act=release][data-key=n]'); await settle(); assert.ok((await cards()).every((x) => !/n\d/.test(x[2])));
   await click('.fs-scn[data-name=sombra_duas_cargas] [data-act=remove]'); await settle(); assert.equal((await cards()).length, 2); await click('.fs-scn[data-name=sombra_duas_cargas] [data-act=remove]'); await settle(); assert.equal((await cards()).length, 1);
+  // a file where a scenario leaves out what another sets: the value is the one written in the model, not the one of the scenario opened before
+  const PART = MODEL.replace('model painel', 'model parcial').replace('  netlist', "  scenarios\n    sol = scenario(label='Sol', values={G: 10})\n    longo = scenario(label='Longo', values={L: 9}, tStop=2e-3)\n  end\n  netlist");
+  await ev(`${T}.openModelText(${J(PART)},'parcial.evlm')`); await settle();
+  const SOL = [10, 1, 2, 1e-3], LONGO = [10, 1, 9, 2e-3], ends = () => ev(`Object.fromEntries(${T}.savedRuns.list().map(r=>[r.name,Number(r.series.find(s=>s.label==='vx').x.at(-1).toPrecision(6))]))`);
+  for (const first of ['sol', 'longo']) {
+    await open(first); assert.deepEqual(await values(), first === 'sol' ? SOL : LONGO); await open('longo'); assert.deepEqual(await values(), LONGO); await open('sol'); assert.deepEqual(await values(), SOL); await open(first);
+    await click('#scn-run-all'); await wait(async () => /2 cenários simulados/.test(await status()), 'from ' + first, 40000); assert.deepEqual(await ends(), {Sol: 1e-3, Longo: 2e-3}); assert.deepEqual(await values(), first === 'sol' ? SOL : LONGO);
+    await ev(`(${T}.savedRuns.clear(),true)`); await click('#tab-scenarios'); await ev("(document.querySelector('#run-status').textContent='',true)");
+  }
+  const kept2 = await ev(`${T}.modelEvlmText()`); await ev(`${T}.openModelText(${J(kept2)},'parcial2.evlm')`); await settle(); assert.deepEqual(await values(), LONGO); await open('sol'); assert.deepEqual(await values(), SOL);
   // tabs: each project has its own
   await ev(`${T}.openModelText(${J(MODEL.replace('model painel', 'model outro'))},'outro.evlm')`); await settle(); assert.deepEqual(await cards(), []);
   await ev("document.querySelectorAll('#doc-tabs [role=tab]')[0].click()"); await settle(); assert.deepEqual((await cards()).map((x) => x[0]), ['sol']);

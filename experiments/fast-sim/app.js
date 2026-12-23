@@ -69,7 +69,7 @@ import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
-import {MAX_SCENARIOS, STOP_TIME, activeScenario, addScenario, changedFrom, controlled, releaseKey, removeScenario, renameScenario, setSave, snapshot, twin, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
+import {MAX_SCENARIOS, STOP_TIME, activeScenario, addScenario, changedFrom, complete, controlled, releaseKey, removeScenario, renameScenario, setSave, snapshot, twin, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
 import {createScenarioPanel} from './scenario-panel.js';
 import {EEVL_VERSION, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
 import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
@@ -1500,7 +1500,7 @@ function applyText() {
   const r = checkModel(v.model);
   if (!r.ok) { say(tr('run.invalid', {message: r.message})); return; }
   try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return; }
-  textEditor.setText(text); textDirty = false;
+  startScenarios(); textEditor.setText(text); textDirty = false;
   const msg = v.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: v.layout?.placed ?? 0, nets: v.layout?.netsRouted ?? 0});
   say(msg); log(msg);
 }
@@ -1996,7 +1996,8 @@ function wireInfo(wireId) {
 let scenarioPanel = null, scnBase = null, scnLast = null, scnBusy = false, scnFrame = 0, runEnded = null;
 const reservedWord = (n) => /^(end|for|if|while|function|case|variant|variants|model|true|false|inf|pi|none|inherit|continuous|auto|gnd)$/.test(n);
 const currentValues = () => snapshot({parameters: path.length ? model.parameters : modelPanel.getTables(model).parameters, simulation: model.simulation});
-function startScenarios() { scnBase = currentValues(); scnLast = activeScenario(model.scenarios, scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
+/** A model came from a file or from the Text tab: what a scenario leaves out is the value in the model as written. */
+function startScenarios() { scnBase = currentValues(); if (model.scenarios) model.scenarios = complete(model.scenarios, scnBase); scnLast = activeScenario(model.scenarios, scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
 function refreshScenarios() { if (!scenarioPanel || $('#pane-scenarios').hidden) return; cancelAnimationFrame(scnFrame); scnFrame = requestAnimationFrame(() => scenarioPanel.render()); }
 function scenarioState() {
   const scenarios = model.scenarios ?? [], current = currentValues(), active = activeScenario(scenarios, current, scnLast), known = new Set(controlled(scenarios));

@@ -37,6 +37,14 @@ function widen(scenarios, current, base) {
   const keys = [...known, ...fresh].filter((k) => k in current);
   return { keys, scenarios: scenarios.map((s) => withValues(s, { ...Object.fromEntries(fresh.map((k) => [k, base[k]])), ...valuesOf(s) })) };
 }
+/**
+ * Scenarios as they come from a file, where one may leave out what another sets: that one has the value of the model as it was written. Said by all before any is
+ * opened, or the value would depend on the one opened before. A name that is not in the model is left alone.
+ */
+export function complete(scenarios, written) {
+  const keys = controlled(scenarios).filter((k) => written[k] !== undefined);
+  return (scenarios ?? []).map((s) => { const own = valuesOf(s), left = keys.filter((k) => !(k in own)); return left.length ? withValues(s, { ...own, ...pick(written, left) }) : s; });
+}
 const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
 
 /** A name for the text (`sombra_mrac`), not used yet and not a word of the language. */
