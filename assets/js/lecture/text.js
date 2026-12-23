@@ -304,7 +304,11 @@ export function editLectureListLines(value, start, end, action) {
       const above = index ? parts[index - 1].width : -2;
       part.width = Math.min(part.width + 2, above + 2, (LECTURE_LIST_LEVELS - 1) * 2);
       part.width = Math.max(0, part.width);
-    } else if (action === 'outdent') part.width = Math.max(0, part.width - 2);
+    } else if (action === 'outdent') {
+      part.width = Math.max(0, part.width - 2);
+      // An item promoted to the top takes the marker of the list, which has one type only.
+      if (index && part.width <= parts[0].width) part.type = parts[0].type;
+    }
     else {
       part.type = action;
       part.marker = action === 'ol' ? '1. ' : '- ';
