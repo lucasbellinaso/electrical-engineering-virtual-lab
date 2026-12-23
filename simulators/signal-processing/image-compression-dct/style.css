@@ -491,6 +491,7 @@
 
 .equations-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   margin-top: 12px;
 }
@@ -520,4 +521,14 @@
   .image-row {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Compact view inside a slide (assets/css/lesson-view.css). */
+:root[data-lesson-view] #rd {
+  max-height: max(200px, calc(100vh - 170px));
+}
+
+:root[data-lesson-view] .basis {
+  width: auto;
+  max-height: max(200px, calc(100vh - 215px));
 }

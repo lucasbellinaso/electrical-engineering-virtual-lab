@@ -168,7 +168,7 @@ try {
       await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready after the document run`);
     }
     {   // the left column of both simulators: icon-only tabs, one panel at a time, collapsible component categories, the Workspace context menu
-      const tabIds = app === 'spice' ? ['ltab-folder', 'ltab-parts', 'ltab-netlist', 'ltab-scripts'] : ['tab-folder', 'tab-components', 'tab-scripts', 'tab-model'];
+      const tabIds = app === 'spice' ? ['ltab-folder', 'ltab-parts', 'ltab-netlist', 'ltab-scripts'] : ['tab-folder', 'tab-components', 'tab-scripts', 'tab-model', 'tab-scenarios'];
       const info = await ev(`[...document.querySelectorAll('.ce-ltabs-ico [role=tab]')].map((b)=>({id:b.id,text:b.textContent.trim(),svg:!!b.querySelector('svg'),label:b.getAttribute('aria-label')||''}))`);
       assert.deepEqual(info.map((x) => x.id), tabIds, `${app}: left tabs in order`);
       assert.ok(info.every((x) => x.text === '' && x.svg && x.label), `${app}: icon-only tabs with an accessible name`);

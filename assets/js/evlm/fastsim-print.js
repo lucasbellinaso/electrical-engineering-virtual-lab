@@ -201,6 +201,8 @@ const fence = (f, pad) => {
   return [`${pad}${ticks}${f.lang} ${f.target}`, ...String(f.text).replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n').map((l) => (l.trim() ? pad + l : '')), `${pad}${ticks}`];
 };
 
+/** One scenario: `scenario(label='Sombra', values={G: 50, ctrl: 'pi'}, tStop=0.2)`. */
+export const scenarioCall = (s) => `scenario(label=${quote(String(s.label ?? s.name).replace(/\s*\n\s*/g, ' '))}, values={${Object.entries(s.values ?? {}).map(([k, v]) => `${k}: ${literalText(v)}`).join(', ')}}${s.tStop !== undefined ? `, tStop=${num(s.tStop)}` : ''}${s.save ? ', save=true' : ''})`;
 /** `eevl(version='1.0.0', date='2026-12-23')`, or '' when nothing was recorded. */
 export const testedCall = (t) => { const args = MODEL_LINES.tested.eevl.kw.filter((k) => typeof t?.[k] === 'string' && t[k]).map((k) => `${k}=${quote(t[k].replace(/\s*\n\s*/g, ' '))}`); return args.length ? `eevl(${args.join(', ')})` : ''; };
 const PROVENANCE_KEYS = MODEL_LINES.provenance.source.kw;
@@ -255,6 +257,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
   }
   const sts = Object.entries(model.states ?? {});
   if (sts.length) { L.push(`${I(1)}states`); for (const [k, e] of sts) L.push(`${I(2)}${k} = state(${exprText(e)})`); L.push(`${I(1)}end`); }
+  if (isRoot && Array.isArray(model.scenarios) && model.scenarios.length) { L.push(`${I(1)}scenarios`); for (const s of model.scenarios) L.push(`${I(2)}${s.name} = ${scenarioCall(s)}`); L.push(`${I(1)}end`); }
   const prs = Array.isArray(model.probes) ? model.probes : [];
   if (prs.length) {
     const netRef = (n) => (/^[A-Za-z_]\w*\.[A-Za-z_]\w*$/.test(String(n)) ? String(n) : identOf(n));

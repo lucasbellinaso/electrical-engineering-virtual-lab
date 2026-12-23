@@ -85,7 +85,11 @@
     "errBUFFER": "O buffer máximo deve estar entre 8 e 120 s e ser pelo menos 2τ.",
     "errDURATION": "A duração do vídeo deve ser um inteiro entre 60 e 600 s.",
     "errSEED": "A semente deve ser um inteiro entre 1 e 2147483647.",
-    "errGeneric": "Não foi possível executar o experimento com esses parâmetros."
+    "errGeneric": "Não foi possível executar o experimento com esses parâmetros.",
+    "part-rules": "Rede e regras",
+    "part-timeline": "Linha do tempo",
+    "part-qoe": "Qualidade (QoE)",
+    "part-equations": "Equações"
   },
   "en": {
     "eyebrow": "EEVL / DIGITAL COMMUNICATIONS / v1.0.0",
@@ -173,7 +177,11 @@
     "errBUFFER": "The maximum buffer must be between 8 and 120 s and at least 2τ.",
     "errDURATION": "The video duration must be an integer between 60 and 600 s.",
     "errSEED": "The seed must be an integer between 1 and 2147483647.",
-    "errGeneric": "The experiment could not run with these parameters."
+    "errGeneric": "The experiment could not run with these parameters.",
+    "part-rules": "Network and rules",
+    "part-timeline": "Timeline",
+    "part-qoe": "Quality (QoE)",
+    "part-equations": "Equations"
   },
   "es": {
     "eyebrow": "EEVL / COMUNICACIONES DIGITALES / v1.0.0",
@@ -261,6 +269,10 @@
     "errBUFFER": "El buffer máximo debe estar entre 8 y 120 s y ser al menos 2τ.",
     "errDURATION": "La duración del video debe ser un entero entre 60 y 600 s.",
     "errSEED": "La semilla debe ser un entero entre 1 y 2147483647.",
-    "errGeneric": "No fue posible ejecutar el experimento con estos parámetros."
+    "errGeneric": "No fue posible ejecutar el experimento con estos parámetros.",
+    "part-rules": "Red y reglas",
+    "part-timeline": "Línea de tiempo",
+    "part-qoe": "Calidad (QoE)",
+    "part-equations": "Ecuaciones"
   }
 }

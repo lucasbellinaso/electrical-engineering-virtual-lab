@@ -5,7 +5,7 @@
 
 export const EVLM_VERSION = 1;
 /** Sections whose lines are all `name = kind(...)`. */
-export const EVLM_SECTIONS = Object.freeze(['ports', 'requirements', 'constants', 'parameters', 'states', 'probes', 'files', 'netlist', 'checks',
+export const EVLM_SECTIONS = Object.freeze(['ports', 'requirements', 'constants', 'parameters', 'states', 'scenarios', 'probes', 'files', 'netlist', 'checks',
   'external', 'layout', 'wires', 'drawings']);
 const SECTION = new Set(EVLM_SECTIONS);
 /** Sections reserved for later versions (equations, events, initialization, state machines, physical domains): read and kept as text,

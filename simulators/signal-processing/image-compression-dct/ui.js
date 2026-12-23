@@ -1,6 +1,7 @@
 import {initialize} from '../../../assets/js/common.js';
 import {escapeHtml} from '../../../assets/js/util.js';
-import {language} from '../../../assets/js/i18n.js';
+import {language, t} from '../../../assets/js/i18n.js';
+import {lessonView, setupLessonParts} from '../../../assets/js/lesson-view.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {dctBasis} from '../../../assets/js/core/transform-coding.js';
 import {bounds, presets, syntheticImage, analyzeImage, encode, rateDistortion, inspectBlock} from './model.js';
@@ -335,6 +336,9 @@ document.addEventListener('languagechange', () => {
 try {
   await initialize();
   dictionary = await fetch(new URL('./locales.json', import.meta.url)).then(r => r.json());
+  // In a slide the quality comes first: it is what a lesson changes most.
+  if (lessonView) form.prepend($('quality-number').closest('.field-group'));
+  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullscreen')});
   selectPreset('typical');
 } catch (error) {
   console.error(error);

@@ -45,13 +45,13 @@
     <button type="button" data-preset="uniform" data-m="expUniform"></button>
   </div>
 
-  <details class="prediction">
+  <details class="prediction" data-part="images">
     <summary data-m="predict"></summary>
     <p id="prediction"></p>
   </details>
 
   <div class="ic-layout">
-    <section class="panel controls" aria-labelledby="parameters-title">
+    <section class="panel controls" data-part="images" aria-labelledby="parameters-title">
       <h2 id="parameters-title" data-m="parameters"></h2>
       <form id="parameters" novalidate>
         <fieldset>
@@ -92,7 +92,7 @@
     </section>
 
     <section class="results">
-      <div class="panel">
+      <div class="panel" data-part="images">
         <h2 data-m="imagesTitle"></h2>
         <p class="hint" data-m="imagesHint"></p>
         <div class="image-row">
@@ -103,11 +103,11 @@
       </div>
 
       <div class="two-plots">
-        <div class="panel">
+        <div class="panel" data-part="images">
           <h2 data-m="results"></h2>
           <div id="metrics" class="metrics"></div>
         </div>
-        <div class="panel">
+        <div class="panel" data-part="rate">
           <h2 data-m="rdTitle"></h2>
           <svg id="rd" role="img" viewBox="0 0 560 320" aria-labelledby="rd-title rd-desc"><title id="rd-title"></title><desc id="rd-desc"></desc><g id="rd-content"></g></svg>
           <div class="legend-row">
@@ -118,7 +118,7 @@
         </div>
       </div>
 
-      <div class="panel">
+      <div class="panel" data-part="block">
         <h2 id="inspector-title"></h2>
         <p class="hint" data-m="inspectorHint"></p>
         <div class="grids">
@@ -133,18 +133,18 @@
         <p id="symbols-summary" class="hint"></p>
       </div>
 
-      <div class="panel">
+      <div class="panel" data-part="basis">
         <h2 data-m="basisTitle"></h2>
         <p class="hint" data-m="basisHint"></p>
         <canvas id="basis" class="basis" width="336" height="336" role="img"></canvas>
       </div>
 
-      <details class="panel equations-panel">
+      <details class="panel equations-panel" data-part="equations">
         <summary><h2 class="inline-heading" data-m="equationsTitle"></h2></summary>
         <div id="equations" class="equations-list"></div>
       </details>
 
-      <section class="panel">
+      <section class="panel" data-part="equations">
         <h2 data-m="limitationsTitle"></h2>
         <p data-m="limitationsText"></p>
         <p class="doc-links">

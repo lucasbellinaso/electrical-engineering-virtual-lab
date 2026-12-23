@@ -83,8 +83,9 @@ apresentar e editar no próprio slide.
 A [primeira parte do L1b](EEVL-LECTURE-L1B.md) converte HTML de fora da convenção, com relatório. Os
 blocos opacos dependem da decisão 17 da seção 12.1.
 
-A [primeira parte do L5](EEVL-LECTURE-L5.md) insere no slide os aplicativos do catálogo, com a página
-inteira. Conteúdo externo entra como link. O contrato de montagem continua pendente.
+O [L5](EEVL-LECTURE-L5.md) insere no slide os aplicativos do catálogo. Três deles oferecem o
+[modo compacto](LESSON-VIEW.md), por partes e no idioma da aula; os demais aparecem com a página inteira.
+Conteúdo externo entra como link. O instantâneo e a sessão compartilhada continuam pendentes.
 
 ## 4. Inventário da infraestrutura existente do EEVL
 
