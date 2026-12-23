@@ -44,7 +44,7 @@
       "kind": "señal (entrada)",
       "var": "signal",
       "unit": "",
-      "text": "Comando externo, solo con control = signal (escalar) o vector (vector de 4 elementos: A, B, C y tierra). Por encima de 0,5 aplica la falla; por debajo, inicia la eliminación.",
+      "text": "Comando externo, solo con control = signal (escalar) o vector (vector con un elemento por fase presente, en el orden A, B, C, y el de tierra al final: 4 elementos con ABC, 2 en un ramal de una fase). Por encima de 0,5 aplica la falla; por debajo, inicia la eliminación.",
       "example": "cmd=trip"
     }
   ],
@@ -52,7 +52,7 @@
   "common": {
     "params": {
       "control": {
-        "text": "time: aplica en t_on y elimina a partir de t_off. signal: el pin cmd aplica la falla de faultType mientras esté por encima de 0,5. vector: cmd = [A, B, C, tierra], un comando por camino; faultType no se lee.",
+        "text": "time: aplica en t_on y elimina a partir de t_off. signal: el pin cmd aplica la falla de faultType mientras esté por encima de 0,5. vector: cmd = [A, B, C, tierra], un comando por camino, solo con las fases presentes (en un ramal de la fase B, [B, tierra]); faultType no se lee.",
         "example": "time"
       },
       "faultType": {
@@ -86,6 +86,10 @@
       "grounding": {
         "text": "pin: el retorno de las fallas con tierra sale en el pin n (Fn en el unifilar), que se conecta a tierra (predeterminado, dibujos antiguos); solid: conectado a tierra por dentro, sin pin (la falla insertada en una Región SEP nace así). El cálculo es el mismo que con el pin conectado a tierra.",
         "example": "solid"
+      },
+      "phases": {
+        "text": "Fases presentes: ABC (por defecto) o, en un ramal, AB, BC, AC, A, B o C. Solo existen los pines y el puerto agrupado de esas fases, con el mismo nombre (un ramal de la fase B tiene solo b). En un ramal, abc y abcg valen para todas las fases que tiene; los otros tipos necesitan las fases que nombran, y con una sola fase la falla necesita tierra. En el comando vectorial hay un elemento por fase presente más el de tierra. Cambiar las fases de un componente ya conectado suelta los cables de los pines que cambian; un componente nuevo, sin cables, adopta las fases del puerto agrupado al que se conecta.",
+        "example": "A"
       }
     },
     "notes": [
@@ -103,7 +107,8 @@
   "seeAlso": [
     "equivalent_grid",
     "switch",
-    "transformer3ph"
+    "transformer3ph",
+    "phase_tap"
   ],
   "todo": []
 }

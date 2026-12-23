@@ -188,6 +188,10 @@
       "tBack": {
         "text": "Con «Mando» = «propio»: instante (s), mayor que el de la maniobra, en que los contactos vuelven al estado inicial, como en un reenganche. Negativo: nunca.",
         "example": "-1"
+      },
+      "phases": {
+        "text": "Fases presentes: ABC (por defecto) o, en un ramal, AB, BC, AC, A, B o C. Solo existen los pines y el puerto agrupado de esas fases, con el mismo nombre (un ramal de la fase B tiene solo b). Solo con 3 o 4 polos: hay un polo por fase presente (y el del neutro, con 4). En el comando vectorial, un elemento por polo presente. Cambiar las fases de un componente ya conectado suelta los cables de los pines que cambian; un componente nuevo, sin cables, adopta las fases del puerto agrupado al que se conecta.",
+        "example": "BC"
       }
     },
     "equations": [
@@ -217,7 +221,8 @@
   "seeAlso": [
     "igbt",
     "mosfet",
-    "thyristor"
+    "thyristor",
+    "phase_tap"
   ],
   "todo": [
     "La red no valida que Ron y Roff sean mayores que cero (network.js solo exige un número finito); decidir si se debe rechazar 0.",

@@ -34,15 +34,15 @@ export function linearLoad(load, state, h = 1) {
 
 /**
  * Correntes de curto franco numa barra de tensões pré-falta `v` (V, fase à referência) e Thévenin `Z` (Ω, 3×3): a maior corrente de fase (A RMS) de cada tipo, entre as fases possíveis.
- * Sem caminho para a terra (`floating`) a falta fase-terra não tem corrente e a bifásica com terra é igual à bifásica.
+ * Sem caminho para a terra (`floating`) a falta fase-terra não tem corrente e a bifásica com terra é igual à bifásica. Num ramal, `v` e `Z` têm só as fases que ele tem e os tipos impossíveis dão null.
  */
 export function faultLevels(v, Z, floating = false) {
   const max = (list) => Math.max(...list), top = (x) => max(x.map((r) => c.abs(r[0]))), ONE = c.make(1);
   // três fases ligadas entre si, sem terra: V − Z·I = Vn e Σ I = 0
-  const three = csolve([...Z.map((r) => [...r, ONE]), [ONE, ONE, ONE, c.make()]], [...v.map((x) => [x]), [c.make()]]).slice(0, 3);
-  const pair = PAIRS.map(([j, k]) => c.abs(c.div(c.sub(v[j], v[k]), c.sub(c.add(Z[j][j], Z[k][k]), c.add(Z[j][k], Z[k][j])))));
-  const ground = floating ? pair : PAIRS.map(([j, k]) => top(csolve([[Z[j][j], Z[j][k]], [Z[k][j], Z[k][k]]], [[v[j]], [v[k]]])));
-  return { three: top(three), single: floating ? 0 : max(v.map((x, k) => c.abs(c.div(x, Z[k][k])))), pair: max(pair), pairGround: max(ground) };
+  const n = v.length, pairs = PAIRS.filter(([j, k]) => j < n && k < n), three = n < 3 ? null : csolve([...Z.map((r) => [...r, ONE]), [ONE, ONE, ONE, c.make()]], [...v.map((x) => [x]), [c.make()]]).slice(0, 3);
+  const pair = pairs.map(([j, k]) => c.abs(c.div(c.sub(v[j], v[k]), c.sub(c.add(Z[j][j], Z[k][k]), c.add(Z[j][k], Z[k][j])))));
+  const ground = floating ? pair : pairs.map(([j, k]) => top(csolve([[Z[j][j], Z[j][k]], [Z[k][j], Z[k][k]]], [[v[j]], [v[k]]])));
+  return { three: three && top(three), single: floating ? 0 : max(v.map((x, k) => c.abs(c.div(x, Z[k][k])))), pair: pair.length ? max(pair) : null, pairGround: pair.length ? max(ground) : null };
 }
 
 /** Ordens ímpares seguidas na falta com saliência: a 3ª reage sobre a sequência negativa da fundamental; a 5ª mudou as correntes em menos de 0,02 % nos casos conferidos. */
@@ -101,16 +101,16 @@ export function solveShortCircuit(net, region, before, options = {}) {
   const machines = new Map([...(before.machines ?? [])].map(([id, { v, i, x }]) => { const f = net.elements.find((e) => e.id === id).machine.fault(x); return [id, { ...f, J: c.sub(c.mul(f.Y1, v[1]), i) }]; }));
   const loadsAt = (h) => [...before.loads.values()].filter((l) => !l.machine).map((l) => linearLoad(l, before.parts.get(l.id), h)), linear = loadsAt(1), live = net.buses.filter((b) => b.live);
   const network = (circuit) => ({ ...circuit.input, elements: [...circuit.input.elements, ...linear], loads: [] });
-  const sound = phaseCircuit(net, region, { machines }), seen = nodalThevenin(network(sound), live.map((b) => b.nets), { trios: sound.trios });
+  const sound = phaseCircuit(net, region, { machines }), seen = nodalThevenin(network(sound), live.map((b) => b.nets.filter((n) => n !== undefined)), { trios: sound.trios });
   if (!seen) return { singular: true, solution: null, faults: [], levels: [] };
   const levels = live.map((b, k) => {
-    const { Z, floating } = seen[k], base = { bus: b.id, floating }, Zs = transformPhaseMatrix(Z, 'abc', '012');
+    const { Z, floating } = seen[k], base = { bus: b.id, floating }, whole = Z.length === 3, Zs = whole ? transformPhaseMatrix(Z, 'abc', '012') : null, v = before.bus(b.nets).filter((x) => x !== undefined);   // sem as três fases não há sequências nem Scc trifásica
     if (sound.ideal.has(b.id)) {
-      const v = before.bus(b.nets), some = Z.every((r, i) => c.abs(r[i]) > 1e3 * sound.zero(b.Vnom)), single = floating ? 0 : some ? Math.max(...v.map((x, i) => c.abs(c.div(x, Z[i][i])))) : Infinity;
-      return { ...base, ideal: true, Z1: null, Z0: null, three: Infinity, single, pair: Infinity, pairGround: Infinity, Scc: Infinity };
+      const some = Z.every((r, i) => c.abs(r[i]) > 1e3 * sound.zero(b.Vnom)), single = floating ? 0 : some ? Math.max(...v.map((x, i) => c.abs(c.div(x, Z[i][i])))) : Infinity;
+      return { ...base, ideal: true, Z1: null, Z0: null, three: whole ? Infinity : null, single, pair: v.length > 1 ? Infinity : null, pairGround: v.length > 1 ? Infinity : null, Scc: whole ? Infinity : null };
     }
-    const I = faultLevels(before.bus(b.nets), Z, floating);
-    return { ...base, ideal: false, Z1: Zs[1][1], Z0: floating ? null : Zs[0][0], ...I, Scc: Math.sqrt(3) * b.Vnom * I.three };
+    const I = faultLevels(v, Z, floating);
+    return { ...base, ideal: false, Z1: Zs && Zs[1][1], Z0: floating || !Zs ? null : Zs[0][0], ...I, Scc: whole ? Math.sqrt(3) * b.Vnom * I.three : null };
   });
   const drawn = net.elements.filter((e) => e.kind === 'fault' && e.live);
   if (!drawn.length) return { solution: null, faults: [], levels };

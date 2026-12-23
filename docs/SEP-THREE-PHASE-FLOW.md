@@ -46,7 +46,7 @@ Em [SEP-REGION-ADAPTER.md](SEP-REGION-ADAPTER.md), `mode:'flow'` com `representa
 é a tensão de linha nominal da barra, em Y e em Δ.
 
 ## Limites
-Rede densa; as três fases existem em todas as barras (ramais monofásicos e bifásicos ainda não têm representação própria);
+Rede densa; as barras de um ramal têm só as fases presentes ([SEP-LATERALS.md](SEP-LATERALS.md));
 neutro só no ponto da carga, sem condutor de neutro na linha; sem PV, limites, controles ou reguladores.
 
 ## Testes

@@ -188,6 +188,10 @@
       "tBack": {
         "text": "Com «Comando» = «próprio»: instante (s), maior que o da manobra, em que os contatos voltam ao estado inicial, como num religamento. Negativo: nunca.",
         "example": "-1"
+      },
+      "phases": {
+        "text": "Fases presentes: ABC (padrão) ou, num ramal, AB, BC, AC, A, B ou C. Só existem os pinos e a porta agrupada dessas fases, com o mesmo nome (um ramal da fase B tem só b). Só com 3 ou 4 polos: há um polo por fase presente (e o do neutro, com 4). No comando vetorial, um elemento por polo presente. Trocar as fases de um componente já ligado solta os fios dos pinos que mudam; um componente novo, sem fios, adota as fases da porta agrupada a que é ligado.",
+        "example": "BC"
       }
     },
     "equations": [
@@ -217,7 +221,8 @@
   "seeAlso": [
     "igbt",
     "mosfet",
-    "thyristor"
+    "thyristor",
+    "phase_tap"
   ],
   "todo": [
     "A rede não valida Ron e Roff maiores que zero (network.js só exige número finito); decidir se deve recusar 0.",

@@ -32,6 +32,8 @@ Partida da simulação EMT no ponto de operação: [SEP-EMT-START.md](SEP-EMT-ST
 
 Método alternativo para redes radiais: [SEP-RADIAL-SWEEP.md](SEP-RADIAL-SWEEP.md) (varredura para trás e para a frente).
 
+Ramais de uma e duas fases: [SEP-LATERALS.md](SEP-LATERALS.md) (parâmetro `phases`, derivação de fases, EMT, fluxo e curto-circuito).
+
 ## Próximas entregas em PRs de escopo independente
 1. Contrato regional EVLM e IR: identidade explícita e representação de cada região e zona,
    configuração de análise e unidades, round-trip EVLM/JSON, diagnósticos sem inferência geométrica;

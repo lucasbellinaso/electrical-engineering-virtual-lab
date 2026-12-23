@@ -827,6 +827,7 @@
               "tFlip": "-1",
               "tBack": "-1",
               "poles": "1",
+              "phases": "ABC",
               "poleControl": "common",
               "opening": "immediate",
               "flowState": "auto",

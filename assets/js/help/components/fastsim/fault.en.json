@@ -44,7 +44,7 @@
       "kind": "signal (input)",
       "var": "signal",
       "unit": "",
-      "text": "External command, only with control = signal (scalar) or vector (4-element vector: A, B, C and ground). Above 0.5 it applies the fault; below, clearing starts.",
+      "text": "External command, only with control = signal (scalar) or vector (one element per phase present, in the order A, B, C, and the ground one last: 4 elements with ABC, 2 on a single-phase lateral). Above 0.5 it applies the fault; below, clearing starts.",
       "example": "cmd=trip"
     }
   ],
@@ -52,7 +52,7 @@
   "common": {
     "params": {
       "control": {
-        "text": "time: applied at t_on, cleared from t_off on. signal: pin cmd applies the fault of faultType while it is above 0.5. vector: cmd = [A, B, C, ground], one command per path; faultType is not read.",
+        "text": "time: applied at t_on, cleared from t_off on. signal: pin cmd applies the fault of faultType while it is above 0.5. vector: cmd = [A, B, C, ground], one command per path, only with the phases present (on a phase-B lateral, [B, ground]); faultType is not read.",
         "example": "time"
       },
       "faultType": {
@@ -86,6 +86,10 @@
       "grounding": {
         "text": "pin: the return of ground faults comes out at pin n (Fn in the one-line view), to be connected to ground (default, older drawings); solid: tied to ground inside, with no pin (a fault inserted in a SEP Region starts this way). The calculation is the same as with the pin connected to ground.",
         "example": "solid"
+      },
+      "phases": {
+        "text": "Phases present: ABC (default) or, on a lateral, AB, BC, AC, A, B or C. Only the pins and the grouped port of those phases exist, with the same names (a phase-B lateral has only b). On a lateral, abc and abcg mean all the phases it has; the other types need the phases they name, and with a single phase the fault needs ground. The vector command has one element per phase present plus the ground one. Changing the phases of a wired part releases the wires of the pins that change; a new part without wires takes the phases of the grouped port it is connected to.",
+        "example": "A"
       }
     },
     "notes": [
@@ -103,7 +107,8 @@
   "seeAlso": [
     "equivalent_grid",
     "switch",
-    "transformer3ph"
+    "transformer3ph",
+    "phase_tap"
   ],
   "todo": []
 }

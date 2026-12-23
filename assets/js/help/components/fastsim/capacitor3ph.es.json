@@ -117,7 +117,11 @@
     "params": {
       "role": "shunt (entre fases y neutro o entre fases) o series (cada fase de a a a2, de b a b2, de c a c2).",
       "connection": "Solo en derivación: Y (neutro aislado), Yg (neutro en el pin n) o D (triángulo, cada elemento entre dos fases). Y e Yg tienen el mismo valor por elemento; en D, C/3, 3L y 3R para la misma potencia.",
-      "input": "Solo en derivación: element (el valor de un elemento) o power (potencia nominal, tensión de línea y frecuencia; el valor por elemento se deriva)."
+      "input": "Solo en derivación: element (el valor de un elemento) o power (potencia nominal, tensión de línea y frecuencia; el valor por elemento se deriva).",
+      "phases": {
+        "text": "Fases presentes: ABC (por defecto) o, en un ramal, AB, BC, AC, A, B o C. Solo existen los pines y el puerto agrupado de esas fases, con el mismo nombre (un ramal de la fase B tiene solo b). Con una fase, el elemento va de la fase al neutro n, cualquiera que sea la conexión; con dos fases en triángulo hay un solo elemento entre ellas. La potencia nominal se reparte entre los elementos presentes. Cambiar las fases de un componente ya conectado suelta los cables de los pines que cambian; un componente nuevo, sin cables, adopta las fases del puerto agrupado al que se conecta.",
+        "example": "AB"
+      }
     },
     "notes": [
       "Ecuaciones y ejemplos: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, sección 9 (13,8 kV, 60 Hz, 1,2 Mvar: C_Y = 16,714 µF, C_Δ = 5,571 µF, L_Y = 0,4210 H, R_Y = 158,70 Ω)."
@@ -127,7 +131,8 @@
     "capacitor",
     "inductor",
     "resistor",
-    "transformer3ph"
+    "transformer3ph",
+    "phase_tap"
   ],
   "todo": []
 }

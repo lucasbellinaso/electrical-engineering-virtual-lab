@@ -146,6 +146,10 @@
       "tau": {
         "text": "Constante de tiempo de la regularización numérica (s): rpar = L/τ en cada inductor y rser = τ/C en cada capacitor. 0 = elementos ideales.",
         "example": "1e-8"
+      },
+      "phases": {
+        "text": "Fases presentes: ABC (por defecto) o, en un ramal, AB, BC, AC, A, B o C. Solo existen los pines y el puerto agrupado de esas fases, con el mismo nombre (un ramal de la fase B tiene solo b). Las matrices conservan solo las filas y columnas de esas fases; en las capacitancias el conductor ausente tiene carga nula. Cambiar las fases de un componente ya conectado suelta los cables de los pines que cambian; un componente nuevo, sin cables, adopta las fases del puerto agrupado al que se conecta.",
+        "example": "A"
       }
     },
     "notes": [
@@ -162,7 +166,8 @@
     "equivalent_grid",
     "fault",
     "capacitor3ph",
-    "transformer3ph"
+    "transformer3ph",
+    "phase_tap"
   ],
   "todo": []
 }

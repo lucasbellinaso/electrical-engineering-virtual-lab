@@ -22,6 +22,7 @@ export const VOLTAGE_RANGE = Object.freeze([0.8, 1.2]);
  * @returns {{ok:boolean, region:string, diagnostics:object[], islands:object[], buses:object[], elements:object[], limits:object[], totals:object|null, iterations:number, residual:number|null}}
  *   `buses`: `{id, pins, live, V (linha, V RMS), angle (graus, relativo à referência da ilha), Vnom}`; `elements`: `{id, type, kind, role, terminals:[{bus, P, Q, I}], loss}` (na chave, `closed`: o estado de cada polo; na máquina, `machine`: `{slip}` ou `{angle}` em graus, com `field` (A) na que controla a tensão, no curto-circuito só na pré-falta) com
  *   Em ABC e 012 cada barra traz também `phases` (tensão de fase à referência) e `sequence` (0, 1, 2), `[{V, angle}]`, e `unbalance` = |V2|/|V1|; `V` e `angle` são os de sequência positiva.
+ *   Num ramal (docs/SEP-LATERALS.md) as fases ausentes são null em `phases`; sem as três fases na barra não há `sequence` nem `unbalance` (null), e `V` e `angle` saem da média das fases presentes, cada uma levada à fase a.
  *   Cada terminal traz `phases` e `sequence`, `[{P, Q, I}]`, e `I` nulo; um elemento monofásico só tem os totais e a sua corrente.
  *   No curto-circuito, `buses` e `elements` valem com as faltas aplicadas; há ainda `buses[].prefault`, `faults` e `levels` (sep-short-circuit.js).
  *   P e Q (W, var) positivos ENTRANDO no elemento e I a corrente de linha RMS (A). Nas fontes, a potência entregue é a oposta.
@@ -103,6 +104,11 @@ function solveNetwork(net, region, options) {
 }
 /** Escorregamento, ou ângulo (graus) da tensão nos terminais em relação à fem: positivo consumindo potência. */
 const machineState = (machine, { x }) => (machine.state === 'slip' ? { slip: x } : { angle: x * DEG, ...(machine.regulator ? { field: machine.field } : {}) });
+/** Tensão equivalente de uma barra sem as três fases: a média das presentes, cada uma girada para a fase a (numa barra completa seria a de sequência positiva). */
+function meanPhase(v) {
+  const there = v.flatMap((x, k) => (x === undefined ? [] : [c.mul(x, c.fromPolar(1, 2 * Math.PI * k / 3))]));
+  return c.scale(there.reduce(c.add), 1 / there.length);
+}
 function checkVoltage(bus, pu, say) {
   if (pu < VOLTAGE_RANGE[0] || pu > VOLTAGE_RANGE[1]) say('flow-voltage-range', 'warning', { bus, value: `${Number(pu.toPrecision(3))} pu` });
 }
@@ -124,30 +130,30 @@ function byPhase(net, region, options, { diagnostics, say, empty }) {
   const after = fault.solution ? phaseReport(net, region, fault.solution) : before, was = new Map(before.buses.map((b) => [b.id, b]));
   return { ...base, analysis: 'short-circuit', ...after, buses: after.buses.map((b) => (b.live ? { ...b, prefault: { phases: was.get(b.id).phases, sequence: was.get(b.id).sequence } } : b)),
     faults: fault.faults.map((f) => { const angle = net.islands[net.buses.find((b) => b.id === f.bus).island].phase, polar = (i) => ({ I: c.abs(i), angle: c.abs(i) > 1e-9 * Math.max(...f.currents.map(c.abs)) ? wrap((c.arg(i) - angle) * DEG) : 0 });
-      return { id: f.id, bus: f.bus, type: f.type, phases: f.currents.map(polar), sequence: toSequence(f.currents).map(polar), ground: polar(f.currents.reduce(c.add)) }; }),
+      return { id: f.id, bus: f.bus, type: f.type, phases: f.currents.map((i, k) => (net.sides(f.id, 0).includes(k) ? polar(i) : null)), sequence: net.sides(f.id, 0).length < 3 ? null : toSequence(f.currents).map(polar), ground: polar(f.currents.reduce(c.add)) }; }),
     levels: fault.levels };
 }
 /** Barras, elementos e totais de uma solução por fase (`solvePhaseFlow`). `say`: recebe os avisos de tensão e de limite de carga; sem ele, não há avisos. */
 function phaseReport(net, region, r, say = null) {
   const volts = new Map(net.buses.filter((b) => b.live).map((b) => [b.id, r.bus(b.nets)]));
-  const list = (v, i, k = 1) => v.map((x, j) => { const s = c.scale(c.mul(x, c.conj(i[j])), k); return { P: s.re, Q: s.im, I: c.abs(i[j]) }; });
+  const list = (v, i, k = 1) => v.map((x, j) => { if (x === undefined) return null; const s = c.scale(c.mul(x, c.conj(i[j])), k); return { P: s.re, Q: s.im, I: c.abs(i[j]) }; });
   const buses = net.buses.map((b) => {
     if (!b.live) return { id: b.id, pins: b.pins, live: false, V: null, angle: null, Vnom: null };
-    const v = volts.get(b.id), s = toSequence(v), ref = net.islands[b.island].phase, polar = (x) => ({ V: c.abs(x), angle: c.abs(x) > 1e-6 * b.Vnom ? wrap((c.arg(x) - ref) * DEG) : 0 });
-    const worst = v.map((x) => c.abs(x) * Math.sqrt(3) / b.Vnom).reduce((p, q) => (Math.abs(q - 1) > Math.abs(p - 1) ? q : p));
+    const v = volts.get(b.id), whole = !v.includes(undefined), s = whole ? toSequence(v) : null, V1 = s ? s[1] : meanPhase(v), ref = net.islands[b.island].phase, polar = (x) => ({ V: c.abs(x), angle: c.abs(x) > 1e-6 * b.Vnom ? wrap((c.arg(x) - ref) * DEG) : 0 });
+    const worst = v.filter((x) => x !== undefined).map((x) => c.abs(x) * Math.sqrt(3) / b.Vnom).reduce((p, q) => (Math.abs(q - 1) > Math.abs(p - 1) ? q : p));
     if (say) checkVoltage(b.id, worst, say);
-    return { id: b.id, pins: b.pins, live: true, V: c.abs(s[1]) * Math.sqrt(3), angle: polar(s[1]).angle, Vnom: b.Vnom, phases: v.map(polar), sequence: s.map(polar), unbalance: c.abs(s[1]) > 0 ? c.abs(s[2]) / c.abs(s[1]) : null };
+    return { id: b.id, pins: b.pins, live: true, V: c.abs(V1) * Math.sqrt(3), angle: polar(V1).angle, Vnom: b.Vnom, phases: v.map((x) => (x === undefined ? null : polar(x))), sequence: s && s.map(polar), unbalance: s && c.abs(s[1]) > 0 ? c.abs(s[2]) / c.abs(s[1]) : null };
   });
   const elements = net.elements.filter((e) => e.kind !== 'fault' || !say).map((e) => {
     const out = { id: e.id, type: e.type, kind: e.kind, ...(e.role ? { role: e.role } : {}), ...(e.closed ? { closed: e.closed } : {}), live: e.live, terminals: [], loss: null };
     if (!e.live) return { ...out, terminals: e.terminals.map(({ bus }) => ({ bus, P: null, Q: null, I: null })) };
-    if (e.open) { const none = () => [0, 1, 2].map(() => ({ P: 0, Q: 0, I: 0 })); return { ...out, terminals: e.terminals.map(({ bus }) => ({ bus, P: 0, Q: 0, ...(e.terminals.length > 1 ? { I: null, phases: none(), sequence: none() } : { I: 0 }) })), power: { P: 0, Q: 0 }, loss: { P: 0, Q: 0 } }; }
+    if (e.open) { const none = () => [0, 1, 2].map((k) => (!e.phases || e.phases.includes(k) ? { P: 0, Q: 0, I: 0 } : null)); return { ...out, terminals: e.terminals.map(({ bus }) => ({ bus, P: 0, Q: 0, ...(e.terminals.length > 1 ? { I: null, phases: none(), sequence: e.phases ? null : none() } : { I: 0 }) })), power: { P: 0, Q: 0 }, loss: { P: 0, Q: 0 } }; }
     const s = r.element(e.id);
     out.power = { P: s.power.re, Q: s.power.im };
     if (s.single) return { ...out, terminals: [{ bus: e.terminals[0].bus, ...out.power, I: c.abs(s.single) }] };
     out.terminals = s.currents.map((i, k) => {
-      const { bus } = e.terminals[k], v = volts.get(bus) ?? i.map(() => c.make()), phases = list(v, i), sequence = list(toSequence(v), toSequence(i), 3);
-      return { bus, P: phases.reduce((n, x) => n + x.P, 0), Q: phases.reduce((n, x) => n + x.Q, 0), I: null, phases, sequence };
+      const { bus } = e.terminals[k], v = volts.get(bus) ?? i.map(() => c.make()), mine = net.sides(e.id, k), phases = list(v.map((x, q) => (mine.includes(q) ? x : undefined)), i), sequence = mine.length < 3 || v.includes(undefined) ? null : list(toSequence(v), toSequence(i), 3), some = phases.filter(Boolean);
+      return { bus, P: some.reduce((n, x) => n + x.P, 0), Q: some.reduce((n, x) => n + x.Q, 0), I: null, phases, sequence };
     });
     if (out.terminals.length > 1) out.loss = { ...out.power };
     if (e.limits && say) {

@@ -401,7 +401,9 @@ Dois círculos sobrepostos por enrolamento duplo (três para triplo, como o dese
 
 `capacitor` ganha a família `phases`: `capacitor` (monofásico, como hoje) e `capacitor3ph` (categoria `variant`, não listada na paleta). O mesmo para `inductor3ph` e `resistor3ph`. **Dentro de uma região**, a variante inicial segue a **configuração da região** e o contexto do ponto de inserção (padrão `SEP_COMPAT[id].contextDefault`, função pura de `region.representation` e do destino), sempre com o seletor visível:
 
-> Seletor `phases` na peça já colocada: **adiado por decisão de projeto**. Os pinos do R/L/C monofásico (dois terminais `a`,`b`) não correspondem por índice aos do banco (`a b c` mais `n` ou `a2 b2 c2`), então a troca descartaria fios ou os ligaria errado; a escolha do banco na inserção por contexto (PR de inserção) cobre o caso principal.
+> **Ramais implementados** ([SEP-LATERALS.md](../SEP-LATERALS.md)): num ramal usa-se o banco trifásico com `phases` = fases presentes, e não o componente monofásico; `phase_tap` começa o ramal.
+>
+> Seletor entre a peça monofásica e o banco, na peça já colocada: **adiado por decisão de projeto**. Os pinos do R/L/C monofásico (dois terminais `a`,`b`) não correspondem por índice aos do banco (`a b c` mais `n` ou `a2 b2 c2`), então a troca descartaria fios ou os ligaria errado; a escolha do banco na inserção por contexto (PR de inserção) cobre o caso principal.
 
 | Contexto de inserção | Variante inicial |
 | --- | --- |
