@@ -58,7 +58,11 @@ export function createPresentation({ label, onClose }) {
       back.setAttribute('aria-label', back.title);
       back.addEventListener('click', close);
       page.querySelector('.lecture-bar').append(back);
-      page.addEventListener('keydown', event => { if (event.key === 'Escape' && !page.fullscreenElement) close(); });
+      // The player uses Escape to leave a blank screen. F5 starts over instead of loading the editor again.
+      page.addEventListener('keydown', event => {
+        if (event.key === 'F5' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); if (!event.shiftKey) player.show(0); }
+        if (event.key === 'Escape' && !event.defaultPrevented && !page.fullscreenElement) close();
+      });
       // The frame has the address of the editor: a link to a slide or object must not load it.
       page.addEventListener('click', event => {
         const link = event.target.closest?.('a[href^="#"]');

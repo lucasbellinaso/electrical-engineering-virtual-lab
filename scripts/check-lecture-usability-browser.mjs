@@ -25,7 +25,7 @@ try {
   const rect = selector => ev(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; })()`);
   const css = (selector, name) => ev(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).getPropertyValue(${JSON.stringify(name)})`);
   const settle = () => ev('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
-  const codes = { Escape: 27, Enter: 13, Tab: 9, ArrowRight: 39, ArrowLeft: 37, F5: 116, b: 66 };
+  const codes = { Escape: 27, Enter: 13, Tab: 9, ArrowRight: 39, ArrowLeft: 37, F5: 116, b: 66, m: 77, 2: 50, '.': 190, z: 90, Delete: 46 };
   const press = async (key, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: codes[key], modifiers, ...(key === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) });
   };
@@ -128,8 +128,39 @@ try {
   await page.wait(() => ev("!!document.querySelector('[data-object=\"equacao-2\"] svg')"), 'Segunda equação');
   const inFrame = code => ev(`(page => ${code})(document.querySelector('#presentation iframe').contentDocument)`);
   await ev('document.activeElement.blur()');
+  // F5 starts at the first slide, Shift+F5 at the current one. In it: blank screen, number and Enter, F5 again.
+  const slide = () => inFrame("page.querySelector('main > section:not([hidden])').id");
+  const started = () => page.wait(() => ev("!!document.querySelector('#presentation iframe')?.contentDocument.querySelector('[data-back]')"), 'Apresentação');
   await press('F5');
-  await page.wait(() => ev("!!document.querySelector('#presentation iframe')?.contentDocument.querySelector('[data-back]')"), 'Apresentação');
+  await started();
+  assert.equal(await slide(), 'slide-1');
+  await press('.');
+  assert.equal(await inFrame("page.querySelectorAll('.lecture-blank').length"), 1);
+  await press('Escape');
+  assert.equal(await inFrame("page.querySelectorAll('.lecture-blank').length"), 0);
+  assert.equal(await ev("document.querySelector('#presentation').open"), true);
+  await press('2'); await press('Enter');
+  assert.equal(await slide(), 'slide-2');
+  await press('F5');
+  assert.equal(await slide(), 'slide-1');
+  await press('Escape');
+  await press('m', 2);
+  assert.equal(await ev("document.querySelectorAll('#slide-list li').length"), 3);
+  await ev('document.activeElement.blur()');
+  await press('z', 2);
+  // The button below the column adds; Delete on a slide of the column asks before it removes.
+  const slides = () => ev("document.querySelectorAll('#slide-list li').length");
+  await click('#add-after');
+  assert.equal(await slides(), 3);
+  await ev("window.answer = false; window.asked = 0; window.confirm = () => { window.asked++; return window.answer; }; document.querySelector('#slide-list [aria-current]').focus()");
+  await press('Delete');
+  assert.deepEqual([await slides(), await ev('window.asked')], [3, 1]);
+  await ev('window.answer = true');
+  await press('Delete');
+  assert.deepEqual([await slides(), await ev("!!document.activeElement.closest('#slide-list [data-slide]')")], [2, true]);
+  await ev("document.querySelectorAll('#slide-list [data-slide]')[1].click()");
+  await press('F5', 8);
+  await started();
   assert.equal(await inFrame("page.querySelector('main > section:not([hidden])').id + page.compatMode"), 'slide-2CSS1Compat');
   assert.equal(await inFrame("page.querySelectorAll('main > section:not([hidden]) code[data-drawn] svg').length"), 1);
   await press('ArrowLeft');

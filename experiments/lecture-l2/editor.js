@@ -730,11 +730,11 @@ async function save() {
   }
 }
 
-async function present() {
+async function present(fromStart = false) {
   if (busy) return;
   document.activeElement?.blur();
   const { model } = editor;
-  const index = model.slides.findIndex(slide => slide.id === slideId);
+  const index = fromStart ? 0 : model.slides.findIndex(slide => slide.id === slideId);
   const version = loadVersion;
   try {
     const equations = await math.all(model);
@@ -917,6 +917,14 @@ function moveSlide(id, index) {
 bindSlideSort(get('slide-list'), { onMove: moveSlide, onHold: (id, at) => menus.slideAt(id, at) });
 get('slide-list').addEventListener('keydown', event => {
   const { slide } = event.target.dataset;
+  // Delete on a slide of the column, as in the presentation programs. The focus stays there for the next one.
+  if (slide && (event.key === 'Delete' || event.key === 'Backspace') && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (slide !== slideId) goToSlide(slide);
+    if (deleteSlide()) get('slide-list').querySelector(`[data-slide="${slideId}"]`)?.focus();
+    return;
+  }
   const offset = { ArrowUp: -1, ArrowDown: 1 }[event.key];
   if (!slide || !offset || !(event.ctrlKey || event.metaKey) || event.altKey) return;
   event.preventDefault();
@@ -1031,6 +1039,7 @@ function openGallery(change, anchor = null) {
 }
 get('add-blank').append(layoutPreview('blank'));
 get('add-slide').addEventListener('click', () => addSlide());
+get('add-after').addEventListener('click', () => addSlide());
 get('add-blank').addEventListener('click', () => addSlide('blank'));
 for (const [id, change] of [['choose-layout', false], ['change-layout', true]]) get(id).addEventListener('click', event => {
   if (isFloatingOf(event.currentTarget)) closeFloating();
@@ -1039,14 +1048,16 @@ for (const [id, change] of [['choose-layout', false], ['change-layout', true]]) 
 get('earlier').addEventListener('click', () => reorder(-1));
 get('later').addEventListener('click', () => reorder(1));
 function deleteSlide() {
-  if (isOnlySlide()) return;
+  if (isOnlySlide() || !window.confirm(label('delete-slide-question'))) return false;
   const listed = isReferencesSlide(currentSlide());
   const index = lesson.slides.indexOf(currentSlide());
   if (edit(draft => removeLectureSlide(draft, lesson.slides[index].id))) {
     if (listed) say('references-off');
     themes.show(false);
     get('slide-title').focus();
+    return true;
   }
+  return false;
 }
 get('delete-slide').addEventListener('click', deleteSlide);
 /**
@@ -1336,9 +1347,10 @@ const menus = createMenus({
 bindTitle('lesson-title', 'lesson');
 bindTitle('slide-title', 'slide');
 document.addEventListener('keydown', event => {
-  if (event.key === 'F5' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !document.querySelector('dialog[open]')) {
+  // As in PowerPoint: F5 starts at the first slide, Shift+F5 at the current one.
+  if (event.key === 'F5' && !event.ctrlKey && !event.metaKey && !document.querySelector('dialog[open]')) {
     event.preventDefault();
-    void present();
+    void present(!event.shiftKey);
     return;
   }
   if ((event.key === 'Delete' || event.key === 'Backspace') && objectId && onStage()
@@ -1349,6 +1361,12 @@ document.addEventListener('keydown', event => {
   }
   if ((!event.ctrlKey && !event.metaKey) || event.altKey) return;
   const key = event.key.toLowerCase();
+  if (key === 'm' && !event.shiftKey && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    document.activeElement?.blur();
+    addSlide();
+    return;
+  }
   const list = listOfKey(event);
   if (list && listType() !== undefined && onStage()) {
     event.preventDefault();

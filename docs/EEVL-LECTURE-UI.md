@@ -19,7 +19,17 @@ A página ocupa a altura da janela, e a escala do slide considera largura e altu
 
 ## Apresentar
 
-O botão Apresentar, ou F5, abre a aula no slide atual, com as alterações ainda não salvas. Escape ou o botão ✕ volta ao editor no slide em que a apresentação parou. O histórico e as alterações pendentes permanecem.
+O botão Apresentar, ou Shift+F5, abre a aula no slide atual, com as alterações ainda não salvas. F5 abre no primeiro slide. Escape ou o botão ✕ volta ao editor no slide em que a apresentação parou. O histórico e as alterações pendentes permanecem. Ctrl+M, ou o botão + abaixo da coluna, cria um slide depois do atual. Excluir um slide, pelo botão, pelo menu ou com Delete na coluna, pede confirmação.
+
+Durante a apresentação, e também na página do aluno:
+
+| Teclas | Ação |
+|---|---|
+| → ↓ Page Down, Espaço, Enter, N | Avança (um slide alto é lido até o fim antes) |
+| ← ↑ Page Up, Shift+Espaço, Backspace, P | Volta |
+| Home, End | Primeiro e último slide |
+| número e Enter | Vai para o slide |
+| B ou . / W ou , | Tela preta / branca; outra tecla ou clique retorna |
 
 A [apresentação](../experiments/lecture-l2/presentation.js) monta a mesma página do aluno, lê seu conteúdo como dado inerte e o coloca em um quadro vazio. O motor roda a partir do editor. Nenhum script da página é executado, e a CSP do editor não muda. Imagens vinculadas por caminho não aparecem nessa prévia.
 

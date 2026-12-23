@@ -58,6 +58,7 @@ export const messages = {
   'earlier': ['Mover slide para antes', 'Move slide earlier', 'Mover diapositiva hacia atrás'],
   'later': ['Mover slide para depois', 'Move slide later', 'Mover diapositiva hacia delante'],
   'delete-slide': ['Remover slide', 'Remove slide', 'Eliminar diapositiva'],
+  'delete-slide-question': ['Excluir este slide? Ctrl+Z desfaz.', 'Delete this slide? Ctrl+Z undoes it.', '¿Eliminar esta diapositiva? Ctrl+Z lo deshace.'],
   'untitled': ['Aula sem título', 'Untitled lesson', 'Lección sin título'],
   'slide': ['Slide', 'Slide', 'Diapositiva'],
   'undo': ['Desfazer', 'Undo', 'Deshacer'],

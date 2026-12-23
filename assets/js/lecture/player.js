@@ -287,12 +287,53 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   }
 
   const LOCAL = 'input, select, textarea, [contenteditable], [tabindex="0"], [data-lecture-view]';
+  // Black or white screen, as in the presentation programs. Any key or click brings the slide back.
+  let blank = null;
+  function uncover() {
+    blank.remove();
+    blank = null;
+  }
+  function cover(color) {
+    blank = make('div', 'lecture-blank');
+    for (const [name, value] of [['position', 'fixed'], ['inset', '0'], ['z-index', '2147483647'], ['background', color]]) blank.style.setProperty(name, value);
+    blank.addEventListener('click', uncover);
+    document.body.append(blank);
+  }
+  // A slide number followed by Enter.
+  let typed = '';
+  let typedAt = 0;
+
   function onKey(event) {
+    if (blank) {
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      uncover();
+      return;
+    }
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.(LOCAL)) return;
     const { key } = event;
+    const letter = key.toLowerCase();
+    if (/^[0-9]$/.test(key)) {
+      typed = event.timeStamp - typedAt < 2000 ? typed + key : key;
+      typedAt = event.timeStamp;
+      return;
+    }
+    const number = event.timeStamp - typedAt < 2000 ? typed : '';
+    typed = '';
+    if (letter === 'b' || letter === 'w' || key === '.' || key === ',') {
+      event.preventDefault();
+      cover(letter === 'w' || key === ',' ? '#fff' : '#000');
+      return;
+    }
     if (event.shiftKey && key !== ' ') return;
-    if (key === ' ' && event.target.closest?.('button, a, summary')) return;
-    const page = key === 'PageDown' || (key === ' ' && !event.shiftKey) ? 1 : key === 'PageUp' || key === ' ' ? -1 : 0;
+    if ((key === ' ' || key === 'Enter') && event.target.closest?.('button, a, summary')) return;
+    if (key === 'Enter' && number) {
+      event.preventDefault();
+      show(Math.max(0, Math.min(Number(number), stages.length) - 1));
+      return;
+    }
+    const page = key === 'PageDown' || key === 'ArrowDown' || key === 'Enter' || letter === 'n' || (key === ' ' && !event.shiftKey) ? 1
+      : key === 'PageUp' || key === 'ArrowUp' || key === 'Backspace' || letter === 'p' || key === ' ' ? -1 : 0;
     const section = slides[active];
     let index;
     if (page) {
