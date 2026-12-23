@@ -28,6 +28,7 @@ export function createThumbnails({ label, math }) {
     element.style.width = `${layout.width}px`;
     element.style.height = `${layout.height}px`;
     element.style.zIndex = String(layout.layer);
+    if (layout.rotation) element.style.transform = `rotate(${layout.rotation}deg)`;
   }
 
   function build(slide) {
