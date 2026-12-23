@@ -77,6 +77,7 @@ A expansão em elementos é a de antes, só com as fases presentes. Dois erros a
 | Alimentador com ramais AB e C, Newton e varredura | o mesmo circuito em EMT | 0,2 % e 0,15° |
 | Unidade Δ–Y e estrela aberta–triângulo aberto | o mesmo circuito em EMT | 0,2 % e 0,15° |
 | Curto-circuito num ramal | V/Z escrito à mão, para fase-terra e bifásica | 10⁻⁷ |
+| 40 redes sorteadas com um ramal (A, B, C, AB, BC ou AC) e cargas de potência constante | solução nodal independente em Python, por ponto fixo nas correntes | conferência avulsa, fora da suíte: 6·10⁻¹¹ na tensão |
 | Exemplo do alimentador | o próprio exemplo no tempo | 0,3 % |
 
 ## 8. Limites
