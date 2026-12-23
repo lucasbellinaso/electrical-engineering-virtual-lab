@@ -275,8 +275,9 @@ function commands({ producer, inst, sigs, sensor }) {
   const total = (list) => (list.every((x) => x.lo === undefined && !x.abs) ? list.reduce((t, x) => ({ v: c.add(t.v, x.v), d: t.d + x.d })) : list.map(range).reduce((t, x) => ({ lo: t.lo + x.lo, hi: t.hi + x.hi })));
   /** Módulos de duas ondas proporcionais (tensão e corrente de uma resistência): os zeros coincidem, e a comparação que admite a igualdade vale o ciclo todo. */
   const moduli = (op, x, y) => {
+    if (!x.abs || !y.abs) return null;   // uma faixa não tem fasor
     const X = c.abs(x.v) + Math.abs(x.d), Y = c.abs(y.v) + Math.abs(y.d);
-    if (!x.abs || !y.abs || !(X > 0) || !(Y > 0)) return null;
+    if (!(X > 0) || !(Y > 0)) return null;
     const same = (s) => c.abs(c.sub(c.scale(x.v, 1 / X), c.scale(y.v, s / Y))) + Math.abs(x.d / X - s * y.d / Y) < 1e-9;
     if (!same(1) && !same(-1)) return null;
     return X <= Y ? { '>': 0, '<=': 1 }[op] ?? null : { '<': 0, '>=': 1 }[op] ?? null;

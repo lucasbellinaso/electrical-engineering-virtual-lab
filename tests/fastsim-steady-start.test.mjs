@@ -94,11 +94,13 @@ test('comando de chave: a medida senoidal entra com os extremos exatos, e o que 
     C('VO', 'voltmeter', {p: 'o', n: '0', v: 'vo'}), C('PO', 'probe', {u: 'vo'}, {name: 'vo'})], {cycles: 2, dt: 1 / 60000, steadyStart: on});
   const level = (value) => C('K', 'constant', {y: 'k'}, {value}), over = (value, op = '>') => [level(value), C('A', 'mathfn', {u: 'vm', y: 'a'}, {fn: 'abs'}), C('G', 'compare', {a: 'a', b: 'k', y: 'g'}, {op})], rest = {gate: 'g'};
   const both = (value) => [...over(value), C('Z', 'constant', {y: 'z'}, {value: 0}), C('AND', 'logic', {u1: 'g', u2: 'z', y: 'h'}, {op: 'and', n: 2})];
+  // uma faixa (sem fasor) na comparação: módulo menos nível, e comparação de uma comparação indefinida
+  const shifted = [...over(0.5).slice(0, 2), C('SU', 'sum', {u1: 'a', u2: 'k', y: 's'}, {signs: '+-'}), C('Z', 'constant', {y: 'z'}, {value: 0}), C('G', 'compare', {a: 's', b: 'z', y: 'g'}, {op: '>'})], chained = [...over(0.5), C('H', 'compare', {a: 'g', b: 'k', y: 'h'}, {op: '>'})];
   // 5,625° põe o pico de 0,501 V entre duas de 32 amostras por ciclo
-  for (const [name, o] of [['pico numa amostra', {Vpk: 0.501}], ['pico entre amostras', {Vpk: 0.501, phase: 5.625}], ['módulo acima do nível', {Vpk: 0.501, phase: 5.625, blocks: over(0.5), ...rest}], ['bloco sem regra', {Vpk: 0.4, blocks: [C('Q', 'mathfn', {u: 'vm', y: 'g'}, {fn: 'square'})], ...rest}]]) {
+  for (const [name, o] of [['pico numa amostra', {Vpk: 0.501}], ['pico entre amostras', {Vpk: 0.501, phase: 5.625}], ['módulo acima do nível', {Vpk: 0.501, phase: 5.625, blocks: over(0.5), ...rest}], ['faixa comparada com zero', {Vpk: 1, blocks: shifted, ...rest}], ['comparação encadeada', {Vpk: 1, blocks: chained, gate: 'h'}], ['bloco sem regra', {Vpk: 0.4, blocks: [C('Q', 'mathfn', {u: 'vm', y: 'g'}, {fn: 'square'})], ...rest}]]) {
     const a = await go(o, true), b = await go(o, false); assert.equal(a.steady.applied, false, name); assert.match(a.steady.reason, /o comando de S varia no tempo/); assert.ok(a.log.some((m) => m.startsWith('aviso: partida em regime não aplicada: '))); assert.deepEqual(a.signals.vo, b.signals.vo, name);
   }
-  for (const [name, o, vo] of [['pico abaixo', {Vpk: 0.499, phase: 5.625}, 0], ['módulo abaixo do nível', {Vpk: 0.499, phase: 5.625, blocks: over(0.5), ...rest}, 0], ['módulo abaixo, comparação invertida', {Vpk: 0.499, blocks: over(0.5, '<'), ...rest}, 1000 / 110.01], ['indefinido e zero', {Vpk: 5, blocks: both(0.5), gate: 'h'}, 0]]) {
+  for (const [name, o, vo] of [['pico abaixo', {Vpk: 0.499, phase: 5.625}, 0], ['módulo abaixo do nível', {Vpk: 0.499, phase: 5.625, blocks: over(0.5), ...rest}, 0], ['módulo abaixo, comparação invertida', {Vpk: 0.499, blocks: over(0.5, '<'), ...rest}, 1000 / 110.01], ['faixa sempre negativa', {Vpk: 0.4, blocks: shifted, ...rest}, 0], ['indefinido e zero', {Vpk: 5, blocks: both(0.5), gate: 'h'}, 0]]) {
     const a = await go(o, true); assert.equal(a.steady.applied, true, `${name}: ${a.steady.reason}`); a.signals.vo.forEach((v) => near(v, vo, 1e-5, name));
   }
 });
