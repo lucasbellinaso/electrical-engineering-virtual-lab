@@ -122,6 +122,29 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   for(const k of controllers){
     if(!k||typeof k.id!=='string'||!k.id||ctlIds.has(k.id))throw new RangeError('Invalid or duplicate RMS controller');
     ctlIds.add(k.id);
+    if(k.type==='system'){   // one controller for several machines: init(meas)->x0|null, derive(t,x,meas)->{dx,efd:{id:v},pm:{id:v}}; meas is keyed by machine id
+      if(typeof k.derive!=='function'||typeof k.init!=='function'||!Array.isArray(k.machines))throw new RangeError('System controller needs machines, init and derive: '+k.id);
+      const ms=k.machines.map(id=>{const i=M.findIndex(m=>m.id===id);if(i<0)throw new RangeError('Controller machine not found: '+k.id+' / '+id);return i;});
+      const measOf=(gen,t)=>Object.fromEntries(ms.map(i=>[M[i].id,{...gen[i],pm:M[i].pm,efd:gen[i].emf,time:t}]));
+      const x0=k.init(measOf(gen0,0));
+      if(!Array.isArray(x0)||!x0.every(Number.isFinite))throw new RangeError('System controller initialization failed: '+k.id);
+      const ctl={id:k.id,system:true,off:y0.length,n:x0.length,type:'system',ms};
+      ctl.derive=(t,x,gen)=>{
+        const o=k.derive(t,x,measOf(gen,t));
+        if(!o||!Array.isArray(o.dx)||o.dx.length!==x.length||!o.dx.every(Number.isFinite))throw new RangeError('Invalid controller derivative: '+k.id);
+        for(const [key,slot] of [['efd','efdCtl'],['pm','pmCtl']])for(const [id,v] of Object.entries(o[key]??{})){
+          const m=M.find(q=>q.id===id);
+          if(!m||!Number.isFinite(v)||!ms.includes(M.indexOf(m)))throw new RangeError('Invalid controller output: '+k.id+' / '+id);
+          if(key==='efd'&&!m.dyn)throw new RangeError('Controller efd needs machine Tdo: '+k.id);
+          if(m[slot]&&m[slot]!==ctl)throw new RangeError('Machine already has a '+key+' controller: '+m.id);
+          m[slot]=ctl;
+        }
+        return {dx:o.dx,efdBy:o.efd??{},pmBy:o.pm??{}};
+      };
+      y0.push(...x0);
+      ctl.derive(0,x0,gen0); // registers the machines it commands
+      C.push(ctl);continue;
+    }
     const mi=M.findIndex(m=>m.id===k.machine);
     if(mi<0)throw new RangeError('Controller machine not found: '+k.id);
     const m=M[mi], g0=gen0[mi], ctl={id:k.id,m,off:y0.length,type:k.type};
@@ -164,15 +187,17 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   const rhsFull=(t,y)=>{
     const {gen}=state(y),out=new Map(),dyC=[];
     for(const ctl of C){
-      const x=y.slice(ctl.off,ctl.off+ctl.n),g=gen[M.indexOf(ctl.m)];
-      const o=ctl.derive(t,x,g);out.set(ctl,o);dyC.push(...o.dx);
+      const x=y.slice(ctl.off,ctl.off+ctl.n);
+      let o=ctl.derive(t,x,ctl.system?gen:gen[M.indexOf(ctl.m)]);
+      if(!ctl.system)o={dx:o.dx,efdBy:o.efd===undefined?{}:{[ctl.m.id]:o.efd},pmBy:o.pm===undefined?{}:{[ctl.m.id]:o.pm}};
+      out.set(ctl,o);dyC.push(...o.dx);
     }
     const dyM=[];
     M.forEach((m,i)=>{
-      const g=gen[i],pmOut=m.pmCtl&&out.get(m.pmCtl)?.pm,pm=pmOut??m.pm;
+      const g=gen[i],pmOut=m.pmCtl&&out.get(m.pmCtl)?.pmBy[m.id],pm=pmOut??m.pm;
       m.pmNow=pm;
       dyM.push(2*Math.PI*fNom*g.speed,(pm-g.pe-m.D*m.rating*g.speed)/(2*m.H*m.rating));
-      if(m.dyn){const ef=m.efdCtl&&out.get(m.efdCtl)?.efd;m.efdNow=ef??m.mag;dyM.push((m.efdNow-g.emf)/m.Tdo);}
+      if(m.dyn){const ef=m.efdCtl&&out.get(m.efdCtl)?.efdBy[m.id];m.efdNow=ef??m.mag;dyM.push((m.efdNow-g.emf)/m.Tdo);}
     });
     return [...dyM,...dyC];
   };
@@ -218,7 +243,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     rhs(time,y); // refreshes the actual mechanical power and field voltage of this state
     gen.forEach((g,i)=>{g.pmMech=M[i].pmNow;if(M[i].dyn)g.efd=M[i].efdNow;});
     samples.push({time,side,buses:r.buses.filter(b=>physical.has(b.id)).map(b=>({id:b.id,voltage:b.voltage})),
-      controllers:C.map(k=>({id:k.id,machine:k.m.id,states:y.slice(k.off,k.off+k.n)})),
+      controllers:C.map(k=>({id:k.id,machine:k.m?.id??null,states:y.slice(k.off,k.off+k.n)})),
       machines:gen,branches:r.branches.filter(b=>branchIds.has(b.id))});
   };
   let t=0,y=y0,at=0;

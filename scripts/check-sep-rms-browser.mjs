@@ -11,8 +11,11 @@ const abc = (n, s = '') => ['a', 'b', 'c'].map((k) => `${k}${s}=${n}${k}`).join(
 const TEXT = ['evlm 1', 'model rede', '  netlist',
   `    EQ = equivalent_grid(${abc('s')}, n=gnd, Vn=13800, Scc=500e6, xr=10)`,
   `    L = line(${abc('s')}, ${abc('x', '2')}, lineModel='series', len=10, R1=0.1, L1=1.2e-3, R0=0.3, L0=3e-3)`,
-  `    G = wfsm(${abc('x')}, shaft=sh, f=fe, fn=gnd, Rs=0.01, Ls=8e-3, Ld=8e-3, Lq=8e-3, Maf=0.05, Rf=2, Lf=1, p=2, J=3000, B=0, flowPm=-3e6, flowExc='voltage', flowV=13800)`,
+  `    G = wfsm(${abc('x')}, shaft=sh, f=f1, fn=gnd, Rs=0.01, Ls=8e-3, Ld=8e-3, Lq=8e-3, Maf=0.05, Rf=2, Lf=1, p=2, J=3000, B=0, flowPm=-3e6, flowExc='voltage', flowV=13800)`,
   `    F = fault(${abc('x')}, control='time', faultType='abc', grounding='solid', Rf=2, Rg=0.01, t_on=0.2, t_off=0.26)`,
+  ...(process.env.RMS_AVR === '0' ? [] : [
+    '    VM = voltmeter(p=xa, n=gnd, v=vt)', '    VR = constant(y=vref, value=7967.4)', '    E = sum(u1=vref, u2=vt, y=err, signs=\'+-\')', '    KA = gain(u=err, y=ka, K=0.05)',
+    '    F0 = constant(y=vf0, value=1)', '    S = sum(u1=vf0, u2=ka, y=vf, signs=\'++\')', '    VC = vcontrolled(p=f1, n=gnd, u=vf, gain=1)']),
   '  end', '  drawings', "    SEP1 = sep_region(members=['EQ', 'L', 'G', 'F'], mode='rms', analysis='rms-dynamics', representation='positive', S_base=10e6, rms_t_stop=1, x=0, y=0)", '  end', 'end', ''].join('\n');
 const click = (sel) => ev(`(()=>{const n=document.querySelector(${J(sel)});if(!n)throw Error('no '+${J(sel)});n.click();return true})()`);
 try {
@@ -26,6 +29,12 @@ try {
   await wait(() => ev(`${T}.doc.state.components.length>=5`), 'model open');
   const region = await ev(`JSON.stringify(${T}.doc.state.components.find(c=>c.type==='sep_region')?.params)`);
   assert.match(region, /"analysis":"rms-dynamics"/); assert.match(region, /"rms_method":"trapezoidal"/);
+  // AVR drawn outside the region: the first start says which field voltage the power flow demands; the constant is set to it
+  const first = JSON.parse(await ev(`(async()=>{const R=await import('/assets/js/fastsim/runner.js');const S=await import('/assets/js/fastsim/sep-rms.js');const rg=await import('/assets/js/editor/region-component.js');
+    const comps=await R.resolveComponents(${T}.buildModel(),{},{});const res=S.solveRegionRms(comps,rg.regionsOfState(${T}.doc.state).regions[0],{});return JSON.stringify(res.diagnostics)})()`));
+  const need = first.find((d) => d.code === 'rms-control-init-command');
+  assert.ok(need, 'a partida diz a tensão de campo que o fluxo exige: ' + JSON.stringify(first));
+  await ev(`(()=>{const c=${T}.doc.state.components.find(c=>c.id==='F0');${T}.stack.setParam(c.id,'value',${J(String(need.expected))});const v=${T}.doc.state.components.find(c=>c.id==='VR');${T}.stack.setParam(v.id,'value','7967.434');return true})()`);
   for (const method of ['trapezoidal', 'ode45']) {
     await ev(`(()=>{const c=${T}.doc.state.components.find(c=>c.type==='sep_region');${T}.stack.setParam(c.id,'rms_method',${J(method)});return true})()`);
     await click('#run-sim');

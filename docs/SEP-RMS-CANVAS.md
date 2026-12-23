@@ -33,5 +33,5 @@ A análise `rms-dynamics` (modo Fasorial RMS) está disponível. Propriedades da
 (`rms_method`: `trapezoidal` = Tustin implícito, padrão, ou `ode45`), **Passo** (`rms_step`, só no Tustin, padrão 5 ms) e **Duração**
 (`rms_t_stop`, padrão 5 s); entram em `region.rms` só quando diferem do padrão. **Simular** roda a RMS no Worker (mensagem `rms`) quando
 o circuito inteiro está em regiões RMS (terra, rótulos de rede e desenhos não contam) e mostra uma figura por grandeza: ângulo do rotor,
-frequência, potência (Pe e Pm) e tensão (`assets/js/fastsim/sep-rms-plots.js`). Com circuito fora das regiões RMS o Simular avisa e não roda.
+frequência, potência (Pe e Pm) e tensão (`assets/js/fastsim/sep-rms-plots.js`). Fora das regiões só podem existir blocos de controle com sensores e atuadores ([SEP-RMS-CONTROL.md](SEP-RMS-CONTROL.md)); o restante é recusado com o motivo.
 Os campos de tempo do Transitório não são usados. Verificação no navegador: `scripts/check-sep-rms-browser.mjs`.

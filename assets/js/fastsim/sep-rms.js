@@ -7,6 +7,7 @@ import * as c from '../core/complex.js';
 import { runSepRegion } from './sep-region.js';
 import { regionFlowNetwork } from './sep-flow-network.js';
 import { solveRegionFlow } from './sep-flow.js';
+import { compileRmsControl } from './sep-rms-control.js';
 
 const TAU = 2 * Math.PI, num = (x, k, d = 0) => (x.params[k] === undefined || x.params[k] === '' ? d : Number(x.params[k]));
 /** Métodos de integração aceitos e seus valores padrão: o Tustin implícito (passo fixo) é o padrão do editor. */
@@ -40,7 +41,7 @@ export function solveRegionRms(comps, region, options = {}) {
   const at = new Map(flow.buses.map((b) => [b.id, b])), flowEl = new Map(flow.elements.map((e) => [e.id, e]));
 
   const input = cloneInput(net.input), byId = new Map(input.buses.map((b) => [b.id, b]));
-  const machines = [], held = new Set(), Zb = (id) => byId.get(id).Vbase ** 2 / S;
+  const machines = [], held = new Set(), info = new Map(), Zb = (id) => byId.get(id).Vbase ** 2 / S;
   for (const e of net.elements) {
     if (!e.live) continue;
     if (e.kind === 'machine') {
@@ -53,6 +54,7 @@ export function solveRegionRms(comps, region, options = {}) {
       Object.assign(byId.get(bus), { type: 'pv', p: { value: -f.P, unit: 'W' }, vm: { value: V, unit: 'Vline' } });
       if ((byId.get(bus).loads ?? []).some((l) => l.id !== e.id)) say('rms-load-on-machine-bus', 'error', { component: e.id, bus });
       delete byId.get(bus).loads; delete byId.get(bus).q;
+      info.set(e.id, { shaft: net.node(x, 'shaft'), f: net.node(x, 'f'), fn: net.node(x, 'fn'), W, wm, Maf, Rf, Vphase: byId.get(bus).Vbase / Math.sqrt(3), S, bus });
       machines.push({ id: e.id, bus, x: W * Lt / Zb(bus), H: 0.5 * J * wm * wm / S, rating: 1, D: B * wm * wm / S, Tdo: Lf / Rf });
     }
   }
@@ -78,12 +80,21 @@ export function solveRegionRms(comps, region, options = {}) {
     if (on <= opt.tStop) events.push({ time: on, type: 'shunt', id: bus, value: { re: y.re, im: y.im } });
     if (off > on && off <= opt.tStop) events.push({ time: off, type: 'shunt', id: bus, value: { re: 0, im: 0 } });
   }
+  // controladores desenhados fora da região (sep-rms-control.js): blocos de sinal, sensores e atuadores ligados às máquinas
+  const control = compileRmsControl(comps, net, info);
+  diagnostics.push(...control.diagnostics.map((d) => ({ region: region.id, ...d })));
+  const reported = control.diagnostics.length;
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
   let out;
   try {
-    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
-  } catch (e) { say('rms-failed', 'error', { reason: e.message }); return fail(); }
+    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controller ? [control.controller] : [], events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
+  } catch (e) {
+    const later = control.diagnostics.slice(reported);   // a inicialização do controlador diz por quê (sep-rms-control.js)
+    if (later.length) diagnostics.push(...later.map((d) => ({ region: region.id, ...d })));
+    else say('rms-failed', 'error', { reason: e.message });
+    return fail();
+  }
 
   const time = [], sides = [], signals = {}, push = (k, v) => (signals[k] ??= []).push(v), ref = new Map(net.buses.filter((b) => b.live).map((b) => [b.id, net.islands[b.island]?.phase ?? 0]));
   for (const s of out.samples) {

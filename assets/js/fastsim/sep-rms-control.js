@@ -1,0 +1,182 @@
+/**
+ * Controladores desenhados fora da região na dinâmica RMS (docs/SEP-RMS-CONTROL.md): os blocos de sinal ligados à máquina por sensores e atuadores
+ * viram UM controlador de sistema do motor RMS, cujos estados entram no vetor integrado e são resolvidos junto com a rede (Tustin ou ode45).
+ *
+ *   sensores:  `voltmeter` (p numa barra da região, n na referência) = tensão de fase RMS da barra (V);  `speed_sensor` (p no eixo) = velocidade mecânica (rad/s)
+ *   atuadores: `vcontrolled` (p, n = pinos de campo `f`, `fn`) = tensão de campo (V, ganho × u);  `shaft_torque` (p no eixo) = torque na máquina (N·m, ganho × u)
+ *   blocos:    constant, step, gain, sum, saturation, integrator (sem limites), tf (sem polo na origem)
+ * A inicialização pede o regime: as saídas dos atuadores iguais ao que o fluxo exige e as entradas dos integradores nulas; senão, diagnóstico com os valores.
+ * @module fastsim/sep-rms-control
+ */
+import { tf2ss } from '../core/control.js';
+import { msolve } from '../core/matrix.js';
+
+/** Blocos de sinal que a RMS sabe resolver. */
+export const RMS_CONTROL_BLOCKS = Object.freeze(['constant', 'step', 'gain', 'sum', 'saturation', 'integrator', 'tf']);
+const SENSORS = ['voltmeter', 'speed_sensor'], ACTUATORS = ['vcontrolled', 'shaft_torque'];
+/** Tipos que a região deixa fora sem os tratar como circuito: terra, rótulos, sondas, anotações. */
+const IGNORED = new Set(['ground', 'label', 'port', 'vgnd', 'probe', 'drawing', 'note', 'sep_region']);
+const toArr = (v) => (Array.isArray(v) ? v.flat(Infinity) : [Number(v)]);
+const num = (v, d = 0) => (v === undefined || v === null || v === '' ? d : Number(v));
+const sumInputs = (c) => Object.keys(c.ports).filter((k) => /^u\d+$/.test(k)).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+
+/**
+ * @param {object[]} comps componentes achatados do modelo (todos, dentro e fora da região)
+ * @param {object} net saída de `regionFlowNetwork` (`node(x, pino)`, `buses`, `members`)
+ * @param {Map<string,object>} machines por id do componente: `{shaft, f, fn, W, wm, Maf, Rf, Vphase, S, bus}` (redes dos pinos `shaft`, `f`, `fn`; W em rad/s elétricos, wm em rad/s mecânicos, Vphase em V, S em VA)
+ * @returns {{controller: object|null, diagnostics: object[], handled: Set<string>}}
+ */
+export function compileRmsControl(comps, net, machines) {
+  const diagnostics = [], handled = new Set(), say = (code, details = {}) => diagnostics.push({ code, severity: 'error', ...details });
+  const members = new Set(net.members.map((m) => m.id));
+  const blocks = comps.filter((c) => RMS_CONTROL_BLOCKS.includes(c.type));
+  const sensors = comps.filter((c) => SENSORS.includes(c.type)), actuators = comps.filter((c) => ACTUATORS.includes(c.type));
+  for (const c of comps) {
+    if (members.has(c.id) && !SENSORS.includes(c.type) && !ACTUATORS.includes(c.type) && !RMS_CONTROL_BLOCKS.includes(c.type)) continue;   // elétrico da região
+    if (IGNORED.has(c.type) || RMS_CONTROL_BLOCKS.includes(c.type) || SENSORS.includes(c.type) || ACTUATORS.includes(c.type)) continue;
+    say('rms-control-unsupported', { component: c.id, type: c.type });
+  }
+  const used = sensors.length + actuators.length + blocks.length;
+  if (!used || diagnostics.length) return { controller: null, diagnostics, handled };
+
+  /* sinais: rede -> produtor */
+  const producer = new Map();
+  const produce = (netName, node) => { if (producer.has(netName)) say('rms-control-two-drivers', { component: node.id, net: netName }); else producer.set(netName, node); };
+  const sensor = [], actuator = [];
+  for (const c of sensors) {
+    const p = net.node(c, 'p'), n = net.node(c, 'n');
+    if (c.type === 'speed_sensor') {
+      const m = [...machines.entries()].find(([, v]) => v.shaft !== undefined && v.shaft === p);
+      if (!m) { say('rms-control-sensor', { component: c.id, reason: 'shaft' }); continue; }
+      const s = { id: c.id, kind: 'speed', machine: m[0], out: c.ports.w }; sensor.push(s); produce(s.out, s);
+    } else {
+      const bus = net.buses.find((b) => b.live && b.nets[0] === p), mach = bus && [...machines.entries()].find(([, v]) => v.bus === bus.id);
+      if (!bus || n !== null) { say('rms-control-sensor', { component: c.id, reason: bus ? 'line-to-line' : 'bus' }); continue; }
+      if (!mach) { say('rms-control-sensor', { component: c.id, reason: 'machine-bus' }); continue; }
+      const s = { id: c.id, kind: 'voltage', machine: mach[0], out: c.ports.v }; sensor.push(s); produce(s.out, s);
+    }
+    handled.add(c.id);
+  }
+  for (const c of actuators) {
+    const p = net.node(c, 'p'), n = c.type === 'vcontrolled' ? net.node(c, 'n') : undefined;
+    const m = [...machines.entries()].find(([, v]) => (c.type === 'vcontrolled' ? v.f !== null && v.f === p && v.fn === n : v.shaft !== undefined && v.shaft === p));
+    if (!m) { say('rms-control-actuator', { component: c.id }); continue; }
+    if (c.type === 'vcontrolled' && String(c.params.symbolStyle ?? 'pin') !== 'pin') { say('rms-control-actuator', { component: c.id, reason: 'signal-name' }); continue; }
+    actuator.push({ id: c.id, kind: c.type === 'vcontrolled' ? 'field' : 'torque', machine: m[0], gain: num(c.params.gain, 1), inp: [c.ports.u] });
+    handled.add(c.id);
+  }
+  /* blocos */
+  const nodes = [];
+  for (const c of blocks) {
+    const node = { id: c.id, type: c.type, c };
+    if (c.type === 'constant') { node.value = toArr(c.params.value); node.out = c.ports.y; }
+    else if (c.type === 'step') Object.assign(node, { t0: num(c.params.t0), before: num(toArr(c.params.before)[0]), after: num(toArr(c.params.after)[0]), out: c.ports.y });
+    else if (c.type === 'gain') { const K = c.params.K; if (Array.isArray(K) && toArr(K).length !== 1) { say('rms-control-vector', { component: c.id }); continue; } Object.assign(node, { k: toArr(K)[0], inp: [c.ports.u], out: c.ports.y }); }
+    else if (c.type === 'sum') {
+      const signs = String(c.params.signs ?? '++'), ins = sumInputs(c);
+      if (c.params.over === 'elements' || signs.length !== ins.length) { say('rms-control-vector', { component: c.id }); continue; }
+      Object.assign(node, { signs: [...signs].map((s) => (s === '-' ? -1 : 1)), inp: ins.map((k) => c.ports[k]), out: c.ports.y });
+    } else if (c.type === 'saturation') {
+      const lo = toArr(c.params.lower ?? -Infinity), hi = toArr(c.params.upper ?? Infinity);
+      if (lo.length !== 1 || hi.length !== 1) { say('rms-control-vector', { component: c.id }); continue; }
+      Object.assign(node, { lo: lo[0], hi: hi[0], inp: [c.ports.u], out: c.ports.y });
+    } else if (c.type === 'integrator') {
+      if (Number.isFinite(c.params.lower) || Number.isFinite(c.params.upper)) { say('rms-control-limits', { component: c.id }); continue; }
+      Object.assign(node, { ki: num(c.params.ki, 1), inp: [c.ports.u], out: c.ports.y, n: 1 });
+    } else if (c.type === 'tf') {
+      let ss;
+      try { ss = tf2ss(toArr(c.params.num), toArr(c.params.den)); } catch (e) { say('rms-control-tf', { component: c.id, reason: e.message }); continue; }
+      let dc; try { const AB = ss.n ? msolve(ss.A, ss.B) : []; dc = ss.D - (ss.n ? ss.C[0].reduce((q, cj, j) => q + cj * AB[j][0], 0) : 0); } catch { say('rms-control-tf-origin', { component: c.id }); continue; }
+      Object.assign(node, { ss, dc, inp: [c.ports.u], out: c.ports.y, n: ss.n });
+    }
+    if (node.out !== undefined) { produce(node.out, node); nodes.push(node); handled.add(c.id); }
+  }
+  for (const c of [...blocks]) if (!handled.has(c.id) && !diagnostics.some((d) => d.component === c.id)) say('rms-control-unsupported', { component: c.id, type: c.type });
+  if (diagnostics.length) return { controller: null, diagnostics, handled };
+  if (!actuator.length) { say('rms-control-no-actuator'); return { controller: null, diagnostics, handled }; }
+  for (const node of [...nodes, ...actuator]) for (const n of node.inp ?? []) if (!producer.has(n)) say('rms-control-open-input', { component: node.id, net: n });
+  if (diagnostics.length) return { controller: null, diagnostics, handled };
+
+  /* estados */
+  let nx = 0;
+  for (const node of nodes) if (node.n) { node.off = nx; nx += node.n; }
+  const integrators = nodes.filter((n) => n.type === 'integrator');
+
+  /** Avalia o grafo: `mode` 'dc' (integradores em `z`, tf no regime) ou 'dyn' (estados `x`). Devolve valores por rede, derivadas e comandos. */
+  function evaluate(t, x, sens, mode, z = []) {
+    const value = new Map(), stack = new Set(), dx = new Array(nx).fill(0);
+    const get = (netName) => {
+      if (value.has(netName)) return value.get(netName);
+      const node = producer.get(netName);
+      if (stack.has(node.id)) { const e = new Error(node.id); e.code = 'loop'; throw e; }
+      stack.add(node.id);
+      let y;
+      if (node.kind === 'speed') y = sens[node.machine].omega;
+      else if (node.kind === 'voltage') y = sens[node.machine].vt;
+      else if (node.type === 'constant') y = node.value[0];
+      else if (node.type === 'step') y = t < node.t0 ? node.before : node.after;
+      else if (node.type === 'gain') y = node.k * get(node.inp[0]);
+      else if (node.type === 'sum') y = node.inp.reduce((s, n, i) => s + node.signs[i] * get(n), 0);
+      else if (node.type === 'saturation') y = Math.min(node.hi, Math.max(node.lo, get(node.inp[0])));
+      else if (node.type === 'integrator') y = mode === 'dc' ? z[integrators.indexOf(node)] : x[node.off];
+      else { // tf
+        const u = node.ss.D !== 0 || mode === 'dc' ? get(node.inp[0]) : null;
+        y = mode === 'dc' ? node.dc * u : node.ss.C[0].reduce((s, cj, j) => s + cj * x[node.off + j], 0) + node.ss.D * (u ?? 0);
+      }
+      stack.delete(node.id); value.set(netName, y); return y;
+    };
+    for (const node of nodes) {   // derivadas
+      if (node.type === 'integrator') dx[node.off] = node.ki * get(node.inp[0]);
+      else if (node.type === 'tf' && node.n) {
+        const u = get(node.inp[0]), { A, B } = node.ss;
+        for (let i = 0; i < node.n; i++) dx[node.off + i] = A[i].reduce((s, a, j) => s + a * x[node.off + j], 0) + B[i][0] * u;
+      }
+    }
+    const cmd = actuator.map((a) => a.gain * get(a.inp[0]));
+    return { dx, cmd, value, get };
+  }
+  const sensorsOf = (meas) => Object.fromEntries([...machines.entries()].map(([id, v]) => { const m = meas[id]; return [id, { vt: m.vt * v.Vphase, omega: v.wm * (1 + m.speed) }]; }));
+  const safe = (fn) => { try { return fn(); } catch (e) { if (e.code === 'loop') { say('rms-control-loop', { component: e.message }); return null; } throw e; } };
+
+  const controller = {
+    id: 'rms-control', type: 'system', machines: [...machines.keys()],
+    /** Estado inicial do regime: a saída de cada integrador resolve os comandos que o fluxo exige. */
+    init(meas) {
+      const sens = sensorsOf(meas), expect = actuator.map((a) => { const v = machines.get(a.machine), m = meas[a.machine]; return a.kind === 'field' ? m.emf * v.Vphase * v.Rf * Math.SQRT2 / (v.W * v.Maf) : m.pm * v.S / (v.wm * (1 + m.speed)); });
+      const N = integrators.length, resid = (z) => { const r = safe(() => evaluate(0, new Array(nx).fill(0), sens, 'dc', z)); return r && r.cmd.map((c, i) => c - expect[i]); };
+      let z = new Array(N).fill(0), r = resid(z);
+      if (!r) return null;
+      if (N && N !== actuator.length) { say('rms-control-init-count', { count: N, actuators: actuator.length }); return null; }
+      for (let it = 0; N && it < 30 && Math.max(...r.map(Math.abs)) > 1e-12 * (1 + Math.max(...expect.map(Math.abs))); it++) {
+        const J = r.map(() => new Array(N).fill(0));
+        for (let j = 0; j < N; j++) { const h = 1e-6 * (1 + Math.abs(z[j])), zp = z.slice(); zp[j] += h; const rp = resid(zp); r.forEach((_, i) => { J[i][j] = (rp[i] - r[i]) / h; }); }
+        let d; try { d = msolve(J, r.map((v) => [v])).map((q) => q[0]); } catch { say('rms-control-init-singular'); return null; }
+        z = z.map((v, i) => v - d[i]); r = resid(z);
+      }
+      const bad = r.findIndex((v, i) => Math.abs(v) > 1e-6 * (1 + Math.abs(expect[i])));
+      if (bad >= 0) { say('rms-control-init-command', { component: actuator[bad].id, value: expect[bad] + r[bad], expected: expect[bad], unit: actuator[bad].kind === 'field' ? 'V' : 'N·m' }); return null; }
+      // estados: integradores = z; tf = regime da entrada
+      const x = new Array(nx).fill(0), full = safe(() => evaluate(0, x, sens, 'dc', z));
+      if (!full) return null;
+      for (const node of nodes) {
+        if (node.type === 'integrator') x[node.off] = z[integrators.indexOf(node)];
+        else if (node.type === 'tf' && node.n) { const u = full.get(node.inp[0]), s = msolve(node.ss.A, node.ss.B.map((b) => [-b[0] * u])); s.forEach((q, i) => { x[node.off + i] = q[0]; }); }
+      }
+      const e0 = safe(() => evaluate(0, x, sens, 'dyn'));
+      if (!e0) return null;
+      const scale = 1 + Math.max(...Object.values(sens).flatMap((q) => [Math.abs(q.vt), Math.abs(q.omega)]));
+      for (const node of integrators) { const q = e0.dx[node.off] / node.ki; if (Math.abs(q) > 1e-6 * scale) { say('rms-control-reference', { component: node.id, value: q }); return null; } }
+      return x;
+    },
+    derive(t, x, meas) {
+      const e = evaluate(t, x, sensorsOf(meas), 'dyn'), efd = {}, pm = {};
+      actuator.forEach((a, i) => {
+        const v = machines.get(a.machine);
+        if (a.kind === 'field') efd[a.machine] = (v.W * v.Maf * e.cmd[i] / (v.Rf * Math.SQRT2)) / v.Vphase;
+        else pm[a.machine] = e.cmd[i] * v.wm * (1 + meas[a.machine].speed) / v.S;
+      });
+      return { dx: e.dx, efd, pm };
+    },
+  };
+  return { controller, diagnostics, handled };
+}

@@ -21,7 +21,6 @@ import {sepLibrary, compatibility, defaultVariant, contextualSymbol, SEP_REGION_
 import {sepProfileProviderFor} from '../../assets/js/editor/sep-profile.js?v=1.1.183';
 import {INSERT_DEFAULTS, uniParams, viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
-import {SEP_NEUTRAL} from '../../assets/js/editor/regions.js?v=1.1.183';
 import {rmsPlotGroups} from '../../assets/js/fastsim/sep-rms-plots.js?v=1.1.183';
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
@@ -919,11 +918,6 @@ function onlyFlowRegions() {
   return members.size > 0 && doc.state.components.every((c) => members.has(c.id) || c.type === SEP_REGION_TYPE || isDrawingType(c.type));
 }
 /** Desfaz a escolha automática do ponto de operação quando a condição dela deixa de valer: a região passou ao modo EMT, o desenho ganhou uma parte a simular no tempo, ou a aba é outra. A escolha da pessoa fica. */
-/** Todo componente do desenho pertence a uma região de dinâmica RMS: o Simular roda a RMS. */
-function onlyRmsRegions() {
-  const members = new Set(rmsRegions().flatMap((r) => r.members));
-  return members.size > 0 && doc.state.components.every((c) => members.has(c.id) || c.type === SEP_REGION_TYPE || isDrawingType(c.type) || SEP_NEUTRAL.annotation.includes(c.type));   // terra e rótulos de rede não são circuito
-}
 function leaveAutoOp() { if (an.type === 'op' && autoOp && !analysisPicked && !onlyFlowRegions()) { setAnalysisType('tran'); autoOp = false; } }
 /** O erro do motor com os nomes das portas desenhadas (a porta agrupada, não cada fase). */
 const engineError = (msg) => tr('run.error', {message: drawnPinMessage(msg.message ?? '?', (id) => doc.getComponent(id))});
@@ -1646,10 +1640,7 @@ async function runSimulation() {
   const check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   if (an.type === 'op') return runRegionFlow(m);
-  if (an.type === 'tran' && rmsRegions().length) {
-    if (onlyRmsRegions()) return runRegionRms(m);
-    const text = tr('rms.mixed'); say(text); log(text, 'warn'); return;
-  }
+  if (an.type === 'tran' && rmsRegions().length) return runRegionRms(m);   // o que está fora da região só pode ser controle (sep-rms-control.js); o resto é recusado com o motivo
   if (!await compileSimpleCBlocks(m)) return;
   if (an.type === 'dc' || an.type === 'ac') return runSweep(m);
   const prevSel = wsPanel.selected();
