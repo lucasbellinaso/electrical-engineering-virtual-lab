@@ -1,16 +1,30 @@
 // Inline text of a lesson as Markdown, and back to the nodes of the native format.
 // Marks: **strong**, *em*, ++u++, ~~s~~, `code`, $inline math$, $$display math$$, [text](address), ~sub~, ^sup^.
-// A new line is a br. Between two marks that would be read as another one, \| separates them: **a**\|*b*.
+// [text]{font=georgia size=28} is a text with its own font, size or both. A new line is a br. Between two marks that would be read as another one, \| separates them: **a**\|*b*.
+
+import { isLectureStyleValue, LECTURE_FONT_KEYS } from './font.js';
 
 const SPECIAL = /[\\`*$[\]~^]|\+(?=\+)|(?<=\+)\+/g;
 const ESCAPED = /[\\`*$[\]~^+]/;
 const MARKS = [['**', 'strong'], ['*', 'em'], ['~~', 's'], ['~', 'sub'], ['++', 'u'], ['^', 'sup']];
+const wholeLine = line => [0, line.length];
 export const LECTURE_MARK_SIGNS = Object.freeze(Object.fromEntries(MARKS.map(([sign, tag]) => [tag, sign])));
 export const LECTURE_INLINE_CONTAINERS = new Set(['p', 'div', 'h3', 'li', 'td', 'th', 'caption', 'figcaption']);
-const INLINE = new Set(['a', 'br', 'code', 'em', 's', 'strong', 'sub', 'sup', 'u']);
+const INLINE = new Set(['a', 'br', 'code', 'em', 's', 'span', 'strong', 'sub', 'sup', 'u']);
 const LINK = /^\]\(([^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)/;
+const FONT = /^\]\{(?:font=([a-z-]+))?( ?)(?:size=(\d+))?\}/;
 const ADDRESS = /^(?:https?:\/\/[^\s]+|#[a-z][a-z0-9-]*)$/i;
 const node = (tag, children, attrs = {}) => ({ tag, attrs, children });
+
+/** Attributes of the font written after a text, or null. */
+function fontOf(source) {
+  const found = FONT.exec(source);
+  if (!found || !!found[2] !== !!(found[1] && found[3])) return null;
+  const values = [found[1], found[3]];
+  const attrs = Object.fromEntries(LECTURE_FONT_KEYS.map((key, index) => [`data-${key}`, values[index]]).filter(([, value]) => value));
+  const valid = LECTURE_FONT_KEYS.every((key, index) => values[index] === undefined || isLectureStyleValue(key, values[index]));
+  return valid && Object.keys(attrs).length ? { attrs, length: found[0].length } : null;
+}
 
 /** Code or math starting at `at`. Their content is literal. */
 export function lectureLiteral(source, at) {
@@ -46,6 +60,12 @@ function closing(source, mark, from) {
       at = end === -1 ? at + 1 : end + 1;
       continue;
     }
+    if (mark === ']' && source[at] === '[') {
+      const end = closing(source, mark, at + 1);
+      if (end === -1) return -1;
+      at = end;
+      continue;
+    }
     // In ***, the inner mark closes first.
     if (source.startsWith(mark, at)) return (mark === '**' || mark === '~~') && source[at + 2] === mark[0] ? at + 1 : at;
   }
@@ -71,9 +91,15 @@ export function markdownToInline(source, inLink = false) {
     if (character === '\n') { push(node('br', [])); at++; continue; }
     const raw = lectureLiteral(source, at);
     if (raw) { push(raw.node); at = raw.end; continue; }
-    if (character === '[' && !inLink) {
+    if (character === '[') {
       const end = closing(source, ']', at + 1);
-      const link = end > at + 1 ? LINK.exec(source.slice(end)) : null;
+      const font = end > at + 1 ? fontOf(source.slice(end)) : null;
+      if (font) {
+        push(node('span', markdownToInline(source.slice(at + 1, end), inLink), font.attrs));
+        at = end + font.length;
+        continue;
+      }
+      const link = end > at + 1 && !inLink ? LINK.exec(source.slice(end)) : null;
       if (link && ADDRESS.test(link[1]) && (link[1][0] === '#' || URL.canParse(link[1]))) {
         push(node('a', markdownToInline(source.slice(at + 1, end), true), { href: link[1] }));
         at = end + link[0].length;
@@ -130,6 +156,7 @@ function write(children, escape, separate) {
     }
     const content = write(child.children, escape, separate);
     if (child.tag === 'a') return `[${content}](${child.attrs.href})`;
+    if (child.tag === 'span') return `[${content}]{${LECTURE_FONT_KEYS.filter(key => child.attrs[`data-${key}`]).map(key => `${key}=${child.attrs[`data-${key}`]}`).join(' ')}}`;
     const mark = LECTURE_MARK_SIGNS[child.tag];
     return join(join(mark, content), mark);
   }).reduce(join, '');
@@ -149,17 +176,17 @@ export function inlineToMarkdown(children) {
 
 /**
  * Adds or removes a mark on the selected text of a Markdown field. A double click on Windows also selects the space
- * after the word, and `*word *` is not a mark: the signs stay beside the words. Each line is marked apart, after its first
- * `prefix(line)` characters, as the marker of an item. `word` is used when there is nothing to mark.
+ * after the word, and `*word *` is not a mark: the signs stay beside the words. Each line is marked apart, between the
+ * places that `bounds(line)` gives: the marker of an item stays out. `word` is used when there is nothing to mark.
  */
-export function toggleLectureMark(value, start, end, tag, { prefix = () => 0, word = '' } = {}) {
+export function toggleLectureMark(value, start, end, tag, { bounds = wholeLine, word = '' } = {}) {
   const sign = LECTURE_MARK_SIGNS[tag];
   const parts = [];
   let offset = 0;
   for (const line of value.split('\n')) {
-    const first = offset + prefix(line);
-    let from = Math.max(start, first);
-    let to = Math.min(end, offset + line.length);
+    const [first, last] = bounds(line);
+    let from = Math.max(start, offset + first);
+    let to = Math.min(end, offset + last);
     while (from < to && /\s/.test(value[from])) from++;
     while (to > from && /\s/.test(value[to - 1])) to--;
     if (from < to) parts.push([from, to]);
@@ -195,6 +222,44 @@ export function toggleLectureMark(value, start, end, tag, { prefix = () => 0, wo
     last = close;
   });
   return { value: result + value.slice(last), start: range[0], end: range.at(-1) };
+}
+
+/**
+ * Font or size of the selected text of a Markdown field, as [text]{font=georgia size=28}. Each line is taken apart,
+ * between the places of `bounds(line)`. A selection that is exactly such a text, or its inside, changes it; 'theme' takes the choice away.
+ */
+export function fontLectureSelection(value, start, end, key, chosen, bounds = wholeLine) {
+  const lines = [];
+  let range = null;
+  let offset = 0;
+  let written = 0;
+  for (const line of value.split('\n')) {
+    const at = offset;
+    offset += line.length + 1;
+    const [first, last] = bounds(line);
+    let from = Math.max(start, at + first);
+    let to = Math.min(end, at + last);
+    while (from < to && /\s/.test(value[from])) from++;
+    while (to > from && /\s/.test(value[to - 1])) to--;
+    let next = line;
+    if (from < to) {
+      const around = value[from - 1] === '[' ? fontOf(value.slice(to)) : null;
+      if (around) { from--; to += around.length; }
+      let text = value.slice(from, to);
+      let attrs = {};
+      const close = text[0] === '[' ? closing(text, ']', 1) : -1;
+      const own = close === -1 ? null : fontOf(text.slice(close));
+      if (own && close + own.length === text.length) [text, attrs] = [text.slice(1, close), own.attrs];
+      attrs = { ...attrs, [`data-${key}`]: chosen === 'theme' ? null : chosen };
+      const values = LECTURE_FONT_KEYS.filter(name => attrs[`data-${name}`]).map(name => `${name}=${attrs[`data-${name}`]}`);
+      const place = written + from - at + (values.length ? 1 : 0);
+      range = [range?.[0] ?? place, place + text.length];
+      next = value.slice(at, from) + (values.length ? `[${text}]{${values.join(' ')}}` : text) + value.slice(to, at + line.length);
+    }
+    lines.push(next);
+    written += next.length + 1;
+  }
+  return { value: lines.join('\n'), start: range?.[0] ?? start, end: range?.[1] ?? end };
 }
 
 export const isLectureInline = children => children.every(child => typeof child === 'string' || INLINE.has(child.tag));

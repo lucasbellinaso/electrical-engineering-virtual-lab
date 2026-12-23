@@ -1,12 +1,17 @@
 // Formatted text as lines of units, for editing directly on the slide. A unit is one UTF-16 character or one whole node
 // (equation, code or line break), with the marks over it. The nodes of the native format are built from the units, so the
 // same text always gives the same markup, whatever the browser did while typing.
+import { LECTURE_FONT_KEYS, readLectureStyle, writeLectureStyle } from './font.js';
 import {
   inlineToMarkdown, isLectureInline, isLectureList, isLectureTextBox, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
 } from './text.js';
 
 const ORDER = ['strong', 'em', 'u', 's', 'sub', 'sup'];
 const LINK = 'a:';
+/** Marks with a value: "font:georgia", "size:28". They go outside of the others. */
+const isFont = (mark, key) => key ? mark.startsWith(`${key}:`) : LECTURE_FONT_KEYS.some(name => mark.startsWith(`${name}:`));
+const fontValue = (marks, key) => marks.find(mark => isFont(mark, key))?.slice(key.length + 1);
+const withFont = (marks, key, value) => [...marks.filter(mark => !isFont(mark, key)), ...(value ? [`${key}:${value}`] : [])];
 const node = (tag, children, attrs = {}) => ({ tag, attrs, children });
 export const isLectureBreak = unit => unit?.node?.tag === 'br';
 const isBlank = unit => unit.node ? isLectureBreak(unit) : !unit.raw && /\s/.test(unit.text);
@@ -18,6 +23,9 @@ export function unitsOfInline(children, marks = []) {
     // A line break in the HTML source of a paragraph is only a space.
     if (typeof child === 'string') return lectureUnits(child.replace(/\s*[\r\n]\s*/g, ' '), marks);
     if (child.tag === 'br' || child.tag === 'code') return [{ node: child, marks }];
+    if (child.tag === 'span') {
+      return unitsOfInline(child.children, LECTURE_FONT_KEYS.reduce((list, key) => child.attrs[`data-${key}`] ? withFont(list, key, child.attrs[`data-${key}`]) : list, marks));
+    }
     const mark = child.tag === 'a' ? LINK + child.attrs.href : child.tag;
     return unitsOfInline(child.children, marks.includes(mark) ? marks : [...marks, mark]);
   });
@@ -42,6 +50,14 @@ export function closeRawUnits(units, offsets = []) {
   return { units: result, offsets: moved };
 }
 
+/** The font and the size of the same text are one element. */
+function fontNode(mark, inside) {
+  const at = mark.indexOf(':');
+  const attrs = { [`data-${mark.slice(0, at)}`]: mark.slice(at + 1) };
+  const [only] = inside;
+  return inside.length === 1 && only.tag === 'span' ? node('span', only.children, { ...attrs, ...only.attrs }) : node('span', inside, attrs);
+}
+
 /** Marks do not start or end in a space, as `*word *` would not be a mark in the side panel. */
 function build(units, applied) {
   const result = [];
@@ -64,7 +80,7 @@ function build(units, applied) {
     const link = open.find(mark => mark.startsWith(LINK));
     let best = null;
     let end = at;
-    for (const mark of [...(link ? [link] : []), ...ORDER.filter(item => open.includes(item))]) {
+    for (const mark of [...(link ? [link] : []), ...LECTURE_FONT_KEYS.flatMap(key => open.filter(mark => isFont(mark, key))), ...ORDER.filter(item => open.includes(item))]) {
       let reach = extent(at, mark);
       for (let before = -1; mark !== link && before !== reach && reach > at;) {
         before = reach;
@@ -75,7 +91,7 @@ function build(units, applied) {
       if (reach > end) { best = mark; end = reach; }
     }
     const inside = build(units.slice(at, end), [...applied, best]);
-    result.push(best === link ? node('a', inside, { href: link.slice(LINK.length) }) : node(best, inside));
+    result.push(best === link ? node('a', inside, { href: link.slice(LINK.length) }) : isFont(best) ? fontNode(best, inside) : node(best, inside));
     at = end;
   }
   return result;
@@ -83,9 +99,10 @@ function build(units, applied) {
 
 export const inlineOfUnits = units => build(closeRawUnits(units).units, []);
 
+const aligned = ({ align: _, ...line }, align) => align ? { ...line, align } : line;
 /**
  * Lines of a text box or of a single text (cell, caption or label). In a box each block or item is a line, with its `type`:
- * 'p', 'h3', 'ul' or 'ol'. A single text is one line without a type. Returns null when the content has other structures.
+ * 'p', 'h3', 'ul' or 'ol', and its `align`, if any. A single text is one line without a type. Returns null when the content has other structures.
  */
 export function richLinesOf(content) {
   if (!isLectureTextBox(content)) {
@@ -94,11 +111,11 @@ export function richLinesOf(content) {
   }
   const lines = [];
   // Two numbered lists in a row count from 1 twice, which the lines cannot say.
-  const read = (blocks, depth) => blocks.every((block, index) => {
+  const read = (blocks, depth, inherited) => blocks.every((block, index) => {
     if (typeof block === 'string' || (block.tag === 'ol' && blocks[index - 1]?.tag === 'ol')) return false;
     if (!isLectureList(block.tag)) {
       if (depth || !isLectureInline(block.children)) return false;
-      lines.push({ depth, type: block.tag, units: unitsOfInline(block.children) });
+      lines.push(aligned({ depth, type: block.tag, units: unitsOfInline(block.children) }, block.attrs['data-align']));
       return true;
     }
     return block.children.every(item => {
@@ -106,8 +123,9 @@ export function richLinesOf(content) {
       if (split === -1) split = item.children.length;
       const text = item.children.slice(0, split);
       if (!isLectureInline(text)) return false;
-      lines.push({ depth, type: block.tag, units: unitsOfInline(text) });
-      return read(item.children.slice(split), depth + 1);
+      const align = item.attrs['data-align'] ?? inherited;
+      lines.push(aligned({ depth, type: block.tag, units: unitsOfInline(text) }, align));
+      return read(item.children.slice(split), depth + 1, align);
     });
   });
   return read(content.children, 0) && lines.length ? lines : null;
@@ -122,9 +140,9 @@ export function setRichLines(content, lines) {
   const blocks = [];
   // Lists open at each level, with their last item.
   let stack = [];
-  for (const { depth, type, units } of level(lines)) {
+  for (const { depth, type, units, align } of level(lines)) {
     if (!isLectureList(type)) {
-      blocks.push(node(type, inlineOfUnits(units)));
+      blocks.push(node(type, inlineOfUnits(units), align ? { 'data-align': align } : {}));
       stack = [];
       continue;
     }
@@ -134,7 +152,9 @@ export function setRichLines(content, lines) {
       (depth ? stack[depth - 1].item.children : blocks).push(list);
       stack[depth] = { list };
     }
-    const item = node('li', inlineOfUnits(units));
+    // An item without alignment would take the one of the item above it.
+    const own = align ?? (stack.slice(0, depth).some(({ item }) => item.attrs['data-align']) ? 'left' : null);
+    const item = node('li', inlineOfUnits(units), own ? { 'data-align': own } : {});
     stack[depth].list.children.push(item);
     stack[depth].item = item;
   }
@@ -220,6 +240,90 @@ export function insertRichUnits(state, units) {
   const line = lines[start.line];
   const next = { ...line, units: [...line.units.slice(0, start.offset), ...units, ...line.units.slice(start.offset)] };
   return caret(lines.with(start.line, next), { line: start.line, offset: start.offset + units.length });
+}
+
+/** Font or size of the chosen text: a value, 'theme' for the one of the theme or null for a mixture. */
+export function richFontAt(state, key, marks = null) {
+  const units = marks || isEmpty(state) ? [{ marks: marks ?? richMarksAt(state) }] : selected(state).filter(unit => !isBlank(unit));
+  const values = new Set((units.length ? units : [{ marks: [] }]).map(unit => fontValue(unit.marks, key) ?? state.box?.[key] ?? 'theme'));
+  return values.size === 1 ? [...values][0] : null;
+}
+
+/** Marks with another font or size, for what is typed next. */
+export const fontMarks = withFont;
+
+const everyUnit = (lines, change) => lines.map(line => ({ ...line, units: line.units.map(unit => ({ ...unit, marks: change(unit.marks) })) }));
+/**
+ * Gives a font or a size to the chosen text; 'theme' takes it away. `state.box` is the style of the whole object or cell: it is
+ * used when everything is chosen, so the markers of the lists follow it.
+ */
+export function setRichFont(state, key, chosen) {
+  const value = chosen === 'theme' ? null : chosen;
+  const { lines, start, end, box = {} } = state;
+  const whole = start.line === 0 && start.offset === 0 && end.line === lines.length - 1 && end.offset >= lines[end.line].units.length;
+  if (whole) return { ...state, box: { ...box, [key]: value }, lines: everyUnit(lines, marks => withFont(marks, key, null)) };
+  if (value || !box[key]) return { ...state, lines: withUnits(state, unit => ({ ...unit, marks: withFont(unit.marks, key, value) })) };
+  // Out of the font of the object: the rest of the text takes it by itself.
+  const spread = { ...state, box: { ...box, [key]: null }, lines: everyUnit(lines, marks => withFont(marks, key, fontValue(marks, key) ?? box[key])) };
+  return { ...spread, lines: withUnits(spread, unit => ({ ...unit, marks: withFont(unit.marks, key, null) })) };
+}
+
+/** Aligns the chosen lines of a box, or a single text: 'left', 'center', 'right' or 'justify'. */
+export function setRichAlign(state, align) {
+  if (!state.lines[0].type) return { ...state, box: { ...state.box, align } };
+  const [first, last] = chosenLines(state);
+  return { ...state, lines: state.lines.map((line, index) => index >= first && index <= last ? aligned(line, align) : line) };
+}
+/** Alignment of a whole object: of each block of a text box, of each cell of a table or of a single text. Returns false when it has none. */
+export function setLectureAlign(content, align) {
+  if (isLectureTextBox(content)) {
+    const lines = richLinesOf(content);
+    if (lines) setRichLines(content, lines.map(line => aligned(line, align)));
+    return !!lines;
+  }
+  if (content.tag === 'table') { for (const cell of cellsOf(content)) writeLectureStyle(cell, { ...readLectureStyle(cell), align }); return true; }
+  if (content.tag === 'figure') return content.children.slice(1).every(caption => setLectureAlign(caption, align));
+  writeLectureStyle(content, { ...readLectureStyle(content), align });
+  return true;
+}
+const cellsOf = table => table.children.flatMap(({ tag, children }) => tag === 'caption' ? [] : children.flatMap(row => row.children));
+/** The alignment written in an object: a value, null for a mixture or undefined when there is none. */
+export function lectureAlignOf(content) {
+  const parts = isLectureTextBox(content) ? richLinesOf(content) ?? [] : content.tag === 'table' ? cellsOf(content).map(readLectureStyle)
+    : (content.tag === 'figure' ? content.children.slice(1) : [content]).map(readLectureStyle);
+  const values = new Set(parts.map(({ align }) => align));
+  return values.size > 1 ? null : [...values][0];
+}
+
+/** The same font or size in all the text of an object, whatever its structure. */
+export function setLectureFont(content, key, chosen) {
+  const value = chosen === 'theme' ? null : chosen;
+  const clear = part => {
+    if (typeof part === 'string') return [part];
+    const children = part.children.flatMap(clear);
+    if (part.tag !== 'span') return [{ ...part, children }];
+    const { [`data-${key}`]: _, ...attrs } = part.attrs;
+    return Object.keys(attrs).length ? [{ ...part, attrs, children }] : children;
+  };
+  const join = parts => parts.reduce((list, part) => {
+    if (typeof part === 'string' && typeof list.at(-1) === 'string') list.push(list.pop() + part);
+    else list.push(typeof part === 'string' ? part : { ...part, children: join(part.children) });
+    return list;
+  }, []);
+  content.children = join(content.children.flatMap(clear));
+  writeLectureStyle(content, { ...readLectureStyle(content), [key]: value });
+}
+/** Font or size of an object: a value, 'theme' or null for a mixture. */
+export function lectureFontOf(content, key) {
+  const own = content.attrs[`data-${key}`];
+  const values = new Set();
+  const visit = (part, value) => {
+    if (typeof part === 'string') { if (part.trim()) values.add(value); return; }
+    if (part.tag === 'code') { values.add(value); return; }
+    part.children.forEach(child => visit(child, part.attrs[`data-${key}`] ?? value));
+  };
+  content.children.forEach(child => visit(child, own ?? 'theme'));
+  return values.size > 1 ? null : [...values][0] ?? own ?? 'theme';
 }
 
 export const insertRichBreak = state => insertRichUnits(state, [{ node: node('br', []), marks: [] }]);

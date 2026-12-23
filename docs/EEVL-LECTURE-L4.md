@@ -12,6 +12,8 @@ O texto de cada objeto é editado no inspetor em Markdown, com botões de format
 | `$x$`, `$$x$$` | `code` com `data-math="inline"` ou `"display"` |
 | `[texto](https://endereço)`, `[texto](#id)` | `a` |
 | `~texto~`, `^texto^` | `sub`, `sup` |
+| `[texto]{font=georgia size=28}` | `span` com `data-font`, `data-size` ou os dois, nessa ordem |
+| ` {align=center}` no fim da linha | `data-align` do parágrafo ou item |
 | Nova linha | Outro bloco da caixa: `p` ou item da lista. Em célula, legenda ou rótulo, `br` |
 | `- texto`, `1. texto` | Item de `ul` ou `ol`; o recuo de dois espaços define o nível |
 | `### texto` | `h3` |

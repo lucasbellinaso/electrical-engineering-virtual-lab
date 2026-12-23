@@ -33,11 +33,18 @@ Caixas de texto, células e rótulos de forma aparecem [já formatados](../exper
 
 Uma caixa de texto mistura parágrafos, marcadores e numeração. Os botões de lista da barra superior, da barra do texto, do painel e do menu de contexto mudam o tipo das linhas do cursor ou da seleção, e de todas as linhas quando a caixa está só selecionada. Se as linhas já são daquele tipo, voltam a ser parágrafos. Sem caixa selecionada, o botão começa uma caixa com um marcador, na área livre do layout quando há uma.
 
+### Fonte, tamanho e alinhamento
+
+A barra do texto e o painel têm as listas de fonte e de tamanho e os quatro alinhamentos. No texto aberto, a fonte e o tamanho valem para a seleção, ou para o que for digitado a seguir, e o alinhamento vale para as linhas escolhidas. Com tudo escolhido, ou com o objeto só selecionado, a escolha é guardada no objeto, e os marcadores acompanham o tamanho. "Do tema" desfaz a escolha, e "—" indica mais de um valor. Células, rótulos de forma e o título do slide têm as mesmas opções; as do título ficam no painel, e os atalhos de alinhamento valem também nele.
+
+As fontes são as do computador de quem abre a aula. Quando a escolhida não existe, a página usa uma alternativa de medidas próximas, e as quebras de linha podem mudar.
+
 | Teclas | Ação |
 | --- | --- |
 | Ctrl+B, Ctrl+I, Ctrl+U | Negrito, itálico, sublinhado |
 | Alt+Shift+5, Ctrl+Shift+X | Tachado |
 | Ctrl+Shift+8, Ctrl+Shift+7 | Marcadores, numeração |
+| Ctrl+Shift+L, E, R, J | Alinhar à esquerda, centralizar, alinhar à direita, justificar |
 | `- ` ou `1. ` no início de um parágrafo | Começa a lista; Ctrl+Z devolve os caracteres |
 | Tab, Shift+Tab | Nível do item. Em um parágrafo, Tab sai do texto |
 | Enter | Próximo parágrafo ou item; em um item vazio, sobe um nível e depois sai da lista |
@@ -103,6 +110,8 @@ node --test tests/lecture-placement.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-gestures-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-text-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-box-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-style-browser.mjs
+node --test tests/lecture-font.test.mjs
 node --test tests/lecture-objects.test.mjs tests/lecture-background.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-menu-browser.mjs
 node --test tests/lecture-layouts.test.mjs

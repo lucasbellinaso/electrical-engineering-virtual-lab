@@ -1,15 +1,17 @@
 import { lectureNodeAt } from '../../assets/js/lecture/editor-state.js';
 import { lectureLoneEquation, lectureTextFields, setLectureTextField } from '../../assets/js/lecture/text-box.js';
+import { readLectureStyle, writeLectureStyle } from '../../assets/js/lecture/font.js';
 import { richLinesOf, richPlainText, setRichLines } from '../../assets/js/lecture/rich-text.js';
 import { setLectureTitle } from '../../assets/js/lecture/slide-layout.js';
 import { makeElement } from './canvas.js';
+import { alignOfKey } from './font-choice.js';
 import { createRichEdit } from './rich-edit.js';
 
 /**
  * Editing over the slide, opened by a double click or Enter. Text boxes, cells and labels are edited as they look. A title, a block of code and an equation alone use a text field. With an equation, the field stays below the
  * object, so the drawing can be followed while typing.
  */
-export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onClose, onState }) {
+export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onClose, onState, onAlign }) {
   const field = document.createElement('textarea');
   field.className = 'inline-edit';
   field.hidden = true;
@@ -54,6 +56,8 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     field.style.setProperty('width', `${width}px`);
     field.style.setProperty('font-size', target.below || target.kind === 'code' ? '18px' : style.fontSize);
     field.style.setProperty('font-weight', target.id === null ? '700' : '400');
+    if (target.id === null) field.style.setProperty('font-family', style.fontFamily);
+    else field.style.removeProperty('font-family');
     field.style.setProperty('text-align', style.textAlign);
     field.style.setProperty('padding-top', '3px');
     field.style.setProperty('height', '0');
@@ -105,10 +109,14 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     bar.style.setProperty('top', `${top >= 0 ? top : layer.offsetTop + layer.offsetHeight + 10}px`);
   }
 
-  function writeRich(lines) {
+  function writeRich(lines, box) {
     if (!target?.rich) return;
     const { id, path } = target;
-    edit(draft => setRichLines(lectureNodeAt(find(draft, id).content, [...(target.cell ?? []), ...path]), lines),
+    edit(draft => {
+      const content = lectureNodeAt(find(draft, id).content, [...(target.cell ?? []), ...path]);
+      setRichLines(content, lines);
+      writeLectureStyle(content, box);
+    },
       { group: `inline:${id}:${JSON.stringify(target.cell)}` });
     place();
   }
@@ -146,6 +154,8 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     event.stopPropagation();
     if (event.isComposing) return;
     const command = event.ctrlKey || event.metaKey;
+    const side = target.id === null && alignOfKey(event);
+    if (side) { event.preventDefault(); onAlign(side); place(); return; }
     if (event.key === 'Escape' || (event.key === 'Enter' && (target.id === null || command))) { event.preventDefault(); close(true); }
     else if (command && !event.altKey && event.key.toLowerCase() === 's') {
       event.preventDefault();
@@ -186,9 +196,10 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
       const sign = { inline: '$', display: '$$' }[equation?.attrs?.['data-math']] ?? '';
       if (!sign && item?.kind !== 'code') {
         const at = richLinesOf(node) || fields.length !== 1 ? base : item.path;
-        const lines = richLinesOf(lectureNodeAt(object.content, at));
+        const text = lectureNodeAt(object.content, at);
+        const lines = richLinesOf(text);
         if (!lines) return false;
-        openRich(object.id, cell, at.slice(base.length), lines);
+        openRich(object.id, cell, at.slice(base.length), lines, readLectureStyle(text));
         return true;
       }
       if (fields.length !== 1) return false;
@@ -201,12 +212,12 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     place: () => { if (target) place(); },
   };
 
-  function openRich(id, cell, path, lines) {
+  function openRich(id, cell, path, lines, box) {
     const wanted = point;
     target = { id, cell, path, rich: true };
     rich.host.setAttribute('aria-label', label(cell ? 'cell' : 'text'));
     layer.hidden = rich.bar.hidden = false;
-    rich.open(lines);
+    rich.open(lines, box);
     place();
     // The sample text of a new object is there to be replaced.
     const text = richPlainText({ lines, start: { line: 0, offset: 0 }, end: { line: lines.length - 1, offset: undefined } });

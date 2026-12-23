@@ -11,19 +11,21 @@ import { lectureBackgroundImage, pruneLectureImages, setLectureBackground } from
 import { addLectureCopy, arrangeLectureObjects, centerLectureLayout, duplicateLectureSlide } from '../../assets/js/lecture/objects.js';
 import { editLectureTable } from '../../assets/js/lecture/table.js';
 import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
-import { createLectureEditor, nextLectureId } from '../../assets/js/lecture/editor-state.js';
+import { createLectureEditor, lectureNodeAt, nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { isLecturePlaceholder, LECTURE_LAYOUTS, lectureLayoutBox } from '../../assets/js/lecture/layouts.js';
 import {
   addLectureSlide, applyLectureLayout, emptyLectureArea, lectureAreaLayout, newLecture, placeLectureTitle, removeLectureTitle, setLectureTitle,
 } from '../../assets/js/lecture/slide-layout.js';
 import { isLectureTextBox, lectureTextBox } from '../../assets/js/lecture/text.js';
-import { lectureBoxType, lectureLinePrefix, lectureLoneEquation, toggleBoxList } from '../../assets/js/lecture/text-box.js';
+import { lectureBoxType, lectureLineBounds, lectureLoneEquation, toggleBoxList } from '../../assets/js/lecture/text-box.js';
+import { setLectureAlign, setLectureFont } from '../../assets/js/lecture/rich-text.js';
 import { createLectureCanvas, makeElement, paintTheme, TITLE } from './canvas.js';
 import { createThemePanel } from './theme-panel.js';
 import { createTextPanel } from './text-panel.js';
 import { createShapePanel } from './shape-panel.js';
 import { createCropDialog } from './crop-dialog.js';
 import { createInlineEdit } from './inline-edit.js';
+import { alignOfKey } from './font-choice.js';
 import { listOfKey } from './rich-edit.js';
 import { createToolbar } from './toolbar.js';
 import { createImportDialog } from './import-dialog.js';
@@ -64,7 +66,7 @@ const currentSlide = () => lesson.slides.find(slide => slide.id === slideId);
 const changeSlide = (draft, id = slideId) => draft.slides.find(slide => slide.id === id);
 /** The title answers as an object of the slide, so the same operations move, resize and turn it. */
 const titleOf = slide => slide.title || slide.titleLayout ? {
-  id: TITLE, content: { tag: 'h2', attrs: {}, children: [slide.title] },
+  id: TITLE, content: { tag: 'h2', attrs: { ...slide.titleAttrs }, children: [slide.title] },
   get layout() { return slide.titleLayout; },
   set layout(layout) { placeLectureTitle(slide, layout, canvas.originY()); },
 } : null;
@@ -114,6 +116,7 @@ const inlineEdit = createInlineEdit({
     if (refocus) canvas.focus(id ?? TITLE);
   },
   onState: showLists,
+  onAlign: align => changeStyle(content => setLectureAlign(content, align), TITLE),
 });
 
 function selectObject(id, cell = null) {
@@ -123,6 +126,22 @@ function selectObject(id, cell = null) {
   inspector();
   showLists();
 }
+
+/** Changes the font or the alignment of the selected object, cell or title. */
+function changeStyle(change, id = objectId) {
+  const path = cellPath ?? [];
+  editor.endGroup();
+  return edit(draft => {
+    if (id !== TITLE) { change(lectureNodeAt(changeObject(draft, id).content, path)); return; }
+    const slide = changeSlide(draft);
+    const { content } = titleOf(slide);
+    change(content);
+    if (Object.keys(content.attrs).length) slide.titleAttrs = content.attrs;
+    else delete slide.titleAttrs;
+  });
+}
+/** Side of a text without an alignment of its own. */
+const naturalSide = ({ id, area, content }) => isLectureShape(content) || area === 'subtitle' || (id === TITLE && currentSlide().layout === 'cover') ? 'center' : 'left';
 
 /** Type of the lines that a list button would change: null for a mixture, undefined when there is no text box. */
 function listType() {
@@ -370,7 +389,10 @@ function inspector() {
   }
   panel.append(makeElement('h3', '', `${label('object')} · ${object.id === TITLE ? label('area-title') : object.id}`));
   if (object.id === TITLE) {
-    panel.append(makeElement('p', 'hint', label('title-hint')));
+    panel.append(textPanel.styleTools(object.content, naturalSide(object), {
+      font: (key, value) => changeStyle(content => setLectureFont(content, key, value), TITLE),
+      align: value => changeStyle(content => setLectureAlign(content, value), TITLE),
+    }), makeElement('p', 'hint', label('title-hint')));
   } else if (object.content.tag === 'img') {
     const { field, element } = labeledInput(label('alt'), object.content.attrs.alt, { key: 'alt' });
     bindLive(element, `${object.id}:alt`, (draft, value) => { changeObject(draft).content.attrs.alt = value; });
@@ -378,7 +400,7 @@ function inspector() {
   } else {
     const find = (draft, id) => changeObject(draft, id);
     if (isLectureShape(object.content)) shapePanel(panel, object, find);
-    textPanel(panel, object, cellPath, find);
+    textPanel.panel(panel, object, cellPath, find, naturalSide(object));
   }
 
   cropPanel(panel, object);
@@ -560,7 +582,7 @@ function showNew(id, write) {
   const field = get('object-properties').querySelector('textarea, input');
   field?.focus();
   // The sample text is there to be replaced, but not the marker of its line.
-  field?.setSelectionRange?.(field.dataset.kind === 'box' ? lectureLinePrefix(field.value) : 0, field.value.length);
+  field?.setSelectionRange?.(field.dataset.kind === 'box' ? lectureLineBounds(field.value)[0] : 0, field.value.length);
 }
 
 /** The selected empty area, or the first one for content, receives what is inserted. */
@@ -1011,6 +1033,13 @@ document.addEventListener('keydown', event => {
   if (list && listType() !== undefined && onStage()) {
     event.preventDefault();
     setList(list);
+    return;
+  }
+  const side = alignOfKey(event);
+  if (side && objectId && onStage() && !['img', 'pre'].includes(currentObject().content.tag)) {
+    event.preventDefault();
+    const id = objectId;
+    if (changeStyle(content => setLectureAlign(content, side))) canvas.focus(id);
     return;
   }
   if (key === 'd' && !event.shiftKey && objectId && onStage()) {

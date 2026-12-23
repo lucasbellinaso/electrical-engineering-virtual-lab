@@ -70,6 +70,7 @@ export function removeLectureTitle(slide, originY = LECTURE_LAYOUT_ORIGIN.y) {
   leaveFlow(slide, 'blank', originY);
   slide.title = '';
   delete slide.titleLayout;
+  delete slide.titleAttrs;
 }
 
 /** Place that the layout of the slide gives to an object in an area, or null. */

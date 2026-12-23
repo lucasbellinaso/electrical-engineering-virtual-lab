@@ -1,11 +1,13 @@
 import {
-  closeRawUnits, closeTypedLiteral, deleteRichEdge, deleteRichRange, indentRichLines, insertRichBreak, insertRichText, insertRichUnits, isLectureBreak,
-  lectureUnits, openRichNode, richMarksAt, richPlainText, richPointOrder, richTypeAt, richWordAt, splitRichLine, startTypedList, toggleRichList, toggleRichMark,
+  closeRawUnits, closeTypedLiteral, deleteRichEdge, deleteRichRange, fontMarks, indentRichLines, insertRichBreak, insertRichText, insertRichUnits, isLectureBreak,
+  lectureUnits, openRichNode, richFontAt, richMarksAt, richPlainText, richPointOrder, richTypeAt, richWordAt, setRichAlign, setRichFont, splitRichLine, startTypedList, toggleRichList, toggleRichMark,
 } from '../../assets/js/lecture/rich-text.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
+import { LECTURE_FONT_KEYS } from '../../assets/js/lecture/font.js';
 import { isLectureList } from '../../assets/js/lecture/text.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { makeElement } from './canvas.js';
+import { alignOfKey, createAlignChoice, createFontChoice } from './font-choice.js';
 
 export const RICH_MARKS = ['strong', 'em', 'u', 's'];
 const TAGS = { STRONG: 'strong', B: 'strong', EM: 'em', I: 'em', U: 'u', S: 's', STRIKE: 's', DEL: 's', SUB: 'sub', SUP: 'sup' };
@@ -83,8 +85,10 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
         element.dataset.raw = String(first.raw);
       }
       for (const mark of first.marks.toReversed()) {
-        if (!mark.startsWith('a:')) { wrap(makeElement(mark)); continue; }
+        const key = LECTURE_FONT_KEYS.find(name => mark.startsWith(`${name}:`));
+        if (!key && !mark.startsWith('a:')) { wrap(makeElement(mark)); continue; }
         wrap(makeElement('span'));
+        if (key) { element.dataset[key] = mark.slice(key.length + 1); continue; }
         element.dataset.link = String(links.push(mark) - 1);
       }
       parent.append(element);
@@ -106,10 +110,11 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
     const blocks = [];
     const lists = [];
     let items = [];
-    for (const { depth, type, units } of state.lines) {
+    for (const { depth, type, units, align } of state.lines) {
       if (!isLectureList(type)) {
         lists.length = items.length = 0;
         blocks.push(makeElement(type));
+        if (align) blocks.at(-1).dataset.align = align;
         writeUnits(blocks.at(-1), units);
         continue;
       }
@@ -121,6 +126,8 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
         else blocks.push(lists[depth]);
       }
       items[depth] = makeElement('li');
+      // Without one of its own, an item would take the alignment of the item above it.
+      if (align || items.slice(0, depth).some(item => item.dataset.align)) items[depth].dataset.align = align ?? 'left';
       writeUnits(items[depth], units);
       lists[depth].append(items[depth]);
     }
@@ -154,6 +161,7 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
       for (let parent = leaf.parentNode; parent !== line; parent = parent.parentNode) {
         const mark = TAGS[parent.nodeName] ?? links[parent.dataset?.link];
         if (mark && !marks.includes(mark)) marks.unshift(mark);
+        for (const key of LECTURE_FONT_KEYS) if (parent.dataset?.[key]) marks.unshift(`${key}:${parent.dataset[key]}`);
         if (parent.dataset?.raw) raw = Number(parent.dataset.raw);
       }
       if (leaf.nodeName === 'BR') return [{ node: { tag: 'br', attrs: {}, children: [] }, marks }];
@@ -162,12 +170,14 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
     });
   }
   function read() {
-    return lineElements().map(line => {
+    return lineElements().map((line, index) => {
+      const { align } = line.dataset;
+      const own = align && state.lines[index]?.align !== undefined ? { align } : {};
       let depth = -1;
       if (line === host) return { depth: 0, type: null, units: readLine(line) };
-      if (line.localName !== 'li') return { depth: 0, type: line.localName, units: readLine(line) };
+      if (line.localName !== 'li') return { depth: 0, type: line.localName, units: readLine(line), ...own };
       for (let parent = line.parentNode; parent !== host; parent = parent.parentNode) if (/^[UO]L$/.test(parent.nodeName)) depth++;
-      return { depth: Math.max(0, depth), type: line.parentNode.localName === 'ol' ? 'ol' : 'ul', units: readLine(line) };
+      return { depth: Math.max(0, depth), type: line.parentNode.localName === 'ol' ? 'ol' : 'ul', units: readLine(line), ...own };
     });
   }
 
@@ -224,6 +234,8 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
     for (const button of bar.querySelectorAll('[data-list="ul"], [data-list="ol"]')) {
       button.setAttribute('aria-pressed', String(richTypeAt(state) === button.dataset.list));
     }
+    fonts.show(Object.fromEntries(LECTURE_FONT_KEYS.map(key => [key, richFontAt(state, key, pending)])));
+    aligns.show(alignNow());
     onState();
     const elements = lineElements();
     for (const atom of host.querySelectorAll('[data-atom]')) {
@@ -244,14 +256,16 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
   function apply(next, kind = 'edit') {
     if (!next || next === state) return;
     remember(kind);
-    state = next;
+    state = { ...next, box: next.box ?? state.box };
     pending = null;
     show();
   }
   function show() {
     render();
     restore();
-    onChange(state.lines);
+    onChange(state.lines, state.box);
+    // What the page shows can have changed, as the alignment of a shape.
+    refresh();
   }
   function travel(from, to) {
     if (!from.length) return;
@@ -269,6 +283,25 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
     const marks = pending ?? richMarksAt(state);
     pending = marks.includes(name) ? marks.filter(item => item !== name) : [...marks, name];
     refresh();
+  }
+  function font(key, value) {
+    sync();
+    const text = state.lines.some(({ units }) => units.length);
+    if (isCaret() && text) pending = fontMarks(pending ?? richMarksAt(state), key, value === 'theme' ? null : value);
+    else apply(setRichFont(state, key, value));
+    host.focus({ preventScroll: true });
+    restore();
+  }
+  let fonts = null;
+  let aligns = null;
+  function align(value) {
+    sync();
+    apply(setRichAlign(state, value));
+  }
+  /** The alignment that the chosen lines have on the page, also when it comes from the area or from the shape. */
+  function alignNow() {
+    const values = new Set(lineElements().slice(state.start.line, state.end.line + 1).map(line => getComputedStyle(line).textAlign.replace('start', 'left')));
+    return values.size === 1 ? [...values][0] : null;
   }
   function list(action) {
     sync();
@@ -292,7 +325,7 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
       points.forEach((point, at) => { point.offset = offsets[at]; });
       return { ...line, units };
     });
-    state = { lines, start: after ? end : start, end };
+    state = { ...state, lines, start: after ? end : start, end };
     pending = null;
     lastKind = null;
     show();
@@ -303,7 +336,7 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
     const next = openRichNode(state, start);
     if (!next) return false;
     remember('edit');
-    state = next;
+    state = { ...next, box: state.box };
     render();
     restore();
     return true;
@@ -387,7 +420,7 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
       state = { ...state, lines: state.lines.with(state.start.line, { ...state.lines[state.start.line], units }) };
     }
     if (marks || (!composing && shape(state.lines) !== before)) { pending = null; render(); restore(); }
-    onChange(state.lines);
+    onChange(state.lines, state.box);
     refresh();
   }
   host.addEventListener('input', event => {
@@ -426,6 +459,8 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
     if (event.isComposing) return false;
     const name = markOfKey(event);
     if (name) { mark(name); return true; }
+    const side = alignOfKey(event);
+    if (side) { align(side); return true; }
     const wanted = listOfKey(event);
     if (wanted && state.lines[0].type) { list(wanted); return true; }
     const command = (event.ctrlKey || event.metaKey) && !event.altKey;
@@ -496,16 +531,18 @@ export function createRichEdit({ label, math, onChange, onMove, onState }) {
       add(() => list(action), { list: action }, `list-${action}`).append(strokeIcon(icon, { className: 'tool-icon' }));
     }
     bar.setAttribute('aria-label', label('format'));
-    bar.replaceChildren(...buttons);
+    fonts = createFontChoice({ label, onChoose: font });
+    aligns = createAlignChoice({ label, onChoose: align });
+    bar.replaceChildren(...fonts.elements, ...buttons.slice(0, RICH_MARKS.length), ...aligns.elements, ...buttons.slice(RICH_MARKS.length));
   }
 
   return {
     host, bar, key, list,
     /** Type of the chosen lines: null for lines of different types, undefined for a text that is not in a box. */
     get type() { return state?.lines[0].type ? richTypeAt(state) : undefined; },
-    /** Draws the lines. Then select() needs the text in its place. */
-    open(lines) {
-      state = { lines, start: { line: 0, offset: 0 }, end: { line: 0, offset: 0 } };
+    /** Draws the lines. Then select() needs the text in its place. `box` is the font of the whole object, or null. */
+    open(lines, box) {
+      state = { box, lines, start: { line: 0, offset: 0 }, end: { line: 0, offset: 0 } };
       [undo, redo, pending, composing, lastKind] = [[], [], null, null, null];
       buildBar(!!lines[0].type);
       render();

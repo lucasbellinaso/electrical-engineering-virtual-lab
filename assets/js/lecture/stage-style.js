@@ -1,3 +1,5 @@
+import { LECTURE_STYLE_RULES } from './font.js';
+
 // Slide rules shared by the editor and by the presentation. A slide is laid out in a 960 x 540 plane.
 export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .sheet { position: relative; width: 960px; min-height: 540px; padding: 38px 43px 40px; transform-origin: top left; background: var(--lecture-background) center / cover no-repeat; color: var(--lecture-text); font: var(--lecture-size)/1.4 var(--lecture-font); }
@@ -50,4 +52,5 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content [data-shape] > svg > [data-hit] { fill: none; stroke: none; }
 .object-content .shape-label { position: relative; min-width: 0; pointer-events: auto; }
 .object-content :is([data-shape="line"], [data-shape="arrow"]) > .shape-label { background: var(--lecture-background); padding: 0 6px; }
-.object-content :is(a, [data-link]) { color: var(--lecture-accent); text-decoration: underline; }`;
+.object-content :is(a, [data-link]) { color: var(--lecture-accent); text-decoration: underline; }
+${LECTURE_STYLE_RULES}`;

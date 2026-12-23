@@ -3,7 +3,7 @@ import { cropLectureImage, LECTURE_CROP_ATTRIBUTES } from '../../assets/js/lectu
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../assets/js/lecture/layouts.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
-import { isLectureTextBox } from '../../assets/js/lecture/text.js';
+import { LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
 import {
   alignLectureBox, LECTURE_IMAGE_FRAME, LECTURE_RESIZE_HANDLES, lectureBounds, lectureCenter, lectureGuides, resizeLectureLayout,
@@ -53,12 +53,20 @@ export function contentView(node, label, path = []) {
     for (const name of LECTURE_CROP_ATTRIBUTES) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   }
   if (isLectureShape(node)) for (const [name, value] of Object.entries(node.attrs)) element.setAttribute(name, value);
-  if (isLectureTextBox(node) && node.attrs['data-role']) element.dataset.role = node.attrs['data-role'];
+  for (const name of ['data-role', ...LECTURE_STYLE_ATTRIBUTES]) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];
   if (node.tag === 'th' && node.attrs.scope) element.scope = node.attrs.scope;
   if (node.tag === 'td' || node.tag === 'th') element.dataset.cell = JSON.stringify(path);
   node.children.forEach((child, index) => element.append(contentView(child, label, [...path, index])));
   return element;
+}
+
+/** Font, size and alignment of a title. */
+export function styleTitle(element, { titleAttrs = {} }) {
+  for (const name of LECTURE_STYLE_ATTRIBUTES) {
+    if (titleAttrs[name]) element.setAttribute(name, titleAttrs[name]);
+    else element.removeAttribute(name);
+  }
 }
 
 /** Content of an object, with the role of its area, which the theme can style. */
@@ -190,6 +198,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       // The title stays outside of the objects in the page. Its natural space is kept while it is somewhere else.
       if (layout && !view.ghost) {
         view.ghost = makeElement('div', 'title-ghost', view.text || '\u200b');
+        styleTitle(view.ghost, view.slide);
         view.ghost.setAttribute('aria-hidden', 'true');
         if (view.flow) {
           view.ghost.style.marginBottom = '22px';
@@ -475,6 +484,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
 
   function showTitle(slide) {
     const { titleLayout } = slide;
+    styleTitle(title, slide);
     title.textContent = slide.title;
     title.hidden = !slide.title && !titleLayout;
     if (slide.title) delete title.dataset.prompt;
@@ -483,7 +493,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     else delete sheet.dataset.layout;
     for (const ghost of sheet.querySelectorAll('.title-ghost')) ghost.remove();
     if (title.hidden) return;
-    const view = { title: true, element: title, live: null, ghost: null, flow: !slide.layout, text: slide.title };
+    const view = { title: true, element: title, live: null, ghost: null, flow: !slide.layout, text: slide.title, slide };
     views.set(TITLE, view);
     paint(view, titleLayout ?? null);
   }

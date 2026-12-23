@@ -66,6 +66,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     // The natural space of the title stays in the flow, as with the objects.
     const ghost = make('div', 'title-ghost', title.textContent || '\u200b');
     ghost.setAttribute('aria-hidden', 'true');
+    for (const name of ['data-font', 'data-size']) if (title.hasAttribute(name)) ghost.setAttribute(name, title.getAttribute(name));
     blocks.append(ghost);
     return layout;
   }

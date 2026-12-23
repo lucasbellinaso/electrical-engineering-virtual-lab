@@ -75,7 +75,7 @@ try {
     await ev('new Promise(done => setTimeout(done, 20))');
   };
   const focus = id => ev(`document.querySelector('[data-object="${id}"]').focus()`);
-  const pressed = () => ev("[...document.querySelectorAll('.rich-bar [aria-pressed=\"true\"]')].map(x => x.dataset.mark ?? x.dataset.list).join()");
+  const pressed = () => ev("[...document.querySelectorAll('.rich-bar :is([data-mark], [data-list])[aria-pressed=\"true\"]')].map(x => x.dataset.mark ?? x.dataset.list).join()");
   const paste = text => ev(`(() => {
     const clipboardData = new DataTransfer();
     clipboardData.setData('text/plain', ${JSON.stringify(text)});
@@ -296,7 +296,7 @@ try {
     await click('#add-text');
     await focus(await ev("document.querySelector('.stage-object[data-selected]').dataset.object"));
     await press('Enter');
-    assert.equal(await ev("document.querySelector('.rich-bar').textContent"), signs);
+    assert.equal(await ev("[...document.querySelectorAll('.rich-bar [data-mark]')].map(x => x.textContent).join('')"), signs);
     assert.equal(await ev("[...document.querySelectorAll('.rich-bar button')].every(x => x.title && x.getAttribute('aria-label') === x.title)"), true);
     await press('Escape');
   }

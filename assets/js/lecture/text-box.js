@@ -1,7 +1,8 @@
 // Text boxes as Markdown, one block or item per line, and the editable texts of every other object.
 // "- a" is a bullet, "1. a" a number, "### a" a subheading and any other line a paragraph. The indentation gives the level.
 // A line that ends in \ continues in the next one (a line break inside of the block), and so does an open $$equation$$.
-// Before one of those markers, \ shows it as text: "\- a".
+// {align=center} at the end of a block, after a space, aligns it. Before one of those markers, \ shows it as text: "\- a".
+import { LECTURE_ALIGNMENTS } from './font.js';
 import { inlineOfUnits, richLinesOf, richTypeAt, setRichLines, toggleRichList, unitsOfInline } from './rich-text.js';
 import {
   inlineToMarkdown, isLectureInline, isLectureList, isLectureTextBox, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
@@ -9,6 +10,7 @@ import {
 
 const ITEM = /^([ \t]*)(?:([-*•])|\d{1,3}[.)])(?: |$)/;
 const HEADING = /^#{1,6}(?: |$)/;
+const ALIGN = new RegExp(`(?:^| )\\{align=(${LECTURE_ALIGNMENTS.join('|')})\\}$`);
 const LITERAL_MARKER = /^[ \t]*\\*(?:[-*•]|\d{1,3}[.)]|#{1,6})(?: |$)/;
 
 /** Reads the marker of a line: { type, indent, prefix, escaped }. `prefix` is the length of what comes before the text. */
@@ -21,10 +23,10 @@ function markerOf(line) {
 }
 const unescapeMarker = text => text.replace('\\', '');
 const escapeMarker = text => LITERAL_MARKER.test(text) ? text.replace(/^[ \t]*/, '$&\\') : text;
-/** Characters before the text of a line that a mark must not touch. */
-export const lectureLinePrefix = line => {
+/** Where the text of a line starts and ends: a mark must not touch the marker or the alignment. */
+export const lectureLineBounds = line => {
   const { prefix, escaped } = markerOf(line);
-  return escaped ? /^[ \t]*\\*\S+ ?/.exec(line)[0].length : prefix;
+  return [escaped ? /^[ \t]*\\*\S+ ?/.exec(line)[0].length : prefix, Math.max(prefix, line.length - (ALIGN.exec(line)?.[0].length ?? 0))];
 };
 
 /** Where the block that starts at `at` ends in the source. */
@@ -37,17 +39,19 @@ function endOfBlock(source, at) {
   return Math.min(at, source.length);
 }
 
-/** Blocks of the source: { from, to, type, depth, prefix, text }, with `text` as it is written. */
+/** Blocks of the source: { from, to, type, depth, prefix, suffix, align, text }, with `text` as it is written. */
 function blocksOf(source) {
   const blocks = [];
   let open = [];
   for (let from = 0; from <= source.length;) {
     const { type, indent, prefix, escaped } = markerOf(source.slice(from).split('\n', 1)[0]);
     const to = endOfBlock(source, from + prefix);
-    const text = source.slice(from + prefix, to);
+    const align = ALIGN.exec(source.slice(from + prefix, to));
+    const suffix = align?.[0].length ?? 0;
+    const text = source.slice(from + prefix, to - suffix);
     if (isLectureList(type)) while (open.length && (open.at(-1) >= indent || open.length >= LECTURE_LIST_LEVELS)) open.pop();
     else open = [];
-    blocks.push({ from, to, type, depth: open.length, prefix, text: escaped ? unescapeMarker(text) : text });
+    blocks.push({ from, to, type, depth: open.length, prefix, suffix, align: align?.[1], text: escaped ? unescapeMarker(text) : text });
     if (isLectureList(type)) open.push(indent);
     from = to + 1;
   }
@@ -76,11 +80,13 @@ function writeBreaks(text) {
 }
 const readBreaks = text => text.replace(/\\([^])/g, (pair, next) => next === '\n' ? '\n' : pair);
 
-const linesOf = source => blocksOf(source).map(({ type, depth, text }) => ({ type, depth, units: unitsOfInline(markdownToInline(readBreaks(text))) }));
+const linesOf = source => blocksOf(source).map(({ type, depth, align, text }) => ({ type, depth, ...(align ? { align } : {}), units: unitsOfInline(markdownToInline(readBreaks(text))) }));
 
+const suffixOf = (align, text) => align ? `${text ? ' ' : ''}{align=${align}}` : '';
 function write(blocks) {
   const counts = [];
-  return blocks.map(({ type, depth, text }) => {
+  return blocks.map(({ type, depth, align, text: content }) => {
+    const text = content + suffixOf(align, content);
     if (!isLectureList(type)) { counts.length = 0; return type === 'h3' ? `### ${text}` : escapeMarker(text); }
     counts.length = Math.min(counts.length, depth + 1);
     // Another type at the same level is another list.
@@ -136,7 +142,7 @@ export function lectureLoneEquation(content) {
 }
 
 /**
- * Editing of the lines of a box field. `action`: 'ul', 'ol', 'indent', 'outdent' or 'enter'.
+ * Editing of the lines of a box field. `action`: 'ul', 'ol', 'indent', 'outdent', 'enter' or an alignment.
  * Returns the new { value, start, end }, or null when the default behavior of the key is the right one.
  */
 export function editBoxLines(value, start, end, action) {
@@ -147,7 +153,7 @@ export function editBoxLines(value, start, end, action) {
   if (last > first && blocks[last].from === end) last--;
   const chosen = blocks.slice(first, last + 1);
   const isItem = ({ type }) => isLectureList(type);
-  const fromEnd = blocks[first].to - start;
+  const fromEnd = Math.max(0, blocks[first].to - blocks[first].suffix - start);
   let focus = first;
   const level = (block, step) => {
     const index = blocks.indexOf(block);
@@ -166,7 +172,8 @@ export function editBoxLines(value, start, end, action) {
   } else if (action === 'indent' || action === 'outdent') {
     if (!chosen.some(isItem)) return null;
     for (const block of chosen) if (isItem(block)) level(block, action === 'indent' ? 1 : -1);
-  } else {
+  } else if (LECTURE_ALIGNMENTS.includes(action)) for (const block of chosen) block.align = action;
+  else {
     const type = chosen.every(block => block.type === action) ? 'p' : action;
     for (const block of chosen) {
       if (block.type === 'p') block.text = block.text.trimStart();
@@ -185,7 +192,7 @@ export function editBoxLines(value, start, end, action) {
   const offset = index => lines.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0);
   const next = lines.join('\n');
   if (start !== end) return { value: next, start: offset(first), end: offset(last) + lines[last].length };
-  const place = offset(focus) + lines[focus].length;
+  const place = offset(focus) + lines[focus].length - suffixOf(blocks[focus].align, blocks[focus].text).length;
   const caret = Math.max(place - blocks[focus].text.length, place - fromEnd);
   return { value: next, start: caret, end: caret };
 }

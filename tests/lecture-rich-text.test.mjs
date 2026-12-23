@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
 import { blankLecture } from '../assets/js/lecture/editor-state.js';
 import { inlineToMarkdown, lectureTextBox, markdownToInline, toggleLectureMark } from '../assets/js/lecture/text.js';
-import { boxToMarkdown, lectureLinePrefix, setBoxMarkdown } from '../assets/js/lecture/text-box.js';
+import { boxToMarkdown, lectureLineBounds, setBoxMarkdown } from '../assets/js/lecture/text-box.js';
 import {
   closeTypedLiteral, deleteRichEdge, deleteRichRange, indentRichLines, inlineOfUnits, insertRichText, lectureUnits, openRichNode, richLinesOf,
   richMarksAt, richPlainText, richWordAt, setRichLines, setRichType, splitRichLine, startTypedList, toggleRichList, toggleRichMark, unitsOfInline, insertRichBreak,
@@ -66,9 +66,9 @@ test('Lecture: a marca do painel ignora o espaço selecionado com a palavra e ta
   assert.deepEqual(run('***a***', 3, 4, 'em'), ['**a**', 'a']);
   assert.deepEqual(run('***a***', 3, 4, 'strong'), ['*a*', 'a']);
   assert.deepEqual(run('~~a~~', 2, 3, 'sub'), ['~~~a~~~', 'a']);
-  assert.deepEqual(run('- a\n  - b', 0, 9, 'em', { prefix: lectureLinePrefix }), ['- *a*\n  - *b*', 'a*\n  - *b']);
-  assert.deepEqual(run('- *a*\n  - *b*', 0, 13, 'em', { prefix: lectureLinePrefix }), ['- a\n  - b', 'a\n  - b']);
-  assert.deepEqual(run('\\- a\n### b', 0, 10, 'em', { prefix: lectureLinePrefix }), ['\\- *a*\n### *b*', 'a*\n### *b']);
+  assert.deepEqual(run('- a\n  - b', 0, 9, 'em', { bounds: lectureLineBounds }), ['- *a*\n  - *b*', 'a*\n  - *b']);
+  assert.deepEqual(run('- *a*\n  - *b*', 0, 13, 'em', { bounds: lectureLineBounds }), ['- a\n  - b', 'a\n  - b']);
+  assert.deepEqual(run('\\- a\n### b', 0, 10, 'em', { bounds: lectureLineBounds }), ['\\- *a*\n### *b*', 'a*\n### *b']);
   assert.deepEqual(run('', 0, 0, 'u', { word: 'texto' }), ['++texto++', 'texto']);
 });
 

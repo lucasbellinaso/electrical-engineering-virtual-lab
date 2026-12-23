@@ -264,7 +264,11 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 #theme-contrast { font-size: .84rem; margin: 0 0 .65rem; }
 #theme-contrast[data-low="true"] { color: #9d2934; }
 #theme[aria-pressed="true"] { background: #e9f2fe; border-color: #2b65a7; }
+.font-tools { display: grid; grid-template-columns: minmax(0, 1fr) 6.2rem; gap: .35rem; margin-bottom: .5rem; }
+.rich-bar select { min-height: 38px; max-width: 9.5rem; padding: 4px; border: 1px solid #c4d1df; border-radius: 6px; background: #fff; color: inherit; font: inherit; font-size: 15px; }
+.rich-bar select[data-font-choice="size"] { max-width: 6.2rem; }
 .text-tools { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .5rem; }
+.text-tools button[aria-pressed="true"] { background: #dcebfa; border-color: #1569a8; color: #0d5388; }
 .text-tools button { min-width: 2.1rem; min-height: 2.1rem; padding: .1rem .4rem; }
 .inspector textarea[data-kind="code"] { font: .85rem/1.4 ui-monospace, monospace; }
 .math-error { color: #9d2934; font-size: .84rem; margin: 0 0 .65rem; overflow-wrap: anywhere; }

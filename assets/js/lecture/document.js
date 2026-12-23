@@ -1,6 +1,7 @@
 import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
+import { LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
 import { isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
@@ -11,13 +12,13 @@ export const LECTURE_LAYOUT_FIELDS = Object.freeze(['x', 'y', 'width', 'height',
 
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const LOCALE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
-const INLINE = ['a', 'br', 'code', 'em', 's', 'strong', 'sub', 'sup', 'u'];
+const INLINE = ['a', 'br', 'code', 'em', 's', 'span', 'strong', 'sub', 'sup', 'u'];
 const BLOCKS = ['aside', 'blockquote', 'div', 'figure', 'img', 'pre', 'table'];
 const CHILDREN = {
   a: INLINE, br: [],
   caption: INLINE, code: [], div: INLINE, em: INLINE, figcaption: INLINE, figure: ['img', 'figcaption'],
   h3: INLINE, img: [], li: [...INLINE, 'p', 'ol', 'ul'], ol: ['li'], p: INLINE,
-  pre: ['code'], s: INLINE, strong: INLINE, sub: INLINE, sup: INLINE, u: INLINE,
+  pre: ['code'], s: INLINE, span: INLINE, strong: INLINE, sub: INLINE, sup: INLINE, u: INLINE,
   table: ['caption', 'thead', 'tbody'], tbody: ['tr'], td: INLINE, th: INLINE,
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
@@ -72,7 +73,7 @@ function validateAttributes(tag, attrs, path, references) {
   requireValue(attrs && typeof attrs === 'object' && !Array.isArray(attrs),
     'invalid-attributes', path, 'Atributos inválidos.');
   for (const [name, value] of Object.entries(attrs)) {
-    requireValue((ATTRIBUTES[tag] ?? []).includes(name), 'unsupported-attribute', path, `Atributo não aceito: ${name}.`);
+    requireValue((ATTRIBUTES[tag] ?? []).includes(name) || lectureStyleAttributes(tag).includes(name), 'unsupported-attribute', path, `Atributo não aceito: ${name}.`);
     text(value, `${path}.${name}`);
   }
   if (tag === 'a') {
@@ -88,9 +89,12 @@ function validateAttributes(tag, attrs, path, references) {
     const problem = lectureCropProblem(attrs);
     if (problem) throw new LectureFormatError('invalid-crop', `${path}.${problem.name}`, problem.message);
   }
+  const style = lectureStyleProblem(attrs);
+  if (style) throw new LectureFormatError('invalid-style', `${path}.${style.name}`, style.message);
+  requireValue(tag !== 'span' || Object.keys(attrs).length > 0, 'invalid-style', path, 'Um trecho com span tem data-font, data-size ou os dois.');
   if (tag === 'div' && Object.hasOwn(attrs, 'data-role')) {
-    requireValue(attrs['data-role'] === 'text' && Object.keys(attrs).length === 1, 'invalid-attributes', path,
-      'Uma caixa de texto tem só data-role="text".');
+    requireValue(attrs['data-role'] === 'text' && Object.keys(attrs).every(name => name === 'data-role' || LECTURE_FONT_ATTRIBUTES.includes(name)), 'invalid-attributes', path,
+      'Uma caixa de texto tem data-role="text" e, se quiser, data-font e data-size.');
   } else if (tag === 'div') {
     const problem = lectureShapeProblem(attrs);
     if (problem) throw new LectureFormatError('invalid-shape', `${path}.${problem.name}`, problem.message);
@@ -145,6 +149,13 @@ function validateSlideLayout(slide, path) {
   if (Object.hasOwn(slide, 'layout')) requireValue(typeof layout === 'string' && Object.hasOwn(LECTURE_LAYOUTS, layout), 'invalid-layout', `${path}.layout`,
     `Layout de slide desconhecido. Use ${Object.keys(LECTURE_LAYOUTS).join(', ')}.`);
   text(title, `${path}.title`, !layout);
+  if (Object.hasOwn(slide, 'titleAttrs')) {
+    const { titleAttrs } = slide;
+    requireValue(titleAttrs && typeof titleAttrs === 'object' && Object.keys(titleAttrs).length > 0 && Object.keys(titleAttrs).every(name => LECTURE_STYLE_ATTRIBUTES.includes(name)),
+      'invalid-style', `${path}.titleAttrs`, `O título aceita ${LECTURE_STYLE_ATTRIBUTES.join(', ')}.`);
+    const problem = lectureStyleProblem(titleAttrs);
+    if (problem) throw new LectureFormatError('invalid-style', `${path}.titleAttrs`, problem.message);
+  }
   if (Object.hasOwn(slide, 'titleLayout')) {
     requireValue(!!layout, 'invalid-layout', `${path}.titleLayout`, 'A posição do título exige o layout do slide.');
     validateLayout(titleLayout, `${path}.titleLayout`);
@@ -199,7 +210,7 @@ export function validateLecture(document) {
   const references = [];
   for (const [index, slide] of slides.entries()) {
     const path = `aula.slides[${index}]`;
-    shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout']);
+    shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout', 'titleAttrs']);
     validateTheme(slide, path, images);
     addId(ids, slide.id, `${path}.id`);
     validateSlideLayout(slide, path);
@@ -230,8 +241,8 @@ function layoutAttributes(layout) {
   return attributes;
 }
 
-function serializeTitle({ title, titleLayout }) {
-  const attributes = Object.entries(layoutAttributes(titleLayout)).sort(([a], [b]) => a < b ? -1 : 1).map(([name, value]) => ` ${name}="${value}"`).join('');
+function serializeTitle({ title, titleLayout, titleAttrs }) {
+  const attributes = Object.entries({ ...layoutAttributes(titleLayout), ...titleAttrs }).sort(([a], [b]) => a < b ? -1 : 1).map(([name, value]) => ` ${name}="${value}"`).join('');
   return `<h2${attributes}${title.trim() ? '' : ' hidden'}>${normalizedText(title.trim() ? title : '')}</h2>`;
 }
 

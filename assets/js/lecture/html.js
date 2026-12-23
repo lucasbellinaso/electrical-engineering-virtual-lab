@@ -1,5 +1,6 @@
 import { LECTURE_LAYOUT_FIELDS, LECTURE_VERSION, LectureFormatError, lectureAcceptsText, validateLecture } from './document.js';
 import { isLecturePlaceholder, LECTURE_LAYOUTS, LECTURE_TITLE_BOX, lectureLayoutBox } from './layouts.js';
+import { LECTURE_STYLE_ATTRIBUTES } from './font.js';
 import { LECTURE_THEME_FIELDS, lectureThemeFromText } from './theme.js';
 
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
@@ -99,11 +100,13 @@ function readObject(element, path) {
 /** Title and layout of a slide. Without a position in the file, the title takes the one of the layout. */
 function readTitle(section, element, path) {
   const id = section.getAttribute('data-layout');
-  const title = heading(element, 'h2', path, id === null ? [] : ['hidden', ROTATION_ATTRIBUTE, ...LAYOUT_ATTRIBUTES]);
-  if (id === null) return { title };
+  const title = heading(element, 'h2', path, id === null ? LECTURE_STYLE_ATTRIBUTES : [...LECTURE_STYLE_ATTRIBUTES, 'hidden', ROTATION_ATTRIBUTE, ...LAYOUT_ATTRIBUTES]);
+  const titleAttrs = Object.fromEntries(LECTURE_STYLE_ATTRIBUTES.filter(name => element.hasAttribute(name)).map(name => [name, element.getAttribute(name)]));
+  const style = Object.keys(titleAttrs).length ? { titleAttrs } : {};
+  if (id === null) return { title, ...style };
   if (element.hasAttribute('hidden') && title.trim()) throw new LectureFormatError('missing-title', path, 'Um título com texto não pode ter o atributo hidden.');
   const place = readLayout(element, path) ?? (title.trim() ? lectureLayoutBox((Object.hasOwn(LECTURE_LAYOUTS, id) && LECTURE_LAYOUTS[id].title) || LECTURE_TITLE_BOX) : null);
-  return { title: title.trim() ? title : '', layout: id, ...(place ? { titleLayout: place } : {}) };
+  return { title: title.trim() ? title : '', layout: id, ...(place ? { titleLayout: place } : {}), ...style };
 }
 
 function readTheme(element) {
