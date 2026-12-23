@@ -11,6 +11,7 @@ O texto de cada objeto é editado no inspetor em Markdown, com botões de format
 | `` `código` `` | `code` |
 | `$x$`, `$$x$$` | `code` com `data-math="inline"` ou `"display"`, que fica centralizado em linha própria |
 | `[texto](https://endereço)`, `[texto](#id)` | `a` |
+| `[@eq-1]`, `$$x$$ {#eq-1}` | [Referência e equação numerada](EEVL-LECTURE-NUMBERING.md) |
 | `~texto~`, `^texto^` | `sub`, `sup` |
 | `[texto]{font=georgia size=28}` | `span` com `data-font`, `data-size` ou os dois, nessa ordem |
 | ` {align=center}` no fim da linha | `data-align` do parágrafo ou item |

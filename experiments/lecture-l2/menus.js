@@ -11,10 +11,12 @@ const EDITING = '.inline-edit, .rich-layer, .rich-bar';
 export function createMenus({ workspace, slideList, sheet, label, actions }) {
   const item = (id, onSelect, options = {}) => ({ id, label: label(`menu-${id}`), onSelect, ...options });
 
-  function objectItems({ object, cell, text, croppable, orders, automatic, full, empty, list }) {
+  function objectItems({ object, cell, text, reference, numbered, croppable, orders, automatic, full, empty, list }) {
     const table = object.content.tag === 'table' && cell;
     return [
       text && item('edit', actions.editText, { hint: 'Enter' }),
+      reference && item('reference', actions.reference),
+      numbered !== undefined && item('number-equation', actions.numberEquation, { checked: numbered }),
       item('cut', actions.cut, { hint: 'Ctrl+X' }),
       item('copy', actions.copy, { hint: 'Ctrl+C' }),
       item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
@@ -39,18 +41,20 @@ export function createMenus({ workspace, slideList, sheet, label, actions }) {
   }
 
   const newItems = () => [item('new-slide', () => actions.newSlide()), item('choose-slide', actions.chooseSlide), item('blank-slide', () => actions.newSlide('blank'))];
+  const slideCopy = generated => item('duplicate-slide', actions.duplicateSlide, { disabled: generated });
 
-  const slideItems = ({ full, single }) => [
+  const slideItems = ({ full, single, generated }) => [
     item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
     SEPARATOR,
-    ...['text', 'list', 'numbered', 'equation', 'code', 'image', 'shape', 'arrow'].map(kind => item(kind, () => actions.insert(kind))),
+    ...['text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'shape', 'arrow'].map(kind => item(kind, () => actions.insert(kind))),
     SEPARATOR,
     ...newItems(),
-    item('duplicate-slide', actions.duplicateSlide),
+    slideCopy(generated),
     item('delete-slide', actions.deleteSlide, { disabled: single }),
     SEPARATOR,
     item('layout', actions.layout),
     item('background', actions.background),
+    item('numbering', actions.numbering),
     item('theme', actions.theme),
   ];
 
@@ -70,19 +74,20 @@ export function createMenus({ workspace, slideList, sheet, label, actions }) {
 
   function miniature(id) {
     // The slide of the menu is the current one: the miniature is drawn again, and takes the focus.
-    const { index, count } = actions.go(id);
+    const { index, count, single, generated } = actions.go(id);
     return {
       label: label('slides'), returnFocus: slideList.querySelector(`[data-slide="${id}"]`),
       items: [
         ...newItems(),
-        item('duplicate-slide', actions.duplicateSlide),
+        slideCopy(generated),
         SEPARATOR,
         item('slide-up', () => actions.moveSlide(-1), { disabled: index === 0, hint: 'Ctrl+↑' }),
         item('slide-down', () => actions.moveSlide(1), { disabled: index === count - 1, hint: 'Ctrl+↓' }),
         SEPARATOR,
         item('layout', actions.layout),
         item('background', actions.background),
-        item('delete-slide', actions.deleteSlide, { disabled: count === 1 }),
+        item('section', actions.section),
+        item('delete-slide', actions.deleteSlide, { disabled: single }),
       ],
     };
   }

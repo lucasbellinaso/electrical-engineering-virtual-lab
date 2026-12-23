@@ -1,7 +1,8 @@
 import {
-  closeRawUnits, closeTypedDollar, closeTypedLiteral, deleteRichEdge, deleteRichRange, fontMarks, indentRichLines, insertRichBreak, insertRichMath, insertRichText, insertRichUnits, isLectureBreak,
-  lectureUnits, openRichNode, richFontAt, richMarksAt, richPlainText, richPointOrder, richTypeAt, richWordAt, setRichAlign, setRichFont, setRichMath, splitRichLine, startTypedList, toggleRichList, toggleRichMark,
+  closeRawUnits, closeTypedDollar, closeTypedLiteral, deleteRichEdge, deleteRichRange, fontMarks, indentRichLines, insertRichBreak, insertRichLines, insertRichMath, insertRichReference, insertRichText, insertRichUnits, isLectureBreak,
+  lectureUnits, openRichNode, richFontAt, richMarksAt, richPlainText, richPointOrder, richSelection, richTypeAt, richWordAt, setRichAlign, setRichFont, setRichMath, splitRichLine, startTypedList, toggleRichList, toggleRichMark,
 } from '../../assets/js/lecture/rich-text.js';
+import { isLectureReference } from '../../assets/js/lecture/numbering.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { LECTURE_FONT_KEYS } from '../../assets/js/lecture/font.js';
 import { isLectureList } from '../../assets/js/lecture/text.js';
@@ -14,6 +15,8 @@ const TAGS = { STRONG: 'strong', B: 'strong', EM: 'em', I: 'em', U: 'u', S: 's',
 const FORMATS = { formatBold: 'strong', formatItalic: 'em', formatUnderline: 'u', formatStrikeThrough: 's', formatSubscript: 'sub', formatSuperscript: 'sup' };
 export const LIST_ACTIONS = [['ul', 'list-ul'], ['ol', 'list-ol'], ['outdent', 'outdent'], ['indent', 'indent']];
 const TYPING_PAUSE = 1200;
+/** The copied lines, with their equations and references. Another program only receives the text. */
+const TYPE = 'application/x-eevl-lecture-text';
 
 /** Shortcut of a mark, in the standard of the text editors. */
 export function markOfKey(event) {
@@ -32,8 +35,10 @@ export function listOfKey(event) {
 /**
  * Editable text that already looks formatted. The page only types and moves the caret: marks, lines, deletion and paste
  * change the units of rich-text.js, which are shown again here. Nothing is read as HTML.
+ * `references` is the numbering of the lesson: read(id), the text and state of a reference; number(id), of an equation; open(id), to choose
+ * a target; newId(), for an equation; pack(lines) and unpack(text), for the clipboard.
  */
-export function createRichEdit({ label, math, onChange, onMove, onState, onMath, bindSymbols }) {
+export function createRichEdit({ label, math, references, onChange: write, onMove, onState, onMath, bindSymbols }) {
   const host = makeElement('div', 'rich-edit');
   host.contentEditable = 'true';
   host.setAttribute('role', 'textbox');
@@ -51,11 +56,35 @@ export function createRichEdit({ label, math, onChange, onMove, onState, onMath,
   let lastKind = null;
   let composing = null;
 
+  function onChange(lines, box) {
+    write(lines, box);
+    renumber();
+  }
+  /** The numbers follow what was written here, also in the equations and references that were already in the text. */
+  function renumber() {
+    for (const element of host.querySelectorAll('[data-atom]')) paintNumber(element, nodes[element.dataset.atom]);
+  }
+  function paintNumber(element, node) {
+    if (isLectureReference(node)) {
+      const { text, missing } = references.read(node.attrs['data-ref']);
+      if (element.textContent !== text) element.textContent = text;
+      element.toggleAttribute('data-missing', missing);
+      element.title = label(missing ? 'ref-missing' : 'ref-open');
+      return;
+    }
+    const number = Object.hasOwn(node.attrs, 'data-number') ? references.number(node.attrs.id) : '';
+    if (number) element.dataset.number = number;
+    else delete element.dataset.number;
+  }
+
   // Units on the page.
   function atomOf(unit) {
-    const element = makeElement(unit.node.tag, '', unit.node.children.join(''));
+    const reference = isLectureReference(unit.node);
+    const element = makeElement(reference ? 'span' : unit.node.tag, '', unit.node.children.join(''));
     element.contentEditable = 'false';
     element.dataset.atom = String(nodes.push(unit.node) - 1);
+    paintNumber(element, unit.node);
+    if (reference) { element.dataset.ref = unit.node.attrs['data-ref']; return element; }
     element.title = label('rich-open');
     const mode = unit.node.attrs['data-math'];
     if (!mode) return element;
@@ -343,12 +372,17 @@ export function createRichEdit({ label, math, onChange, onMove, onState, onMath,
   };
   function openMath(at, before = state) {
     const { node } = state.lines[at.line].units[at.offset];
-    open = { at, before, latex: node.children.join(''), mode: node.attrs['data-math'] };
+    open = { at, before, latex: node.children.join(''), mode: node.attrs['data-math'], number: { id: node.attrs.id ?? null, shown: Object.hasOwn(node.attrs, 'data-number') } };
     drawMath();
-    onMath({ latex: open.latex, mode: open.mode, element: () => atomAt(at), change(latex, mode) { Object.assign(open, { latex, mode }); drawMath(); }, close: closeMath });
+    onMath({ latex: open.latex, mode: open.mode, numbered: open.number.shown, element: () => atomAt(at), change(latex, mode, shown) {
+      // The id stays when the number goes away: the references to it come back with the number.
+      const id = open.number.id ?? (shown ? references.newId() : null);
+      Object.assign(open, { latex, mode, number: { id, shown } });
+      drawMath();
+    }, close: closeMath });
   }
   function drawMath() {
-    state = { ...setRichMath(state, open.at, open.latex, open.mode), box: state.box };
+    state = { ...setRichMath(state, open.at, open.latex, open.mode, false, open.number), box: state.box };
     render();
     atomAt(open.at).setAttribute('data-chosen', '');
     onChange(state.lines, state.box);
@@ -356,9 +390,9 @@ export function createRichEdit({ label, math, onChange, onMove, onState, onMath,
   /** Back to the text, with the caret after the equation. `focus` is false when the text closes too. */
   function closeMath(focus) {
     if (!open) return;
-    const { at, before, latex, mode } = open;
+    const { at, before, latex, mode, number } = open;
     open = null;
-    const next = { ...setRichMath(state, at, latex, mode, true), box: state.box };
+    const next = { ...setRichMath(state, at, latex, mode, true, number), box: state.box };
     if (JSON.stringify(next.lines) !== JSON.stringify(before.lines)) { undo.push(before); redo = []; }
     lastKind = pending = null;
     state = next;
@@ -379,7 +413,9 @@ export function createRichEdit({ label, math, onChange, onMove, onState, onMath,
   function openAtom() {
     const { start, end } = state;
     if (start.line !== end.line || end.offset !== start.offset + 1) return false;
-    if (state.lines[start.line].units[start.offset].node?.attrs['data-math']) { openMath(start); return true; }
+    const { node } = state.lines[start.line].units[start.offset];
+    if (node?.attrs['data-math']) { openMath(start); return true; }
+    if (isLectureReference(node)) { references.open(node.attrs['data-ref']); return true; }
     const next = openRichNode(state, start);
     if (!next) return false;
     remember('edit');
@@ -490,6 +526,9 @@ export function createRichEdit({ label, math, onChange, onMove, onState, onMath,
   host.addEventListener('paste', event => {
     event.preventDefault();
     sync();
+    const own = event.clipboardData.getData(TYPE);
+    const lines = own && !rawAt(state.start) ? references.unpack(own) : null;
+    if (lines) { apply(insertRichLines(state, lines)); return; }
     const text = event.clipboardData.getData('text/plain');
     if (text) apply(insertRichText(state, text, richMarksAt(state), extraAt()));
   });
@@ -497,7 +536,9 @@ export function createRichEdit({ label, math, onChange, onMove, onState, onMath,
     event.preventDefault();
     sync();
     if (isCaret()) return;
-    event.clipboardData.setData('text/plain', richPlainText(state));
+    event.clipboardData.setData('text/plain', richPlainText(state, id => references.read(id).text));
+    const own = references.pack(richSelection(state));
+    if (own) event.clipboardData.setData(TYPE, own);
     if (name === 'cut') apply(deleteRichRange(state));
   });
   for (const name of ['dragstart', 'drop']) host.addEventListener(name, event => event.preventDefault());
@@ -584,6 +625,7 @@ export function createRichEdit({ label, math, onChange, onMove, onState, onMath,
     symbols.append(makeElement('span', 'tool-glyph', 'π'));
     bindSymbols(symbols);
     add(addMath, { mathInsert: '' }, 'insert-math').append(strokeIcon('sigma', { className: 'tool-icon' }));
+    add(() => references.open(null), { referenceInsert: '' }, 'insert-reference').append(makeElement('span', 'tool-glyph is-small', '[1]'));
     bar.setAttribute('aria-label', label('format'));
     fonts = createFontChoice({ label, onChoose: font });
     aligns = createAlignChoice({ label, onChoose: align });
@@ -594,6 +636,15 @@ export function createRichEdit({ label, math, onChange, onMove, onState, onMath,
     host, bar, key, list,
     /** Writes at the caret, over the selection. */
     insert(text) { sync(); type(text); },
+    /** Puts a reference at the caret, over the selection. */
+    insertReference(id, word) {
+      sync();
+      if (rawAt(state.start)) closeRaw(true);
+      host.focus({ preventScroll: true });
+      apply(insertRichReference(state, id, word, richMarksAt(state)));
+    },
+    /** The numbers changed somewhere else in the lesson. */
+    renumber,
     /** Opens the equation that is selected, if there is one. */
     openEquation: () => { if (state.lines[state.start.line].units[state.start.offset]?.node?.attrs['data-math']) openAtom(); },
     /** Type of the chosen lines: null for lines of different types, undefined for a text that is not in a box. */

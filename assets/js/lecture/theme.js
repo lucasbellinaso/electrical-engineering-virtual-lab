@@ -152,6 +152,7 @@ table { border-collapse: collapse; width: 100%; }
 th, td { border: 1px solid var(--lecture-line); padding: .3em .45em; text-align: start; }
 blockquote { border-inline-start: 4px solid var(--lecture-line); padding-inline-start: .5em; }
 blockquote, figcaption, caption { color: var(--lecture-muted); }
+code[data-number]:not([data-number=""])::after { content: " " attr(data-number); }
 img { max-width: 100%; height: auto; }`;
 
 /** Style derived from the lesson and slide themes. Without a declared theme it is empty, or the default one with `always`. */

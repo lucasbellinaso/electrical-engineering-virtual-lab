@@ -47,12 +47,13 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 | Rotação opcional | `data-layout-rotation`, junto dos cinco atributos de layout: graus no sentido horário, em torno do centro da caixa. `x`, `y`, largura e altura descrevem a caixa antes do giro. Sem o atributo, a rotação é zero. Linhas e setas não aceitam rotação: elas são definidas pelas duas pontas. |
 | Layout de slide opcional | `data-layout` no `section`, posição no `h2` e `data-area` nos objetos. Só nesse caso o título pode ficar vazio, e as coordenadas partem de um ponto fixo. Veja [Layouts](EEVL-LECTURE-LAYOUTS.md#formato). |
 | Tema opcional | Atributos `data-theme-*` no `main` ou no `section`. Os campos e valores estão em [Temas](EEVL-LECTURE-L2B.md). |
+| Numeração opcional | `data-number-*` no `main`, `data-section` no `section`, `id` e `data-number` nas equações, `a[data-ref]` e fontes bibliográficas. Veja [Numeração e referências](EEVL-LECTURE-NUMBERING.md#formato). |
 | Imagem de fundo opcional | `img` com `data-role="background"`, `alt=""`, `hidden`, `id` e `src`, dentro do `main` e depois dos slides. O tema a cita em `data-theme-image`. Veja [Temas](EEVL-LECTURE-L2B.md#imagem-de-fundo). |
 
 ## Objetos e marcação
 
 - **Caixa de texto.** Todo texto comum fica em `<div data-role="text" id="…">`, com ao menos um bloco: `p`, `h3` (subtítulo), `ul` ou `ol`, em qualquer ordem e quantidade. Uma lista não é um objeto: ela fica dentro da caixa, junto dos parágrafos. `blockquote` (citação) e a nota do professor têm os mesmos blocos.
-- **Marcas no texto.** Use `strong`, `em`, `u` (sublinhado), `s` (tachado), `sub`, `sup`, `br`, `code` e `a` dentro dos blocos. O link aceita HTTP, HTTPS ou `#id` local.
+- **Marcas no texto.** Use `strong`, `em`, `u` (sublinhado), `s` (tachado), `sub`, `sup`, `br`, `code` e `a` dentro dos blocos. O link aceita HTTP, HTTPS ou `#id` local. Uma [referência numerada](EEVL-LECTURE-NUMBERING.md) usa `data-ref`.
 - **Fonte, tamanho e alinhamento.** Só valores das listas do [módulo de fonte](../assets/js/lecture/font.js), sem CSS no arquivo. Sem o atributo, o texto segue o tema.
   - `data-font`: `sans`, `serif`, `mono`, `arial`, `calibri`, `verdana`, `trebuchet-ms`, `times-new-roman`, `georgia`, `cambria` ou `courier-new`. São fontes do computador, cada uma com alternativas livres de medidas próximas.
   - `data-size`: 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88 ou 96, na unidade do slide de 960 × 540, igual ao ponto de um slide largo do PowerPoint.

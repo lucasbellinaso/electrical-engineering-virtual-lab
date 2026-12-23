@@ -15,7 +15,7 @@ const FORMATS = [
 ];
 
 /** Text fields of the selected object: Markdown with buttons, over the nodes of the native format. */
-export function createTextPanel({ label, math, edit, endGroup, labeledInput, bindLive }) {
+export function createTextPanel({ label, math, edit, editSources, endGroup, labeledInput, bindLive }) {
   function apply(field, [name, , before, after]) {
     const { selectionStart: start, selectionEnd: end, value } = field;
     if (Object.hasOwn(LECTURE_MARK_SIGNS, name)) {
@@ -72,7 +72,7 @@ export function createTextPanel({ label, math, edit, endGroup, labeledInput, bin
   }
 
   return { styleTools, panel: (panel, object, cellPath, find, alignment) => {
-    const { content } = object;
+    const { content, generated } = object;
     const isTable = content.tag === 'table';
     const path = cellPath ?? [];
     let last = null;
@@ -105,6 +105,14 @@ export function createTextPanel({ label, math, edit, endGroup, labeledInput, bin
           if (used?.dataset.kind !== 'box' || !onField(value)) edit(draft => { setLectureAlign(lectureNodeAt(find(draft, object.id).content, path), value); });
         },
       }));
+    }
+    if (generated) {
+      const button = makeElement('button', '', label('edit-sources'));
+      button.type = 'button';
+      button.dataset.sources = '';
+      button.addEventListener('click', editSources);
+      panel.append(makeElement('p', 'hint', label('generated-hint')), button);
+      return;
     }
     if (isTable && cellPath === null) {
       panel.append(makeElement('p', 'hint', label('table-hint')));

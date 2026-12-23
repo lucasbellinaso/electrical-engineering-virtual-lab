@@ -61,6 +61,10 @@ Um duplo clique em uma equação, com o texto aberto ou não, mostra o LaTeX em 
 
 Dinheiro continua texto, como em "R$ 10 e R$ 20": o cifrão que abre não vem depois de letra ou número nem antes de espaço, e o que fecha não vem depois de espaço nem antes de número. `\$` escreve um cifrão que nunca abre uma equação.
 
+### Numeração e referências
+
+O botão [1] insere uma referência no cursor, e a caixa Numerar fica abaixo do LaTeX de uma equação centralizada. A janela Numeração reúne números de slides, seções, equações e fontes bibliográficas. Veja [Numeração e referências](EEVL-LECTURE-NUMBERING.md).
+
 ### Caracteres especiais
 
 O botão π, à esquerda do ∑ na barra superior e também na barra do texto, abre os [caracteres especiais](../experiments/lecture-l2/symbols.js): letras gregas, operadores, relações, setas, conjuntos e lógica, e símbolos de engenharia. As letras gregas são as do [mesmo catálogo](../assets/js/math-notation/greek.js) do EEVL Scripts.
@@ -69,7 +73,7 @@ O caractere entra no cursor do que está em edição, sem fechá-lo: texto, cél
 
 ### Peças inteiras
 
-Equações e código são peças inteiras. Um clique seleciona a peça, e outro clique, ou Enter, a abre. O código abre como texto, com os sinais, e se fecha com Enter ou quando o cursor sai. Ao digitar `` `x` ``, o texto vira código. O texto de um link é editável, e o endereço muda no painel lateral. A colagem insere só o texto puro.
+Equações e código são peças inteiras. Um clique seleciona a peça, e outro clique, ou Enter, a abre. O código abre como texto, com os sinais, e se fecha com Enter ou quando o cursor sai. Ao digitar `` `x` ``, o texto vira código. O texto de um link é editável, e o endereço muda no painel lateral. A colagem insere só o texto puro, exceto o de um trecho copiado no próprio editor, que mantém a formatação, as equações e as referências.
 
 O navegador só digita e move o cursor. As marcas, linhas e exclusões são feitas no [modelo de texto](../assets/js/lecture/rich-text.js), e a página é redesenhada a partir dele. O HTML da área editável não é lido como marcação.
 
@@ -98,7 +102,7 @@ O botão direito, a tecla de menu, Shift+F10 ou um toque longo abrem o [menu](..
 | Lugar | Ações |
 | --- | --- |
 | Objeto | Editar texto, recortar, copiar, colar, duplicar, excluir, ordem em profundidade, centralizar, voltar à posição automática e propriedades. Em imagem incorporada, recortar a imagem. Em célula de tabela, inserir e excluir linha e coluna. |
-| Slide | Colar, inserir cada tipo de objeto, novo slide, novo slide com layout ou em branco, duplicar, excluir, layout, plano de fundo e tema |
+| Slide | Colar, inserir cada tipo de objeto ou uma referência, novo slide, novo slide com layout ou em branco, duplicar, excluir, layout, plano de fundo e tema |
 | Miniatura | Novo slide, novo slide com layout ou em branco, duplicar, mover, layout, plano de fundo e excluir. No toque, segure e solte no mesmo lugar; segurar e arrastar reordena. |
 
 Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D e Delete agem no objeto selecionado quando o foco está no slide, e não nos campos. Ctrl+V também cola imagem ou texto puro de outro programa, e objetos de outra aba do editor. Colar pelo menu usa o último objeto copiado nesta aba. O conteúdo colado passa pela validação do formato, e um link sem destino na aula vira texto.
@@ -129,6 +133,8 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-text-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-box-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-style-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-equation-browser.mjs
+node --test tests/lecture-numbering.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-numbering-browser.mjs
 node --test tests/math-symbols.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-symbols-browser.mjs
 node --test tests/lecture-font.test.mjs

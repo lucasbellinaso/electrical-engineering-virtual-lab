@@ -1,11 +1,13 @@
 import { LECTURE_VERSION, validateLecture } from './document.js';
+import { lectureIds, lectureReferenced } from './numbering.js';
 
 export function blankLecture(lang, title, slideTitle) {
   return { version: LECTURE_VERSION, lang, title, slides: [{ id: 'slide-1', title: slideTitle, objects: [] }] };
 }
 
-export function nextLectureId(lesson, prefix) {
-  const used = new Set([...(lesson.images ?? []), ...lesson.slides.flatMap(slide => [slide, ...slide.objects])].map(({ id }) => id));
+/** A free id. One that a reference still points to is not free: the reference would take the new object for the one that was removed. */
+export function nextLectureId(lesson, prefix, taken = []) {
+  const used = new Set([...lectureIds(lesson), ...lectureReferenced(lesson), ...taken]);
   let number = 1;
   while (used.has(`${prefix}-${number}`)) number++;
   return `${prefix}-${number}`;

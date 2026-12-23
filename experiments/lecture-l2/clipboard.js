@@ -6,7 +6,7 @@ const FIELD = 'input, textarea, select, [contenteditable]';
  * and an image or a text copied in another program can be pasted. The menu has no access to that content: it pastes the last object.
  * What is pasted is only data, checked by the format before it enters the lesson.
  */
-export function createObjectClipboard({ selected, textOf, busy, onStage, remove, paste, pasteText, pasteImage }) {
+export function createObjectClipboard({ selected, textOf, busy, onStage, remove, paste, pasteText, pasteImage, origin }) {
   let kept = null;
   let intended = false;
 
@@ -15,7 +15,7 @@ export function createObjectClipboard({ selected, textOf, busy, onStage, remove,
     const typed = document.activeElement?.closest(FIELD) || !(getSelection()?.isCollapsed ?? true);
     if (!object || busy() || !intended && (typed || !onStage())) return null;
     kept = structuredClone(object);
-    event.clipboardData.setData(TYPE, JSON.stringify(object));
+    event.clipboardData.setData(TYPE, JSON.stringify({ ...object, origin: origin() }));
     event.clipboardData.setData('text/plain', textOf(object.id));
     event.preventDefault();
     return object;
@@ -35,7 +35,8 @@ export function createObjectClipboard({ selected, textOf, busy, onStage, remove,
     if (own) {
       let object;
       try { object = JSON.parse(own); } catch { return; }
-      paste(object);
+      // In another lesson the same ids are of other things.
+      paste(object, !!object?.origin && object.origin !== origin());
     } else if (image) pasteImage(image);
     else if (text.trim()) pasteText(text.trim());
     else return;

@@ -1,8 +1,10 @@
 // Inline text of a lesson as Markdown, and back to the nodes of the native format.
 // Marks: **strong**, *em*, ++u++, ~~s~~, `code`, $inline math$, $$display math$$, [text](address), ~sub~, ^sup^.
+// [@id] is a numbered reference, and $$display math$$ {#id} a numbered equation; with {#id -} it has the id and no number.
 // [text]{font=georgia size=28} is a text with its own font, size or both. A new line is a br. Between two marks that would be read as another one, \| separates them: **a**\|*b*.
 
 import { isLectureStyleValue, LECTURE_FONT_KEYS } from './font.js';
+import { isLectureReference, lectureReference } from './numbering.js';
 
 const SPECIAL = /[\\`*$[\]~^]|\+(?=\+)|(?<=\+)\+/g;
 const ESCAPED = /[\\`*$[\]~^+]/;
@@ -14,6 +16,8 @@ const INLINE = new Set(['a', 'br', 'code', 'em', 's', 'span', 'strong', 'sub', '
 const LINK = /^\]\(([^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)/;
 const FONT = /^\]\{(?:font=([a-z-]+))?( ?)(?:size=(\d+))?\}/;
 const ADDRESS = /^(?:https?:\/\/[^\s]+|#[a-z][a-z0-9-]*)$/i;
+const REFERENCE = /^\[@([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\]/;
+const NUMBER = /^ ?\{#([a-z][a-z0-9]*(?:-[a-z0-9]+)*)( -)?\}/;
 const node = (tag, children, attrs = {}) => ({ tag, attrs, children });
 
 /** Attributes of the font written after a text, or null. */
@@ -43,7 +47,9 @@ export function lectureLiteral(source, at) {
     if (!source.startsWith(mark, end)) continue;
     // Keep prices as text: "R$ 5" and "R$5 e R$10" are not equations. A dollar that cannot close does not belong to one either.
     if (end === start || /\s/.test(source[end - 1]) || (mark === '$' && /\d/.test(source[end + 1] ?? ''))) return null;
-    return { end: end + mark.length, node: node('code', [source.slice(start, end)], { 'data-math': mark === '$' ? 'inline' : 'display' }) };
+    const number = mark === '$$' ? NUMBER.exec(source.slice(end + 2, end + 90)) : null;
+    return { end: end + mark.length + (number?.[0].length ?? 0), node: node('code', [source.slice(start, end)],
+      { 'data-math': mark === '$' ? 'inline' : 'display', ...(number ? { id: number[1], ...(number[2] ? {} : { 'data-number': '' }) } : {}) }) };
   }
   return null;
 }
@@ -91,6 +97,8 @@ export function markdownToInline(source, inLink = false) {
     const raw = lectureLiteral(source, at);
     if (raw) { push(raw.node); at = raw.end; continue; }
     if (character === '[') {
+      const reference = inLink ? null : REFERENCE.exec(source.slice(at, at + 90));
+      if (reference) { push(lectureReference(reference[1])); at += reference[0].length; continue; }
       const end = closing(source, ']', at + 1);
       const font = end > at + 1 ? fontOf(source.slice(end)) : null;
       if (font) {
@@ -143,16 +151,20 @@ function normalize(children) {
   return result;
 }
 
+/** What follows the signs of an equation that has an id. */
+export const lectureNumberMark = ({ attrs }) => attrs.id ? ` {#${attrs.id}${Object.hasOwn(attrs, 'data-number') ? '' : ' -'}}` : '';
+
 function write(children, escape, separate) {
-  // Two equal signs would be read as another mark, and $x$ before a digit as a price.
-  const join = (before, after) => separate && /([*~+^$])\n\1|\$\n\d|[\p{L}\p{N}]\n\$/u.test(`${before.at(-1) ?? ''}\n${after[0] ?? ''}`) ? `${before}\\|${after}` : before + after;
+  // Two equal signs would be read as another mark, $x$ before a digit as a price and $$x$$ before {#id} as a numbered equation.
+  const join = (before, after) => separate && /([*~+^$])\n\1|\$\n\d|\$\n[ {]|[\p{L}\p{N}]\n\$/u.test(`${before.at(-1) ?? ''}\n${after[0] ?? ''}`) ? `${before}\\|${after}` : before + after;
   return children.map(child => {
     if (typeof child === 'string') return escape ? child.replace(SPECIAL, '\\$&') : child;
     if (child.tag === 'br') return '\n';
     if (child.tag === 'code') {
       const mark = { inline: '$', display: '$$' }[child.attrs['data-math']] ?? '`';
-      return mark + child.children.join('') + mark;
+      return mark + child.children.join('') + mark + lectureNumberMark(child);
     }
+    if (isLectureReference(child)) return `[@${child.attrs['data-ref']}]`;
     const content = write(child.children, escape, separate);
     if (child.tag === 'a') return `[${content}](${child.attrs.href})`;
     if (child.tag === 'span') return `[${content}]{${LECTURE_FONT_KEYS.filter(key => child.attrs[`data-${key}`]).map(key => `${key}=${child.attrs[`data-${key}`]}`).join(' ')}}`;

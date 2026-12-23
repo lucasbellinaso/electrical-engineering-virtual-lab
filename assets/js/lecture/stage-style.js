@@ -32,6 +32,9 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content code[data-drawn] { font: inherit; font-size: 1.12em; white-space: normal; }
 .object-content code[data-drawn] > svg { display: inline-block; max-width: 100%; overflow: visible; }
 .object-content code[data-math="display"][data-drawn] { display: block; text-align: center; margin: .35em 0; }
+.object-content code[data-math="display"][data-number]:not([data-number=""]) { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; column-gap: .4em; margin: .35em 0; }
+.object-content code[data-number]:not([data-number=""])::before { content: ""; }
+.object-content code[data-number]:not([data-number=""])::after { content: attr(data-number); justify-self: end; font-family: var(--lecture-font); font-size: .9em; }
 .object-content :is(sub, sup) { line-height: 0; }
 .object-content table { border-collapse: collapse; width: 100%; font: inherit; }
 .object-content :is(th, td) { border: 1px solid var(--lecture-line); padding: 6px 9px; text-align: start; }
@@ -53,4 +56,9 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content .shape-label { position: relative; min-width: 0; pointer-events: auto; }
 .object-content :is([data-shape="line"], [data-shape="arrow"]) > .shape-label { background: var(--lecture-background); padding: 0 6px; }
 .object-content :is(a, [data-link]) { color: var(--lecture-accent); text-decoration: underline; }
+.object-content [data-ref] { color: var(--lecture-accent); text-decoration: none; white-space: nowrap; }
+.object-content a[data-ref]:is(:hover, :focus-visible) { text-decoration: underline; }
+.object-content [data-ref][data-missing] { padding: 0 .25em; border-radius: 3px; background: #ffd23f; color: #7a1020; font-weight: 700; }
+.object-content [data-generated] > p { padding-inline-start: 2.2em; text-indent: -2.2em; margin-bottom: .45em; }
+.sheet[data-slide-number]::after { content: attr(data-slide-number); position: absolute; right: 22px; bottom: 12px; z-index: 1; color: var(--lecture-muted); font-size: 14px; line-height: 1; pointer-events: none; }
 ${LECTURE_STYLE_RULES}`;

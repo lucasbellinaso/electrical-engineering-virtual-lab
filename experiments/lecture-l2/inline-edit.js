@@ -6,17 +6,18 @@ import { setLectureTitle } from '../../assets/js/lecture/slide-layout.js';
 import { makeElement } from './canvas.js';
 import { typeInField } from './symbols.js';
 import { alignOfKey } from './font-choice.js';
+import { lectureNumberMark } from '../../assets/js/lecture/text.js';
 import { createRichEdit } from './rich-edit.js';
 
 /**
  * Editing over the slide, opened by a double click or Enter. Text boxes, cells and labels are edited as they look. A title, a block of code and an equation alone use a text field. With an equation, the field stays below the
  * object, so the drawing can be followed while typing.
  */
-export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onClose, onState, onAlign, bindSymbols }) {
+export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onClose, onState, onAlign, bindSymbols, references }) {
   const field = document.createElement('textarea');
   field.className = 'inline-edit';
   field.hidden = true;
-  const rich = createRichEdit({ label, math, onChange: writeRich, onMove: () => { if (target) place(); }, onState, onMath: editMath, bindSymbols });
+  const rich = createRichEdit({ label, math, references, onChange: writeRich, onMove: () => { if (target) place(); }, onState, onMath: editMath, bindSymbols });
   const layer = makeElement('div', 'rich-layer object-content');
   layer.append(rich.host);
   layer.hidden = rich.bar.hidden = true;
@@ -28,10 +29,32 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
   const mathModes = makeElement('div', 'math-modes');
   const mathError = makeElement('p', 'math-problem');
   mathError.setAttribute('role', 'status');
-  mathBox.append(latexField, mathModes, mathError);
+  const numberChoice = numberCheck(shown => { equation.numbered = shown; writeMath(); latexField.focus({ preventScroll: true }); });
+  mathBox.append(latexField, mathModes, numberChoice.element, mathError);
   mathBox.hidden = true;
   let equation = null;
-  sheet.append(field, layer, rich.bar, mathBox);
+  // The same choice below the field of an equation alone.
+  const loneBox = makeElement('div', 'math-edit is-lone');
+  const loneNumber = numberCheck(shown => {
+    target.number = { id: target.number.id ?? (shown ? references.newId() : null), shown };
+    writeField();
+    field.focus({ preventScroll: true });
+  });
+  loneBox.append(loneNumber.element);
+  loneBox.hidden = true;
+  sheet.append(field, layer, rich.bar, mathBox, loneBox);
+
+  function numberCheck(onChange) {
+    const element = makeElement('label', 'math-number');
+    const input = makeElement('input');
+    input.type = 'checkbox';
+    const text = makeElement('span');
+    element.append(input, text);
+    input.addEventListener('change', () => onChange(input.checked));
+    // The LaTeX keeps the focus.
+    element.addEventListener('mousedown', event => event.preventDefault());
+    return { element, show(visible, checked) { element.hidden = !visible; input.checked = checked; text.textContent = label('math-number'); } };
+  }
   let target = null;
   let closing = false;
   // An equation is drawn after the text changes, and the object grows or shrinks then.
@@ -77,6 +100,11 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     const room = target.id === null ? box.height / scale - field.scrollHeight - 4 : 0;
     if (room > 0) field.style.setProperty('padding-top', `${3 + room * ({ center: .5, end: 1 }[style.alignContent] ?? 0)}px`);
     field.style.setProperty('height', `${Math.max(target.below ? 40 : box.height / scale, field.scrollHeight + 4)}px`);
+    if (loneBox.hidden) return;
+    const zoom = Math.max(1, 1 / scale);
+    loneBox.style.setProperty('scale', String(zoom));
+    loneBox.style.setProperty('left', field.style.left);
+    loneBox.style.setProperty('top', `${field.offsetTop + field.offsetHeight + 4}px`);
   }
 
   /** The text on the slide is hidden, and the one being edited takes its place with the same look. */
@@ -139,11 +167,12 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     latexField.select();
   }
   function writeMath() {
-    equation.change(latexField.value, equation.mode);
+    equation.change(latexField.value, equation.mode, equation.numbered);
     showMath();
   }
   function showMath() {
     for (const button of mathModes.children) button.setAttribute('aria-pressed', String(button.dataset.mathMode === equation.mode));
+    numberChoice.show(equation.mode === 'display', equation.numbered);
     placeMath();
     // The mistake is explained here, and what was typed stays in the text.
     const [current, serial] = [equation, ++equation.serial];
@@ -204,23 +233,25 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     observer.disconnect();
     observed = null;
     for (const element of sheet.querySelectorAll('[data-editing]')) element.removeAttribute('data-editing');
-    field.hidden = layer.hidden = rich.bar.hidden = true;
+    field.hidden = layer.hidden = rich.bar.hidden = loneBox.hidden = true;
     endGroup();
     onClose(id, refocus);
     onState();
     closing = false;
   }
 
-  field.addEventListener('input', () => {
-    const { id, item, sign } = target;
-    const value = sign + field.value + sign;
+  field.addEventListener('input', writeField);
+  function writeField() {
+    const { id, item, sign, number } = target;
+    const mark = number?.id && field.value.trim() ? lectureNumberMark({ attrs: { id: number.id, ...(number.shown ? { 'data-number': '' } : {}) } }) : '';
+    const value = sign + field.value + sign + mark;
     // A title in the flow is never empty. In a layout, without text, its area is shown again.
     if (id !== null || value.trim() || target.clears) edit(draft => {
       if (id === null) setLectureTitle(find(draft), value);
       else setLectureTextField(find(draft, id).content, item, value);
     }, { group: `inline:${id ?? 'title'}:${item?.path.join('.') ?? ''}` });
     place();
-  });
+  }
 
   function keydown(event) {
     // Presenting closes the text first. The other keys of the slide and of the editor do not apply while typing.
@@ -240,9 +271,9 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
   const leave = event => {
     if (equation && layer.contains(event.relatedTarget)) { closeMath(true); return; }
     if (event.relatedTarget?.closest?.('[data-keeps-text]')) return;
-    if (![layer, rich.bar, mathBox].some(part => part.contains(event.relatedTarget))) close(false);
+    if (![field, loneBox, layer, rich.bar, mathBox].some(part => part.contains(event.relatedTarget))) close(false);
   };
-  for (const part of [field, rich.host, rich.bar, mathBox]) {
+  for (const part of [field, rich.host, rich.bar, mathBox, loneBox]) {
     if (part !== mathBox) part.addEventListener('keydown', keydown);
     part.addEventListener('focusout', leave);
     for (const type of ['click', 'dblclick', 'pointerdown']) part.addEventListener(type, event => event.stopPropagation());
@@ -288,10 +319,23 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
       target = { id: object.id, cell, item, sign, kind: item.kind, below: !!sign };
       field.setAttribute('aria-label', sign ? 'LaTeX' : label('code'));
       field.classList.add('is-code');
+      if (sign === '$$') {
+        target.number = { id: equation.attrs.id ?? null, shown: Object.hasOwn(equation.attrs, 'data-number') };
+        loneBox.hidden = false;
+        loneNumber.show(true, target.number.shown);
+      }
       show(sign ? equation.children.join('') : item.value);
       return true;
     },
-    place: () => { if (target) place(); },
+    place() { if (target?.rich) rich.renumber(); if (target) place(); },
+    /** Puts a reference in the text that is open. Returns false when it is a text that has none, as a title or the LaTeX. */
+    reference(id, word) {
+      if (!target?.rich) return false;
+      closeMath(true);
+      rich.insertReference(id, word);
+      return true;
+    },
+    get rich() { return !!target?.rich; },
   };
 
   function openRich(id, cell, path, lines, box) {

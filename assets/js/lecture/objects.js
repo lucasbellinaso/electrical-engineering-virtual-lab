@@ -1,29 +1,55 @@
 // Operations on whole objects and slides: copies, order in depth and place on the slide. No DOM here.
 import { nextLectureId } from './editor-state.js';
+import { isLectureReference, lectureEquationsIn, lectureIds } from './numbering.js';
 
 const COPY_STEP = 16;
 const round = value => Math.round(value * 100) / 100 || 0;
 const prefixOf = id => String(id).replace(/-\d+$/, '').slice(0, 60).replace(/-+$/, '');
 
-/** Rewrites the links to places of the lesson. A link without a target becomes its text. */
-function relink(node, targetOf) {
+/** Rewrites the links to places of the lesson. A link without a target becomes its text; a numbered reference stays, and shows it. */
+function relink(node, targetOf, referenceOf) {
   if (typeof node === 'string') return [node];
-  const children = node.children.flatMap(child => relink(child, targetOf));
+  if (isLectureReference(node)) return [{ ...node, attrs: { 'data-ref': referenceOf(node.attrs['data-ref']) } }];
+  const children = node.children.flatMap(child => relink(child, targetOf, referenceOf));
   const { href } = node.attrs;
   if (node.tag !== 'a' || href[0] !== '#') return [{ ...node, children }];
   const target = targetOf(href.slice(1));
   return target ? [{ ...node, attrs: { ...node.attrs, href: `#${target}` }, children }] : children;
 }
 
+/** Gives the equations of a copy ids of their own. Adds each change to `ids`, a map from the old one. `keeps(id)`: it can stay. */
+function renameEquations(lesson, content, ids, keeps = () => false) {
+  for (const { attrs } of lectureEquationsIn(content)) {
+    const next = keeps(attrs.id) ? attrs.id : nextLectureId(lesson, 'eq', ids.values());
+    ids.set(attrs.id, next);
+    attrs.id = next;
+  }
+}
+
+/**
+ * Content that arrives in the lesson, with ids that are of nothing else. What was cut keeps the ids of its equations, and so the
+ * references to them. From another lesson (`foreign`) the same ids are of other things, and its references are left without a target.
+ */
+export function adoptLectureContent(lesson, source, targetOf, { foreign = false } = {}) {
+  const used = new Set(lectureIds(lesson));
+  const ids = new Map();
+  const content = structuredClone(source);
+  renameEquations(lesson, content, ids, id => !foreign && !used.has(id) && ![...ids.values()].includes(id));
+  return relink(content, targetOf, target => {
+    if (foreign && !ids.has(target)) ids.set(target, nextLectureId(lesson, 'ausente', ids.values()));
+    return ids.get(target) ?? target;
+  })[0];
+}
+
 /**
  * Adds a copy of `source` ({ id, content, layout?, area? }) to a slide, after the object `after` or at the end, and returns its id.
- * A copy never covers exactly another object. The source may come from another lesson.
+ * A copy never covers exactly another object. The source may come from another lesson (`foreign`).
  */
-export function addLectureCopy(lesson, slideId, source, after = null) {
+export function addLectureCopy(lesson, slideId, source, after = null, { foreign = false } = {}) {
   const { objects } = lesson.slides.find(slide => slide.id === slideId);
   const id = nextLectureId(lesson, prefixOf(source.id));
   const known = new Set(lesson.slides.flatMap(slide => [slide.id, ...slide.objects.map(object => object.id)]));
-  const [content] = relink(structuredClone(source.content), target => target === source.id ? id : known.has(target) ? target : null);
+  const content = adoptLectureContent(lesson, source.content, target => target === source.id ? id : known.has(target) ? target : null, { foreign });
   const copy = { id, content, ...(source.area === undefined ? {} : { area: source.area }) };
   if (source.layout) {
     copy.layout = { ...source.layout };
@@ -43,15 +69,18 @@ export function addLectureCopy(lesson, slideId, source, after = null) {
 export function duplicateLectureSlide(lesson, id) {
   const index = lesson.slides.findIndex(slide => slide.id === id);
   const copy = structuredClone(lesson.slides[index]);
+  // The section goes on, and the copy of a list of references is ordinary text.
+  delete copy.section;
   const ids = new Map([[id, copy.id = nextLectureId(lesson, 'slide')]]);
   lesson.slides.splice(index + 1, 0, { ...copy, objects: [] });
   const target = lesson.slides[index + 1];
-  for (const object of copy.objects) {
+  for (const { generated, ...object } of copy.objects) {
+    renameEquations(lesson, object.content, ids);
     const next = nextLectureId(lesson, prefixOf(object.id));
     ids.set(object.id, next);
     target.objects.push({ ...object, id: next });
   }
-  for (const object of target.objects) [object.content] = relink(object.content, name => ids.get(name) ?? name);
+  for (const object of target.objects) [object.content] = relink(object.content, name => ids.get(name) ?? name, name => ids.get(name) ?? name);
   return copy.id;
 }
 

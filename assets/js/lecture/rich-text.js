@@ -2,6 +2,7 @@
 // (equation, code or line break), with the marks over it. The nodes of the native format are built from the units, so the
 // same text always gives the same markup, whatever the browser did while typing.
 import { LECTURE_FONT_KEYS, readLectureStyle, writeLectureStyle } from './font.js';
+import { isLectureReference, lectureReference } from './numbering.js';
 import {
   inlineToMarkdown, isLectureInline, isLectureList, isLectureTextBox, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
 } from './text.js';
@@ -22,7 +23,7 @@ export function unitsOfInline(children, marks = []) {
   return children.flatMap(child => {
     // A line break in the HTML source of a paragraph is only a space.
     if (typeof child === 'string') return lectureUnits(child.replace(/\s*[\r\n]\s*/g, ' '), marks);
-    if (child.tag === 'br' || child.tag === 'code') return [{ node: child, marks }];
+    if (child.tag === 'br' || child.tag === 'code' || isLectureReference(child)) return [{ node: child, marks }];
     if (child.tag === 'span') {
       return unitsOfInline(child.children, LECTURE_FONT_KEYS.reduce((list, key) => child.attrs[`data-${key}`] ? withFont(list, key, child.attrs[`data-${key}`]) : list, marks));
     }
@@ -242,6 +243,20 @@ export function insertRichUnits(state, units) {
   return caret(lines.with(start.line, next), { line: start.line, offset: start.offset + units.length });
 }
 
+/** Lines copied from another text. The first one joins the line of the caret, unless that line is empty, and the last one takes what follows. */
+export function insertRichLines(state, added) {
+  const base = isEmpty(state) ? state : deleteRichRange(state);
+  const { lines, start } = base;
+  const line = lines[start.line];
+  if (!line.type) return insertRichUnits(base, added.flatMap(({ units }, index) => index ? [{ node: node('br', []), marks: [] }, ...units] : units));
+  if (added.length === 1 && line.units.length) return insertRichUnits(base, added[0].units);
+  const [head, tail] = [line.units.slice(0, start.offset), line.units.slice(start.offset)];
+  const next = added.map((item, index) => !index && head.length ? { ...line, units: [...head, ...item.units] } : item);
+  const offset = next.at(-1).units.length;
+  next[next.length - 1] = { ...next.at(-1), units: [...next.at(-1).units, ...tail] };
+  return caret(level([...lines.slice(0, start.line), ...next, ...lines.slice(start.line + 1)]), { line: start.line + added.length - 1, offset });
+}
+
 /** Font or size of the chosen text: a value, 'theme' for the one of the theme or null for a mixture. */
 export function richFontAt(state, key, marks = null) {
   const units = marks || isEmpty(state) ? [{ marks: marks ?? richMarksAt(state) }] : selected(state).filter(unit => !isBlank(unit));
@@ -447,7 +462,8 @@ export function closeTypedDollar(state) {
   return insertRichUnits({ ...state, start: { line, offset: offset - 2 } }, [{ text: '$', marks: units[offset - 1].marks, literal: true }]);
 }
 
-const equation = (latex, mode) => ({ tag: 'code', attrs: { 'data-math': mode }, children: latex ? [latex] : [] });
+/** `number`, only for display: { id, shown }. The id stays without the number, so that the references come back with it. */
+const equation = (latex, mode, number) => ({ tag: 'code', attrs: { 'data-math': mode, ...(number?.id && mode === 'display' ? { id: number.id, ...(number.shown ? { 'data-number': '' } : {}) } : {}) }, children: latex ? [latex] : [] });
 /** Puts an equation in the place of the selection, whose text becomes its LaTeX. The caret stays before it. */
 export function insertRichMath(state, mode = 'inline') {
   const units = state.start.line === state.end.line ? selected(state) : [];
@@ -457,10 +473,10 @@ export function insertRichMath(state, mode = 'inline') {
   return caret(next.lines, base.start);
 }
 /** Changes the equation at a point. Without LaTeX, `end` takes it away. */
-export function setRichMath({ lines }, { line, offset }, latex, mode, end = false) {
+export function setRichMath({ lines }, { line, offset }, latex, mode, end = false, number = null) {
   const units = [...lines[line].units];
   if (end && !latex.trim()) units.splice(offset, 1);
-  else units[offset] = { ...units[offset], node: equation(latex, mode) };
+  else units[offset] = { ...units[offset], node: equation(latex, mode, number) };
   return caret(lines.with(line, { ...lines[line], units }), { line, offset: offset + (end && latex.trim() ? 1 : 0) });
 }
 
@@ -477,13 +493,32 @@ export function openRichNode({ lines }, { line, offset }) {
   return { ...next, start: { line, offset: offset + signs }, end: { line, offset: offset + source.length - signs } };
 }
 
+/** Units of a reference after `before`: the text of the line up to it. The word, as "seção", is ordinary text and is not repeated. */
+export function richReference(before, id, word = '', marks = []) {
+  const repeated = word && new RegExp(`${word}\\s*$`, 'iu').test(before);
+  const space = before && !/[\s(\[“"'–—-]$/u.test(before) ? ' ' : '';
+  return [...lectureUnits(`${space}${word && !repeated ? `${word}\u00a0` : ''}`, marks), { node: lectureReference(id), marks }];
+}
+const lineText = units => units.map(unit => unit.node ? '\ufffc' : unit.text).join('');
+/** Puts a reference in the place of the selection. */
+export function insertRichReference(state, id, word, marks = []) {
+  const base = isEmpty(state) ? state : deleteRichRange(state);
+  return insertRichUnits(base, richReference(lineText(base.lines[base.start.line].units.slice(0, base.start.offset)), id, word, marks));
+}
+
 /** Writes at the end of an object, with the marks of its last text. Returns false when it has no text of its own. */
 export function appendLectureText(content, text) {
+  return append(content, (_, marks) => lectureUnits(text, marks));
+}
+export function appendLectureReference(content, id, word) {
+  return append(content, (units, marks) => richReference(lineText(units), id, word, marks));
+}
+function append(content, write) {
   const lines = richLinesOf(content);
   if (!lines) return false;
   const last = lines.at(-1);
   const marks = last.units.at(-1)?.marks.filter(mark => !mark.startsWith(LINK)) ?? [];
-  setRichLines(content, lines.with(-1, { ...last, units: [...last.units, ...lectureUnits(text, marks)] }));
+  setRichLines(content, lines.with(-1, { ...last, units: [...last.units, ...write(last.units, marks)] }));
   return true;
 }
 
@@ -498,9 +533,14 @@ export function richWordAt({ lines }, { line, offset }) {
   return { lines, start: { line, offset: from }, end: { line, offset: to } };
 }
 
-/** Text for the clipboard. Equations and code go with their signs. */
-export const richPlainText = state => {
-  const text = units => units.map(unit => isLectureBreak(unit) ? '\n' : unit.node ? inlineToMarkdown([unit.node]) ?? unit.node.children.join('') : unit.text).join('');
+const plain = ({ tag, attrs: { id: _, 'data-number': __, ...attrs }, children }) => node(tag, children, attrs);
+/** The chosen part of the lines, as lines. */
+export const richSelection = ({ lines, start, end }) => lines.slice(start.line, end.line + 1).map((line, index, all) => ({
+  ...line, units: line.units.slice(index ? 0 : start.offset, index === all.length - 1 ? end.offset : undefined),
+}));
+/** Text for the clipboard. Equations and code go with their signs, and a reference as `show(id)`. */
+export const richPlainText = (state, show = () => '') => {
+  const text = units => units.map(unit => isLectureBreak(unit) ? '\n' : isLectureReference(unit.node) ? show(unit.node.attrs['data-ref']) : unit.node ? inlineToMarkdown([plain(unit.node)]) ?? unit.node.children.join('') : unit.text).join('');
   return state.lines.slice(state.start.line, state.end.line + 1).map((line, index, all) => text(line.units.slice(
     index ? 0 : state.start.offset, index === all.length - 1 ? state.end.offset : undefined))).join('\n');
 };
