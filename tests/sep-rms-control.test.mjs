@@ -88,3 +88,69 @@ test('regulador de velocidade desenhado (queda e atraso da turbina em tf, torque
   const ref = await run([...REGION, ...gov(d.expected)], {tStop: 1.5, method: 'ode45', maxStep: 0.002, relTol: 1e-9, absTol: 1e-11});
   near(r.signals['G.delta'].at(-1), ref.signals['G.delta'].at(-1), 5e-3, 'δ'); near(r.signals['G.Pm'].at(-1) / 1e6, ref.signals['G.Pm'].at(-1) / 1e6, 5e-3, 'Pm');
 });
+
+// ---- revisão da #738: várias regiões, degraus como descontinuidade, atuadores únicos, sinais escalares ----
+const rn = (parts, suf) => parts.map((p) => ({...p, id: p.id + suf, ports: Object.fromEntries(Object.entries(p.ports).map(([k, v]) => [k, typeof v === 'string' && v !== '0' ? v + suf : v]))}));
+const runMany = async (groups, optsOf) => {
+  const parts = groups.flatMap((g) => g.parts), comps = await resolveComponents(model(parts), {}, {loader});
+  const regions = groups.map((g, i) => normalizeRegion({id: 'SEP' + (i + 1), rect: {x: 0, y: 0, w: 800, h: 400}, members: g.members, Sbase: 10e6, representation: 'positive', mode: 'rms', analysis: 'rms-dynamics'}).region);
+  return regions.map((r, i) => solveRegionRms(comps, r, {...optsOf[i], multi: regions.length > 1, otherMembers: regions.filter((o) => o !== r).flatMap((o) => o.members)}));
+};
+const vf0Of = async () => (await run([...REGION, ...avr(1, Vph)])).diagnostics.find((x) => x.code === 'rms-control-init-command').expected;
+const stepDrive = (vf0, t0, after = 2) => [C('ST', 'step', {y: 'vf'}, {t0, before: vf0, after: vf0 * after}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})];
+
+test('duas regiões RMS no mesmo modelo: cada uma lê só os seus controles e as duas rodam, com durações diferentes', async () => {
+  const vf0 = await vf0Of(), A = [...REGION, ...avr(vf0, Vph)];
+  const alone = await run(A, {tStop: 0.1, step: 0.005});
+  assert.ok(alone.ok, JSON.stringify(alone.diagnostics)); assert.equal(alone.time.length, 21);
+  const B = rn(A, '2'), ids = (parts) => parts.filter((p) => ['EQ', 'L', 'G', 'F'].some((m) => p.id.startsWith(m)) && !['F0', 'VM'].includes(p.id)).map((p) => p.id);
+  const mA = ids(A).filter((i) => MEMBERS.includes(i)), mB = mA.map((i) => i + '2');
+  const [ra, rb] = await runMany([{parts: A, members: mA}, {parts: B, members: mB}], [{tStop: 0.1, step: 0.005}, {tStop: 0.2, step: 0.005}]);
+  assert.ok(ra.ok && rb.ok, JSON.stringify([ra.diagnostics, rb.diagnostics]));
+  assert.equal(ra.time.length, 21); assert.equal(rb.time.length, 42);   // 41 pontos da grade + o segundo lado da falta em 0,2 s
+  near(ra.signals['G.Efd'].at(-1), alone.signals['G.Efd'].at(-1), 1e-9);
+  assert.ok(rb.signals['G2.Efd'] && rb.signals['G2.delta']);
+  // controle ligado ao lado errado continua sendo recusado, com motivo
+  const wrong = rn([C('VM', 'voltmeter', {p: 'xa', n: '0', v: 'vt'}), C('VC', 'vcontrolled', {p: 'zz', n: '0', u: 'vt'}, {gain: 1})], '9');
+  const [rw] = await runMany([{parts: [...REGION, ...wrong], members: MEMBERS}], [{tStop: 0.05}]);
+  assert.ok(rw.diagnostics.some((d) => d.severity === 'error'), JSON.stringify(rw.diagnostics));
+});
+
+test('degrau de campo: Vt é contínua na troca (na grade, fora dela e em tStop), nos dois métodos, e Efd muda de lado a lado', async () => {
+  const vf0 = await vf0Of(), t = (r, e, side) => r.time.findIndex((x, k) => Math.abs(x - e) < 1e-12 && r.sides[k] === side);
+  for (const m of [{step: 0.005}, {method: 'ode45', maxStep: 0.005}]) for (const t0 of [0.05, 0.0523, 0.1]) {
+    const r = await run([...REGION, ...stepDrive(vf0, t0)], {tStop: 0.1, ...m});
+    assert.ok(r.ok, JSON.stringify(r.diagnostics));
+    const b = t(r, t0, 'before'), a = t(r, t0, 'after');
+    assert.ok(b >= 0 && a >= 0, `dois lados em ${t0}`);
+    near(r.signals['G.Vt'][a], r.signals['G.Vt'][b], 1e-6 * 13800, 'Vt contínua');
+    near(r.signals['G.Vt'][b], r.signals['G.Vt'][0], 1e-3 * 13800, 'Vt ainda no valor inicial antes do degrau');
+    near(r.signals['G.Efd'][b], r.signals['G.Efd'][0], 1e-6, 'comando antigo à esquerda');
+  }
+  // o degrau em 50 ms e o fim exato em 50 ms não deixam a tensão se mexer
+  const end = await run([...REGION, ...stepDrive(vf0, 0.05)], {tStop: 0.05, step: 0.005}), late = await run([...REGION, ...stepDrive(vf0, 0.0523)], {tStop: 0.05, step: 0.005});
+  near(end.signals['G.Vt'].at(-1), late.signals['G.Vt'].at(-1), 1e-6 * 13800, 'degrau em tStop não adianta o efeito');
+});
+
+test('um atuador de campo e um de torque por máquina: duplicados são recusados em qualquer ordem', async () => {
+  const vf0 = await vf0Of(), one = [C('K1', 'constant', {y: 'k1'}, {value: vf0}), C('A1', 'vcontrolled', {p: 'f1', n: '0', u: 'k1'}, {gain: 1})];
+  const two = [C('K2', 'constant', {y: 'k2'}, {value: vf0}), C('A2', 'vcontrolled', {p: 'f1', n: '0', u: 'k2'}, {gain: 1})];
+  for (const parts of [[...one, ...two], [...two, ...one]]) {
+    const r = await run([...REGION, ...parts], {tStop: 0.05});
+    assert.ok(!r.ok && r.diagnostics.some((d) => d.code === 'rms-control-two-actuators'), JSON.stringify(r.diagnostics));
+  }
+  const tq = (n) => [C('KT' + n, 'constant', {y: 'kt' + n}, {value: 1}), C('T' + n, 'shaft_torque', {p: 'sh', u: 'kt' + n}, {gain: 1})];
+  assert.ok((await run([...REGION, ...tq(1), ...tq(2)])).diagnostics.some((d) => d.code === 'rms-control-two-actuators'));
+  // campo e torque na mesma máquina são válidos: o motivo de recusa, se houver, não é a duplicidade
+  const mixed = await run([...REGION, ...one, ...tq(1)], {tStop: 0.05});
+  assert.ok(!mixed.diagnostics.some((d) => d.code === 'rms-control-two-actuators'), JSON.stringify(mixed.diagnostics));
+});
+
+test('sinais vetoriais em constante e degrau são recusados, nunca truncados', async () => {
+  const vf0 = await vf0Of(), vec = (b) => b.diagnostics.some((d) => d.code === 'rms-control-vector');
+  assert.ok(vec(await run([...REGION, C('K', 'constant', {y: 'vf'}, {value: [vf0, 123]}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})])));
+  for (const p of [{before: [vf0, 1], after: 2 * vf0}, {before: vf0, after: [2 * vf0, 5]}]) {
+    assert.ok(vec(await run([...REGION, C('ST', 'step', {y: 'vf'}, {t0: 0.05, ...p}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})])), JSON.stringify(p));
+  }
+  assert.ok((await run([...REGION, C('K', 'constant', {y: 'vf'}, {value: [vf0]}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})], {tStop: 0.05})).ok);
+});

@@ -25,8 +25,8 @@ está em `AVAILABLE_ANALYSES`.
 
 ## Verificação e limites
 `node --test tests/sep-rms-region.test.mjs`: sem perturbação a RMS fica no ponto do fluxo; falta por tempo com eventos nos dois
-lados e concordância Tustin × ode45 apertado; recusas. Sem chaves de tempo (`tFlip`), sem controladores desenhados (AVR e regulador
-de velocidade via blocos de sinal: etapa seguinte), sem validação contra programa externo.
+lados e concordância Tustin × ode45 apertado; recusas. Sem chaves de tempo (`tFlip`), controladores desenhados fora da região (AVR e regulador de
+velocidade por blocos de sinal) em `docs/SEP-RMS-CONTROL.md`, sem validação contra programa externo.
 
 ## No editor (etapa B)
 A análise `rms-dynamics` (modo Fasorial RMS) está disponível. Propriedades da região: **Método de integração RMS**

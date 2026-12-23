@@ -76,12 +76,17 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   const originalShunt=new Map(buses.map(b=>[b.id,b.shunt]));
   const extraShunts=new Map();
   // Events refer only to original physical branches/buses or machine ids.
-  const eventList=events.map((e,k)=>{
+  // Controllers may declare `breaks`: instants where their output jumps (a step block). They are integration breaks without a network change,
+  // so the jump is not anticipated by the implicit rule or by the last stage of ode45 (the derivative at the end of the interval is the left limit).
+  const breaks=controllers.flatMap(k=>Array.isArray(k?.breaks)?k.breaks:[]).filter(q=>Number.isFinite(q)&&q>0&&q<=tStop).map(time=>({type:'mark',time}));
+  const eventList=[...events,...breaks].map((e,k)=>{
     if(!Number.isFinite(e.time)||e.time<0||e.time>tStop)throw new RangeError('Invalid event time');
     if(e.type==='branch'){
       if(!branchIds.has(e.id)||typeof e.enabled!=='boolean')throw new RangeError('Invalid branch event');
     }else if(e.type==='mechanicalPower'){
       if(!machineIds.has(e.id)||!Number.isFinite(e.value))throw new RangeError('Invalid mechanical power event');
+    }else if(e.type==='mark'){
+      // integration break only
     }else if(e.type==='shunt'){
       if(!physical.has(e.id))throw new RangeError('Invalid shunt event bus');
       complex(e.value,'shunt event');
@@ -91,6 +96,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   const apply=e=>{
     if(e.type==='branch')branches.find(b=>b.id===e.id).enabled=e.enabled;
     else if(e.type==='mechanicalPower')M.find(m=>m.id===e.id).pm=e.value;
+    else if(e.type==='mark'){}
     else{
       extraShunts.set(e.id,complex(e.value,'shunt'));
       const b=buses.find(b=>b.id===e.id);
@@ -201,7 +207,9 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     });
     return [...dyM,...dyC];
   };
-  const rhs=rhsFull;
+  // `leftAt`: the interval being integrated ends at this instant, so derivatives there are left limits (controller jumps belong to the next interval)
+  let leftAt=NaN;
+  const rhs=(t,y)=>rhsFull(t===leftAt?t-Math.max(1,Math.abs(t))*1e-11:t,y);
   const first=state(y0);
   const initialResidual=Math.max(...rhs(0,y0).map(Math.abs),
     ...first.r.buses.filter(b=>physical.has(b.id)).map(b=>c.abs(c.sub(b.voltage,byId.get(b.id).voltage))));
@@ -240,7 +248,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   };
   const record=(time,y,side)=>{
     const {r,gen}=state(y);
-    rhs(time,y); // refreshes the actual mechanical power and field voltage of this state
+    const keep=leftAt;leftAt=side==='before'?time:NaN;rhs(time,y);leftAt=keep; // refreshes the actual mechanical power and field voltage of this state
     gen.forEach((g,i)=>{g.pmMech=M[i].pmNow;if(M[i].dyn)g.efd=M[i].efdNow;});
     samples.push({time,side,buses:r.buses.filter(b=>physical.has(b.id)).map(b=>({id:b.id,voltage:b.voltage})),
       controllers:C.map(k=>({id:k.id,machine:k.m?.id??null,states:y.slice(k.off,k.off+k.n)})),
@@ -258,6 +266,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     const end=eventList[at]?.time??tStop;
     const budget=maxSteps-stats.nsteps-stats.nfailed;
     if(budget<1)throw new Error('RMS step budget exhausted');
+    leftAt=end;
     if(method==='trapezoidal'){
       y=trapezoid(t,end,y,(tt,yy,last)=>record(tt,yy,last&&eventList[at]?.time===end?'before':'normal'));
       t=end;continue;

@@ -22,6 +22,11 @@ ficam no ganho CC e as entradas dos integradores têm de ser nulas (referência 
 roda e o diagnóstico traz os valores (`rms-control-init-command`: o que o atuador entrega e o que é exigido; `rms-control-reference`).
 Cada atuador precisa de um integrador, ou nenhum (então a constante do desenho tem de dar o valor exigido).
 
+Cada máquina aceita um só atuador de campo e um só de torque (`rms-control-two-actuators`): dois na mesma máquina dariam resultado dependente da ordem.
+Constantes e degraus são escalares finitos (`rms-control-vector` para vetores). O degrau é uma descontinuidade: o motor para no instante `t0` (dois lados
+na saída) e integra até a esquerda dele com o comando antigo, então o Tustin não antecipa o efeito do degrau.
+Com várias regiões RMS no modelo, cada região lê só os grupos de sinal cujos sensores e atuadores tocam as suas máquinas.
+
 ## Recusas, com o motivo
 Fora da região só entram sensores, atuadores e os blocos acima. Qualquer outro componente é recusado: circuito elétrico (vai para dentro da
 região), PWM e formas de onda (não existem em fasores) e blocos sem modelo ainda (`rms-control-unsupported`, com o tipo). Também são recusados sensor

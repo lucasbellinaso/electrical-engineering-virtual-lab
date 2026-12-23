@@ -71,6 +71,6 @@ instante); blocos amostrados e laços algébricos entre controlador e rede ainda
 (erro de δ < 1e-4 com h=1 ms; razão ≥ 8 ao quadruplicar o passo, ordem 2). Equilíbrio sem perturbação, abertura de linha com aceleração de rotor
 isolado analítica, eventos no instante exato, convergência por refinamento de passo, carga Z inicializada e erros.
 Refinamento compara δ (1e-6 rad) e Δω (1e-7 pu); casos analíticos usam 1e-8.
-Sem AVR, governador, dinâmica de fluxo, motores, modelos GD, saturação, PLL, controle por blocos
+Controladores (AVR, governador, `custom`, `system`) e `Tdo` estão na seção "Controladores". Sem PSS dedicado, dinâmica de fluxo adicional, motores, modelos GD, saturação, PLL, controle por blocos
 ou integração multitaxa com FastSim. Sem validação externa de estabilidade; montagem e fatoração densas
 em cada avaliação precisam de benchmark/caching antes de grandes redes.
