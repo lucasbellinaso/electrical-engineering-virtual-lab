@@ -72,3 +72,12 @@ test('falta trifásica abc e abcg dão a mesma curva (sequência positiva), nos 
     assert.ok(Math.max(...during) < 0.9 * g.signals['G.Vt'][0]);
   }
 });
+
+test('ramais de uma ou duas fases: a RMS (sequência positiva) recusa com o motivo, sem rodar', async () => {
+  for (const phases of ['AB', 'B']) {
+    const lateral = C('LT', 'line', {...Object.fromEntries([...phases].map((k) => [k.toLowerCase(), 'x' + k.toLowerCase()])), ...Object.fromEntries([...phases].map((k) => [k.toLowerCase() + '2', 'y' + k.toLowerCase()]))}, {lineModel: 'series', len: 1, R1: 0.1, L1: 1.2e-3, R0: 0.3, L0: 3e-3, phases, grounding: 'solid'});
+    const parts = [GRID, LINE, GEN, lateral], r = await run(parts, {tStop: 0.1});
+    assert.equal(r.ok, false); assert.deepEqual(r.time, []);
+    assert.ok(r.diagnostics.some((d) => d.code === 'flow-lateral' && d.severity === 'error'), phases + ' ' + JSON.stringify(r.diagnostics));
+  }
+});
