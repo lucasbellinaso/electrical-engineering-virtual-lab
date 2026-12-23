@@ -215,6 +215,10 @@
       "grounding1": {
         "text": "Neutral of each star side: `grounding1`/`grounding2`/`grounding3` = pin (accessible neutral, default), grounded (Yg, tied to ground, no pin) or ungrounded (isolated Y, no pin).",
         "example": "grounding1=solid"
+      },
+      "inputMode": {
+        "text": "Model input: `inputMode` = electrical (default: ratio, R, L, lm, rpar typed in) or plate (SEP, two windings): `Snom`, `Vn1`, `Vn2` (line voltages), `zpct`, `xr`, `i0pct`, `p0pct` and `fn` generate n, R, L, lm and rpar when edited, and are stored in the electrical fields.",
+        "example": "inputMode=plate, Snom=10e6, Vn1=69000, Vn2=13800, zpct=8"
       }
     },
     "notes": [

@@ -11,10 +11,14 @@ import {regionMessage} from '../region-messages.js?v=1.1.183';
 const langOf = () => globalThis.document?.documentElement?.lang || 'pt-BR';
 /** Perfil de portas de uma região: representação `single` (unifilar) -> `uni`; qualquer outra, ou fora de região, `conv`. */
 /** Perfil de portas dos componentes que nascem na região: o Desenho dela (`uni` por padrão). */
+/** Parâmetros com que um tipo nasce na inserção quando diferem do padrão, que é o dos desenhos já salvos: a linha tem a referência de terra interna, sem pino nem desenho de aterramento. */
+export const INSERT_DEFAULTS = {line: {grounding: 'solid'}};
 export const viewForRegion = (region) => (region ? (region.drawing ?? 'uni') : 'conv');
 export const isRegion = (c) => c?.type === SEP_REGION_TYPE;
 /** O banco trifásico que a paleta insere no lugar do elemento monofásico numa região unifilar. */
 export const BANK_OF = Object.freeze({resistor: 'resistor3ph', inductor: 'inductor3ph', capacitor: 'capacitor3ph'});
+/** Parâmetros de um tipo inserido no perfil unifilar: a chave só tem as portas agrupadas com três polos ou mais. */
+export const uniParams = (type) => (type === 'switch' || type === 'switch_nc' ? {view: 'uni', poles: '3'} : {view: 'uni'});
 
 export function createRegionTools(doc, stack) {
   const regions = () => regionsOfState(doc.state).regions;
@@ -60,14 +64,20 @@ export function createRegionTools(doc, stack) {
   }
   /**
    * Parâmetros de inserção do tipo `type` (já o de `insertTypeFor`) em `point`: um item exclusivo da região nasce no perfil de portas dela (unifilar ou por fase), igual ao da prévia;
-   * um item compartilhado com perfil unifilar (transformador, fontes, máquinas, bancos) nasce `uni` dentro de uma região unifilar e fica como estava (sem `view`) nos demais contextos.
+   * um item compartilhado com perfil unifilar (transformador, fontes, máquinas, bancos) nasce `uni` dentro de uma região unifilar e fica como estava (sem `view`) nos demais contextos. Soma os `INSERT_DEFAULTS` do tipo.
    */
-  function insertParams(type, point) {
+  function insertParams(type, point, preset = null) {
     if (!hasUniProfile(type)) return {};
     const region = targetRegion(point);
     if (!region) return {};
     const view = viewForRegion(region);
-    return exclusive(type) || view === 'uni' ? {view} : {};
+    // `preset` (a SEP library item that starts a shared type with its own form, e.g. the SEP transformer with `inputMode = plate`) only applies inside a unifilar region
+    return view === 'uni' ? {...uniParams(type), ...INSERT_DEFAULTS[type], ...preset} : exclusive(type) ? {view, ...INSERT_DEFAULTS[type]} : {};
+  }
+  /** Item de biblioteca com `preset` (Transformador de SEP) solto onde o preset não se aplica (fora de região ou em região de desenho convencional): recusado em vez de virar, em silêncio, o componente comum. */
+  function assertPreset(type, preset, params) {
+    if (!preset || Object.keys(preset).every((k) => params?.[k] !== undefined)) return;
+    throw new EditorError('needs-region', regionMessage({code: 'needs-region'}, langOf()), {type, insertion: true});
   }
   /** Item exclusivo (barra, linha, falta, rede equivalente) que não ficou em região alguma: lança `EditorError` e a inserção é desfeita. */
   function assertInserted(type, assigned) {
@@ -116,5 +126,5 @@ export function createRegionTools(doc, stack) {
     const to = plan.to ? regions().find((r) => r.id === plan.to) : null;
     return applyTransfer({doc, stack, registry}, plan.ids, viewForRegion(to), {choices, extra: (s) => applyDrop(s, plan)});
   }
-  return {regions, withMembers, assertNoNesting, assignOnInsert, insertParams, assertInserted, applyResize, dropPlan, applyDrop, applyDropWithProfile, insertTypeFor};
+  return {regions, withMembers, assertNoNesting, assignOnInsert, insertParams, assertInserted, assertPreset, applyResize, dropPlan, applyDrop, applyDropWithProfile, insertTypeFor};
 }

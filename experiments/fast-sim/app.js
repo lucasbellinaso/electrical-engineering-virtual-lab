@@ -16,8 +16,9 @@ import {hasUniProfile} from '../../assets/js/editor/port-profile.js?v=1.1.183';
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
-import {sepLibrary, compatibility, compatibleVariants, contextualSymbol, SEP_REGION_TYPE} from '../../assets/js/editor/regions.js?v=1.1.183';
-import {viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
+import {sepLibrary, compatibility, compatibleVariants, contextualSymbol, SEP_REGION_TYPE, setSepProfileProvider} from '../../assets/js/editor/regions.js?v=1.1.183';
+import {sepProfileProviderFor} from '../../assets/js/editor/sep-profile.js?v=1.1.183';
+import {INSERT_DEFAULTS, uniParams, viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
@@ -163,6 +164,7 @@ const whileLoading = (fn) => { loading++; try { return fn(); } finally { loading
 /** True, with the reason said, when the open model is protected: for the changes that do not go through the command stack. */
 function refuseLocked() { if (!lock) return false; say(tr('lock.refusedLong')); lockBar?.flash(); return true; }
 let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, textConfirm = null, evlmDoc = null, evlmGenerated = false, path = [], symbolView = false, symbolMode = null, activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+setSepProfileProvider(sepProfileProviderFor(() => model.submodels));   // D5: o perfil SEP que um componente personalizado declara (e que as peças sustentam) vale na região
 
 /** Everything a run left in the page: results, workspace rows, figures, stats. The model and its inputs are not touched. */
 let simStale = false;
@@ -255,7 +257,7 @@ const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.'
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
 /** Miniatura do item; `region` (a Região SEP ativa) dá a ela o símbolo do contexto, o mesmo que o componente terá no Canvas. */
 function previewSvg(name, region = null, reg = registry) {
-  const d = reg.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...(region && hasUniProfile(name) && (compatibility(name, null).reason === 'needs-region' || viewForRegion(region) === 'uni') ? {view: viewForRegion(region)} : {}), ...pv?.params}}, region ? {region} : undefined);
+  const d = reg.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...INSERT_DEFAULTS[name], ...(region && hasUniProfile(name) && (compatibility(name, null).reason === 'needs-region' || viewForRegion(region) === 'uni') ? (viewForRegion(region) === 'uni' ? uniParams(name) : {view: 'conv'}) : {}), ...pv?.params}}, region ? {region} : undefined);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), m = 6;
   svg.setAttribute('viewBox', `${out.bbox.x - m} ${out.bbox.y - m} ${out.bbox.w + 2 * m} ${out.bbox.h + 2 * m}`);
   svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false'); svg.append(out.node);
@@ -266,6 +268,8 @@ const CAT_KEY = 'eevl-fast-sim-categories';
 let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
 const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
 const {applyCats, filterPalette, toggleAllCats, groups: paletteGroups} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches, groups: {store, key: 'eevl-fast-sim-hidden-groups'}});
+/** "Conversores": starts as an identified three-phase bundle (Agrupar fases A, B, C); the Type menu of the inspector swaps it for Separar. */
+const CONVERTER_PRESET = Object.freeze({n: 3, as: 'bundle', conductors: 'ABC'});
 function addCategory(box, id, title, items) {
   const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'fs-grid-' + id});
   const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'fs-cat-' + id});
@@ -274,17 +278,19 @@ function addCategory(box, id, title, items) {
   h.append(b); sec.append(h, grid);
   let lastGroup = null;
   if (id === 'sep') grid.append(el('p', {class: 'fs-sep-ctx', id: 'sep-context', role: 'status'}, sepContextText()), el('p', {class: 'fs-sep-ctx fs-sep-note'}, tr('sep.note')));
-  for (const {name, label, special, group, groupLabel, disabled, reason} of items) {
+  for (const {name, label, special, group, groupLabel, disabled, reason, preset, sepId} of items) {
     if (group && group !== lastGroup) { lastGroup = group; grid.append(el('h4', {class: 'fs-sub', 'data-group': group}, groupLabel)); }
     const p = el('button', {type: 'button', class: 'ce-pal', 'data-type': name ?? '', 'aria-pressed': String(activeType === name)});
     if (group) p.setAttribute('data-sep-item', '1');
+    if (sepId === 'converters') p.dataset.sepId = sepId;
+    if (preset) p.dataset.preset = JSON.stringify(preset);
     if (disabled) setPalOff(p, reason ?? '');
     try { if (name) p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name, activeRegionObj())); } catch (e) { console.warn('preview', name, e); }
     p.append(el('span', {}, label));
     const tip = special === 'probe' ? tr('palette.probeTip') : tr('tip.' + name);
     if (!disabled && name && tip !== 'tip.' + name) p.title = tip;
     if (special === 'probe') { p.setAttribute('aria-pressed', String(probeArmed)); p.addEventListener('click', () => { armProbeTool(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); }); grid.append(p); continue; }
-    p.addEventListener('click', () => { if (p.getAttribute('aria-disabled') === 'true') { say(p.dataset.reasonText ?? ''); return; } const armed = p.dataset.armType || name; activeType = armed; view.setTool('insert', {type: armed, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
+    p.addEventListener('click', () => { if (p.getAttribute('aria-disabled') === 'true') { say(p.dataset.reasonText ?? ''); return; } const armed = p.dataset.armType || name; if (p.dataset.sepId === 'converters') pendingModel = {type: armed, params: CONVERTER_PRESET, converter: true}; else if (pendingModel?.converter) pendingModel = null; activeType = armed; view.setTool('insert', {type: armed, keep: !mobile?.isPhone(), preset: p.dataset.preset ? JSON.parse(p.dataset.preset) : null}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
     grid.append(p);
   }
   box.append(sec);
@@ -304,7 +310,7 @@ function sepItems() {
   const out = [];
   for (const {group, items} of sepLibrary(region, {known})) for (const it of items) {
     const type = it.variants?.[0] ?? it.ref;
-    out.push({name: it.ref ? type : null, label: tr('sep.item.' + it.id), group, groupLabel: tr('sep.group.' + group),
+    out.push({name: it.ref ? type : null, preset: it.preset ?? null, sepId: it.id, label: tr('sep.item.' + it.id), group, groupLabel: tr('sep.group.' + group),
       disabled: !it.enabled, reason: it.enabled ? '' : reasonText(it.reason)});
   }
   return out;
@@ -333,7 +339,7 @@ function applyPaletteContext(region = activeRegionObj()) {
   // as miniaturas dos itens com símbolo contextual passam a mostrar o símbolo do contexto atual (unifilar dentro de uma região)
   for (const b of document.querySelectorAll('.ce-pal[data-type]')) {
     const type = b.dataset.type, svg = b.querySelector('svg'), shown = b.dataset.armType || type;
-    if (!type || type === PROBE_ITEM || !svg || !registry.hasType(shown) || (contextualSymbol(shown, {id: 'probe'}).context !== 'unifilar' && (b.dataset.thumb ?? type) === shown)) continue;
+    if (!type || type === PROBE_ITEM || !svg || !registry.hasType(shown) || (contextualSymbol(shown, {id: 'probe'}).context !== 'unifilar' && !hasUniProfile(shown) && (b.dataset.thumb ?? type) === shown)) continue;
     try { svg.replaceWith(previewSvg(shown, region)); b.dataset.thumb = shown; } catch (e) { console.warn('preview', shown, e); }
   }
   syncLibraryButtons(region);
@@ -2241,7 +2247,7 @@ async function boot() {
     getRelease: () => (lock || path.length ? null : {simulation: model.simulation?.open === true, setSimulation: (on) => { const {open, ...rest} = model.simulation; model.simulation = on ? {...rest, open: true} : rest; }})});
   subPanel = createSubmodelPanel({host: $('#pane-model'), tr, getSubs: () => model.submodels, getPath: () => path, getContext: ctxModel, getDiagram: () => (symbolView ? ctxModel().diagram ?? null : doc.toJSON()),
     getSymbol: () => (symbolView ? doc.state.meta.symbol : null), setExternal: (patch) => { if (symbolView) symbolMode.change(patch, 'sym.frameUndo'); else projectTabs.markDirty(); },
-    actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, toLibrary: addToLibrary, users: (k) => submodelUsers(model, k)}, isLocked: () => !!lock});
+    actions: {sepChanged: () => { projectTabs.markDirty(); applyPaletteContext(); }, create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, toLibrary: addToLibrary, users: (k) => submodelUsers(model, k)}, isLocked: () => !!lock});
   symbolMode = createSymbolMode({view, doc, stack, tr, active: () => symbolView, locked: () => !!lock, key: () => path.at(-1), sub: ctxModel});
   stack.subscribe(keepSymbolOnly);
   lockBar = createLockBar({host: $('#lock-bar'), tr, onCopy: copyLocked, onRestore: restoreLocked, onUnlock: toggleOwnLock});

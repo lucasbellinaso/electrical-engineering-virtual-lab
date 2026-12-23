@@ -296,26 +296,28 @@ export function nextActiveRegion(regions, current, event) {
 export const SEP_GROUPS = Object.freeze(['region', 'buses', 'generation', 'lines', 'transformers', 'loads', 'switching', 'measurement']);
 const ALL = Object.freeze(['transient', 'steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']);
 const freezeAll = (o) => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze([...v])])));
-const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', analyses: o.analyses ?? ALL, symbol: o.symbol ?? null,
+const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', ...(o.preset ? {preset: Object.freeze({...o.preset})} : {}), analyses: o.analyses ?? ALL, symbol: o.symbol ?? null,
   ...(o.representations ? {representations: Object.freeze([...o.representations])} : {}), ...(o.variantRepresentations ? {variantRepresentations: freezeAll(o.variantRepresentations)} : {}),
   ...(o.variants ? {variants: freezeAll(o.variants)} : {}), ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {}), ...(o.variantLoadModels ? {variantLoadModels: freezeAll(o.variantLoadModels)} : {})});
 export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
   item('bus', 'buses', 'busbar', {scope: 'region'}),
-  // Conversores (plano 6.4, decisão de 22/12/2026): UM botão com seletor de tipo no inspetor; interface de fronteira, acessível dentro e fora da região (`scope: 'boundary'`). Sem componente ainda: aparece desabilitado como futuro
-  item('converters', 'buses', null, {scope: 'boundary'}),
+  // Conversores (plano 6.4, decisão de 22/12/2026): UM botão com seletor de tipo no inspetor; interface de fronteira, acessível dentro e fora da região (`scope: 'boundary'`). Tipos validados: Agrupar e Separar (mux/demux com condutores ABC); os demais entram quando forem validados
+  item('converters', 'buses', 'mux', {scope: 'boundary', variants: {mux: ALL, demux: ALL}}),
   item('equivalent_grid', 'buses', 'equivalent_grid', {scope: 'region'}),
   item('vsine', 'generation', 'vsine', {symbol: 'source', variants: Object.fromEntries(['vsine', 'vsine2p', 'vsine3p', 'vsinec', 'vsine2pc', 'vsine3pc'].map((t) => [t, ALL]))}),
   item('induction_motor', 'generation', 'induction_motor', {symbol: 'machine'}),
   item('pmsm', 'generation', 'pmsm', {symbol: 'machine', variants: {pmsm: ALL, wfsm: ALL}}),
   item('line', 'lines', 'line', {scope: 'region'}),
   item('transformer3ph', 'transformers', 'transformer3ph', {symbol: 'transformer'}),
+  // Transformador de SEP (decisão de 22/12/2026): o mesmo `transformer3ph` por baixo, mas nasce no perfil unifilar com os dados de placa (`inputMode = plate`) e menos campos que o comum; só dentro de uma região
+  item('sep_transformer', 'transformers', 'transformer3ph', {scope: 'region', symbol: 'transformer', preset: {inputMode: 'plate'}}),
   item('resistor', 'loads', 'resistor', {}),
   item('inductor', 'loads', 'inductor', {}),
   item('capacitor', 'loads', 'capacitor', {}),
   // PR 589: um só componente de potência constante com seletor de tipo (CC, CA monofásica, CA trifásica). O CC não entra em fluxo CA.
   item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: ALL, cpl_ac3: ALL}}),
-  item('switch', 'switching', 'switch', {variants: Object.fromEntries(['switch', 'switch_nc', 'switch_spdt'].map((t) => [t, ['transient', 'steady-state', 'short-circuit']]))}),
+  item('switch', 'switching', 'switch', {variants: {switch: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_nc: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_spdt: ['transient', 'steady-state']}}),
   item('fault', 'switching', 'fault', {scope: 'region', analyses: ['transient', 'short-circuit']}),
   item('voltmeter', 'measurement', 'voltmeter', {}),
   item('ammeter', 'measurement', 'ammeter', {}),
@@ -353,7 +355,7 @@ export const SEP_NEUTRAL = Object.freeze({
   annotation: ['label', 'drawing', 'note', 'port', 'ground', 'vgnd', 'probe'],
   signal: ['constant', 'step', 'sine', 'ramp', 'carrier', 'pulse', 'points', 'random', 'gain', 'sum', 'product', 'saturation', 'tdelay', 'dynamic_saturation',
     'rate_limiter', 'deadzone', 'backlash', 'rms_mean', 'power_split', 'harmonic_meter', 'pll', 'abc2ab', 'ab2abc', 'abc2dq', 'dq2abc', 'ab2dq', 'dq2ab', 'tf', 'ss',
-    'integrator', 'zoh', 'sampler', 'delay', 'delayn', 'circbuf', 'quantizer', 'compare', 'not', 'latch', 'deadtime', 'pwm', 'mux', 'demux', 'selector', 'logic',
+    'integrator', 'zoh', 'sampler', 'delay', 'delayn', 'circbuf', 'quantizer', 'compare', 'not', 'latch', 'deadtime', 'pwm', 'selector', 'logic',
     'minmax', 'expression', 'mathfn', 'divide', 'unwrap', 'lut', 'sigswitch', 'script', 'simple_c', 'nlss', 'from_file', 'to_file', 'real2complex', 'complex2real',
     'abs_angle', 'absval', 'datatype', 'relay'],
   mechanical: ['mech_ground', 'inertia', 'bearing', 'friction', 'shaft_torque', 'torque_meter', 'gearbox', 'torque_source', 'speed_meter', 'speed_sensor', 'torque_sensor'],
@@ -371,6 +373,12 @@ const NEUTRAL_TYPES = new Set(Object.values(SEP_NEUTRAL).flat());
  */
 export const SEP_TRANSIENT_ONLY = Object.freeze(['diode', 'igbt', 'mosfet', 'thyristor', 'diode_curve', 'vcontrolled', 'icontrolled', 'opamp', 'transformer', 'transformer3', 'transformer4', 'transformer5', 'transformer6',
   'vdc', 'idc', 'nl_resistor', 'sat_inductor', 'nl_capacitor', 'cinductor', 'dc_machine', 'pwm', 'carrier', 'deadtime']);
+/**
+ * Perfil SEP declarado por um componente personalizado (`sub.*`): quem o chama (a página) registra uma função `(type) => {analyses, representations} | null` que devolve só os perfis JÁ CONFERIDOS
+ * (`editor/sep-profile.js`). Sem função registrada ou sem perfil, o tipo continua sem declaração (D5).
+ */
+let sepProfileProvider = () => null;
+export const setSepProfileProvider = (fn) => { sepProfileProvider = typeof fn === 'function' ? fn : () => null; };
 /** Como um tipo é tratado pela região: `catalog` (em `SEP_COMPAT`), `neutral` (em `SEP_NEUTRAL`) ou `unclassified` (componente novo, de biblioteca ou personalizado: não verificado). */
 export function classifyType(type, catalog = SEP_CATALOG) {
   if (catalogItemForType(type, catalog)) return 'catalog';
@@ -385,8 +393,16 @@ export function compatibility(type, region, catalog = SEP_CATALOG) {
   if (type === SEP_REGION_TYPE && region) return {ok: false, reason: 'no-nesting'};
   const it = catalogItemForType(type, catalog);
   if (!it && region && SEP_TRANSIENT_ONLY.includes(type) && region.analysis !== 'transient') return {ok: false, reason: 'analysis-incompatible'};
-  // D5 (docs/COMPONENTES-PERSONALIZADOS.md, 3.6): sem declaração SEP (nem no catálogo nem entre os auxiliares permitidos), o componente não entra na região, em nenhuma análise; fora dela nada muda
-  if (!it) return region && classifyType(type, catalog) === 'unclassified' ? {ok: false, reason: 'no-sep-profile'} : {ok: true};
+  // D5 (docs/SEP-REGION-CANVAS.md, "Perfil SEP declarado"): sem declaração SEP (nem no catálogo nem entre os auxiliares permitidos), o componente não entra na região, em nenhuma análise; fora dela nada muda
+  if (!it) {
+    if (!region || classifyType(type, catalog) !== 'unclassified') return {ok: true};
+    const profile = sepProfileProvider(type);   // componente personalizado com perfil SEP declarado e conferido: vale para as análises e representações declaradas
+    if (!profile) return {ok: false, reason: 'no-sep-profile'};
+    if (!profile.analyses.includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
+    if (!profile.representations.includes(region.representation)) return {ok: false, reason: 'representation-incompatible'};
+    // o par declarado e conferido (as listas se cruzam, mas nem todo cruzamento é uma região válida, como curto-circuito em sequência positiva)
+    return !profile.pairs || profile.pairs.includes(`${region.analysis}/${region.representation}`) ? {ok: true} : {ok: false, reason: 'representation-incompatible'};
+  }
   if (it.scope === 'region' && !region) return {ok: false, reason: 'needs-region'};
   if (region && !analysesOf(it, type).includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
   const reps = region && representationsOf(it, type);
@@ -426,9 +442,10 @@ export function sepLibrary(region, {catalog = SEP_CATALOG, known = null} = {}) {
   const shown = new Set(SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids));
   return SEP_LIBRARY_LAYOUT.map(({group}) => ({group, items: catalog.filter((i) => i.group === group && shown.has(i.id)).map((i) => {
     if (i.ref === null || (known && !known.has(i.ref))) return {id: i.id, ref: null, enabled: false, reason: 'not-implemented'};
+    if (i.preset && !region) return {id: i.id, ref: i.ref, preset: i.preset, enabled: false, reason: 'needs-region'};
     if (i.ref === SEP_REGION_TYPE) return region ? {id: i.id, ref: i.ref, enabled: false, reason: 'no-nesting'} : {id: i.id, ref: i.ref, enabled: true};
     const ok = itemTypes(i).filter((t) => compatibility(t, region, catalog).ok);
-    if (ok.length) return {id: i.id, ref: i.ref, enabled: true, ...(i.variants ? {variants: ok} : {})};
+    if (ok.length) return {id: i.id, ref: i.ref, enabled: true, ...(i.preset ? {preset: i.preset} : {}), ...(i.variants ? {variants: ok} : {})};
     return {id: i.id, ref: i.ref, enabled: false, reason: compatibility(i.ref, region, catalog).reason};
   })}));
 }

@@ -7,6 +7,7 @@ import {rectsIntersect} from './view/geometry.js?v=1.1.183';
 const DRAWN = Object.freeze({
   line: [['a', 'P'], ['a2', 'Q']], resistor3ph: [['a', 'P'], ['a2', 'Q']], inductor3ph: [['a', 'P'], ['a2', 'Q']], capacitor3ph: [['a', 'P'], ['a2', 'Q']],
   transformer3ph: [['A', 'H'], ['a', 'X'], ['t1', 'T']], fault: [['a', 'F']],
+  switch: [['p', 'P'], ['n', 'Q']], switch_nc: [['p', 'P'], ['n', 'Q']],
 });
 const drawnPins = (type, side) => (DRAWN[type] ?? [['a', 'S']])[side] ?? [];
 
@@ -73,7 +74,7 @@ export function flowTables(region, result, {report = null, names = new Map()} = 
     : {id: b.id, name: name(b.id), live: false, V: '—', pu: '—', angle: '—'}));
   const terminals = result.elements.filter((e) => e.live).flatMap((e) => e.terminals.map((t) => {
     const out = e.kind === 'source' ? -1 : 1, texts = (v) => ({...powerValues({P: out * v.P, Q: out * v.Q}, u.power, S), I: v.I === null ? '' : digits(v.I, 4)}), rows = perPhase(region, t)?.map(([phase, v]) => ({phase, ...texts(v)}));
-    return {element: e.id, kind: e.kind, bus: name(t.bus), ...texts(t), ...(rows ? {rows} : {})};
+    return {element: e.id, kind: e.kind, ...(e.closed ? {state: e.closed.every(Boolean) ? 'closed' : e.closed.some(Boolean) ? 'partial' : 'open'} : {}), ...(e.machine ? {machine: e.machine.slip === undefined ? ['angle', formatFlowAngle(e.machine.angle)] : ['slip', `${digits(100 * e.machine.slip, 3)} %`]} : {}), bus: name(t.bus), ...texts(t), ...(rows ? {rows} : {})};
   }));
   const totals = result.totals && Object.fromEntries(Object.entries(result.totals).map(([k, v]) => [k, powerValues(v, u.power, S)]));
   return {buses, terminals, totals, byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A'}, ...(result.levels ? faultTables(region, result, name) : {})};
@@ -143,7 +144,7 @@ export function flowLabelPlan(region, result, {state, registry, report = null, n
     if (p) put('bus', b.id, text, around(p.position, outward(p)));
   }
   if (show.branches) for (const e of result.elements) {
-    if (!e.live) continue;
+    if (!e.live || e.closed?.every((x) => !x)) continue;   // a chave aberta não tem potência para mostrar
     e.terminals.forEach((t, side) => {
       const p = portOf(comps.get(e.id), registry, side);
       if (!p) return;

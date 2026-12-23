@@ -148,6 +148,10 @@
       "Rc": {
         "text": "Resistência de perdas no ferro por fase, em paralelo com o ramo de magnetização (tensão do entreferro). 0 = sem perdas no ferro. Com Rc > 0 o simulador grava também `<id>.Pfe`. É constante: não depende da frequência nem do fluxo.",
         "example": "600"
+      },
+      "flowPm": {
+        "text": "«Potência no eixo no fluxo»: potência mecânica entregue à carga do eixo, em W, já fora o atrito B; negativa = gerador. Vale no fluxo de potência e no curto-circuito da Região SEP, que não leem o circuito mecânico; a simulação temporal não a usa.",
+        "example": "3000"
       }
     },
     "notes": [

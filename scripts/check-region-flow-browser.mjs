@@ -37,6 +37,24 @@ const FAULTED = (() => {
   const t4 = portsAt('BB3').find((p) => p.id === 'T4').position; d.wires.at(-1).vertices = [{x: t4.x, y: 290}, {x: f.x - 20, y: 290}, {x: f.x - 20, y: f.y}];
   return JSON.stringify(m);
 })();
+// the capacitor bank behind a three-pole switch with a constant command
+const SWITCHED = (() => {
+  const m = JSON.parse(MODEL), d = m.diagram, p = portsAt('C1').find((q) => q.id === 'P').position, sw = comp('SW1', 'switch', p.x - 80, p.y - 20, uni({poles: '3'})), at = (id) => portsOf(reg, sw).find((q) => q.id === id).position, k = comp('CMD', 'constant', 0, 0, {value: '1'});
+  const y = portsOf(reg, k).find((q) => q.id === 'y').position; k.position = {x: at('g').x - y.x - 40, y: at('g').y - y.y - 30}; const from = {x: at('g').x - 40, y: at('g').y - 30};
+  d.components.push(sw, k); const region = d.components.find((c) => c.type === 'sep_region'), t3 = portsAt('BB3').find((q) => q.id === 'T3').position, w = d.wires.find((q) => q.to.componentId === 'C1');
+  Object.assign(region.params, {members: JSON.stringify([...JSON.parse(region.params.members), 'SW1', 'CMD']), show_flow: true});
+  Object.assign(w, {to: {componentId: 'SW1', portId: 'P'}, vertices: [{x: t3.x, y: at('P').y}]});
+  d.wires.push({id: 'W9', from: {componentId: 'SW1', portId: 'Q'}, to: {componentId: 'C1', portId: 'P'}, vertices: []}, {id: 'W10', from: {componentId: 'CMD', portId: 'y'}, to: {componentId: 'SW1', portId: 'g'}, vertices: [{x: at('g').x, y: from.y}]});
+  return JSON.stringify(m);
+})();
+// a synchronous generator in the place of the capacitor bank, with the drawn fault
+const GENERATOR = (() => {
+  const m = JSON.parse(FAULTED), d = m.diagram, k = d.components.findIndex((c) => c.id === 'C1'), region = d.components.find((c) => c.type === 'sep_region');
+  const g = comp('GS1', 'wfsm', 930, 330, uni({Rs: 0.2, Ls: 0.15, Maf: 0.2, Rf: 0.5, Lf: 0.5, p: 2, flowPm: -2e6, flowIf: 180})), w = d.wires.find((q) => q.to.componentId === 'C1'), t3 = portsAt('BB3').find((q) => q.id === 'T3').position;
+  d.components[k] = g; region.params.members = JSON.stringify(JSON.parse(region.params.members).map((id) => (id === 'C1' ? 'GS1' : id)));
+  Object.assign(w, {to: {componentId: 'GS1', portId: 'S'}, vertices: [{x: t3.x, y: portsOf(reg, g).find((q) => q.id === 'S').position.y}]});
+  return JSON.stringify(m);
+})();
 try {
   await size(1700, 950);
   await page.navigate('/experiments/fast-sim/index.html?clear=1&test=1');
@@ -119,6 +137,18 @@ try {
   const currents = await rows('sep-flow-faults'); assert.deepEqual(currents.map((r) => r.at(-3)), ['a', 'b', 'c', 'Terra']); assert.equal(currents[1].at(-2), '0'); assert.equal(currents[0].at(-2), currents[3].at(-2));
   assert.ok(Number(currents[0].at(-2)) > 0.5, JSON.stringify(currents)); assert.match((await labels()).find(([k]) => k === 'FLT1.1')?.[1] ?? '', /^a: [\d.]+ kA b: 0 kA c: 0 kA$/); await shot('flow-6-curto');
   await ev(`document.getElementById('sep-flow').scrollIntoView();true`); await sleep(200); await shot('flow-7-curto-painel');
+  // switch (docs/SEP-FLOW-CANVAS.md): the state of a constant command, then the chosen one
+  await ev(`${T}.openModelText(${JSON.stringify(SWITCHED)}, 'chave.json');true`); await sleep(800); await type('op'); await run(); await ev(`${T}.view.setActiveRegion('SEP1');true`); await sleep(300);
+  assert.equal(await state(), 'ok', await ev(`document.getElementById('sep-flow').textContent`));
+  const contact = async () => (await rows('sep-flow-terminals')).filter((r) => r[0].startsWith('SW1')), shut = await contact(); assert.equal(shut.length, 2); assert.equal(shut[0][0], 'SW1 (fechada)'); assert.ok((await labels()).some(([k]) => k === 'SW1.1')); await shot('flow-8-chave');
+  await ev(`${T}.stack.setParam('SW1','flowState','open');true`); assert.equal(await state(), 'stale'); await run(); const open = await contact(); assert.equal(open[0][0], 'SW1 (aberta)'); assert.deepEqual(open[0].slice(2), ['0', '0', '0']);
+  assert.ok(!(await labels()).some(([k]) => k.startsWith('SW1'))); await ev(`${T}.view.select?.(['SW1']);true`); await sleep(200); await shot('flow-9-chave-aberta');
+  // machine (docs/SEP-MACHINES.md): the load angle and its own line of the balance in the flow; its current in the short circuit
+  await ev(`${T}.openModelText(${JSON.stringify(GENERATOR)}, 'gerador.json');true`); await sleep(800); await type('op'); await ev(`${T}.stack.setParam('SEP1','analysis','power-flow');true`); await run(); await ev(`${T}.view.setActiveRegion('SEP1');true`); await sleep(300);
+  assert.equal(await state(), 'ok', await ev(`document.getElementById('sep-flow').textContent`));
+  const generator = async () => (await rows('sep-flow-terminals')).find((r) => r[0].startsWith('GS1')); assert.match((await generator())[0], /^GS1 \(ângulo de carga −[\d.]+°\)/); assert.deepEqual((await rows('sep-flow-totals')).map((r) => r[0]), ['Fontes', 'Cargas e derivações', 'Máquinas', 'Perdas nos ramos']); await shot('flow-10-gerador');
+  await ev(`${T}.stack.setParam('SEP1','analysis','short-circuit');true`); await run(); assert.equal(await state(), 'ok', await ev(`document.getElementById('sep-flow').textContent`)); assert.match((await labels()).find(([k]) => k === 'GS1.1')?.[1] ?? '', /^a: 0\.[\d]+ kA/); await shot('flow-11-gerador-curto');
+  await ev(`document.getElementById('sep-flow').scrollIntoView();true`); await sleep(200); await shot('flow-12-gerador-painel');
   assert.deepEqual(runtimeErrors, []);
   console.log('Region power flow in the browser: ok');
 } finally { await page.close(); }

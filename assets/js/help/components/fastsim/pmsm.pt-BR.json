@@ -149,6 +149,10 @@
           "text": "Indutância mútua de pico entre o campo e cada fase do estator: a fem de pico em vazio é $M_{af}\\, i_f\\, \\omega_e$. Precisa satisfazer $1{,}5\\,M_{af}^2 < L_d\\,L_f$.",
           "example": "0.1"
         },
+        "flowIf": {
+          "text": "«Corrente de campo no fluxo» (campo externo): corrente contínua do campo, em A, que fixa a fem no fluxo de potência e no curto-circuito da Região SEP; o circuito ligado a f e fn não é lido. Em regime é $V_f / R_f$.",
+          "example": "1.25"
+        },
         "Rf": {
           "text": "Resistência do enrolamento de campo. Maior que 0. Em regime, $i_f = V_f/R_f$.",
           "example": "40"
@@ -235,6 +239,10 @@
       "Rc": {
         "text": "Resistência de perdas no ferro por fase, entre o nó depois de Rs e o neutro interno. 0 = sem perdas no ferro. Com Rc > 0 o simulador grava `<id>.Pfe`. Constante: não depende da frequência nem do fluxo.",
         "example": "500"
+      },
+      "flowPm": {
+        "text": "«Potência no eixo no fluxo»: potência mecânica entregue à carga do eixo, em W, já fora o atrito B; negativa = gerador. Vale no fluxo de potência e no curto-circuito da Região SEP, que não leem o circuito mecânico; a simulação temporal não a usa.",
+        "example": "-8000"
       }
     },
     "equations": [

@@ -5,7 +5,7 @@
   "lang": "en",
   "status": "draft-for-review",
   "title": "Three-phase transmission line (π)",
-  "summary": "Lumped-parameter three-phase line: one or more π cells with 3×3 R, L and C matrices, that is, with coupling between phases. Data are sequence values per km (transposed line) or matrices per km (untransposed line). Pins a, b, c on one side, a2, b2, c2 on the other and g (return of the capacitances), or the grouped ports P and Q and pin G in the single-line profile.",
+  "summary": "Lumped-parameter three-phase line: one or more π cells with 3×3 R, L and C matrices, that is, with coupling between phases. Data are sequence values per km (transposed line) or matrices per km (untransposed line). Pins a, b, c on one side, a2, b2, c2 on the other and g (return of the capacitances), or the grouped ports P and Q and pin G in the single-line profile. With grounding = solid there is no pin g: the ground reference is internal.",
   "ports": [
     {
       "id": "a",
@@ -60,7 +60,7 @@
       "kind": "electrical",
       "var": "electrical node (potential)",
       "unit": "V",
-      "text": "Reference ground of the capacitances (pin G in the single-line profile); connect it to ground. Absent with lineModel = series / impedance.",
+      "text": "Reference ground of the capacitances (pin G in the single-line profile); connect it to ground. Present only with lineModel = pi and grounding = pin.",
       "example": "g=g"
     }
   ],
@@ -70,6 +70,10 @@
       "lineModel": {
         "text": "pi: with shunt capacitances; series: short line, only R and L, without pin g; impedance: total impedance R + jX, without length or pin g.",
         "example": "pi"
+      },
+      "grounding": {
+        "text": "pin: the return of the capacitances comes out at pin g, to be connected to ground (default, older drawings); solid: tied to ground inside, with no pin and no ground drawing (a line inserted in a SEP Region starts this way). The calculation is the same as with pin g connected to ground.",
+        "example": "solid"
       },
       "input": {
         "text": "sequence: positive- (1) and zero-sequence (0) R, L and C per km; matrix: 3×3 matrices per km.",

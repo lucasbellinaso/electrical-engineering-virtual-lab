@@ -167,12 +167,21 @@ jobs:
       - name: Verify custom components stay out of the SEP region
         timeout-minutes: 4
         run: node scripts/check-sep-custom-block-browser.mjs
+      - name: Verify the SEP profile a custom component declares
+        timeout-minutes: 4
+        run: node scripts/check-sep-custom-profile-browser.mjs
+      - name: Verify the SEP Conversores item (Agrupar / Separar)
+        timeout-minutes: 4
+        run: node scripts/check-sep-converters-browser.mjs
       - name: Verify SEP region-only items (busbar, grid, line, fault)
         timeout-minutes: 4
         run: node scripts/check-sep-library-browser.mjs
       - name: Verify SEP contextual insertion at the region edge
         timeout-minutes: 4
         run: node scripts/check-sep-insert-context-browser.mjs
+      - name: Verify SEP transformer palette item
+        timeout-minutes: 4
+        run: node scripts/check-sep-transformer-browser.mjs
       - name: Verify SEP bases panel
         timeout-minutes: 4
         run: node scripts/check-sep-bases-browser.mjs
