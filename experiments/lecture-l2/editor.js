@@ -9,13 +9,14 @@ import {
 import { isLectureLine, isLectureShape } from '../../assets/js/lecture/shape.js';
 import { lectureBounds, turnLectureLayout } from '../../assets/js/lecture/placement.js';
 import { lectureBackgroundImage, pruneLectureImages, setLectureBackground } from '../../assets/js/lecture/background.js';
-import { addLectureCopy, adoptLectureContent, arrangeLectureObjects, centerLectureLayout, duplicateLectureSlide } from '../../assets/js/lecture/objects.js';
+import { addLectureCopies, adoptLectureContent, arrangeLectureObjects, centerLectureLayout, duplicateLectureSlide } from '../../assets/js/lecture/objects.js';
 import {
   editLectureTable, lectureArea, lectureCellPaths, lectureCellsIn, mergeLectureCells, newLectureTable, nextLectureCell, setLectureColumns, setLectureHeading, setLectureRows, splitLectureCells,
 } from '../../assets/js/lecture/table.js';
 import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
 import { lectureNumbers, resolveLectureSlide } from '../../assets/js/lecture/numbering.js';
 import { isReferencesSlide, removeLectureSlide, repairLectureEquations, setLectureNumbering, syncLectureReferences } from '../../assets/js/lecture/numbering-edit.js';
+import { canGroupLecture, groupLectureObjects, lectureGroupOf, lectureUnion, tidyLectureGroups, ungroupLectureObjects } from '../../assets/js/lecture/group.js';
 import { lectureWords } from '../../assets/js/lecture/sources.js';
 import { lectureGuidesOf } from '../../assets/js/lecture/guides.js';
 import { isLectureNote, joinLectureNotes } from '../../assets/js/lecture/notes.js';
@@ -56,6 +57,7 @@ import { importLectureHtml } from '../../assets/js/lecture/import.js';
 import { createPresentation } from './presentation.js';
 import { createThumbnails } from './thumbnail.js';
 import { bindSlideSort } from './slide-sort.js';
+import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { bindSplitter } from '../../assets/js/ui/panel-layout.js?v=1.1.138';
 import { prepareOfflineMath } from './offline-math.js';
 import { messages } from './messages.js';
@@ -75,6 +77,8 @@ const themes = createThemePanel({
 let lesson = editor.model;
 let numbers = lectureNumbers(lesson);
 let slideId = lesson.slides[0].id;
+// Ids of the selection, in the order of the slide, with the title last. `objectId` is the only one, or null when there are none or several.
+let objectIds = [];
 let objectId = null;
 let cellPath = null;
 // The other end of several chosen cells. The first one is where they started.
@@ -97,6 +101,8 @@ const titleOf = slide => slide.title || slide.titleLayout ? {
   set layout(layout) { placeLectureTitle(slide, layout, canvas.originY()); },
 } : null;
 const objectOf = (slide, id) => id === TITLE ? titleOf(slide) : slide.objects.find(object => object.id === id);
+/** In a slide without a layout, to place the title moves the origin of the objects: they are placed first, all with the same origin. */
+const titleLast = items => items.toSorted((a, b) => (a.id === TITLE) - (b.id === TITLE));
 const changeObject = (draft, id = objectId) => objectOf(changeSlide(draft), id);
 
 let rulers = null;
@@ -128,12 +134,13 @@ const canvas = createLectureCanvas({
   blocks: get('blocks'), title: get('current-title'), label, math,
   guides: () => view.guides ? lectureGuidesOf(lesson) : { x: [], y: [] },
   onView: () => rulers?.update(),
-  onSelect(id, cell, end = null) {
+  onSelect(ids, cell, end = null) {
     // A click beside the objects keeps the theme open.
-    if (id) themes.show(false);
+    if (ids.length) themes.show(false);
     editor.endGroup();
-    selectObject(id, cell, end);
-    if (id && !inlineEdit.open) revealProperties();
+    selectObject(ids, cell, end);
+    // On a narrow screen the properties would cover the objects that are still to be chosen.
+    if (ids.length && !inlineEdit.open && !canvas.picking) revealProperties();
   },
   onEdit: editText,
   onOffer(id, kind) {
@@ -148,13 +155,15 @@ const canvas = createLectureCanvas({
     editor.endGroup();
     edit(draft => setLectureRows(changeObject(draft, id).content, heights));
   },
-  onLayout(id, layout, focus, direction, rows) {
+  onLayout(items, id, focus) {
     edit(draft => {
-      const object = changeObject(draft, id);
-      if (rows) setLectureRows(object.content, rows);
-      object.layout = layout;
-      if (direction === 'right') delete object.content.attrs['data-direction'];
-      else if (direction) object.content.attrs['data-direction'] = direction;
+      for (const { id: at, layout, direction, rows } of titleLast(items)) {
+        const object = changeObject(draft, at);
+        if (rows) setLectureRows(object.content, rows);
+        object.layout = layout;
+        if (direction === 'right') delete object.content.attrs['data-direction'];
+        else if (direction) object.content.attrs['data-direction'] = direction;
+      }
     });
     if (focus) canvas.focus(id, focus);
   },
@@ -235,11 +244,18 @@ const inlineEdit = createInlineEdit({
   onAlign: align => changeStyle(content => setLectureAlign(content, align), TITLE),
 });
 
-function selectObject(id, cell = null, end = null) {
-  objectId = id;
-  cellPath = cell;
-  cellEnd = end;
-  canvas.select(id, cell, end);
+function setSelection(ids) {
+  const slide = currentSlide();
+  objectIds = [...slide.objects.map(({ id }) => id), TITLE].filter(id => ids.includes(id) && objectOf(slide, id));
+  objectId = objectIds.length === 1 ? objectIds[0] : null;
+}
+
+/** Selects an object, or a list of them. */
+function selectObject(ids, cell = null, end = null) {
+  setSelection([ids].flat());
+  cellPath = objectId ? cell : null;
+  cellEnd = objectId ? end : null;
+  canvas.select(objectIds, cellPath, cellEnd);
   inspector();
   showLists();
 }
@@ -352,6 +368,7 @@ function status() {
 const isOnlySlide = () => !isReferencesSlide(currentSlide()) && lesson.slides.filter(slide => !isReferencesSlide(slide)).length === 1;
 
 function clearSelection() {
+  objectIds = [];
   objectId = null;
   cellPath = cellEnd = null;
 }
@@ -562,6 +579,7 @@ function inspector() {
   const { layout: slideLayout } = currentSlide();
   get('change-layout').textContent = `${label('change-layout')}: ${label(`layout-${slideLayout ?? 'none'}`)}`;
   get('add-slide').title = `${label('menu-new-slide')}: ${label(`layout-${lastLayout}`)}`;
+  if (objectIds.length > 1) { severalPanel(panel); return; }
   const object = currentObject();
   if (!object) {
     panel.append(makeElement('p', 'hint', label('selection-hint')));
@@ -613,27 +631,105 @@ function inspector() {
     grid.append(field);
   }
   panel.append(grid);
-  const remove = makeElement('button', '', label('delete'));
+  if (object.group) panel.append(groupTools(), makeElement('p', 'hint', label('group-member-hint')));
+  panel.append(removeButton());
+}
+
+function removeButton() {
+  const remove = makeElement('button', '', label(objectIds.length > 1 ? 'delete-several' : 'delete'));
   remove.type = 'button';
   remove.addEventListener('click', () => {
-    if (edit(draft => removeFrom(draft, object.id))) {
-      get('add-text').focus();
-    }
+    const ids = objectIds;
+    if (edit(draft => removeFrom(draft, ids))) get('add-text').focus();
   });
-  panel.append(remove);
+  return remove;
+}
+
+function groupTools() {
+  const actions = makeElement('div', 'theme-actions group-actions');
+  for (const [name, run, enabled] of [['group', groupSelection, canGroup()], ['ungroup', ungroupSelection, canUngroup()]]) {
+    const button = makeElement('button');
+    button.type = 'button';
+    button.dataset.group = name;
+    button.disabled = !enabled;
+    button.append(strokeIcon(name, { className: 'tool-icon' }), label(`menu-${name}`));
+    button.title = `${label(`menu-${name}`)} · Ctrl+${name === 'group' ? '' : 'Shift+'}G`;
+    button.addEventListener('click', run);
+    actions.append(button);
+  }
+  return actions;
+}
+
+/** Properties of several objects: what applies to them together. */
+function severalPanel(panel) {
+  const whole = lectureGroupOf(currentSlide().objects, objectIds);
+  panel.append(makeElement('h3', '', whole ? `${label('group')} · ${objectIds.length}` : label('several').replace('{n}', String(objectIds.length))), groupTools());
+  const problem = groupProblem();
+  panel.append(makeElement('p', 'hint', label(whole ? 'group-hint' : problem ?? 'several-hint')), makeElement('h3', '', label('position')));
+  const grid = makeElement('div', 'dimensions');
+  const box = lectureUnion(objectIds.map(canvas.layoutOf));
+  for (const key of ['x', 'y']) {
+    const { field, element } = labeledInput(key.toUpperCase(), Math.round(box[key] * 100) / 100, { type: 'number', key });
+    element.addEventListener('change', () => {
+      const value = element.valueAsNumber;
+      if (!Number.isFinite(value)) { say('error-layout', true); element.value = box[key]; return; }
+      placeObjects(layout => ({ ...layout, [key]: layout[key] + value - lectureUnion(objectIds.map(canvas.layoutOf))[key] }), { preserveFields: true });
+    });
+    grid.append(field);
+  }
+  panel.append(grid, removeButton());
+}
+
+/** Why the selection cannot become a group, or null: a key of the messages. */
+function groupProblem() {
+  const { objects } = currentSlide();
+  return objectIds.length < 2 ? 'group-few' : lectureGroupOf(objects, objectIds) ? 'group-already'
+    : objectIds.every(id => canGroupLecture(objects.find(object => object.id === id))) ? null : 'group-kinds';
+}
+const canGroup = () => !groupProblem();
+const canUngroup = () => currentSlide().objects.some(({ id, group }) => group && objectIds.includes(id));
+function groupSelection() {
+  const problem = groupProblem();
+  if (problem) { say(problem, problem === 'group-kinds'); return; }
+  const ids = objectIds;
+  const layouts = new Map(ids.map(id => [id, canvas.layoutOf(id)]));
+  editor.endGroup();
+  if (edit(draft => groupLectureObjects(changeSlide(draft), ids, id => layouts.get(id)))) canvas.focus(ids[0]);
+}
+/** The objects that were in the group stay selected. */
+function ungroupSelection() {
+  if (!canUngroup()) return;
+  const ids = [...new Set(objectIds.flatMap(id => {
+    const { objects } = currentSlide();
+    const group = objects.find(object => object.id === id)?.group;
+    return group ? objects.filter(object => object.group === group).map(object => object.id) : [id];
+  }))];
+  editor.endGroup();
+  if (!edit(draft => ungroupLectureObjects(changeSlide(draft), ids))) return;
+  selectObject(ids);
+  canvas.focus(objectIds[0]);
+}
+/** Everything with content: the title too, but not the empty areas nor the notes. */
+function selectAll() {
+  const { title, objects } = currentSlide();
+  themes.show(false);
+  editor.endGroup();
+  selectObject([...objects.filter(object => !isLecturePlaceholder(object) && !isLectureNote(object)).map(({ id }) => id), ...(title ? [TITLE] : [])]);
+  if (objectIds.length) canvas.focus(objectIds[0]);
 }
 
 function render({ preserveFields = false } = {}) {
   lesson = editor.model;
   numbers = lectureNumbers(lesson);
   if (!currentSlide()) slideId = lesson.slides[0].id;
-  if (!currentObject()) clearSelection();
+  setSelection(objectIds);
+  if (!objectId) cellPath = null;
   // Undo can take away the row or the column of the selected cell.
   if (cellPath?.reduce((node, index) => node?.children?.[index], currentObject().content) === undefined) cellPath = null;
   if (!cellPath || (cellEnd && !lectureArea(currentObject().content, cellPath, cellEnd))) cellEnd = null;
   renderSlides();
   const theme = themes.resolve(currentSlide());
-  canvas.render(resolveLectureSlide(lesson, lesson.slides.indexOf(currentSlide()), numbers), objectId, cellPath, theme, lectureBackgroundImage(lesson, theme), cellEnd);
+  canvas.render(resolveLectureSlide(lesson, lesson.slides.indexOf(currentSlide()), numbers), objectIds, cellPath, theme, lectureBackgroundImage(lesson, theme), cellEnd);
   inlineEdit.place();
   rulers.render();
   notes.render(preserveFields);
@@ -647,7 +743,7 @@ function render({ preserveFields = false } = {}) {
 function edit(operation, options = {}) {
   const missing = numbers.broken.length;
   try {
-    if (!editor.change(draft => { operation(draft); joinLectureNotes(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
+    if (!editor.change(draft => { operation(draft); joinLectureNotes(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
   } catch (error) {
     say('error-change', error);
     return false;
@@ -660,6 +756,7 @@ function edit(operation, options = {}) {
 
 function install(model, name, handle = null, options = {}) {
   joinLectureNotes(model);
+  tidyLectureGroups(model);
   // The list of references of a file written by hand can be missing or out of date.
   repairLectureEquations(model);
   syncLectureReferences(model);
@@ -1149,64 +1246,70 @@ async function addImage(file) {
   } catch (error) { if (version === loadVersion) say('error-image', error); }
 }
 
-function removeFrom(draft, id) {
+function removeFrom(draft, ids) {
   const slide = changeSlide(draft);
-  if (objectOf(slide, id)?.generated) setLectureNumbering(draft, 'references', 'hidden');
-  if (id === TITLE) removeLectureTitle(slide, canvas.originY());
-  else slide.objects = slide.objects.filter(object => object.id !== id);
+  if (slide.objects.some(({ id, generated }) => generated && ids.includes(id))) setLectureNumbering(draft, 'references', 'hidden');
+  if (ids.includes(TITLE)) removeLectureTitle(slide, canvas.originY());
+  slide.objects = slide.objects.filter(({ id }) => !ids.includes(id));
 }
 
-function removeObject(id = objectId) {
-  if (edit(draft => removeFrom(draft, id))) {
-    get('workspace').focus({ preventScroll: true });
-  }
+function removeObjects() {
+  const ids = objectIds;
+  if (edit(draft => removeFrom(draft, ids))) get('workspace').focus({ preventScroll: true });
 }
 
-/** The selected object, to be copied. The copy of a title is a subheading: a slide has only one title. */
+/** The selected objects, to be copied. The copy of a title is a subheading: a slide has only one title. */
 function copyOf() {
-  if (objectId !== TITLE) return currentObject();
-  const { title } = currentSlide();
-  if (!title) return null;
+  const slide = currentSlide();
+  const objects = slide.objects.filter(({ id }) => objectIds.includes(id));
+  if (!objectIds.includes(TITLE) || !slide.title) return objects;
   const { x, y, ...rest } = canvas.layoutOf(TITLE);
-  // Beside the title, and not exactly over it.
-  return { id: 'titulo', content: lectureTextBox([{ tag: 'h3', attrs: {}, children: [title] }]), layout: { ...rest, x: x + 16, y: y + 16 } };
+  // Beside the title, and not exactly over it. With others, all of them are put beside.
+  const step = objects.some(({ layout }) => layout) ? 0 : 16;
+  return [...objects, { id: 'titulo', content: lectureTextBox([{ tag: 'h3', attrs: {}, children: [slide.title] }]), layout: { ...rest, x: x + step, y: y + step } }];
 }
 
-function addCopy(source, after = null, foreign = false) {
-  if (!source) return;
-  let id;
-  if (!edit(draft => { id = addLectureCopy(draft, slideId, source, after, { foreign }); })) return;
+function addCopies(sources, after = null, foreign = false) {
+  if (!sources.length) return;
+  let ids;
+  if (!edit(draft => { ids = addLectureCopies(draft, slideId, sources, after, { foreign }); })) return;
   themes.show(false);
-  selectObject(id);
-  canvas.focus(id);
+  selectObject(ids);
+  canvas.focus(objectIds[0]);
 }
+const duplicate = () => addCopies(copyOf(), objectIds.findLast(id => id !== TITLE));
 
-/** Gives the selected object a layout. In the flow, it starts from the place where it is. */
-function placeObject(change) {
-  const id = objectId;
-  const layout = change(canvas.layoutOf(id));
-  if (edit(draft => { changeObject(draft, id).layout = layout; })) canvas.focus(id);
+/** Changes the layout of the selected objects. In the flow, they start from the place where they are. */
+function placeObjects(change, options) {
+  const items = titleLast(objectIds.map(id => ({ id, layout: change(canvas.layoutOf(id)) })));
+  if (edit(draft => { for (const { id, layout } of items) changeObject(draft, id).layout = layout; }, options) && !options?.preserveFields) canvas.focus(objectIds[0]);
+}
+/** One object by its own box, and several by the box around them. */
+function centerObjects(axis) {
+  const box = lectureUnion(objectIds.map(canvas.layoutOf));
+  const shift = centerLectureLayout(box, { ...canvas.slideArea(), height: 540 }, axis)[axis] - box[axis];
+  placeObjects(layout => ({ ...layout, [axis]: Math.round((layout[axis] + shift) * 100) / 100 }));
 }
 
 function newLayers(where) {
-  const own = lectureBounds(canvas.layoutOf(objectId));
+  const own = objectIds.map(id => lectureBounds(canvas.layoutOf(id)));
   const slide = currentSlide();
-  // The title takes part when it is the one that moves. In the flow it has no layer.
-  if (objectId === TITLE && !slide.layout) return null;
-  const objects = slide.objects.filter(object => object.id === objectId || (!isLecturePlaceholder(object) && !isLectureNote(object)));
-  return arrangeLectureObjects(objectId === TITLE ? [titleOf(slide), ...objects] : objects, objectId, where, id => {
+  // The title takes part when it is one of those that move. In the flow it has no layer.
+  const titled = objectIds.includes(TITLE) && !!slide.layout;
+  const ids = objectIds.filter(id => id !== TITLE || titled);
+  const objects = slide.objects.filter(object => ids.includes(object.id) || (!isLecturePlaceholder(object) && !isLectureNote(object)));
+  return arrangeLectureObjects(titled ? [titleOf(slide), ...objects] : objects, ids, where, id => {
     const box = lectureBounds(canvas.layoutOf(id));
-    return box.x < own.x + own.width && own.x < box.x + box.width && box.y < own.y + own.height && own.y < box.y + box.height;
+    return own.some(item => box.x < item.x + item.width && item.x < box.x + box.width && box.y < item.y + item.height && item.y < box.y + box.height);
   });
 }
 
 function arrange(where) {
-  const id = objectId;
   const layers = newLayers(where);
   if (!layers) return;
   // An object in the flow has no layer. It stays where it is, now with a layout.
   const layouts = new Map(Array.from(layers, ([at, layer]) => [at, { ...canvas.layoutOf(at), layer }]));
-  if (edit(draft => { for (const [at, layout] of layouts) changeObject(draft, at).layout = layout; })) canvas.focus(id);
+  if (edit(draft => { for (const [at, layout] of layouts) changeObject(draft, at).layout = layout; })) canvas.focus(objectIds[0]);
 }
 
 /** Changes the cells of the selected table. `change(content, [from, to])` returns the new place of the selected cell. */
@@ -1236,13 +1339,13 @@ function clearCells() {
 
 const clipboard = createObjectClipboard({
   selected: copyOf,
-  textOf: () => get('sheet').querySelector(`[data-object="${objectId}"]`)?.innerText ?? '',
+  textOf: () => objectIds.map(id => get('sheet').querySelector(`[data-object="${id}"]`)?.innerText ?? '').filter(Boolean).join('\n'),
   busy: () => inlineEdit.open || !!document.querySelector('dialog[open]'),
-  onStage, remove: () => removeObject(), paste: (object, foreign) => addCopy(object, null, foreign), origin: () => origin,
+  onStage, remove: removeObjects, paste: (objects, foreign) => addCopies(objects, null, foreign), origin: () => origin,
   pasteText(text) {
     const content = lectureTextBox(text.split(/\r\n?|\n/).map(line => paragraph(...(line ? [line] : []))));
     const target = currentObject();
-    if (!target || target.id === TITLE || !isLecturePlaceholder(target) || !fillArea(content)) addCopy({ id: 'texto', content });
+    if (!target || target.id === TITLE || !isLecturePlaceholder(target) || !fillArea(content)) addCopies([{ id: 'texto', content }]);
   },
   pasteImage: file => void addImage(file),
 });
@@ -1267,11 +1370,16 @@ function placeInLayout(object) {
 }
 
 function canBeAutomatic(object) {
-  if (!object.layout || isLectureShape(object.content)) return false;
+  if (!object.layout || object.group || isLectureShape(object.content)) return false;
   const place = placeInLayout(object);
   return place ? JSON.stringify(place) !== JSON.stringify(object.layout) : object.id !== TITLE && !isLecturePlaceholder(object);
 }
 
+/** What the menus of one object and of several have in common. */
+const shared = () => ({
+  full: clipboard.full, groupProblem: groupProblem(), grouped: canUngroup(),
+  orders: objectIds.length ? Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])) : {},
+});
 const menus = createMenus({
   workspace: get('workspace'), slideList: get('slide-list'), sheet: get('sheet'), rulers: [get('ruler-x'), get('ruler-y')], label,
   actions: {
@@ -1285,7 +1393,16 @@ const menus = createMenus({
     point(target, cell) {
       canvas.release();
       editor.endGroup();
-      const id = target.dataset.object ?? (target.matches('.selection') ? objectId : null);
+      const over = target.dataset.object ?? null;
+      // The menu over one of several selected objects, or over a group, is for all of them.
+      const several = objectIds.length > 1 && (target.matches('.selection') || objectIds.includes(over));
+      const unit = over && !several ? canvas.unitOf(over) : [];
+      if (several || unit.length > 1) {
+        themes.show(false);
+        if (!several) selectObject(unit);
+        return { several: true, ...shared(), element: get('sheet').querySelector(`[data-object="${objectIds[0]}"]`) };
+      }
+      const id = over ?? (target.matches('.selection') ? objectId : null);
       const path = cell ? JSON.parse(cell.dataset.cell) : target.matches('.selection') ? cellPath : null;
       if (id) themes.show(false);
       // The menu over one of several chosen cells is for all of them.
@@ -1293,7 +1410,7 @@ const menus = createMenus({
       const end = inside ? cellEnd : null;
       selectObject(id, inside ? cellPath : path, end);
       const object = currentObject();
-      const state = { object, cell: cellPath, end, full: clipboard.full, single: isOnlySlide(), generated: isReferencesSlide(currentSlide()) };
+      const state = { object, cell: cellPath, end, ...shared(), single: isOnlySlide(), generated: isReferencesSlide(currentSlide()) };
       if (!object) return state;
       const picture = pictureOf(object.content);
       return {
@@ -1304,7 +1421,6 @@ const menus = createMenus({
         reference: !end && takesReference(object, path),
         numbered: loneDisplay(object) ? Object.hasOwn(loneDisplay(object).attrs, 'data-number') : undefined,
         croppable: picture?.attrs.src.startsWith('data:'),
-        orders: Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])),
         automatic: canBeAutomatic(object),
         empty: isLecturePlaceholder(object),
         list: listType(),
@@ -1316,13 +1432,16 @@ const menus = createMenus({
     numbering: () => numbering.open(),
     section: () => numbering.open('numbers', { section: true }),
     list: setList,
-    cut() { clipboard.copy(); removeObject(); },
+    cut() { clipboard.copy(); removeObjects(); },
     copy: clipboard.copy,
     paste: clipboard.paste,
-    duplicate: () => addCopy(copyOf(), objectId),
-    remove: () => removeObject(),
+    duplicate,
+    remove: removeObjects,
+    group: groupSelection,
+    ungroup: ungroupSelection,
+    pickMore() { canvas.pickMore(); if (toolbar.compact) toolbar.showPanel('inspector', false); say('pick-more'); },
     arrange,
-    center: axis => placeObject(layout => centerLectureLayout(layout, { ...canvas.slideArea(), height: 540 }, axis)),
+    center: centerObjects,
     automatic() {
       const id = objectId;
       const place = placeInLayout(currentObject());
@@ -1366,11 +1485,11 @@ document.addEventListener('keydown', event => {
     void present();
     return;
   }
-  if ((event.key === 'Delete' || event.key === 'Backspace') && objectId && onStage()
+  if ((event.key === 'Delete' || event.key === 'Backspace') && objectIds.length && onStage()
     && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
     event.preventDefault();
     if (cellPath) clearCells();
-    else removeObject();
+    else removeObjects();
     return;
   }
   if ((!event.ctrlKey && !event.metaKey) || event.altKey) return;
@@ -1388,9 +1507,20 @@ document.addEventListener('keydown', event => {
     if (changeStyle(content => setLectureAlign(content, side))) canvas.focus(id);
     return;
   }
-  if (key === 'd' && !event.shiftKey && objectId && onStage()) {
+  if (key === 'd' && !event.shiftKey && objectIds.length && onStage()) {
     event.preventDefault();
-    addCopy(copyOf(), objectId);
+    duplicate();
+    return;
+  }
+  if (key === 'g' && onStage()) {
+    event.preventDefault();
+    if (event.shiftKey) ungroupSelection();
+    else groupSelection();
+    return;
+  }
+  if (key === 'a' && !event.shiftKey && onStage()) {
+    event.preventDefault();
+    selectAll();
     return;
   }
   if (key === 's') { event.preventDefault(); void save(); return; }
@@ -1401,7 +1531,7 @@ document.addEventListener('keydown', event => {
     else editor.undo();
     render();
     numbering.refresh();
-    if (objectId) canvas.focus(objectId);
+    if (objectIds.length) canvas.focus(objectIds[0]);
   }
 });
 translate();

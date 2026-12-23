@@ -185,7 +185,7 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 #notes-field { flex: 1 1 0; width: 100%; min-height: 0; padding: .35rem .85rem .5rem; border: 0; border-radius: 0; resize: none; background: #fff; color: #1e2c40; font-size: .95rem; line-height: 1.45; }
 #notes-field::placeholder { color: var(--muted); opacity: 1; }
 #notes-field:focus-visible { outline-offset: -3px; }
-.workspace { min-width: 0; min-height: 0; overflow: auto; padding: 1.35rem; background: #e8eef5; }
+.workspace { min-width: 0; min-height: 0; overflow: auto; padding: 1.35rem; background: #e8eef5; user-select: none; -webkit-user-select: none; }
 .workspace:focus-visible { outline-offset: -3px; }
 .sheet-frame { margin-inline: auto; }
 /* The slide itself uses LECTURE_STAGE_RULES, shared with the presentation. */
@@ -227,6 +227,9 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 /* The outline is thin, but a wider band around it drags the object. */
 .selection-edge { --band: calc(7px * var(--grip-scale, 1)); position: absolute; inset: calc(-1 * var(--band)); pointer-events: auto; cursor: move; touch-action: none; clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, calc(var(--band) + 2px) calc(var(--band) + 2px), calc(100% - var(--band) - 2px) calc(var(--band) + 2px), calc(100% - var(--band) - 2px) calc(100% - var(--band) - 2px), calc(var(--band) + 2px) calc(100% - var(--band) - 2px), calc(var(--band) + 2px) calc(var(--band) + 2px)); }
 .selection-edge::before { content: ""; position: absolute; inset: var(--band); border: calc(1.5px * var(--grip-scale, 1)) solid #2380d5; }
+.member-edge { position: absolute; border: calc(1px * var(--grip-scale, 1)) solid #2380d5; }
+.group-edge { position: absolute; z-index: 996; pointer-events: none; outline: calc(1.5px * var(--grip-scale, 1)) dashed #2380d5; outline-offset: calc(3px * var(--grip-scale, 1)); }
+.marquee { position: absolute; z-index: 1000; pointer-events: none; border: calc(1px * var(--grip-scale, 1)) dashed #2380d5; background: #2380d51a; }
 .selection[data-line] > .selection-edge { display: none; }
 .grip { position: absolute; translate: -50% -50%; scale: var(--grip-scale, 1); width: 12px; height: 12px; min-width: 0; min-height: 0; padding: 0; border: 1.5px solid #2380d5; border-radius: 3px; background: #fff; box-shadow: 0 1px 3px #0003; pointer-events: auto; touch-action: none; }
 .grip:is(:hover, :active):not(:disabled) { background: #2380d5; border-color: #fff; }
@@ -406,6 +409,10 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .s-ctx-item:focus-visible { outline-offset: -3px; }
 .s-ctx-item.is-disabled { opacity: .5; cursor: default; background: none; }
 .s-ctx-label { flex: 1 1 auto; }
+.s-ctx-icon { flex: none; width: 18px; text-align: center; }
+.s-ctx-icon > svg { display: block; width: 18px; height: 18px; }
+/* The names stay in one column, with or without an icon. */
+.s-ctx:has(.s-ctx-icon) > .s-ctx-item:not(:has(> .s-ctx-icon)) { padding-inline-start: 38px; }
 .s-ctx-hint { padding-inline-start: 12px; color: var(--muted); font-size: 12px; }
 .s-ctx-sep { flex: none; height: 1px; margin: 4px 2px; background: var(--line); }
 @media (max-width: 900px), (pointer: coarse) { .s-ctx-item { min-height: 44px; } }
@@ -429,6 +436,9 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .table-columns button:disabled { opacity: .5; }
 .table-columns button { padding-inline: .3rem; font-size: .83rem; }
 .theme-actions { display: grid; gap: .45rem; margin-bottom: .65rem; }
+.group-actions { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); margin-top: .65rem; }
+.group-actions > button { display: flex; align-items: center; justify-content: center; gap: .4rem; }
+.group-actions .tool-icon { width: 18px; height: 18px; }
 #theme-contrast { font-size: .84rem; margin: 0 0 .65rem; }
 #theme-contrast[data-low="true"] { color: #9d2934; }
 #theme[aria-pressed="true"] { background: #e9f2fe; border-color: #2b65a7; }

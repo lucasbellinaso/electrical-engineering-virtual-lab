@@ -1,7 +1,10 @@
 import { canEditLectureTable, canSplitLectureCells, LECTURE_TABLE_ACTIONS, lectureMergeProblem } from '../../assets/js/lecture/table.js';
+import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { bindContextMenu, openContextMenu } from '../../assets/js/ui/figures/context-menu.js?v=1.1.57';
 
 const SEPARATOR = { separator: true };
+/** The same drawings as in the menu of the Canvas. */
+const ICONS = { copy: 'copy', paste: 'paste', duplicate: 'duplicate', delete: 'clear', group: 'group', ungroup: 'ungroup', front: 'layer-front', back: 'layer-back' };
 const EDITING = '.inline-edit, .rich-layer, .rich-bar';
 
 /**
@@ -9,32 +12,51 @@ const EDITING = '.inline-edit, .rich-layer, .rich-bar';
  * `actions` are the operations of the editor. While a text is being edited, the menu of the browser stays.
  */
 export function createMenus({ workspace, slideList, sheet, rulers, label, actions }) {
-  const item = (id, onSelect, options = {}) => ({ id, label: label(`menu-${id}`), onSelect, ...options });
+  const item = (id, onSelect, options = {}) => ({ id, label: label(`menu-${id}`), onSelect, ...(Object.hasOwn(ICONS, id) ? { icon: strokeIcon(ICONS[id]) } : {}), ...options });
 
-  function objectItems({ object, cell, end, text, app, reference, numbered, croppable, orders, automatic, full, empty, list }) {
+  const clipItems = full => [
+    item('cut', actions.cut, { hint: 'Ctrl+X' }),
+    item('copy', actions.copy, { hint: 'Ctrl+C' }),
+    item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
+    item('duplicate', actions.duplicate, { hint: 'Ctrl+D' }),
+  ];
+  const groupItems = ({ groupProblem, grouped }) => [
+    // With a finger there is no Shift to choose more than one.
+    matchMedia('(any-pointer: coarse)').matches && item('pick-more', actions.pickMore),
+    item('group', actions.group, { hint: 'Ctrl+G', disabled: !!groupProblem, disabledTip: groupProblem ? label(groupProblem) : '' }),
+    item('ungroup', actions.ungroup, { hint: 'Ctrl+Shift+G', disabled: !grouped }),
+    SEPARATOR,
+  ];
+  const orderItems = orders => ['front', 'forward', 'backward', 'back'].map(where => item(where, () => actions.arrange(where), { disabled: !orders[where] }));
+  const centerItems = () => ['x', 'y'].map(axis => item(`center-${axis}`, () => actions.center(axis)));
+
+  const severalItems = state => [
+    ...clipItems(state.full), item('delete', actions.remove, { hint: 'Delete' }), SEPARATOR,
+    ...groupItems(state), ...orderItems(state.orders), SEPARATOR, ...centerItems(), SEPARATOR, item('properties', actions.properties),
+  ].filter(Boolean);
+
+  function objectItems(state) {
+    const { object, cell, end, text, app, reference, numbered, croppable, orders, automatic, full, empty, list } = state;
     const table = object.content.tag === 'table' && cell;
     return [
       text && item('edit', actions.editText, { hint: 'Enter' }),
       app && { id: 'change-app', label: label('app-change'), onSelect: actions.changeApp, hint: 'Enter' },
       reference && item('reference', actions.reference),
       numbered !== undefined && item('number-equation', actions.numberEquation, { checked: numbered }),
-      item('cut', actions.cut, { hint: 'Ctrl+X' }),
-      item('copy', actions.copy, { hint: 'Ctrl+C' }),
-      item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
-      item('duplicate', actions.duplicate, { hint: 'Ctrl+D' }),
+      ...clipItems(full),
       // With a cell chosen, the key takes only its text.
       item('delete', actions.remove, table ? { label: label('menu-table-delete') } : { hint: 'Delete' }),
       SEPARATOR,
+      ...groupItems(state),
       ...(list === undefined ? [] : [item('ul', () => actions.list('ul'), { hint: 'Ctrl+Shift+8', checked: list === 'ul' }),
         item('ol', () => actions.list('ol'), { hint: 'Ctrl+Shift+7', checked: list === 'ol' }), SEPARATOR]),
       ...(table ? [...LECTURE_TABLE_ACTIONS.map(action =>
         item(action, () => actions.table(action), { disabled: !canEditLectureTable(object.content, cell, action, end ?? cell) })), SEPARATOR,
       item('cells-join', actions.joinCells, { disabled: !!lectureMergeProblem(object.content, cell, end ?? cell), disabledTip: label(`table-join-${lectureMergeProblem(object.content, cell, end ?? cell) ?? 'one'}`) }),
       item('cells-split', actions.splitCells, { disabled: !canSplitLectureCells(object.content, cell, end ?? cell) }), SEPARATOR] : []),
-      ...['front', 'forward', 'backward', 'back'].map(where => item(where, () => actions.arrange(where), { disabled: !orders[where] })),
+      ...orderItems(orders),
       SEPARATOR,
-      item('center-x', () => actions.center('x')),
-      item('center-y', () => actions.center('y')),
+      ...centerItems(),
       item('automatic', actions.automatic, { disabled: !automatic }),
       SEPARATOR,
       croppable && { id: 'crop', label: label('crop-open'), onSelect: actions.crop },
@@ -82,8 +104,8 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
     if (target.matches('.slide-guide')) return { label: label('menu-guides'), items: guideItems(actions.guideAt(target)) };
     const state = actions.point(target, event.target.closest('[data-cell]'));
     return {
-      label: label(state.object ? 'object' : 'stage'), returnFocus: state.element ?? workspace,
-      items: state.object ? objectItems(state) : slideItems(state, event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : null),
+      label: label(state.several ? 'group-menu' : state.object ? 'object' : 'stage'), returnFocus: state.element ?? workspace,
+      items: state.several ? severalItems(state) : state.object ? objectItems(state) : slideItems(state, event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : null),
     };
   }, {
     keyboardAt(target) {

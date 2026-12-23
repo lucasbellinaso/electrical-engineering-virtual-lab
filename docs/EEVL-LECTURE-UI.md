@@ -129,9 +129,35 @@ Não há bordas por célula. Copiar com várias células escolhidas copia a tabe
 
 A geometria está no [módulo de posicionamento](../assets/js/lecture/placement.js), sem DOM. A rotação fica no atributo opcional `data-layout-rotation` da [convenção](EEVL-LECTURE-FORMAT.md) e aparece também no campo Rotação. Em tela estreita, um slide com objeto girado mantém o layout em escala, como o das formas. As miniaturas são esquemáticas e não mostram a rotação. Versões anteriores do editor recusam aulas que usam esse atributo.
 
+## Vários objetos e grupos
+
+A lógica é a dos [desenhos do Canvas](VISUAL-EDITOR.md), com o segundo clique do PowerPoint.
+
+| Ação | Ponteiro | Teclado e menus |
+| --- | --- | --- |
+| Somar ou tirar da seleção | Shift+clique | |
+| Escolher por área | Arrastar um retângulo a partir de um lugar vazio, no slide ou na margem; Shift soma | Ctrl+A escolhe tudo que tem conteúdo, com o título |
+| Mover juntos | Arrastar qualquer um deles, ou o contorno | Setas; Shift amplia o passo |
+| Redimensionar juntos | Alças dos quatro cantos, sempre na proporção | Setas na alça do canto inferior direito |
+| Agrupar, desagrupar | | Ctrl+G, Ctrl+Shift+G, botão direito ou painel |
+| Escolher um objeto do grupo | Clicar de novo nele. Outro clique vai a outro objeto do grupo. | Escape volta ao grupo |
+| Editar um texto do grupo | Duplo clique | Enter |
+
+- O retângulo escolhe o que ele toca, e as linhas e setas só com as duas pontas dentro. O que está em volta do retângulo inteiro, como uma moldura, não entra. Ele não começa sobre um objeto nem com o dedo, que rola a página.
+- Recortar, copiar, colar, duplicar, excluir, a ordem em profundidade e a centralização valem para a seleção inteira, em um passo do histórico. As cópias mantêm as distâncias, os links entre elas e o grupo, com nome próprio. A cópia de um só objeto do grupo fica fora dele.
+- Guias, encaixe, Shift, Ctrl e Alt funcionam como em um objeto, com a caixa que envolve todos.
+- Agrupar o que já está em um grupo forma um grupo só. A ordem em profundidade não muda. Um objeto na posição automática ganha um layout no lugar em que está, e o de uma área do layout sai dela: ao trocar o layout do slide, os objetos agrupados ficam onde estão.
+- O título, as áreas vazias e a lista de referências podem ser escolhidos com outros, mas não entram em um grupo.
+- Uma tabela em um grupo, ou escolhida com outros objetos, é arrastada por qualquer parte. As células são escolhidas depois de entrar nela.
+- Ao redimensionar, o tamanho da letra não muda, e uma tabela pode ficar mais alta que a proporção se o texto precisar.
+- **No toque**, "Selecionar mais objetos", no menu do toque longo, faz cada toque somar ou tirar um objeto. Um toque em uma área vazia termina, e mover, agrupar ou outra ação também.
+- Vários objetos não giram juntos, e fonte, cor e alinhamento continuam por objeto.
+
+O formato está na [convenção](EEVL-LECTURE-FORMAT.md), em `data-group`. As operações estão no [módulo de grupos](../assets/js/lecture/group.js), sem DOM, que usa o retângulo e a união de caixas da [geometria compartilhada](../assets/js/editor/view/geometry.js).
+
 ## Réguas e guias
 
-As réguas contam a partir do canto superior esquerdo do slide, na unidade dele, 960 × 540. Elas mostram a posição do ponteiro e a extensão do objeto selecionado. Os campos X e Y das propriedades partem da área de conteúdo, em (43, 38) nos slides com layout, e por isso são menores que os valores da régua.
+As réguas contam a partir do canto superior esquerdo do slide, na unidade dele, 960 × 540. Elas mostram a posição do ponteiro e a extensão da seleção. Os campos X e Y das propriedades partem da área de conteúdo, em (43, 38) nos slides com layout, e por isso são menores que os valores da régua.
 
 | Ação | Ponteiro | Teclado e menus |
 | --- | --- | --- |
@@ -162,12 +188,13 @@ O botão direito, a tecla de menu, Shift+F10 ou um toque longo abrem o [menu](..
 
 | Lugar | Ações |
 | --- | --- |
-| Objeto | Editar texto, recortar, copiar, colar, duplicar, excluir, ordem em profundidade, centralizar, voltar à posição automática e propriedades. Em imagem incorporada, recortar a imagem. Em [aplicativo](EEVL-LECTURE-L5.md), trocar o aplicativo. Em célula de tabela, inserir e excluir linha e coluna. |
+| Objeto | Editar texto, recortar, copiar, colar, duplicar, excluir, agrupar, desagrupar, ordem em profundidade, centralizar, voltar à posição automática e propriedades. Em imagem incorporada, recortar a imagem. Em [aplicativo](EEVL-LECTURE-L5.md), trocar o aplicativo. Em célula de tabela, inserir e excluir linha e coluna. |
+| Vários objetos ou grupo | As mesmas ações que valem para todos: área de transferência, excluir, agrupar, desagrupar, ordem, centralizar e propriedades |
 | Slide | Colar, inserir cada tipo de objeto ou uma referência, novo slide, novo slide com layout ou em branco, duplicar, excluir, layout, plano de fundo, tema, réguas e guias |
 | Guia ou régua | Excluir a guia, adicionar guia vertical ou horizontal, excluir todas, réguas e guias |
 | Miniatura | Novo slide, novo slide com layout ou em branco, duplicar, mover, layout, plano de fundo e excluir. No toque, segure e solte no mesmo lugar; segurar e arrastar reordena. |
 
-Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D e Delete agem no objeto selecionado quando o foco está no slide, e não nos campos. Ctrl+V também cola imagem ou texto puro de outro programa, e objetos de outra aba do editor. Colar pelo menu usa o último objeto copiado nesta aba. O conteúdo colado passa pela validação do formato, e um link sem destino na aula vira texto.
+Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D, Ctrl+A, Ctrl+G, Ctrl+Shift+G e Delete agem na seleção quando o foco está no slide, e não nos campos. Ctrl+V também cola imagem ou texto puro de outro programa, e objetos de outra aba do editor. Colar pelo menu usa o último objeto copiado nesta aba. O conteúdo colado passa pela validação do formato, e um link sem destino na aula vira texto.
 
 Um objeto na posição automática não tem camada. Quando a nova ordem exige uma camada maior que zero, ele ganha um layout no lugar em que já está. "Trazer para frente" e "Enviar para trás" passam pelo próximo objeto que se sobrepõe. Uma forma sem preenchimento só responde no contorno e no rótulo. O novo slide entra depois do atual. As operações estão nos módulos de [objetos](../assets/js/lecture/objects.js) e de [tabela](../assets/js/lecture/table.js), sem DOM.
 
@@ -204,6 +231,8 @@ node --test tests/lecture-objects.test.mjs tests/lecture-background.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-menu-browser.mjs
 node --test tests/lecture-shape.test.mjs tests/lecture-table.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-shapes-table-browser.mjs
+node --test tests/lecture-group.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-group-browser.mjs
 node --test tests/lecture-guides.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-guides-browser.mjs
 node --test tests/lecture-layouts.test.mjs
