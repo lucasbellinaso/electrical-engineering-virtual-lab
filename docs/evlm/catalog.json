@@ -7745,7 +7745,12 @@
       "conj",
       "atan2",
       "mod"
-     ]
+     ],
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
+     }
     }
    }
   },
@@ -8358,7 +8363,12 @@
     },
     "fn": {
      "kind": "text",
-     "default": "q_v"
+     "default": "q_v",
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
+     }
     },
     "range": {
      "kind": "number",
@@ -8444,7 +8454,12 @@
     },
     "fn": {
      "kind": "text",
-     "default": "iv"
+     "default": "iv",
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
+     }
     },
     "range": {
      "kind": "number",
@@ -11608,7 +11623,12 @@
     },
     "fn": {
      "kind": "text",
-     "default": "lambda_i"
+     "default": "lambda_i",
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
+     }
     },
     "range": {
      "kind": "number",
@@ -11720,7 +11740,12 @@
    "params": {
     "fn": {
      "kind": "text",
-     "default": "myfn"
+     "default": "myfn",
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
+     }
     },
     "Ts": {
      "kind": "number",
@@ -13791,6 +13816,170 @@
       "es": "Icono de la conexión"
      }
     },
+    "inputMode": {
+     "kind": "choice",
+     "default": "electrical",
+     "choices": [
+      "electrical",
+      "plate"
+     ],
+     "when": {
+      "windings": [
+       "2"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Dados do modelo",
+      "en": "Model data",
+      "es": "Datos del modelo"
+     }
+    },
+    "Snom": {
+     "kind": "number",
+     "default": "10e6",
+     "unit": "VA",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Potência nominal",
+      "en": "Rated power",
+      "es": "Potencia nominal"
+     }
+    },
+    "Vn1": {
+     "kind": "number",
+     "default": "69000",
+     "unit": "V",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão de linha do primário",
+      "en": "Primary line voltage",
+      "es": "Tensión de línea del primario"
+     }
+    },
+    "Vn2": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão de linha do secundário",
+      "en": "Secondary line voltage",
+      "es": "Tensión de línea del secundario"
+     }
+    },
+    "zpct": {
+     "kind": "number",
+     "default": "8",
+     "unit": "%",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Impedância de curto-circuito z%",
+      "en": "Short-circuit impedance z%",
+      "es": "Impedancia de cortocircuito z%"
+     }
+    },
+    "xr": {
+     "kind": "number",
+     "default": "10",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Relação X/R",
+      "en": "X/R ratio",
+      "es": "Relación X/R"
+     }
+    },
+    "i0pct": {
+     "kind": "number",
+     "default": "0",
+     "unit": "%",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Corrente a vazio i0%",
+      "en": "No-load current i0%",
+      "es": "Corriente en vacío i0%"
+     }
+    },
+    "p0pct": {
+     "kind": "number",
+     "default": "0",
+     "unit": "%",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Perdas a vazio P0%",
+      "en": "No-load losses P0%",
+      "es": "Pérdidas en vacío P0%"
+     }
+    },
+    "fn": {
+     "kind": "text",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "inputMode": [
+       "plate"
+      ],
+      "view": [
+       "uni"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência nominal",
+      "en": "Rated frequency",
+      "es": "Frecuencia nominal"
+     }
+    },
     "lm": {
      "kind": "number",
      "default": "0.1",
@@ -13798,6 +13987,9 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
      }
     },
@@ -13823,6 +14015,9 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
      },
      "label": {
@@ -13843,6 +14038,9 @@
       "level": [
        "ideal",
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
      }
     },
@@ -13853,6 +14051,9 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
      }
     },
@@ -13863,6 +14064,9 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
      }
     },
@@ -13873,6 +14077,9 @@
       "level": [
        "ideal",
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
      }
     },
@@ -13883,6 +14090,9 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
      }
     },
@@ -13893,6 +14103,9 @@
      "when": {
       "level": [
        "equivalent"
+      ],
+      "inputMode": [
+       "electrical"
       ]
      }
     },

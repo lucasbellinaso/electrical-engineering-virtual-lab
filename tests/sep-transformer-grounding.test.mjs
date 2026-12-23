@@ -46,3 +46,12 @@ test('EMT: secundário aterrado fecha o circuito pela terra; isolado não; pino 
   assert.ok(peak(open.signals.u) < 0.5, `open ${peak(open.signals.u)}`);
   assert.ok(Math.abs(peak(pin.signals.u) - peak(solid.signals.u)) < 1e-6);
 });
+
+import {deriveNameplate} from '../assets/js/editor/transformer-nameplate.js';
+test('placa: o aterramento do neutro (só em Y) e a ligação passam como escolhas do modelo', () => {
+  const base = {Snom: 10e6, Vn1: 69000, Vn2: 13800, zpu: 0.08};
+  const r = deriveNameplate({...base, conn1: 'D', conn2: 'Y', grounding1: 'solid', grounding2: 'solid'});
+  assert.ok(r.ok); assert.equal(r.choices.grounding2, 'solid'); assert.equal(r.choices.grounding1, undefined); assert.equal(r.choices.conn1, 'D');
+  assert.equal(deriveNameplate({...base, conn1: 'Y', conn2: 'Y'}).choices.grounding1, undefined);
+  assert.deepEqual(deriveNameplate({...base, grounding2: 'x'}), {ok: false, code: 'nameplate-invalid', field: 'grounding2'});
+});

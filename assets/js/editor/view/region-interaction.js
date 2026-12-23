@@ -66,12 +66,18 @@ export function createRegionTools(doc, stack) {
    * Parâmetros de inserção do tipo `type` (já o de `insertTypeFor`) em `point`: um item exclusivo da região nasce no perfil de portas dela (unifilar ou por fase), igual ao da prévia;
    * um item compartilhado com perfil unifilar (transformador, fontes, máquinas, bancos) nasce `uni` dentro de uma região unifilar e fica como estava (sem `view`) nos demais contextos. Soma os `INSERT_DEFAULTS` do tipo.
    */
-  function insertParams(type, point) {
+  function insertParams(type, point, preset = null) {
     if (!hasUniProfile(type)) return {};
     const region = targetRegion(point);
     if (!region) return {};
     const view = viewForRegion(region);
-    return view === 'uni' ? {...uniParams(type), ...INSERT_DEFAULTS[type]} : exclusive(type) ? {view, ...INSERT_DEFAULTS[type]} : {};
+    // `preset` (a SEP library item that starts a shared type with its own form, e.g. the SEP transformer with `inputMode = plate`) only applies inside a unifilar region
+    return view === 'uni' ? {...uniParams(type), ...INSERT_DEFAULTS[type], ...preset} : exclusive(type) ? {view, ...INSERT_DEFAULTS[type]} : {};
+  }
+  /** Item de biblioteca com `preset` (Transformador de SEP) solto onde o preset não se aplica (fora de região ou em região de desenho convencional): recusado em vez de virar, em silêncio, o componente comum. */
+  function assertPreset(type, preset, params) {
+    if (!preset || Object.keys(preset).every((k) => params?.[k] !== undefined)) return;
+    throw new EditorError('needs-region', regionMessage({code: 'needs-region'}, langOf()), {type, insertion: true});
   }
   /** Item exclusivo (barra, linha, falta, rede equivalente) que não ficou em região alguma: lança `EditorError` e a inserção é desfeita. */
   function assertInserted(type, assigned) {
@@ -120,5 +126,5 @@ export function createRegionTools(doc, stack) {
     const to = plan.to ? regions().find((r) => r.id === plan.to) : null;
     return applyTransfer({doc, stack, registry}, plan.ids, viewForRegion(to), {choices, extra: (s) => applyDrop(s, plan)});
   }
-  return {regions, withMembers, assertNoNesting, assignOnInsert, insertParams, assertInserted, applyResize, dropPlan, applyDrop, applyDropWithProfile, insertTypeFor};
+  return {regions, withMembers, assertNoNesting, assignOnInsert, insertParams, assertInserted, assertPreset, applyResize, dropPlan, applyDrop, applyDropWithProfile, insertTypeFor};
 }
