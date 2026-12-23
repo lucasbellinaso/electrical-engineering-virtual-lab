@@ -15,6 +15,7 @@ import { clockPlan } from './clock.js';
 import { cplAc3Split, requestedPowers } from './cpl-ac.js';
 import { shuntBank } from './model.js';
 import { harmonicMeterInput, powerMeterInput } from './measure-pins.js';
+import { machineCurrent, phasorMachine } from './sep-machine.js';
 import { zipConfig } from './zip.js';
 
 const SQRT3 = Math.sqrt(3), TAU = 2 * Math.PI;
@@ -26,7 +27,7 @@ const WINDINGS = Object.freeze([['A', 'B', 'C'], ['a', 'b', 'c'], ['t1', 't2', '
 /** Terminais trifásicos (fases a, b, c de cada lado) dos tipos que o fluxo representa. */
 export function flowTerminals(type, params = {}) {
   switch (type) {
-    case 'equivalent_grid': case 'vsine3': case 'vsine3p': case 'cpl_ac3': case 'fault': return [ABC];
+    case 'equivalent_grid': case 'vsine3': case 'vsine3p': case 'cpl_ac3': case 'fault': case 'induction_motor': case 'pmsm': case 'wfsm': return [ABC];
     case 'line': return [ABC, ABC2];
     case 'resistor3ph': case 'inductor3ph': case 'capacitor3ph': return String(params.role) === 'series' ? [ABC, ABC2] : [ABC];
     case 'switch': case 'switch_nc': return Number(params.poles) >= 3 ? [['p', 'p2', 'p3'], ['n', 'n2', 'n3']] : null;
@@ -247,6 +248,16 @@ export function regionFlowNetwork(comps, region) {
       spec.get(bus).loads.push({ id: x.id, P, Q, ...(zip ? { V0: zip.V0 * Math.sqrt(1.5), zip: { p: frac(zip.zp, zip.ip), q: frac(zip.zq, zip.iq) } } : {}) });
       elements.push({ id: x.id, type: x.type, kind: 'load', terminals: [{ bus, load: x.id }], load: { parts, zip }, limits: { Imax: num(x, 'Imax', Infinity), Vmin: num(x, 'Vmin', 0), Slim: num(x, 'Slim', 0) } });
     },
+    machine(x, [bus]) {
+      const machine = phasorMachine(x, region.fNom);
+      /** P e Q trifásicas (W, var) com a tensão de linha V, e as derivadas em relação a ela. */
+      const law = (V) => {
+        const v = V / SQRT3, { i, J } = machineCurrent(machine, c.make(v));   // com v real: P = 3·v·Re i, Q = −3·v·Im i
+        return { P: 3 * v * i.re, Q: -3 * v * i.im, dP: SQRT3 * (i.re + v * J[0][0]), dQ: -SQRT3 * (i.im + v * J[1][0]) };
+      };
+      spec.get(bus).loads.push({ id: x.id, P: 0, Q: 0, law });
+      elements.push({ id: x.id, type: x.type, kind: 'machine', machine, terminals: [{ bus, load: x.id }] });
+    },
     switch(x, [from, to]) {
       const closed = state.get(x.id), ron = num(x, 'Ron', 1e-3), some = closed.slice(0, 3).some(Boolean);
       if (!(ron > 0)) return say('flow-parameter', 'error', { component: x.id, param: 'Ron', value: x.params.Ron });
@@ -266,6 +277,7 @@ export function regionFlowNetwork(comps, region) {
     },
   };
   build.switch_nc = build.switch;
+  build.induction_motor = build.pmsm = build.wfsm = build.machine;
   for (const x of mine) {
     const ends = sides.get(x.id);
     if (!ends) continue;
@@ -321,7 +333,7 @@ export function regionFlowNetwork(comps, region) {
   const input = { id: region.id, mode: 'flow', representation: 'positive', fNom: region.fNom, Sbase: region.Sbase,
     buses: [...spec.values()].filter((b) => live(b.id)).map((b) => {
       const s = b.source, out = { id: b.id, Vbase: Vbase.get(b.id), shunt: { value: b.shunt, unit: 'S' } };
-      if (b.loads.length) out.loads = b.loads.map((l) => ({ id: l.id, p: { value: l.P, unit: 'W' }, q: { value: l.Q, unit: 'var' }, ...(l.zip ? { zip: l.zip, V0: { value: l.V0, unit: 'Vline' } } : {}) }));
+      if (b.loads.length) out.loads = b.loads.map((l) => ({ id: l.id, p: { value: l.P, unit: 'W' }, q: { value: l.Q, unit: 'var' }, ...(l.law ? { law: l.law } : {}), ...(l.zip ? { zip: l.zip, V0: { value: l.V0, unit: 'Vline' } } : {}) }));
       if (s?.type === 'slack') return { ...out, type: 'slack', voltage: { value: s.V, unit: 'Vline' } };
       if (s?.type === 'pv') return { ...out, type: 'pv', p: { value: s.p, unit: 'W' }, vm: { value: s.V, unit: 'Vline' }, ...(s.qMin === undefined ? {} : { qMin: { value: s.qMin, unit: 'var' } }), ...(s.qMax === undefined ? {} : { qMax: { value: s.qMax, unit: 'var' } }) };
       return { ...out, type: 'pq', p: { value: 0, unit: 'W' }, q: { value: 0, unit: 'var' } };

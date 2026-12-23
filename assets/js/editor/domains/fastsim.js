@@ -519,7 +519,7 @@ const UNI_S = () => ({id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domai
 const machineLayout = (conv) => (p) => ({W: 60, H: 60, ports: p.view === 'uni' ? conv.map((q) => (q.id === 'a' ? UNI_S() : q)).filter((q) => q.id !== 'b' && q.id !== 'c') : conv});
 const IM_PORTS = [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)];
 def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: IM_PORTS, layout: machineLayout(IM_PORTS),
-  params: {...VIEW, Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: intTxt('2', 1), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
+  params: {...VIEW, Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: intTxt('2', 1), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}, flowPm: {...num('0', 'W'), since: true}}});   // Rc = 0: no iron loss; flowPm: shaft power in the SEP power flow
 def('dc_machine', {prefix: 'MD', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 50), port('m', 'shaft', 60, 30)],
   params: {Ra: num('0.5', 'Ω'), La: num('5e-3', 'H'), k: num('0.5', 'V·s/rad'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s')}});
 // ---- photovoltaic generator (docs/FAST-SIM.md): the module datasheet of the photovoltaic app (docs/PHOTOVOLTAIC.md), one of its two models, an array of Ns x Np modules.
@@ -632,13 +632,13 @@ const CPL_AC1_PARAMS = {
 const PM_PORTS = [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)];
 def('pmsm', {prefix: 'MP', variants: SYNC, cat: 'machines', W: 60, H: 60, ports: PM_PORTS, layout: machineLayout(PM_PORTS),
   params: {...VIEW, Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: intTxt('4', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
-    Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss
+    Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}, flowPm: {...num('0', 'W'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss
 // External field: the same stator, plus a field winding (f, fn) with resistance Rf, inductance Lf and mutual inductance Maf (peak, per stator phase) with the d axis.
 // `lambda` (optional, 0 = none) adds permanent magnets to the field flux. First five ports as `pmsm` (the converter keeps wires by port index).
 const WF_PORTS = [...PM_PORTS, port('e', 'f', 20, 0), port('e', 'fn', 40, 0)];
 def('wfsm', {prefix: 'MP', variants: SYNC, cat: 'variant', W: 60, H: 60, ports: WF_PORTS, layout: machineLayout(WF_PORTS),
   params: {...VIEW, Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), Maf: num('0.08', 'H'), Rf: num('20', 'Ω'), Lf: num('3', 'H'), p: intTxt('2', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
-    lambda: {...num('0', 'Wb'), since: true}, Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // lambda = 0: no magnets; Ld/Lq = 0: use Ls; Rc = 0: no iron loss
+    lambda: {...num('0', 'Wb'), since: true}, Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}, flowPm: {...num('0', 'W'), since: true}, flowIf: {...num('1.25', 'A'), since: true}}});   // lambda = 0: no magnets; Ld/Lq = 0: use Ls; Rc = 0: no iron loss
 // ---- mechanical (rotational) ----
 def('mech_ground', {prefix: 'MG', cat: 'mechanical', W: 40, H: 30, ports: [port('m', 'p', 20, 0)]});
 def('inertia', {prefix: 'JM', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20), port('m', 'p2', 60, 20)], params: {J: num('0.01', 'kg·m²'), w0: num('0', 'rad/s')}, val: ['J', 'kg·m²']});

@@ -425,7 +425,7 @@ export { flattenModel };
  * simulated. Used by the algebraic analyses (power flow of a drawn SEP region, sep-flow.js).
  */
 export async function resolveComponents(model, params = {}, { loader, onLog } = {}) {
-  const chk = validateModel(model);
+  const chk = validateModel(model, undefined, { flow: true });
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
   const flat = lowerEquations(chk.flat);
   const { resolved } = await initStage(flat, params, { loader, log: (s) => { if (onLog) onLog(String(s)); } });

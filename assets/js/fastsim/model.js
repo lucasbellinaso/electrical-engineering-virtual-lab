@@ -799,7 +799,10 @@ export function optionalPorts(type, params = {}, specs = null) {
   if (poleCount(params) > 1 && CONTACTS[type]) return new Set((specs ?? portSpecs(type, params)).filter((p) => p.dir === 'e').map((p) => p.id));
   return new Set();
 }
-export function validateFlat(flat) {
+/** Pinos que o ponto de operação de uma Região SEP não lê (docs/SEP-FLOW-CANVAS.md): nele podem ficar sem ligação. */
+const FLOW_UNREAD = Object.freeze({ induction_motor: ['shaft'], pmsm: ['shaft'], wfsm: ['shaft', 'f', 'fn'], cpl_ac3: ['theta'], switch: ['g'], switch_nc: ['g'] });
+/** `flow`: o modelo só será usado no ponto de operação de Regiões SEP. */
+export function validateFlat(flat, { flow = false } = {}) {
   const errors = [], warnings = [];
   const ids = new Set();
   const netInfo = new Map(flat.nets.map((n) => [n.id, { drivers: [], sinks: [], dirs: new Set() }]));
@@ -812,7 +815,7 @@ export function validateFlat(flat) {
     for (const p of specs) {
       const net = c.ports[p.id];
       if (net === undefined) {
-        if (optional.has(p.id)) continue;
+        if (optional.has(p.id) || (flow && FLOW_UNREAD[c.type]?.includes(p.id))) continue;
         if (p.dir === 'out') continue;
         if (c.type === 'port') continue;
         errors.push(`${c.id}.${p.id}: porta não conectada`);
@@ -839,8 +842,8 @@ export function validateFlat(flat) {
   }
   return { ok: errors.length === 0, errors, warnings };
 }
-/** validateModel(model, library?) -> {ok, errors, warnings, flat?}. */
-export function validateModel(model, library) {
+/** validateModel(model, library?, {flow}?) -> {ok, errors, warnings, flat?}; `flow` as in validateFlat. */
+export function validateModel(model, library, options) {
   const errors = [], warnings = [];
   if (!isObj(model)) return { ok: false, errors: ['modelo não é objeto'], warnings };
   if (model.format !== MODEL_FORMAT) errors.push(`format deve ser "${MODEL_FORMAT}"`);
@@ -848,7 +851,7 @@ export function validateModel(model, library) {
   if (errors.length) return { ok: false, errors, warnings };
   let flat;
   try { flat = flattenModel(model, library); } catch (e) { return { ok: false, errors: [String(e.message ?? e)], warnings }; }
-  const r = validateFlat(flat);
+  const r = validateFlat(flat, options);
   const sim = flat.simulation;
   const full = { ...DEFAULT_SIM, ...sim };
   if (!(full.dt > 0) || !Number.isFinite(full.dt) || !(full.tStop > 0) || !Number.isFinite(full.tStop)) r.errors.push('simulation.dt e tStop devem ser finitos e > 0');

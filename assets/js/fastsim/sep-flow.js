@@ -7,6 +7,7 @@ import * as c from '../core/complex.js';
 import { runSepRegion } from './sep-region.js';
 import { findLoop, regionFlowNetwork } from './sep-flow-network.js';
 import { solvePhaseFlow, toSequence } from './sep-flow-abc.js';
+import { machineCurrent } from './sep-machine.js';
 import { solveShortCircuit } from './sep-short-circuit.js';
 
 const DEG = 180 / Math.PI, wrap = (deg) => { const d = ((deg + 180) % 360 + 360) % 360 - 180; return d === -180 ? 180 : d; };
@@ -18,7 +19,7 @@ export const VOLTAGE_RANGE = Object.freeze([0.8, 1.2]);
  * @param {object} region região normalizada
  * @param {{maxIter?:number, tolerance?:number}} [options]
  * @returns {{ok:boolean, region:string, diagnostics:object[], islands:object[], buses:object[], elements:object[], limits:object[], totals:object|null, iterations:number, residual:number|null}}
- *   `buses`: `{id, pins, live, V (linha, V RMS), angle (graus, relativo à referência da ilha), Vnom}`; `elements`: `{id, type, kind, role, terminals:[{bus, P, Q, I}], loss}` (na chave, `closed`: o estado de cada polo) com
+ *   `buses`: `{id, pins, live, V (linha, V RMS), angle (graus, relativo à referência da ilha), Vnom}`; `elements`: `{id, type, kind, role, terminals:[{bus, P, Q, I}], loss}` (na chave, `closed`: o estado de cada polo; na máquina, `machine`: `{slip}` ou `{angle}` em graus, no curto-circuito só na pré-falta) com
  *   Em ABC e 012 cada barra traz também `phases` (tensão de fase à referência) e `sequence` (0, 1, 2), `[{V, angle}]`, e `unbalance` = |V2|/|V1|; `V` e `angle` são os de sequência positiva.
  *   Cada terminal traz `phases` e `sequence`, `[{P, Q, I}]`, e `I` nulo; um elemento monofásico só tem os totais e a sua corrente.
  *   No curto-circuito, `buses` e `elements` valem com as faltas aplicadas; há ainda `buses[].prefault`, `faults` e `levels` (sep-short-circuit.js).
@@ -78,13 +79,17 @@ export function solveRegionFlow(comps, region, options = {}) {
     }
     return out;
   });
+  for (const e of net.elements) if (e.live && e.kind === 'machine') { const at = machineCurrent(e.machine, c.make(volts(e.terminals[0].bus) / Math.sqrt(3))); if (at.stalled) say('flow-machine-overload', 'error', { component: e.id }); else elements.find((x) => x.id === e.id).machine = machineState(e.machine, at); }
+  if (diagnostics.some((d) => d.severity === 'error')) return empty({ iterations });
   for (const b of buses) if (b.live) checkVoltage(b.id, b.V / b.Vnom, say);
   const limits = result.limits.map((l) => ({ bus: l.id, bound: l.bound, Q: l.q * S, element: net.elements.find((e) => e.kind === 'source' && e.terminals[0].source && e.terminals[0].bus === l.id)?.id ?? null }));
   for (const l of limits) say('flow-q-limit', 'warning', { component: l.element, param: l.bound === 'max' ? 'Qmax' : 'Qmin' });
   const sum = (kinds, sign = 1) => { let P = 0, Q = 0; for (const e of elements) if (e.live && kinds.includes(e.kind)) for (const t of e.terminals) { P += sign * t.P; Q += sign * t.Q; } return { P, Q }; };
-  const totals = { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series', 'switch']) };
+  const totals = { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series', 'switch']), ...(elements.some((e) => e.live && e.kind === 'machine') ? { machine: sum(['machine']) } : {}) };
   return { ok: true, region: region.id, method: sweep ? 'sweep' : 'newton', diagnostics, islands: net.islands, buses, elements, limits, totals, iterations, residual: result.residual };
 }
+/** Escorregamento, ou ângulo (graus) da tensão nos terminais em relação à fem: positivo consumindo potência. */
+const machineState = (machine, { x }) => (machine.state === 'slip' ? { slip: x } : { angle: x * DEG });
 function checkVoltage(bus, pu, say) {
   if (pu < VOLTAGE_RANGE[0] || pu > VOLTAGE_RANGE[1]) say('flow-voltage-range', 'warning', { bus, value: `${Number(pu.toPrecision(3))} pu` });
 }
@@ -96,8 +101,11 @@ function byPhase(net, region, options, { diagnostics, say, empty }) {
   catch (e) { if (e.diag) say('flow-parameter', 'error', e.diag); else say('flow-failed', 'error', { reason: e.message }); return empty(); }
   const { iterations, residual } = r;
   if (!r.converged) { if (r.singular) say(options.method === 'sweep' ? 'flow-sweep-singular' : 'flow-singular', 'error', {}); else say(options.method === 'sweep' ? 'flow-sweep-not-converged' : 'flow-not-converged', 'error', { iterations, reason: r.reason }); return empty({ iterations, residual }); }
+  for (const [component, m] of r.machines ?? []) if (m.stalled) say('flow-machine-overload', 'error', { component });
+  if (diagnostics.some((d) => d.severity === 'error')) return empty({ iterations });
   if (fault?.singular) { say('flow-singular', 'error', {}); return empty({ iterations, residual }); }
   const base = { ok: true, region: region.id, method: options.method === 'sweep' ? 'sweep' : 'newton', representation: region.representation, diagnostics, islands: net.islands, limits: [], iterations, residual }, before = phaseReport(net, region, r, say);
+  for (const [id, m] of r.machines ?? []) before.elements.find((e) => e.id === id).machine = machineState(net.elements.find((e) => e.id === id).machine, m);
   if (!fault) return { ...base, ...before };
   if (!fault.solution) say('flow-no-fault', 'warning', {});
   const after = fault.solution ? phaseReport(net, region, fault.solution) : before, was = new Map(before.buses.map((b) => [b.id, b]));
@@ -142,5 +150,5 @@ function phaseReport(net, region, r, say = null) {
     return out;
   });
   const sum = (kinds, sign = 1) => elements.filter((e) => e.live && kinds.includes(e.kind)).reduce((t, e) => ({ P: t.P + sign * e.power.P, Q: t.Q + sign * e.power.Q }), { P: 0, Q: 0 });
-  return { buses, elements, totals: { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series', 'switch']), ...(elements.some((e) => e.kind === 'fault') ? { fault: sum(['fault']) } : {}) } };
+  return { buses, elements, totals: { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series', 'switch']), ...(elements.some((e) => e.live && e.kind === 'machine') ? { machine: sum(['machine']) } : {}), ...(elements.some((e) => e.kind === 'fault') ? { fault: sum(['fault']) } : {}) } };
 }

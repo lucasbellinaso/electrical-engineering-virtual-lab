@@ -26,6 +26,7 @@ O cálculo roda no Worker do FastSim (mensagem `flow`), uma vez para cada regiã
 - **Bases:** `Sbase` é a da região; a tensão nominal parte da fonte de referência e segue as relações nominais. Num laço de relações diferentes, a diferença fica no tap do ramo.
 - **Partida:** tensão nominal com a defasagem dos transformadores já somada.
 - **Fronteira:** um componente de fora da região ligado a uma barra dela, ou um membro sem modelo de fluxo, é erro. Nada é ignorado em silêncio.
+- **Pinos que o cálculo não lê** podem ficar sem ligação no ponto de operação: o eixo e o campo das máquinas, o ângulo `theta` da carga trifásica e o comando da chave com o estado escolhido. A simulação temporal ainda os exige.
 
 | Componente | Modelo no fluxo |
 | --- | --- |
@@ -37,6 +38,7 @@ O cálculo roda no Worker do FastSim (mensagem `flow`), uma vez para cada regiã
 | Transformador trifásico | modelo T com 2 ou 3 enrolamentos, ligação, relógio, tap, magnetização e perdas no ferro |
 | Carga de potência constante e ZIP | P, Q e as frações ZIP, com `V0`; por fase, soma as três e avisa se forem desiguais |
 | Chave NA e NF, de 3 ou 4 polos | fechada: `Ron` por polo; aberta: não liga nada (a fuga de `Roff` é desprezada) e o trecho sem fonte depois dela fica sem tensão, com aviso. O estado vem do comando, se for uma constante, ou de "Estado no fluxo de potência"; um comando que varia exige a escolha (`flow-switch-command`). Atrasos e abertura no zero não atuam. Polos em estados diferentes (comando vetorial constante) só em ABC e 012. Com só o neutro fechado, o contato une os neutros das duas redes; se um lado não tem tensão, o contato só vale ligado direto à terra, e outro caminho desse lado até a terra é recusado (`flow-switch-neutral`); em sequência positiva são três fases abertas. A chave de um polo vale no neutro ou no aterramento, em ABC e 012. A de dois polos e a comutadora não têm modelo |
+| Máquinas de indução e síncronas (ímãs ou campo externo) | circuito equivalente em regime com a potência no eixo dada em "Potência no eixo no fluxo": o cálculo acha o escorregamento ou o ângulo de carga e a corrente. Ver [SEP-MACHINES.md](SEP-MACHINES.md) |
 | Falta | ignorada, com aviso: o ponto de operação é o do circuito são. Para aplicá-la, use a análise [curto-circuito](SEP-SHORT-CIRCUIT.md) |
 
 `Imax`, `Vmin` e `Slim` da carga atuam na simulação temporal. O fluxo resolve a carga sem eles e avisa quando a solução os ultrapassa.

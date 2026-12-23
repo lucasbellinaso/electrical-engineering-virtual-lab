@@ -72,11 +72,11 @@ export function createRegionFlow(ctx) {
     const units = {...t.units}, head = (c) => tr((SC_COLUMNS.has(c) ? 'sc.col.' : 'flow.col.') + c) + (units[c] ? ` (${units[c]})` : '');
     const table = (id, caption, cols, rows) => h('table', {class: 'fs-bases-zones', id}, h('caption', {text: tr(caption)}), h('thead', {}, h('tr', {}, cols.map((c) => h('th', {scope: 'col', text: head(c)})))),
       h('tbody', {}, rows.map((cells) => h('tr', {}, cells.map((v, i) => h(i ? 'td' : 'th', {scope: i ? null : 'row', text: v}))))));
-    const pu = region.units.voltage === 'pu', element = (x) => (x.kind === 'source' ? `${x.element} (${tr('flow.source')})` : x.state ? `${x.element} (${tr('flow.switch.' + x.state)})` : x.element);
+    const pu = region.units.voltage === 'pu', element = (x) => (x.kind === 'source' ? `${x.element} (${tr('flow.source')})` : x.state ? `${x.element} (${tr('flow.switch.' + x.state)})` : x.machine ? `${x.element} (${tr('flow.machine.' + x.machine[0]).replace('{v}', x.machine[1])})` : x.element);
     /** Linhas por fase ou por sequência: o nome ocupa todas as linhas do grupo. */
     const grouped = (id, caption, cols, groups) => h('table', {class: 'fs-bases-zones', id}, h('caption', {text: tr(caption)}), h('thead', {}, h('tr', {}, cols.map((c) => h('th', {scope: 'col', text: head(c)})))),
       groups.map(({name, rows}) => h('tbody', {}, rows.map((cells, i) => h('tr', {}, i ? null : h('th', {scope: 'rowgroup', rowspan: rows.length, text: name}), cells.map((v) => h('td', {text: v})))))));
-    const totals = table('sep-flow-totals', 'flow.totals', ['total', 'P', 'Q'], ['source', 'load', 'loss', ...(t.totals.fault ? ['fault'] : [])].map((k) => [tr((k === 'fault' ? 'sc.total.' : 'flow.total.') + k), t.totals[k].P, t.totals[k].Q]));
+    const totals = table('sep-flow-totals', 'flow.totals', ['total', 'P', 'Q'], ['source', 'load', ...(t.totals.machine ? ['machine'] : []), 'loss', ...(t.totals.fault ? ['fault'] : [])].map((k) => [tr((k === 'fault' ? 'sc.total.' : 'flow.total.') + k), t.totals[k].P, t.totals[k].Q]));
     if (t.byPhase) {
       const kind = region.representation === '012' ? 'sequence' : 'phase';
       if (study) {   // as correntes vêm antes das tensões e das potências: são o que se procura nesta análise

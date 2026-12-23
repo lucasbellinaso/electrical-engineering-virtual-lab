@@ -8,9 +8,10 @@ import { cadd, cinv, cmmul, cscale, ctranspose, czeros } from '../core/cmatrix.j
 import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
 import { lineMatrices } from '../editor/line-parameters.js?v=1.1.183';
 import { solveNodalFlow } from '../power-systems/nodal-flow.js';
-import { transformPhasor } from '../power-systems/three-phase.js';
+import { transformPhaseMatrix, transformPhasor } from '../power-systems/three-phase.js';
 import { cplAc3Split } from './cpl-ac.js';
 import { shuntBank, transformerBank } from './model.js';
+import { machineCurrent } from './sep-machine.js';
 import { cascadePi } from './sep-flow-network.js';
 
 const SQRT3 = Math.sqrt(3), TAU = 2 * Math.PI, ONE = c.make(1), ABC = ['a', 'b', 'c'], ABC2 = ['a2', 'b2', 'c2'];
@@ -59,7 +60,7 @@ export function phaseCircuit(net, region, options = {}) {
   buildCircuit(net, region, options, null, records);
   return buildCircuit(net, region, options, networkScales(records));
 }
-function buildCircuit(net, region, { faults = false }, scales, records = []) {
+function buildCircuit(net, region, { faults = false, machines = null, states = null }, scales, records = []) {
   const zero = (V) => (scales ? V * V / scales.ideal : 1), record = (V, z, small = false) => records.push({ S: V * V / z, small }), joined = [], held = [];
   /** Só uma impedância exatamente nula é ideal; o valor que a substitui é uma aproximação numérica. Na passagem de medida (sem `scales`) qualquer valor serve. */
   const isZero = (z) => !(c.abs(z) > 0), series = (z, V) => { if (isZero(z)) return c.make(0, zero(V)); const least = scales ? V * V / scales.limit : 0, m = c.abs(z); return m < least ? c.scale(z, least / m) : z; };
@@ -139,6 +140,15 @@ function buildCircuit(net, region, { faults = false }, scales, records = []) {
       records.push({ S: Math.hypot(...total), small: false });
       loads.push({ id: x.id, nodes: list2, parts });
       terminals.set(x.id, [f]);
+    } else if (e.kind === 'machine') {   // sem neutro: não há caminho de sequência zero
+      const f = phases[0], v0 = V / SQRT3, frozen = machines?.get(x.id), at = e.machine.admittance(v0), sequences = (Y1, Y2) => transformPhaseMatrix([[c.make(), c.make(), c.make()], [c.make(), Y1, c.make()], [c.make(), c.make(), Y2]], '012', 'abc');
+      records.push({ S: V * V * c.abs(at.y), small: false });
+      if (frozen) elements.push({ id: x.id, nodes: f, Y: sequences(frozen.Y1, frozen.Y2), J: ABC.map((_, k) => c.mul(phaseOf(k), frozen.J)), links: [[0, 1, 2]] });
+      else {   // sequência positiva: a corrente depende de |V1|; negativa: uma admitância; `states`: o escorregamento e |V2| da solução anterior
+        elements.push({ id: `${x.id}#2`, of: x.id, nodes: f, Y: sequences(c.make(), e.machine.Y2(states?.get(x.id).x ?? at.x)), links: [[0, 1, 2]] });
+        loads.push({ id: x.id, machine: true, nodes: f, parts: [{ t: ABC.map((_, k) => c.scale(c.conj(phaseOf(k)), 1 / 3)), u: ABC.map((_, k) => phaseOf(k)), m: 3, P: 3 * v0 * v0 * at.y.re, Q: -3 * v0 * v0 * at.y.im, vn: v0, law: (v) => machineCurrent(e.machine, v, states?.get(x.id).V2) }] });
+      }
+      terminals.set(x.id, [f]);
     } else if (e.kind === 'fault') {   // cada fase em falta vai por `path` ao nó de falta, e este, nos tipos com terra, por `ground` ao pino n (faultBank, model.js)
       const { phases: involved, grounded, path, ground } = e.fault, earth = grounded ? node('n') : null, direct = grounded && !(c.abs(ground) > 0), f = direct ? earth : `${x.id}.f`;
       if (!direct) nodes.set(f, V / SQRT3);
@@ -163,15 +173,26 @@ const power = (v, i) => v.reduce((s, x, k) => c.add(s, c.mul(x, c.conj(i[k]))), 
  * e corrente de cada parcela de uma carga.
  */
 export function solvePhaseFlow(net, region, options = {}) {
-  const circuit = phaseCircuit(net, region);
-  return phaseSolution(circuit, solveNodalFlow(circuit.input, { ...options, trios: circuit.trios, roots: circuit.roots }));
+  const running = net.elements.filter((e) => e.live && e.kind === 'machine');
+  let states = null, iterations = 0;
+  for (let pass = 0; ; pass++) {
+    const circuit = phaseCircuit(net, region, { states }), r = phaseSolution(circuit, solveNodalFlow(circuit.input, { ...options, trios: circuit.trios, roots: circuit.roots }));
+    iterations += r.iterations;
+    if (!r.converged || !running.length) return r;
+    // no motor de indução a tensão de sequência negativa entra no equilíbrio do eixo e a admitância dela depende do escorregamento: refaz com as duas da solução até não mudarem
+    const now = new Map(running.map((e) => { const v = toSequence(r.bus(net.buses.find((b) => b.id === e.terminals[0].bus).nets)), V2 = c.abs(v[2]); return [e.id, { ...machineCurrent(e.machine, v[1], V2), v, V2 }]; }));
+    const settled = states && running.every((e) => { const { v, x, V2 } = now.get(e.id), was = states.get(e.id); return Math.abs(V2 - was.V2) + Math.abs(x - was.x) * V2 <= 1e-9 * c.abs(v[1]); });
+    if (settled || running.every((e) => e.machine.state !== 'slip')) return { ...r, iterations, machines: now };
+    if (pass === 50) return { converged: false, reason: 'iteration limit', iterations, residual: r.residual };
+    states = new Map([...now].map(([id, { x, V2 }]) => [id, { x, V2 }]));
+  }
 }
 /** Leitura por barra e por elemento de uma solução `r` de `circuit` (a de `solvePhaseFlow`). */
 export function phaseSolution({ input, terminals }, r) {
   if (!r.converged) return r;
   const volt = (id) => (id === null ? c.make() : r.voltage.get(id)), own = new Map();
   for (const e of input.elements) own.set(e.of ?? e.id, [...(own.get(e.of ?? e.id) ?? []), e]);
-  for (const l of input.loads) own.set(l.id, [l]);
+  for (const l of input.loads) own.set(l.id, [...(own.get(l.id) ?? []), l]);
   return { ...r, loads: new Map(input.loads.map((l) => [l.id, l])), bus: (nets) => nets.map(volt),
     element(id) {
       const list = own.get(id), trios = terminals.get(id);
