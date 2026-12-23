@@ -110,7 +110,7 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
     else if (!failed()) {
       const made = createBlockRunner(engBlocks, sensorE.map((q) => ({ id: q.id, out: q.out })), actuatorE.map((q) => ({ id: q.id, inp: q.inp[0] })), dt);
       if (made.vector?.length) for (const id of made.vector) say('rms-control-vector', { component: id });
-      else if (!made.runner) say('rms-control-engine', { reason: made.errors.join('; ') });
+      else if (!made.runner) say('rms-control-engine', { component: made.component ?? engBlocks[0]?.id ?? actuatorE[0]?.id, reason: made.errors.join('; ') });
       else {
         const hold = { efd: {}, pm: {} }, ids = [...new Set([...sensorE, ...actuatorE].map((q) => q.machine))];
         const values = (meas) => sensorE.map((q) => { const v = machines.get(q.machine), m = meas[q.machine]; return q.kind === 'voltage' ? m.vt * v.Vphase : v.wm * (1 + m.speed); });
@@ -122,11 +122,14 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
           init(meas) {
             const expect = actuatorE.map((a) => expectedCmd(a, meas));
             let cmd = null, still = 0;
-            for (let j = 0; j < 4000 && still < 10; j++) {
-              const next = made.runner.tick(0, j, values(meas)).map((v, i) => actuatorE[i].gain * v);
-              still = cmd && next.every((v, i) => Math.abs(v - cmd[i]) <= 1e-10 * (1 + Math.abs(v))) ? still + 1 : 0;
-              cmd = next;
-            }
+            const memory = made.runner.memory(), need = Math.max(10, memory + 2);   // a fila de um atraso de N amostras só prova o regime depois de N passos iguais
+            try {
+              for (let j = 0; j < 4000 + 4 * memory && still < need; j++) {
+                const next = made.runner.tick(0, j, values(meas)).map((v, i) => actuatorE[i].gain * v);
+                still = cmd && next.every((v, i) => Math.abs(v - cmd[i]) <= 1e-10 * (1 + Math.abs(v))) ? still + 1 : 0;
+                cmd = next;
+              }
+            } catch (e) { say('rms-control-engine', { component: actuatorE[0].id, reason: String(e.message ?? e) }); return null; }
             const bad = cmd.findIndex((v, i) => !(Math.abs(v - expect[i]) <= 1e-6 * (1 + Math.abs(expect[i]))));
             if (bad >= 0) { say('rms-control-init-command', { component: actuatorE[bad].id, value: cmd[bad], expected: expect[bad], unit: actuatorE[bad].kind === 'field' ? 'V' : 'N·m' }); return null; }
             actuatorE.forEach((a, i) => { hold[a.kind === 'field' ? 'efd' : 'pm'][a.machine] = commandOut(a, cmd[i], meas); });

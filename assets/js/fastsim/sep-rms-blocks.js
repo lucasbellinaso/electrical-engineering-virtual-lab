@@ -20,7 +20,7 @@ export const isEngineBlock = (type) => !!BLOCKS[type] && !ENGINE_DENY.has(type);
  * @param {{id:string,out:string}[]} sensors sensores: a rede `out` recebe o valor medido
  * @param {{id:string,inp:string}[]} actuators atuadores: a rede `inp` é o comando
  * @param {number} dt passo do motor (o da RMS)
- * @returns {{runner: {tick:(t:number,k:number,values:number[])=>number[]}|null, errors:string[], vector?:string[]}} `vector`: atuadores cujo sinal não é um real escalar
+ * @returns {{runner: {tick:(t:number,k:number,values:number[])=>number[], memory:()=>number}|null, errors:string[], vector?:string[], component?:string}} `vector`: atuadores cujo sinal não é um real escalar
  */
 export function createBlockRunner(blocks, sensors, actuators, dt) {
   const parts = [...blocks.map((b) => ({ id: b.id, type: b.type, params: b.params, ports: b.ports })),
@@ -37,16 +37,29 @@ export function createBlockRunner(blocks, sensors, actuators, dt) {
   const inst = [];
   for (const b of plan.blocks) {
     const B = BLOCKS[b.type];
-    const state = B.init(b.params, { id: b.id, dt, tStop: Infinity, clock: undefined, variable: false, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost: null, S0: b.S0, A: b.A, warn: () => {} });
+    let state;
+    try { state = B.init(b.params, { id: b.id, dt, tStop: Infinity, clock: undefined, variable: false, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost: null, S0: b.S0, A: b.A, warn: () => {} }); }
+    catch (e) { return { runner: null, errors: [String(e.message ?? e)], component: b.id }; }
     inst.push({ B, state, ins: b.inSig.map((i) => sigs[i]), outs: b.outSig.map((i) => sigs[i]), type: b.type, id: b.id, pb: b });
   }
   const sensorSig = sensors.map((s) => inst.find((b) => b.id === '__s_' + s.id).outs[0]);
   const actuatorSig = actuators.map((a) => inst.find((b) => b.id === '__a_' + a.id).ins[0]);
   const run = inst.filter((b) => b.type !== 'probe' && !b.id.startsWith('__s_'));   // os sensores são escritos de fora
   const updaters = run.filter((b) => b.B.update);
+  /** Quantos números os blocos guardam (filas de atraso, estados): num atraso de N amostras, N passos iguais não provam regime, N + 2 provam. */
+  const memory = () => {
+    const seen = new WeakSet(), count = (v) => {
+      if (v === null || typeof v !== 'object' || seen.has(v)) return 0;
+      seen.add(v);
+      if (ArrayBuffer.isView(v)) return v.length;
+      return (Array.isArray(v) ? v.length : 0) + Object.values(v).reduce((n, q) => n + count(q), 0);
+    };
+    return run.reduce((n, b) => n + count(b.state), 0);
+  };
   return {
     errors: [],
     runner: {
+      memory,
       /** Um passo do motor: sensores -> saídas dos blocos na ordem do plano -> comandos dos atuadores (lidos antes de avançar o estado). */
       tick(t, k, values) {
         c.t = t; c.k = k;

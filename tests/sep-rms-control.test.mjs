@@ -216,3 +216,19 @@ test('revisão da #746: tick e evento simultâneos (0.009×30 contra 0.27), atua
   assert.ok((await file('to_file', {u: 'vf'})).diagnostics.some((d) => d.code === 'rms-control-unsupported' && d.component === 'FX'), 'escrita');
   assert.ok((await file('from_file', {y: 'fy'})).diagnostics.some((d) => d.code === 'rms-control-unsupported' && d.component === 'FX'), 'leitura');
 });
+
+test('revisão da #746 (2): atrasos discretos — o regime não é provado antes da fila esvaziar; período incompatível devolve rms-control-engine', async () => {
+  const vf0 = await vf0Of(), o = {tStop: 0.05, step: 0.001};
+  const delay = (value, N, extra = {}) => [C('K', 'constant', {y: 'k'}, {value}), C('DL', 'delayn', {u: 'k', y: 'vf'}, {N, x0: vf0, Ts: 0.001, ...extra}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})];
+  for (const N of [5, 20, 40]) {
+    const bad = await run([...REGION, ...delay(2 * vf0, N)], o);
+    assert.ok(!bad.ok && bad.diagnostics.some((d) => d.code === 'rms-control-init-command'), `N=${N} ${JSON.stringify(bad.diagnostics)}`);
+    const good = await run([...REGION, ...delay(vf0, N)], o);
+    assert.ok(good.ok, `N=${N} ${JSON.stringify(good.diagnostics)}`);
+    for (const v of good.signals['G.Efd']) near(v, good.signals['G.Efd'][0], 1e-9, `N=${N} trajetória constante`);
+  }
+  const noTs = await run([...REGION, ...delay(vf0, 20, {Ts: undefined})], o);
+  assert.ok(!noTs.ok && noTs.diagnostics.some((d) => d.code === 'rms-control-engine' && typeof d.component === 'string' && d.reason), JSON.stringify(noTs.diagnostics));
+  const badTs = await run([...REGION, ...delay(vf0, 20, {Ts: 0.0003})], o);
+  assert.ok(!badTs.ok && badTs.diagnostics.some((d) => d.code === 'rms-control-engine'), JSON.stringify(badTs.diagnostics));
+});
