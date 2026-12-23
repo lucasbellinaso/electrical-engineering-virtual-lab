@@ -376,33 +376,43 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (let k = 0; k < sw.length; k++) sw[k] = (sigs[E.swSig[k]][0] > 0.5) !== !!E.swInv?.[k] ? 1 : 0;
   };
   /**
-   * Máquinas com campo externo: a fem média do passo vem da lei de Faraday com as correntes do fim dele, h·e = N(θ₁)·i₁ + Λ(θ₁) − fluxo atual, em que i₁ é afim na fem (`predict`). Uma só solução para todas,
+   * Máquinas com campo externo ou polos salientes: a fem média do passo vem da lei de Faraday com as correntes do fim dele, h·e = N(θ₁)·i₁ + Λ(θ₁) − fluxo atual, em que i₁ é afim na fem (`predict`). Uma só solução para todas,
    * porque a fem de uma muda a corrente das outras. `flux` acumula h·e: se um diodo ou chave muda no passo, o desvio da previsão é corrigido no passo seguinte.
    */
-  const coupled = motors.map((mo, k) => ({ mo, k, flux: null, N: new Float64Array(16), L: new Float64Array(4) })).filter(({ mo }) => mo.m.motor.linkage);
-  const coupledOuts = coupled.flatMap(({ mo }) => mo.m.iOut.slice(0, 4)), coupledIns = coupled.flatMap(({ mo }) => [0, 1, 2, 3].map((j) => mo.m.base + j));
+  const coupled = motors.map((mo, k) => ({ mo, k, n: mo.m.motor.hasField ? 4 : 3, at: 0, flux: null, N: new Float64Array(16), L: new Float64Array(4) })).filter(({ mo }) => mo.m.motor.linkage);
+  coupled.forEach((q, b) => { if (b) q.at = coupled[b - 1].at + coupled[b - 1].n; });   // posição da máquina no sistema
+  const coupledOuts = coupled.flatMap(({ mo, n }) => mo.m.iOut.slice(0, n)), coupledIns = coupled.flatMap(({ mo, n }) => Array.from({ length: n }, (_, j) => mo.m.base + j));
   const coupledEmf = (states) => {
     const h = c.dt, n = coupledIns.length, S = Array.from({ length: n }, () => new Array(n).fill(0)), rhs = Array.from({ length: n }, () => [0]);
-    coupled.forEach((q, b) => {
+    for (const q of coupled) {
       const { motor, iOut } = q.mo.m;
-      if (!q.flux) { motor.linkage(q.mo.st.theta, q.N, q.L); q.flux = Float64Array.from(q.L, (v, i) => v + q.N[4 * i] * ye[iOut[0]] + q.N[4 * i + 1] * ye[iOut[1]] + q.N[4 * i + 2] * ye[iOut[2]] + q.N[4 * i + 3] * ye[iOut[3]]); }
+      if (!q.flux) { motor.linkage(q.mo.st.theta, q.N, q.L); q.flux = Float64Array.from({ length: q.n }, (_, i) => { let v = q.L[i]; for (let j = 0; j < q.n; j++) v += q.N[q.n * i + j] * ye[iOut[j]]; return v; }); }
       motor.linkage(q.mo.st.theta + motor.params.p * wmOf(q.k, true) * h, q.N, q.L);
-      for (let i = 0; i < 4; i++) ue[coupledIns[4 * b + i]] = 0;
-    });
+    }
+    for (const i of coupledIns) ue[i] = 0;
     const { y, G } = st.e.predict(xe, ue, states, coupledOuts, coupledIns), part = h / baseStep;   // passo encurtado por um relógio: a resposta é proporcional ao tempo
-    coupled.forEach((q, b) => {
-      for (let i = 0; i < 4; i++) {
-        let v = q.L[i] - q.flux[i];
-        for (let j = 0; j < 4; j++) {
-          const o = 4 * b + j, m = q.N[4 * i + j];
-          v += m * (part === 1 ? y[o] : ye[coupledOuts[o]] + part * (y[o] - ye[coupledOuts[o]]));
-          for (let k = 0; k < n; k++) S[4 * b + i][k] -= m * part * G[o * n + k];
-        }
-        S[4 * b + i][4 * b + i] += h; rhs[4 * b + i][0] = v;
+    for (const q of coupled) for (let i = 0; i < q.n; i++) {
+      let v = q.L[i] - q.flux[i];
+      const row = S[q.at + i];
+      for (let j = 0; j < q.n; j++) {
+        const o = q.at + j, m = q.N[q.n * i + j];
+        v += m * (part === 1 ? y[o] : ye[coupledOuts[o]] + part * (y[o] - ye[coupledOuts[o]]));
+        for (let k = 0; k < n; k++) row[k] -= m * part * G[o * n + k];
       }
-    });
+      row[q.at + i] += h; rhs[q.at + i][0] = v;
+    }
     const e = msolve(S, rhs);
-    coupled.forEach((q, b) => { for (let i = 0; i < 4; i++) { const v = e[4 * b + i][0]; ue[coupledIns[4 * b + i]] = v; q.flux[i] += h * v; } });
+    for (const q of coupled) for (let i = 0; i < q.n; i++) { const v = e[q.at + i][0]; ue[coupledIns[q.at + i]] = v; q.flux[i] += h * v; }
+  };
+  /** A fem é constante no passo: uma ressonância da rede com meio ciclo por passo troca de sinal junto com ela e pode crescer. Aviso, com os rotores parados e as chaves na posição inicial. */
+  const warnCoupling = () => {
+    const n = coupledIns.length, N = new Float64Array(n * n), at = 12;
+    if (!n || E.net.nx > 150) return;
+    for (let s = 0; s < at; s++) {
+      N.fill(0);
+      for (const q of coupled) { q.mo.m.motor.linkage(Math.PI * s / at, q.N, q.L); for (let i = 0; i < q.n; i++) for (let j = 0; j < q.n; j++) N[(q.at + i) * n + q.at + j] = q.N[q.n * i + j]; }
+      if (st.e.coupledRadius(sw, coupledOuts, coupledIns, N, dt) > 1 + 1e-3) { log(`aviso: máquina ${coupled.map(({ mo }) => mo.m.id).join(', ')}: a rede tem uma ressonância perto de ${Number((0.5e-3 / dt).toPrecision(3))} kHz, metade da frequência do passo, e a simulação pode divergir; mude o dt (de preferência para menos)`); return; }
+    }
   };
   const wmOf = (k, advance = false) => M ? (predictive && advance ? motors[k].speed.at(c.t + c.dt / 2) : ym[M.motors[k].wOut]) : 0;
   const fillMech = (advance = false) => {
@@ -723,6 +733,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     yePrev.set(ye);
     for (const q of igbts) { q.gPrev = sw[q.q.gate]; q.iEnd = ye[q.q.iOut]; q.vEnd = ye[q.q.vOut]; }
   }
+  if (E && onLog) try { warnCoupling(); } catch { /* informativo */ }
   if (E && onLog) { try { const tc = E.net.timeConstants(sw); log(`electrical: τmin=${fmtT(tc.tauMin)}, τmax=${fmtT(tc.tauMax)} (initial topology), dt/τmin=${Number((dt / tc.tauMin).toPrecision(3))}`); } catch { /* informativo */ } }
 
   /* registro: sinais contínuos na grade comum (a cada `decimation` passos); sinais discretos (r.rate, ver model.js assignRates) só nos seus

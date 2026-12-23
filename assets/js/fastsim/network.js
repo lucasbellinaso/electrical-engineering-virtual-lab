@@ -1272,6 +1272,17 @@ export function createNetwork(spec) {
         for (let i = 0; i < y.length; i++) { let v = cu[i * nb + nu]; for (let q = 0; q < nu; q++) v += cu[i * nb + q] * u[q]; for (let j = 0; j < nx; j++) v += cx[i * nx + j] * x[j]; y[i] = v; }
         return { y, G };
       },
+      /**
+       * Maior módulo dos autovalores de um passo quando as entradas `ins` seguem h·e = N·Δy das saídas `outs` (`N` por linhas, constante), na topologia de `sw`: acima de 1 o acoplamento diverge.
+       */
+      coupledRadius(sw, outs, ins, N, h) {
+        if (sw) loadSwitches(sw);
+        const t = lookup(), m = outs.length, range = (n) => Array.from({ length: n }, (_, i) => i);
+        const c0 = outs.map((o) => range(nx).map((j) => t.C[o * nx + j])), c1 = c0.map((row) => range(nx).map((j) => row.reduce((v, g, r) => v + (g ? g * t.Ad[r * nx + j] : 0), 0)));
+        const G = c0.map((row, i) => ins.map((q) => row.reduce((v, g, r) => v + (g ? g * t.Bd[r * nb + q] : 0), t.D[outs[i] * nb + q])));
+        const K = msolve(range(m).map((i) => range(m).map((k) => (i === k ? h : 0) - range(m).reduce((v, o) => v + N[i * m + o] * G[o][k], 0))), range(m).map((i) => range(nx).map((j) => range(m).reduce((v, o) => v + N[i * m + o] * (c1[o][j] - c0[o][j]), 0))));
+        return Math.max(...eigvals(range(nx).map((r) => range(nx).map((j) => K.reduce((v, row, k) => v + t.Bd[r * nb + ins[k]] * row[j], t.Ad[r * nx + j])))).map(([re, im]) => Math.hypot(re, im)));
+      },
       /** Apenas observação ao fim do passo, sem alterar segmentos nem chaves. */
       project(x, u, out) { evalOut(lookup(), x, u, out); return out; },
       /** Saídas para (x,u) com a topologia atual (ou com `switchStates`, se dado). */

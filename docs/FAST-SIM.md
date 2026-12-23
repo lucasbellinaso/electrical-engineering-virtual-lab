@@ -730,13 +730,12 @@ indução. Excitação constante (ímã permanente ou campo independente), sem e
 - **Saliência (`Ld ≠ Lq`, parâmetros `Ld`, `Lq`; 0/omitido = `Ls`).** Equações dq: `ψd = Ld id + λ`, `ψq = Lq iq`, `vd = Rs id + dψd/dt − ωe ψq`, `vq = Rs iq + dψq/dt + ωe ψd`,
   `Te = 1,5 p [λ iq + (Ld − Lq) id iq]` (torque de relutância). Em αβ (`ψ = ψα + jψβ`): `ψ = L0 i + ΔL e^{j2θe} i* + λ e^{jθe}`, `L0 = (Ld + Lq)/2`, `ΔL = (Ld − Lq)/2`. **Método
   ("tensão atrás da indutância média"):** a rede usa `L0` por fase (matriz de indutâncias constante, cache de topologias inalterado) e o termo de saliência entra como **fonte de tensão**
-  `e_sal = dψ_sal/dt = ΔL e^{j2θe} [ j 2ωe i* + di*/dt ]`, calculada no passo anterior (atraso de um passo, como a fem do motor de indução) com `i` = corrente do ramo no fim do passo e
-  `di/dt ≈ (i_k − i_{k−1})/h`; a fem do ímã e `e_sal` usam o ângulo do **ponto médio** do passo, `θe + ωe h/2` (erro de fase O(h²) em vez de O(h)), e o torque usa o `θe` do fim do passo (consistente
-  com as correntes do fim do passo). Alternativa descartada: recalcular a matriz 3×3 por faixa de ângulo (a chave de topologia ganharia o ângulo: topologias demais).
-  **Estabilidade do acoplamento explícito.** O termo em `di/dt` dá a recorrência `i_{k+1} − i_k = (…) − r (i_k − i_{k−1})`, `r = ΔL/L0`, de raízes `1` e `−r`, com `|r| < 1` sempre
-  (`Ld, Lq > 0`): **incondicionalmente estável**. O termo rotacional `j 2ωe ΔL i*` é um acoplamento de Euler direto num giro, que amplifica por passo `|1 + jx|`, `x = 2 ωe r h`, e é
-  amortecido por `Rs` (decaimento `Rs h/L0` por passo): estável se **`h < Rs/(2 L0 ωe² r²)`** (aproximadamente; sem limite para `r = 0`). Verificado numericamente (`tests/fastsim-phase2.test.mjs`): com
-  `Rs = 0,5 Ω`, `Ld = 16 mH`, `Lq = 4 mH`, 200 Hz o limite é 4,4·10⁻⁵ s; estável em `h` = limite/3 e divergente em 5× o limite; com `Rs = 0,05 Ω`, `Ld = 16 mH`, `Lq = 4 mH`, 400 Hz o limite é 1,1 µs (estável em 1 µs, divergente em 5 µs). Para máquinas típicas (`r ≈ 0,3`, `Rs ≥ 0,1 Ω`, até 200–400 Hz) o limite fica em 30–300 µs, acima dos `dt` de inversores (≤ 2 µs). Precisão em regime (fonte trifásica,
+  `e_sal = dψ_sal/dt = ΔL e^{j2θe} [ j 2ωe i* + di*/dt ]`. O motor acha a fem média do passo pela lei de Faraday, `h ē = ψ_res(θ₁, i₁) − ψ_res(θ₀, i₀)`, com `ψ_res` = a parte do fluxo que a rede
+  não representa, `i₁` = corrente do **fim** do passo (afim em `ē`, resolvida junto) e `θ₁ = θe + ωe h`; o torque usa o `θe` do fim do passo. É o mesmo método da máquina de campo externo, abaixo. Alternativa descartada: recalcular a matriz 3×3 por faixa de ângulo (a chave de topologia ganharia o ângulo: topologias demais).
+  **Estabilidade.** Não há limite de passo ligado a `Rs` e `ωe`. Até 2026-12 a fem vinha das derivadas do passo anterior, com o limite `h < Rs/(2 L0 ωe² r²)`, `r = ΔL/L0`, e divergência com capacitância nos
+  terminais (linha π, cabo); `tests/fastsim-phase2.test.mjs` confere a solução em 5× aquele limite. Resta uma faixa: a fem é constante no passo, e uma ressonância da rede com cerca de meio ciclo por passo
+  (`ω h ≈ π`, largura proporcional a `r`) troca de sinal junto com ela e cresce. No início o motor calcula os autovalores de um passo com o rotor parado em 12 ângulos e, se algum passa de 1, escreve um
+  aviso que pede outro `dt`. Vale também para a máquina de campo externo. Precisão em regime (fonte trifásica,
   velocidade fixa, `ωe dt` até 0,06): torque `Te` e correntes `id`, `iq` dentro de 0,1 % da solução dq algébrica, para `Ld < Lq` e `Ld > Lq`. Hipóteses: indutâncias constantes (sem saturação nem
   saturação cruzada), sem harmônicas de espaço, sem amortecimento.
 - **Máquina síncrona de campo externo (`wfsm`; a "Máquina síncrona" tem duas excitações no seletor por ícone: ímãs permanentes `pmsm` e campo externo `wfsm`).** Mesmo estator e as

@@ -79,18 +79,28 @@ test('PMSM saliente: o erro de regime cai com dt (passo grande mantém < 1 % com
   assert.deepEqual(Array.from(a.r.signals['M.Te']), Array.from(b.r.signals['M.Te']));   // Ld = Lq: nenhuma fonte de saliência, mesma rede
 });
 
-test('PMSM saliente: limite de estabilidade do acoplamento explícito h < Rs/(2 L0 ωe² r²) (estável abaixo, divergente muito acima)', async () => {
+test('PMSM saliente: sem o limite de passo h < Rs/(2 L0 ωe² r²) que as derivadas atrasadas tinham', async () => {
   const Rs = 0.5, Ld = 0.016, Lq = 0.004, f = 200, L0 = (Ld + Lq) / 2, r = (Ld - Lq) / (Ld + Lq), we = 2 * Math.PI * f;
   const bound = Rs / (2 * L0 * we * we * r * r);   // ≈ 4,4e-5 s
   const ok = await pmsmRun({ Rs, Ld, Lq, f, Vll: 150, ph: 10, dt: bound / 3, tStop: 0.2 });
   const ref = dqSteady({ Rs, Ld, Lq, we, vd: ok.vd, vq: ok.vq });
   assert.ok(rel(ok.m.Te, ref.Te) < 0.02 && rel(ok.m.iq, ref.iq) < 0.02, `Te ${ok.m.Te} vs ${ref.Te}`);
-  const bad = await pmsmRun({ Rs, Ld, Lq, f, Vll: 150, ph: 10, dt: bound * 5, tStop: 0.2 }).catch(() => ({ m: { Te: NaN } }));
-  assert.ok(!(Math.abs(bad.m.Te - ref.Te) / Math.abs(ref.Te) < 0.5), `esperava divergência com dt = 5·limite, Te = ${bad.m.Te}`);
+  const wide = await pmsmRun({ Rs, Ld, Lq, f, Vll: 150, ph: 10, dt: bound * 5, tStop: 0.2 }), at = dqSteady({ Rs, Ld, Lq, we, vd: wide.vd, vq: wide.vq });
+  assert.ok(rel(wide.m.Te, at.Te) < 0.05 && rel(wide.m.iq, at.iq) < 0.05, `dt = 5·limite: Te ${wide.m.Te} vs ${at.Te}, iq ${wide.m.iq} vs ${at.iq}`);   // ωe·dt = 0,28
   assert.ok(bound > 1e-5 && bound < 1e-4);
-  // máquina típica (r = 0,33, Rs = 0,5 Ω, 200 Hz): limite folgado em relação ao dt de inversores (1 µs)
-  const typ = 0.5 / (2 * 0.012 * (2 * Math.PI * 200) ** 2 * 0.0625);
-  assert.ok(typ > 1e-4, `${typ}`);
+});
+
+// Máquina de polos salientes no fim de uma linha π, em regime (docs/SEP-EMT-START.md). A ressonância das capacitâncias divergia com as derivadas atrasadas em qualquer passo; hoje só numa faixa estreita, avisada.
+test('polos salientes com linha π: estável fora da ressonância de meio ciclo por passo, e avisado nela', async () => {
+  const abc = (n, s = '') => Object.fromEntries(['a', 'b', 'c'].map((k) => [k + s, n + k]));
+  const go = async (dt) => {
+    const log = [], r = await runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', simulation: { tStop: 0.05, dt, decimation: 1, steadyStart: true }, netlist: { components: [
+      C('EQ', 'equivalent_grid', { ...abc('g'), n: '0' }, { Vn: 465, Scc: 3754435, xr: 4.846 }), C('LN', 'line', { ...abc('g'), ...abc('x', '2'), g: '0' }, { lineModel: 'pi', len: 2.837, R1: 0.1718, L1: 1.134e-3, R0: 0.5154, L0: 3.969e-3, C1: 8.381e-9, C0: 5.867e-9, sections: 1 }),
+      C('M', 'pmsm', { ...abc('x'), shaft: 'sh' }, { Rs: 0.03476, Ls: 2.627e-3, Ld: 3.182e-3, Lq: 2.072e-3, p: 3, J: 11.32, B: 0, lambda: 0.9222 }), C('T', 'constant', { y: 't' }, { value: -431.2 }), C('Q', 'shaft_torque', { p: 'sh', u: 't' }, { gain: 1 })] } }, {}, { loader, onLog: (m) => log.push(m) });
+    return { te: r.signals['M.Te'], warned: log.some((m) => /^aviso: máquina M: .*ressonância perto de 40 kHz/.test(m)) };
+  };
+  for (const dt of [5e-6, 1e-5, 2e-5]) { const r = await go(dt); assert.equal(r.warned, false); r.te.forEach((v) => assert.ok(Math.abs(v - 431.2) < 1, `dt ${dt}: ${v}`)); }
+  const r = await go(1.25e-5); assert.equal(r.warned, true); assert.ok(r.te.some((v) => !(Math.abs(v) < 1e4)), 'o aviso corresponde a uma divergência');
 });
 
 test('PMSM: Ld/Lq omitidos valem Ls; Ls inválido sem Ld e Lq é erro; fem ao quadrado (λ ωe) em vazio não muda com a saliência', async () => {
