@@ -5,9 +5,10 @@
  */
 import * as c from '../core/complex.js';
 import { runSepRegion } from './sep-region.js';
-import { regionFlowNetwork } from './sep-flow-network.js';
+import { regionFlowNetwork, MIN_Z } from './sep-flow-network.js';
 import { solveRegionFlow } from './sep-flow.js';
 import { compileRmsControl } from './sep-rms-control.js';
+import { timedSwitch } from '../editor/controlled-source-symbols.js?v=1.1.183';
 
 const TAU = 2 * Math.PI, num = (x, k, d = 0) => (x.params[k] === undefined || x.params[k] === '' ? d : Number(x.params[k]));
 /** Métodos de integração aceitos e seus valores padrão: o Tustin implícito (passo fixo) é o padrão do editor. */
@@ -80,6 +81,21 @@ export function solveRegionRms(comps, region, options = {}) {
     const y = c.scale(c.div(c.make(1), e.fault.path), Zb(bus)), on = num(x, 't_on', 0.1), off = num(x, 't_off', -1);
     if (on <= opt.tStop) events.push({ time: on, type: 'shunt', id: bus, value: { re: y.re, im: y.im } });
     if (off > on && off <= opt.tStop) events.push({ time: off, type: 'shunt', id: bus, value: { re: 0, im: 0 } });
+  }
+  // chaves com comando próprio (estilo "timed"): contatos em `contact0`, mudam em `tFlip` e voltam em `tBack`; cada mudança é um evento de ramo (abre ou fecha a impedância Ron)
+  for (const e of net.elements) {
+    if (e.kind !== 'switch' || !e.live || e.single || e.terminals.length !== 2) continue;
+    const x = net.members.find((m) => m.id === e.id);
+    if (!x || !timedSwitch(x.params)) continue;   // chave de comando constante: o estado do fluxo vale a simulação toda
+    let r;
+    const [from, to] = [e.terminals[0].bus, e.terminals[1].bus], closed0 = String(x.params.contact0 ?? 'closed') === 'closed';
+    if (from === to) continue;
+    if (e.open && !input.branches.some((b) => b.id === e.id)) input.branches.push({ id: e.id, kind: 'line', from, to, z: { value: (r = num(x, 'Ron', 1e-3)) > MIN_Z * Zb(to) ? c.make(r, 0) : c.make(0, MIN_Z * Zb(to)), unit: 'ohm' }, enabled: false });   // aberta no início: o ramo existe, desligado
+    const at = (k) => { const v = x.params[k]; return v === undefined || v === '' ? -1 : Number(v); };
+    const flip = at('tFlip'), back = at('tBack');
+    if (!Number.isFinite(flip) || !Number.isFinite(back)) { say('rms-switch-time', 'error', { component: e.id }); continue; }
+    if (flip >= 0 && flip <= opt.tStop) events.push({ time: flip, type: 'branch', id: e.id, enabled: !closed0 });
+    if (flip >= 0 && back > flip && back <= opt.tStop) events.push({ time: back, type: 'branch', id: e.id, enabled: closed0 });
   }
   // controladores desenhados fora da região (sep-rms-control.js): blocos de sinal, sensores e atuadores ligados às máquinas
   const control = compileRmsControl(comps, net, info, { others: new Set(opt.otherMembers ?? []), multi: !!opt.multi, dt: opt.step });

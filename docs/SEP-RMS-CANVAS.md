@@ -15,7 +15,11 @@ está em `AVAILABLE_ANALYSES`.
    Carga ZIP, `law` e carga na barra da máquina são recusadas (`rms-load-model`, `rms-load-on-machine-bus`).
 4. Faltas `fault` com `control = time` e tipo `abc`/`abcg` são eventos: admitância 1/(Rf + jωLf) na barra de `t_on` a `t_off`
    (`t_off` ≤ `t_on` = nunca limpa). Outro tipo, controle por sinal/vetor e duas faltas na mesma barra são recusados.
-5. Integra com `options.method`: `trapezoidal` (Tustin implícito, passo fixo `step`; **padrão**) ou `ode45` (`maxStep`, `relTol`, `absTol`).
+5. Chaves com comando próprio (`switch`/`switch_nc` no estilo `timed`) são eventos de ramo: os contatos começam em `contact0`, mudam em `tFlip`
+   e voltam em `tBack` (instante < 0 = nunca); abrir desliga a impedância Ron, fechar a religa (uma chave aberta no início entra desligada).
+   Os dois lados do instante aparecem na saída e δ é contínuo (Pe salta). A abertura que ilha o gerador é válida (rejeição de carga).
+   Chave de comando constante vale o estado do fluxo a simulação toda; comando por sinal que varia no tempo continua recusado (`flow-switch-command`).
+6. Integra com `options.method`: `trapezoidal` (Tustin implícito, passo fixo `step`; **padrão**) ou `ode45` (`maxStep`, `relTol`, `absTol`).
 
 ## Saída
 `{ok, diagnostics, method, time, sides, signals, stats}`. Em `signals`, alinhados a `time` (instantes de evento aparecem duas vezes,
@@ -25,7 +29,7 @@ está em `AVAILABLE_ANALYSES`.
 
 ## Verificação e limites
 `node --test tests/sep-rms-region.test.mjs`: sem perturbação a RMS fica no ponto do fluxo; falta por tempo com eventos nos dois
-lados e concordância Tustin × ode45 apertado; recusas. Sem chaves de tempo (`tFlip`), controladores desenhados fora da região (AVR e regulador de
+lados e concordância Tustin × ode45 apertado; recusas; `tests/sep-rms-switch.test.mjs`: chaves por tempo (abre, fecha, abre de novo, ilhamento, falta seguida de abertura). Controladores desenhados fora da região (AVR e regulador de
 velocidade por blocos de sinal) em `docs/SEP-RMS-CONTROL.md`, sem validação contra programa externo.
 
 ## No editor (etapa B)

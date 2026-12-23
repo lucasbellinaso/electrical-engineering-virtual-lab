@@ -55,7 +55,10 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
   let engineController = null;
   const failed = () => diagnostics.some((d) => d.severity === 'error');
   const done = (controller) => ({ controller, engine: engineController, controllers: [controller, engineController].filter(Boolean), diagnostics, handled, groups: groupInfo });
-  const foreign = (c) => !!scope.multi && !mine.has(root(c.id));   // grupo de outra região: não é lido aqui
+  /* grupo que só comanda chaves da região (entrada `g`): o estado delas vem do fluxo (comando constante) ou do próprio tempo da chave, não da dinâmica */
+  const switchNets = new Set(net.members.filter((m) => m.type === 'switch' || m.type === 'switch_nc').map((m) => m.ports.g).filter((n) => n !== undefined));
+  const switchOnly = new Set(ctl.filter((c) => signalNets(c).some((n) => switchNets.has(n))).map((c) => root(c.id)).filter((r) => !mine.has(r)));
+  const foreign = (c) => (!!scope.multi && !mine.has(root(c.id))) || switchOnly.has(root(c.id));   // grupo de outra região ou só de chaves: não é lido aqui
   /* grupo com algum bloco que a RMS não compila: roda inteiro no motor de blocos do FastSim (acoplamento amostrado, sep-rms-blocks.js) */
   const engineRoots = new Set(ctl.filter((c) => !foreign(c) && isEngineBlock(c.type) && !RMS_CONTROL_BLOCKS.includes(c.type) && !SENSORS.includes(c.type) && !ACTUATORS.includes(c.type)).map((c) => root(c.id)));
   const eng = (c) => engineRoots.has(root(c.id));
