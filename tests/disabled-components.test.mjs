@@ -18,6 +18,7 @@ import { applyDiagram } from '../assets/js/evlm/fastsim-sync.js';
 import { printEvlmModel } from '../assets/js/evlm/fastsim-print.js';
 import { classifyChange, compileEvlm } from '../assets/js/evlm/compile-fastsim.js';
 import { FASTSIM_ENGINE } from '../assets/js/evlm/fastsim-engine.js';
+import { buildSimpleC } from '../assets/js/fastsim/simple-c-build.js';
 import { makeLoader } from './helpers/harness.mjs';
 
 const loader = makeLoader(mkdtempSync(join(tmpdir(), 'fs-off-')));
@@ -130,4 +131,33 @@ test('two meters with one name: the disabled one does not count', () => {
   mk('VA', 400); mk('VB', 600);
   assert.throws(() => toNetlist({ diagram: doc.toJSON() }), /mesmo sinal/); stack.setDisabled(['VB'], true);
   assert.equal(toNetlist({ diagram: doc.toJSON() }, null, { live: true }).components.some((c) => c.id === 'VB'), false); assert.ok(toNetlist({ diagram: doc.toJSON() }));
+});
+
+test('EEVL Spice: a control does not find the signal of a disabled meter, and finds the one of a meter that takes its place', () => {
+  const doc = createDocument({ domain: 'analog', registry: reg }), stack = createCommandStack(doc);
+  const meter = (x) => stack.addComponent({ type: 'voltmeter', position: { x, y: 400 }, params: { symbolStyle: 'name', name: 'cmd' } });
+  const first = meter(100); stack.addComponent({ type: 'switch', id: 'S1', position: { x: 100, y: 100 }, params: { control: 'name', signal: 'cmd' } });
+  stack.addComponent({ type: 'vcontrolled', id: 'E1', position: { x: 300, y: 100 }, params: { symbolStyle: 'name', signal: 'cmd' } });
+  assert.ok(buildNetlist(doc).text); stack.setDisabled([first], true);
+  assert.throws(() => buildNetlist(doc), (e) => e.code === 'unknown-signal' && /cmd/.test(e.message));
+  const second = meter(300); assert.match(buildNetlist(doc).text, / cmd /); assert.deepEqual(spice(buildNetlist(doc, { layout: true }).text).state.components, doc.state.components);
+  // a named Hall sensor has its own pin: its net does not publish the name either
+  stack.removeComponent([first, second]); const hall = stack.addComponent({ type: 'ammeter', position: { x: 100, y: 600 }, params: { symbolStyle: 'hall', name: 'cmd' } });
+  const out = doc.ports(hall).find((q) => q.id === 'out').position; stack.addComponent({ type: 'resistor', id: 'R1', position: { x: 600, y: 600 } });
+  stack.addWire({ from: { componentId: hall, portId: 'out' }, to: { point: { x: out.x + 100, y: out.y } }, vertices: [] });
+  assert.ok(buildNetlist(doc).text); stack.setDisabled([hall], true); assert.throws(() => buildNetlist(doc), (e) => e.code === 'unknown-signal');
+});
+
+test('FastSim: C code that only disabled parts use is not compiled; an active instance or an inner scope compiles it', async () => {
+  const c = (id, src) => ({ id, type: 'simple_c', params: { cSource: src, nin: 1, nout: 1 } }), sub = (key, id, off) => ({ id, type: `sub.${key}`, params: {}, ...(off ? { disabled: true } : {}) });
+  const level = (components, submodels = {}) => ({ diagram: { components }, submodels });
+  const built = async (m) => { const seen = []; await buildSimpleC(m, async ({ files }) => { const s = files['controller.c']; seen.push(/bad\w*/.exec(s)?.[0] ?? /ok\w*/.exec(s)[0]); return { exitCode: 0, wasm: new Uint8Array([1]) }; }); return seen.sort(); };
+  const ctrl = (tag) => level([c('C1', `y1 = 0; /* ${tag} */`)]);
+  assert.deepEqual(await built(level([sub('ctrl', 'X', true)], { ctrl: ctrl('badA') })), [], 'the only instance is out');
+  assert.deepEqual(await built(level([sub('ctrl', 'X', true), sub('ctrl', 'Y')], { ctrl: ctrl('okB') })), ['okB'], 'one of two is in');
+  assert.deepEqual(await built(level([sub('box', 'X')], { box: level([sub('ctrl', 'U', true)], {}), ctrl: ctrl('badC') })), [], 'out inside a submodel');
+  assert.deepEqual(await built(level([sub('box', 'X', true)], { box: level([sub('ctrl', 'U')]), ctrl: ctrl('badD') })), [], 'inside one that is out');
+  assert.deepEqual(await built(level([sub('box', 'X')], { box: level([sub('ctrl', 'U')], { ctrl: ctrl('okInner') }), ctrl: ctrl('badOuter') })), ['okInner'], 'the inner definition wins, as in the engine');
+  assert.deepEqual(await built(level([sub('a', 'X')], { a: level([sub('b', 'Y')]), b: level([sub('a', 'Z'), c('C1', 'y1 = 0; /* okLoop */')]) })), ['okLoop'], 'a cycle ends here; the engine reports it');
+  await assert.rejects(buildSimpleC(level([sub('ctrl', 'Y')], { ctrl: ctrl('badE') }), async () => ({ exitCode: 1, stderr: 'x' })), /C1/);
 });

@@ -485,7 +485,8 @@ function bundleMismatchReason(a, b) {
 const NOT_DISABLED = new Set(['ground', 'mech_ground', 'thermal_ground', 'port']);
 export const canDisable = (d, c = null) => !!d && !d.drawing && !d.annotation && !d.region && !d.netLabel && !d.tie && d.status !== 'visual-only' && !NOT_DISABLED.has(d.type) && !(c && (d.type === 'mux' || d.type === 'demux') && c.params?.as === 'bundle');
 /** Ports of a net that count for its rule: a disabled component drives nothing, so another source can take its place while it is out. */
-const livePorts = (state, nets, n) => { const off = new Set(state.components.filter((c) => c.disabled === true).map((c) => c.id)); return (off.size ? n.ports.filter((p) => !off.has(p.componentId)) : n.ports).map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)); };
+const disabledIds = (state) => new Set(state.components.filter((c) => c.disabled === true).map((c) => c.id));
+const livePorts = (nets, n, off) => (off.size ? n.ports.filter((p) => !off.has(p.componentId)) : n.ports).map((p) => nets._portDescriptors.get(p.componentId).get(p.portId));
 /** Net-level rule applied to all ports of a (merged) net. */
 export function checkNetPorts(all) {
   const ports = all.filter((p) => p.kind !== 'any');
@@ -796,9 +797,9 @@ export function validateState(state, registry) {
       pairs.add(pk);
     }
   }
-  const nets = computeNets(state, registry);
+  const nets = computeNets(state, registry), off = disabledIds(state);
   for (const n of nets) {
-    const r = checkNetPorts(livePorts(state, nets, n));
+    const r = checkNetPorts(livePorts(nets, n, off));
     if (!r.ok) fail(r.code, `Rede ${n.id}${n.labels.length ? ` (rótulo ${[...new Set(n.labels.map((l) => `"${l.name}"`))].join(', ')})` : ''}: ${r.reason}`, {net: n.id});
   }
   return state;
@@ -855,7 +856,7 @@ export function checkConnection(state0, registry, a, b) {
     const cand = {...state, wires: [...state.wires, {id: '__candidate', from, to, vertices: []}]};
     const nets = computeNets(cand, registry);
     const n = nets.find((x) => x.wires.includes('__candidate'));
-    const r = checkNetPorts(livePorts(state, nets, n));
+    const r = checkNetPorts(livePorts(nets, n, disabledIds(state)));
     return r.ok ? {ok: true} : r;
   } catch (e) {
     if (e instanceof EditorError) return {ok: false, code: e.code, reason: e.message};

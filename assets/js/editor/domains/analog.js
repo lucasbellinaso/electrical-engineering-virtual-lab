@@ -1137,6 +1137,9 @@ function buildDocumentNetlist(doc,title,opts={}){
   const autoName=()=>{let name;do name='N'+String(++auto).padStart(3,'0');while(reserved.has(name.toLowerCase()));return name;};
   const lines=[title.replace(/[\r\n]+/g,' ')],extra=[],probes=[];
   const nodeOf=(n)=>groundNets.has(n)?'0':label.get(n);
+  // the names a control can read: the nodes, and the signals of the meters in the circuit. The name of a disabled meter is only kept for its drawing.
+  const offMeterNet=n=>meterNet.has(n)&&off.has(meterNet.get(n).id)&&!n.labels?.length;
+  const knownSignals=()=>new Set([...[...label].filter(([n])=>!offMeterNet(n)).map(([,x])=>x),...[...signalNames].filter(([,id])=>!off.has(id)).map(([k])=>k)].map(x=>String(x).toLowerCase()));
   // Controlled sources written with a measurement I(X) need the 0 V source in series with X (the probe of `measureI`) even when the figures do not
   // ask for probes: it is the controlling branch of the F / H card. measured: id (lower case) -> {plus, minus, source?} of the two-terminal components.
   const needCurrent=new Set(),measured=new Map(),deferred=[],deferredOff=[],offCards=[];
@@ -1185,8 +1188,8 @@ function buildDocumentNetlist(doc,title,opts={}){
       offCards.push(...lines.splice(from[0]),...extra.splice(from[1]));probes.length=from[2];diagnostics.length=from[3];measured.delete(c.id.toLowerCase());
     }
   }
-  if(deferred.length)resolveControlledSources(deferred,{lines,extra,measured,ids,off,known:new Set([...label.values(),...signalNames.keys()].map(x=>String(x).toLowerCase())),opts});
-  if(opts.layout)for(const x of deferredOff)offCards.push(...disabledControlledCards(x,{lines,extra,measured,ids,off,known:new Set([...label.values(),...signalNames.keys()].map(y=>String(y).toLowerCase())),opts}));
+  if(deferred.length)resolveControlledSources(deferred,{lines,extra,measured,ids,off,known:knownSignals(),opts});
+  if(opts.layout)for(const x of deferredOff)offCards.push(...disabledControlledCards(x,{lines,extra,measured,ids,off,known:knownSignals(),opts}));
   const offIds=new Set([...off].map(x=>x.toLowerCase()));
   for(const p of couplingPairs(comps))(offIds.has(p.a.toLowerCase())||offIds.has(p.b.toLowerCase())?offCards:extra).push(`K${p.a}_${p.b} ${p.a} ${p.b} ${f(p.k)}`);
   // in the text of the editor, the cards of what is disabled are comments (`* @off <card>`): any SPICE leaves them out, and the editor reads them back
