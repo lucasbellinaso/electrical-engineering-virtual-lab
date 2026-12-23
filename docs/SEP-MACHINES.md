@@ -31,7 +31,7 @@ Na tabela, o nome da máquina traz o escorregamento ou o ângulo de carga. O bal
 Com `flowExc` = `voltage`, o cálculo acha a corrente de campo que mantém `flowV` na barra da máquina, com a potência no eixo dada: é uma barra PV em que a máquina continua modelada por inteiro. Módulo: `assets/js/fastsim/sep-voltage-control.js`.
 
 - A corrente de campo sai de um Newton por fora do fluxo, que resolve a mesma rede a cada passo. Por isso vale em sequência positiva, ABC e 012, no Newton e na varredura. Com desequilíbrio, a tensão mantida é a de sequência positiva.
-- **Limites:** ao passar de `flowQmin` ou `flowQmax`, a máquina mantém o limite e a tensão deixa de ser a pedida, com aviso; ela volta a controlar a tensão se esta passar para o outro lado do valor pedido. O campo não fica negativo: com campo nulo e tensão ainda alta, há aviso.
+- **Limites:** ao passar de `flowQmin` ou `flowQmax`, a máquina mantém o limite e a tensão deixa de ser a pedida, com aviso; ela volta a controlar a tensão se esta passar para o outro lado do valor pedido. O campo não fica negativo: com campo nulo e tensão ainda alta, há aviso. Os limites continuam valendo nesse ponto: `flowQmin` pode exigir campo, e um `flowQmax` que nem sem campo se cumpre é erro.
 - **Mesma barra:** duas máquinas dividem por igual a potência reativa; tensões pedidas diferentes são erro, assim como controlar uma barra que uma fonte já fixa.
 - **Resultado:** a tabela mostra a corrente de campo ao lado do ângulo de carga. Para repetir o ponto na simulação temporal, alimente o campo com If·Rf.
 - O curto-circuito parte dessa excitação. O regulador não age durante a falta.

@@ -32,7 +32,7 @@ export function fieldAtUnityPower(machine, V) {
 
 /**
  * Ajusta `machine.setField` de cada elemento de `list` até a tensão da barra dele ser a pedida. No limite de potência reativa entregue (`qMin`, `qMax`) a máquina passa a manter esse limite, e volta a controlar
- * a tensão quando ela fica do outro lado do valor pedido; o campo não fica negativo. Máquinas na mesma barra dividem por igual a potência reativa.
+ * a tensão quando ela fica do outro lado do valor pedido. O campo não fica negativo: com campo nulo os limites continuam valendo, o mínimo pede campo e um máximo que nem assim se cumpre é erro. Máquinas na mesma barra dividem por igual a potência reativa.
  * @param {object[]} list elementos com `machine.regulator`
  * @param {function(): object} solve fluxo com os campos atuais (resultado de `solveRegionFlow`)
  * @returns {{diagnostics: object[], passes: number, failed?: object}} `failed`: o fluxo que não teve solução e impede o ajuste
@@ -56,6 +56,7 @@ export function regulateVoltage(list, solve) {
   let now = at(x);
   for (let k = 0; !now.V && k < 6; k++) now = at(x.forEach((v, j) => { x[j] = 1.25 * v; }) ?? x);   // rede fraca: a potência no eixo pode exigir mais campo que o de partida
   if (!now.V) return { failed: now.r, diagnostics: [], passes };
+  const span = x.map((v) => Math.max(0.1 * Math.abs(v), 1e-3));   // menor variação de campo de cada máquina: uma que chegou a zero ainda pode voltar
   let J = null, r = error(now, x);
   for (let turn = 0, step = 0; step < MAX_PASSES; step++) {
     if (Math.max(...r.map(Math.abs)) <= TOL) {
@@ -64,28 +65,32 @@ export function regulateVoltage(list, solve) {
       list.forEach((e, k) => {
         const { V, qMin, qMax } = e.machine.regulator, room = 1e-7 * size[k], was = mode[k];
         if (was === 'V') mode[k] = now.Q[k] > qMax + room ? 'max' : now.Q[k] < qMin - room ? 'min' : 'V';
-        else if (was === 'max' ? now.V[k] > V * (1 + 1e-7) : now.V[k] < V * (1 - 1e-7)) mode[k] = 'V';
+        else if (was === 'zero' && now.Q[k] < qMin - room) mode[k] = 'min';   // sem campo a máquina absorve mais que o permitido: o limite mínimo pede campo
+        else if (was === 'max' ? now.V[k] > V * (1 + 1e-7) : now.V[k] < V * (1 - 1e-7) && now.Q[k] <= qMax + room) mode[k] = 'V';
         changed ||= mode[k] !== was;
       });
-      if (!changed || turn++ > 4 * list.length + 4) return { passes, diagnostics: list.flatMap((e, k) => (mode[k] === 'V' ? [] : [{ code: mode[k] === 'zero' ? 'flow-machine-no-field' : 'flow-machine-q-limit', severity: 'warning', component: e.id, param: mode[k] === 'max' ? 'flowQmax' : 'flowQmin' }])) };
+      const over = list.findIndex((e, k) => mode[k] === 'zero' && now.Q[k] > e.machine.regulator.qMax + 1e-7 * size[k]);   // nem sem campo a potência reativa desce ao máximo permitido
+      if (!changed && over >= 0) return { passes, diagnostics: [{ code: 'flow-machine-q-infeasible', severity: 'error', component: list[over].id, param: 'flowQmax' }], failed: now.r };
+      if (changed && turn++ > 4 * list.length + 4) break;   // os limites continuam trocando de papel: não há solução a devolver
+      if (!changed) return { passes, diagnostics: list.flatMap((e, k) => (mode[k] === 'V' ? [] : [{ code: mode[k] === 'zero' ? 'flow-machine-no-field' : 'flow-machine-q-limit', severity: 'warning', component: e.id, param: mode[k] === 'max' ? 'flowQmax' : 'flowQmin' }])) };
       J = null; r = error(now, x);
     }
     if (!J) {
       J = list.map(() => list.map(() => 0));
       for (let j = 0; j < list.length; j++) {
-        const h = 1e-4 * Math.max(Math.abs(x[j]), 1e-3), probe = x.map((v, k) => (k === j ? v + h : v)), s = at(probe);
+        const h = 1e-4 * Math.max(Math.abs(x[j]), span[j]), probe = x.map((v, k) => (k === j ? v + h : v)), s = at(probe);
         if (!s.V) return { failed: s.r, diagnostics: [], passes };
         error(s, probe).forEach((v, i) => { J[i][j] = (v - r[i]) / h; });
       }
     }
-    const scale = x.map((v) => Math.max(Math.abs(v), 1e-3)), d = solveReal(J.map((row) => row.map((v, j) => v * scale[j])), r.map((v) => -v))?.map((v, j) => v * scale[j]);
+    const scale = x.map((v, j) => Math.max(Math.abs(v), span[j])), d = solveReal(J.map((row) => row.map((v, j) => v * scale[j])), r.map((v) => -v))?.map((v, j) => v * scale[j]);
     if (!d || d.some((v) => !Number.isFinite(v))) break;
     let t = Math.min(1, ...d.map((v, j) => 0.5 * scale[j] / Math.max(Math.abs(v), 1e-300))), next = null, y = null;
     for (let k = 0; k < 12 && !next?.V; k++, t /= 2) { y = x.map((v, j) => Math.max(0, v + t * d[j])); next = at(y); }
     if (!next.V) return { failed: next.r, diagnostics: [], passes };
     const after = error(next, y), dx = y.map((v, j) => v - x[j]), norm = dx.reduce((s, v) => s + v * v, 0);
     // campo nulo e a tensão ainda alta: não há como baixar mais
-    const stuck = y.findIndex((v, k) => v === 0 && mode[k] === 'V' && after[k] > TOL && d[k] < 0);
+    const stuck = y.findIndex((v, k) => v === 0 && (mode[k] === 'V' || mode[k] === 'max') && after[k] > TOL && d[k] < 0);
     if (norm > 0) for (let i = 0; i < r.length; i++) { const miss = (after[i] - r[i] - J[i].reduce((s, v, j) => s + v * dx[j], 0)) / norm; for (let j = 0; j < r.length; j++) J[i][j] += miss * dx[j]; }   // Broyden
     if (step % 8 === 7) J = null;
     y.forEach((v, k) => { x[k] = v; }); now = next; r = after;
