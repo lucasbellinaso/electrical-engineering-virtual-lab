@@ -151,6 +151,14 @@ A coluna L do mecânico (mola, 1/k) é só a analogia: ainda não há componente
     conectividade achatada antes/depois é comparada e a operação é cancelada se mudar — `extractSubmodel` + `sameConnectivity`), abrir (duplo clique na instância),
     renomear, excluir (só se sem uso). Dentro de um submodelo há trilha (Modelo › Sub), tabelas, scripts e o editor de layout externo (lado/ordem das portas e
     título); voltar salva e reconcilia as instâncias (`reconcileModel`). A trilha fica oculta no modelo raiz. Simular só no modelo raiz.
+  - **Símbolo no Canvas:** ao lado da trilha, **Circuito | Símbolo** troca o que o mesmo Canvas mostra. Em Símbolo aparecem a moldura, os pinos e o título do bloco, e
+    valem as ferramentas de desenho e texto de sempre (linha, seta, caixa, círculo, caneta, imagem, LaTeX no texto). Os quadrados mudam o tamanho (passo de 20 px, nunca
+    menor que os pinos pedem) e arrastar um pino muda o lado e a ordem; os mesmos valores estão em «Layout externo», para quem usa o teclado. Tudo é desfeito e refeito
+    como um desenho. Um traço novo tem a cor do tema e a espessura dos símbolos, e nada disso é escrito no texto; a amostra «do tema» volta a ela. Só entram desenhos e
+    textos: um componente colado é retirado, com o motivo. O que fica atrás é desenhado primeiro. No modelo protegido, o símbolo aparece e não muda.
+    O símbolo não muda a netlist. Um bloco que cresce pode cobrir os vizinhos no modelo: os fios acompanham os pinos, mas os componentes ficam onde estavam.
+    Os dados são os de `external` ([evlm/README.md](evlm/README.md)); o documento do Canvas guarda moldura e pinos em `meta.symbol` enquanto a vista está aberta
+    (`assets/js/evlm/symbol-edit.js`, `experiments/fast-sim/symbol-mode.js`). Testes: `tests/evlm-symbol-edit.test.mjs` e `scripts/check-fastsim-symbol-edit-browser.mjs`.
 - **Sinais:** valores `Float64Array` com largura (`width`) ≥ 1; tipo `dtype` ∈
   `real | bool | int | complex`. bool/int são números (0/1; inteiros) guardados em `Float64Array`; **complexo é intercalado `[re, im]`**
   e `width` conta elementos complexos (o vetor tem comprimento `2·width`). O `dtype` é inferido na compilação junto com a largura

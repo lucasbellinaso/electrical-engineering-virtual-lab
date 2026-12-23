@@ -6,7 +6,7 @@
  *   doc.setText(text)               an edit made in the text
  *   doc.setValues(values)           values of the run (N = 6, another variant): a new view of the same text, with a new view revision
  *   doc.edit(op, args, viewRev)     an edit made in the diagram: move, setParam, setPin, add, remove, rename, addWire, removeWire, setWire,
- *                                   addLine, setLine, removeLine, setStatementArgs, removeStatement, setTop, setTopArgs, setFence,
+ *                                   addLine, setLine, removeLine, setStatementArgs, setStatement, removeStatement, setTop, setTopArgs, setFence,
  *                                   addModel, removeModel, renameModel
  *   doc.transaction(steps, viewRev) several diagram edits as one: all or none, one step of undo
  *   doc.inspect(id)                 what the inspector shows: each argument as written and its value for this instance, array and case
@@ -274,6 +274,11 @@ const OPS = {
     }
     for (const k of drop) { const a = argumentOf(call, k); if (a) edits.push(dropArgument(text, call, a)); }
     return { edits: mergeInserts(edits) };
+  },
+  /** The whole value of one statement of a section, by its name (a drawing of `external`). */
+  setStatement(view, tree, text, { model = view.root, section, name, value }) {
+    const st = namedStatement(tree, model, section, name) ?? refuse('unknown', `${name} não está em ${section} desta revisão.`);
+    return { edits: [{ span: st.value.span, text: expression(value, name) }] };
   },
   /** One statement of a section, by its name, with its line. */
   removeStatement(view, tree, text, { model = view.root, section, name }) {

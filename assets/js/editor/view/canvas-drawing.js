@@ -27,7 +27,7 @@ export function renderCanvasDrawing(group, component, doc = group.ownerDocument,
   let shape;
   const tips = [];
   const ownFill = /^#[0-9a-f]{6}$/i.test(fill) ? fill : 'none';
-  const stroke = /^#[0-9a-f]{6}$/i.test(color) ? color : ink;
+  const stroke = color === 'currentColor' || /^#[0-9a-f]{6}$/i.test(color) ? color : ink;
   const lineWidth = Number.isFinite(strokeWidth) ? strokeWidth : line;
   if (kind === 'box') {
     const bounds = annotationBounds(first, last);

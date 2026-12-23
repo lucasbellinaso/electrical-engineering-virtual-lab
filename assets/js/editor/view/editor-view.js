@@ -162,7 +162,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let insertConfirm = false;   // touch (phone) insertion: the ghost waits, highlighted, until it is confirmed (rotate / nudge meanwhile)
   let pickHandler = null, ghostRot = 0, ghostMirror = false, ghostTilt = false, wiring = null, lastFinish = null, menuSeg = null, menuClient = {x: 0, y: 0}, lastClientPos = {x: 0, y: 0};
   let lastPointerType = 'mouse', renameFollow = null;   // renameFollow: the inspector is renaming {from,to}: the selection follows
-  const artworkDefaults = new Map();
+  const ownArtworkDefaults = new Map();
+  let artworkDefaults = ownArtworkDefaults, artworkBase = null;   // artworkBase: the look of new drawings in a special view (setArtworkBase)
   const pointers = new Map();
   const editingListeners = new Set();
   const contextProviders = new Set();
@@ -610,7 +611,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
           if (spec.validate && !spec.validate(value)) continue;
           clean[key] = value;
         }
-        artworkDefaults.set(kind, clean);
+        ownArtworkDefaults.set(kind, clean);
       }
     } catch { /* storage is optional */ }
   }
@@ -626,6 +627,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const base = Object.fromEntries(STYLE_KEYS.filter(k => schema[k]).map(k => [k, schema[k].default]));
     if (kind !== 'text' && kind !== 'highlight') base.strokeWidth = 2;
     if (kind === 'highlight') Object.assign(base, {color: '#eab308', strokeWidth: 6, opacity: .35});
+    Object.assign(base, artworkBase?.[kind] ?? {});
     return {...base, ...(artworkDefaults.get(kind) ?? {}), ...(selected ? Object.fromEntries(STYLE_KEYS.filter(k => k in selected.params).map(k => [k, selected.params[k]])) : {}), kind, selected: !!selected, selectedIds: items.map(c => c.id)};
   }
   function setDrawingProperties(patch) {
@@ -635,6 +637,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       for (const c of items) for (const [k,v] of Object.entries(values)) if (registry.getType(c.type).params[k]) stack.setParam(c.id,k,v);
     }));
     artworkDefaults.set(current.kind, {...artworkDefaults.get(current.kind), ...values});
+    if (artworkBase) { notifyEditing(); renderOverlay(); return; }   // the choices of a special view are not the person's defaults
     try { localStorage.setItem(ARTWORK_STYLE_STORAGE, JSON.stringify(Object.fromEntries(artworkDefaults))); } catch { /* storage is optional */ }
     notifyEditing(); renderOverlay();
   }
@@ -658,7 +661,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (g.kind !== 'highlight') params.strokeWidth = 2;
     if (g.kind === 'box') params.behind = true;
     if (g.kind === 'highlight') Object.assign(params, {color: '#eab308', strokeWidth: 6, opacity: 0.35});
-    Object.assign(params, artworkDefaults.get(g.kind) ?? {});
+    Object.assign(params, artworkBase?.[g.kind] ?? {}, artworkDefaults.get(g.kind) ?? {});
     return {id: '__drawing', type: DRAWING_TYPE, domainId: d.domainId, params, position: g.start, rotation: 0, mirror: false};
   }
   function collectDrawingPoint(g, world, finish = false, shift = false, ctrl = false) {
@@ -1076,7 +1079,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     closeNoteEditor();
     const comp = id ? doc.getComponent(id) : null, type = noteType();
     if (!comp && !type) return;
-    const defaults = artworkDefaults.get('text') ?? {};
+    const defaults = {...artworkBase?.text, ...artworkDefaults.get('text')};
     const size = Number(comp?.params.size) || defaults.size || lastNoteSize, pos = comp ? comp.position : snapPoint(world, snapToGrid ? grid : 1);
     const el = document.createElement('textarea');
     el.className = 'eev-note-editor'; el.value = comp?.params.text ?? ''; el.rows = 1; el.spellcheck = false; el.setAttribute('aria-label', t('note.editor'));
@@ -1110,7 +1113,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         else if (text !== comp.params.text) { attempt(() => stack.setParam(comp.id, 'text', text)); say(t('status.noteEdited')); }
       } else if (text) {
         const nid = attempt(() => stack.addComponent({type, position: pos, params: {text, size, ...defaults}}));
-        if (nid) { lastNoteSize = size; setSelectionKeys([keyC(nid)]); say(t('status.noteAdded')); }
+        if (nid) { if (!artworkBase) lastNoteSize = size; setSelectionKeys([keyC(nid)]); say(t('status.noteAdded')); }
       }
       if (tool === 'text') setTool('select');
       svg.focus({preventScroll: true});
@@ -1737,6 +1740,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     setTool, getTool: () => tool,
     getActiveRegion: () => activeRegion, setActiveRegion,
     getDrawingProperties, setDrawingProperties, getArtworkStyle: getDrawingProperties, setArtworkStyle: setDrawingProperties,
+    /** `base`: {kind: params} of what is drawn in a special view (the symbol of a block), with choices of its own; null: back to the person's defaults. */
+    setArtworkBase(base) { artworkBase = base; artworkDefaults = base ? new Map() : ownArtworkDefaults; notifyEditing(); }, hasArtworkBase: () => artworkBase !== null,
     getSelectedArtwork: selectedArtwork, addImage,
     setClipboardImageHandler(handler) { clipboardImageHandler = handler; },
     getSelection: () => [...selection],

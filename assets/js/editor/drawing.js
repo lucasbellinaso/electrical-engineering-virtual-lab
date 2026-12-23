@@ -43,7 +43,7 @@ const CANVAS_DRAWING_PARAMS = {
   y: {type: 'number', min: -MAX_COORD, max: MAX_COORD, default: 0, since: true, hidden: true},
   width: {type: 'number', min: 1, max: MAX_IMAGE_DIMENSION, default: 160, since: true},
   height: {type: 'number', min: 1, max: MAX_IMAGE_DIMENSION, default: 120, since: true},
-  color: {type: 'string', default: '#2563eb', validate: color},
+  color: {type: 'string', default: '#2563eb', validate: (s) => s === 'currentColor' || color(s)},   // currentColor: the ink of the theme (the symbol view; docs/FAST-SIM.md)
   fill: {type: 'string', default: 'none', validate: (s) => s === 'none' || color(s)},
   opacity: {type: 'number', min: 0, max: 1, default: 1},
   strokeWidth: {type: 'number', min: 1, max: 32, default: 3},

@@ -487,7 +487,8 @@ external
   L1 = line(points=[0 0; 30 -20; 60 0], x=30, y=50)        % desenho no símbolo
 end
 ```
-Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita.
+Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita. No FastSim, ele também é desenhado no Canvas: abra o submodelo e escolha **Símbolo**
+([FAST-SIM.md](../FAST-SIM.md), «Símbolo no Canvas»).
 
 - **Tamanho:** `width` e `height` em px do diagrama (20 a 1000), arredondados para cima em 20 px e nunca menores que as portas pedem. A porta de ordem *k* fica a 20·*k* px do canto.
 - **Desenhos:** `line`, `pen`, `highlight`, `arrow`, `circle`, `image` (só raster, em `data:`) e `note` (texto e LaTeX), com os argumentos da seção `drawings`, até 200. A origem é o canto

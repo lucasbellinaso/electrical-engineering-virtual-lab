@@ -649,12 +649,14 @@ function symbolDrawing(component, d, sx, sy, doc) {
   return g;
 }
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
-function subSymbol(component, baseSpec, doc) {
+/** The frame, pins and title of a block, without its drawings (`spec` of deriveSubSpec): what stays under them in the symbol view. */
+export const renderSubFrame = (spec, doc = document) => subSymbol({id: '', params: {}, rotation: 0, mirror: false}, spec, doc, {drawings: false}).node;
+function subSymbol(component, baseSpec, doc, {drawings = true} = {}) {
   const spec = sizedSubSpec(baseSpec, component.params);
   const {W, H} = spec, g = mk(doc, 'g', {'data-sym': 'submodel'});
   g.appendChild(mk(doc, 'rect', {x: 8, y: 6, width: W - 16, height: H - 12, rx: BLOCK_RX, fill: 'none', 'class': 'fs-submodel'}));
   const txt = (str, x, y, size, anchor = 'middle', weight = 600) => addLabel(doc, g, {text: str, tex: rm(str), size, transform: uprightTransform(component, x, y), anchor, weight});
-  for (const d of spec.drawings) g.appendChild(symbolDrawing(component, d, W / spec.base.W, H / spec.base.H, doc));
+  if (drawings) for (const d of spec.drawings) g.appendChild(symbolDrawing(component, d, W / spec.base.W, H / spec.base.H, doc));
   const custom = String(component.display?.text ?? '').trim();
   if (custom) {
     const area = subDisplayArea(spec);

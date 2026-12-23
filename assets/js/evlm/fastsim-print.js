@@ -174,14 +174,15 @@ function regionLine(c, id, nameOf) {
   args.push(place({ x: c.position?.x ?? 0, y: c.position?.y ?? 0 }));
   return `${id} = sep_region(${args.join(', ')})`;
 }
-export function drawingLine(c, id, nameOf = (m) => m) {
+/** `symbol`: a drawing of a block's symbol, where no colour or width means the ink and line of the symbol: the ones it has are written even when they are the default. */
+export function drawingLine(c, id, nameOf = (m) => m, { symbol = false } = {}) {
   if (c.type === SEP_REGION_TYPE) return regionLine(c, id, nameOf);
   const note = c.type === DRAWING_NOTE_TYPE, spec = (note ? canvasNoteDescriptor : canvasDrawingDescriptor).params;
   const kind = note ? 'note' : c.params?.kind ?? 'line', args = [];
   for (const [k, s] of Object.entries(spec)) {
     if (k === 'kind' || !(k in (c.params ?? {}))) continue;
     const v = c.params[k];
-    if (v === s.default) continue;
+    if (v === s.default && !(symbol && !note && (k === 'color' || k === 'strokeWidth'))) continue;
     if (k === 'points' && !note) {
       let pts = null; try { pts = JSON.parse(v); } catch { pts = null; }
       if (Array.isArray(pts) && pts.length && pts.every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))) { args.push(`points=[${pts.map((p) => `${num(p.x)} ${num(p.y)}`).join('; ')}]`); continue; }
@@ -320,7 +321,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
     const box = [...['width', 'height'].filter((k) => ext.symbol?.[k]).map((k) => `${k}=${num(ext.symbol[k])}`), ...(ext.symbol?.label ? [`label=${quote(ext.symbol.label)}`] : [])];
     if (box.length) L.push(`${I(2)}symbol = box(${box.join(', ')})`);
     for (const p of ext.ports ?? []) if (SIDE_WORD[p.side]) L.push(`${I(2)}${identOf(p.id)} = pin(side=${SIDE_WORD[p.side]}${Number.isInteger(p.order) ? `, order=${p.order + 1}` : ''})`);
-    for (const c of ext.symbol?.drawings ?? []) L.push(I(2) + drawingLine(c, identOf(c.id)));
+    for (const c of ext.symbol?.drawings ?? []) L.push(I(2) + drawingLine(c, identOf(c.id), undefined, { symbol: true }));
     L.push(`${I(1)}end`);
   }
   for (const w of ['init', 'functions', 'post']) { const t = String(model.scripts?.[w] ?? ''); if (t.trim()) fences.push({ lang: 'evls', target: w, text: t }); }

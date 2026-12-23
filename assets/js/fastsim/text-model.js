@@ -16,7 +16,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js?v=1.1.183';
 import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel, meterSignalName, METER_SIGNAL_PORT } from './model.js';
 import { buildDiagram } from './netlist-diagram.js';
-import { createFastSimRegistry, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
+import { createFastSimRegistry, reconcileDiagram, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
 import { POWER_METER_PORT_PARAMS, POWER_SPLIT_PORT_PARAMS, HARMONIC_METER_PORT_PARAMS, RMS_MEAN_PORT_PARAMS, PLL_PORT_PARAMS } from './measure-pins.js';
 
 const DESC = FASTSIM_MODEL_TYPES;   // the engine's voltage sensor (canonical voltmeter), not the editor voltmeter
@@ -1239,6 +1239,8 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
   const layout = { placed: 0, netsRouted: 0, labelsAdded: 0 };
   const subsNew = fresh.submodels ?? {};
   let regNew;
+  const frame = (sub) => JSON.stringify([sub?.external?.ports ?? [], sub?.external?.symbol?.width, sub?.external?.symbol?.height]);
+  const symbolsMoved = Object.keys(subsNew).some((k) => k in subsOld && frame(subsNew[k]) !== frame(subsOld[k]));
   const keepDrawings = (diagram, src, dst) => {
     const source = src.drawings ?? dst?.diagram?.components?.filter(isDrawing) ?? [];
     const components = diagram.components.filter((c) => !isDrawing(c));
@@ -1283,8 +1285,10 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
       const sameViews = dst.diagram.components.every((c) => !view.has(c.id) || view.get(c.id) === (c.params?.view === 'uni'));
       try { same = !src.wiring && sameViews && sameTopology(toNetlist({ ...dst, netlist: undefined }, regOld), uni ? toNetlist({ netlist: written }, regOld) : written); } catch (e) { warnings.push(`${where}: ${e.message}`); }
       if (same) {
-        const next = { ...src }, d = clone(dst.diagram);
+        const next = { ...src };
+        let d = clone(dst.diagram);
         changes += patchDiagram(d, src, regOld, subsOld);
+        if (symbolsMoved) d = reconcileDiagram(d, regNew ??= createFastSimRegistry(subsNew));   // the wires follow the pins of a block whose symbol changed
         next.diagram = keepDrawings(d, src, dst); delete next.netlist; delete next.layout; delete next.wiring; delete next.drawings;
         return next;
       }

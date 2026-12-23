@@ -352,7 +352,7 @@ const simValue = (v) => (typeof v === 'string' ? (IDENT_RE.test(v) ? v : quote(v
 /**
  * Steps that write what the page edits outside the diagram, for one level: the parameters table (value, unit, description; rows added
  * and taken out), constants, states, probes, the scripts (```evls init, functions, post), the run settings, the title and description,
- * and the external symbol of a submodel (its label and the side and order of each pin). Each change goes to its own line or argument.
+ * and the external symbol of a submodel (its size, label and drawings, and the side and order of each pin). Each change goes to its own line or argument.
  */
 function dataSteps(view, key, base, ed, steps, structural = []) {
   const named = (section, bmap, emap, line, args) => {
@@ -414,10 +414,13 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
     if (t) steps.push(['setTop', { model: key, name: f, value: `text(${t})` }]);
   }
   const bx = base.external ?? {}, ex = ed.external ?? {};
-  if ((bx.symbol?.label ?? '') !== (ex.symbol?.label ?? '')) {
-    const has = (view.ir?.models?.[key]?.external ?? []).some((e) => e.name === 'symbol');
-    if (has) steps.push(['setStatementArgs', { model: key, section: 'external', name: 'symbol', args: ex.symbol?.label ? { label: quote(ex.symbol.label) } : {}, drop: ex.symbol?.label ? [] : ['label'] }]);
-    else if (ex.symbol?.label) steps.push(['addLine', { model: key, section: 'external', line: `symbol = box(label=${quote(ex.symbol.label)})` }]);
+  const irNames = new Map((view.ir?.models?.[key]?.external ?? []).map((e) => [e.name, e.type])), bs = bx.symbol ?? {}, es = ex.symbol ?? {};
+  const box = Object.fromEntries(['width', 'height', 'label'].filter((k) => es[k]).map((k) => [k, k === 'label' ? quote(es.label) : literalText(es[k])]));
+  const changed = ['width', 'height', 'label'].filter((k) => (bs[k] ?? '') !== (es[k] ?? ''));
+  if (changed.length) {
+    const args = Object.fromEntries(changed.filter((k) => k in box).map((k) => [k, box[k]]));
+    if (irNames.has('symbol')) steps.push(['setStatementArgs', { model: key, section: 'external', name: 'symbol', args, drop: changed.filter((k) => !(k in box)) }]);
+    else steps.push(['addLine', { model: key, section: 'external', line: `symbol = box(${Object.entries(box).map(([k, v]) => `${k}=${v}`).join(', ')})` }]);
   }
   const pins = (x) => new Map((x.ports ?? []).filter((p) => SIDE_WORD[p.side]).map((p) => [p.id, p]));
   const bpins = pins(bx), epins = pins(ex), irPins = new Set((view.ir?.models?.[key]?.external ?? []).filter((e) => e.type === 'pin').map((e) => e.name));
@@ -429,6 +432,17 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
     else steps.push(['addLine', { model: key, section: 'external', line: `${id} = pin(${Object.entries(pinArgs(p)).map(([k, v]) => `${k}=${v}`).join(', ')})` }]);
   }
   for (const id of bpins.keys()) if (!epins.has(id) && irPins.has(id)) steps.push(['removeStatement', { model: key, section: 'external', name: id }]);
+  // the drawings of the symbol: each in its own line; the order of the lines is the order they are drawn in, so another order writes them all again
+  const bd = bs.drawings ?? [], ed2 = es.drawings ?? [];
+  if (JSON.stringify(bd) !== JSON.stringify(ed2)) {
+    const was = new Map(bd.map((d) => [d.id, d])), now = new Set(ed2.map((d) => d.id)), valueOfLine = (d) => { const l = drawingLine(d, d.id, undefined, { symbol: true }); return l.slice(l.indexOf('=') + 1).trim(); };
+    const kept = bd.filter((d) => now.has(d.id)).map((d) => d.id), inPlace = kept.every((id, i) => ed2[i]?.id === id);
+    for (const d of bd) if (irNames.has(d.id) && !(inPlace && now.has(d.id))) steps.push(['removeStatement', { model: key, section: 'external', name: d.id }]);
+    for (const d of ed2) {
+      if (!inPlace || !was.has(d.id)) steps.push(['addLine', { model: key, section: 'external', line: `${d.id} = ${valueOfLine(d)}` }]);
+      else if (JSON.stringify(was.get(d.id)) !== JSON.stringify(d)) steps.push(['setStatement', { model: key, section: 'external', name: d.id, value: valueOfLine(d) }]);
+    }
+  }
 }
 
 /** The edits that write the editor's model `edited` into the text of `view`, and the reasons for what cannot be written (nothing then). */
