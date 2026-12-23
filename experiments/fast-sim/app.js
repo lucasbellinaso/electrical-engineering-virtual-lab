@@ -66,6 +66,7 @@ import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink} from '..
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
 import {MAX_SCENARIOS, STOP_TIME, activeScenario, addScenario, changedFrom, controlled, releaseKey, removeScenario, renameScenario, setSave, snapshot, twin, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
 import {createScenarioPanel} from './scenario-panel.js';
+import {runScenarios, workerLimit} from './scenario-runs.js';
 import {EEVL_VERSION, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
 import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
 import {classifyChange} from '../../assets/js/evlm/compile-fastsim.js';
@@ -95,7 +96,7 @@ import {createLineImpedance} from './line-impedance.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
-import {evlmSaveText} from '../../assets/js/evlm/fastsim-sync.js';
+import {evlmSaveText, simulateBlock} from '../../assets/js/evlm/fastsim-sync.js';
 import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
 import {formatCheck} from '../../assets/js/evlm/checks.js';
 import {buildSimpleC} from '../../assets/js/fastsim/simple-c-build.js';
@@ -1575,7 +1576,6 @@ function showStats(stats, recs) {
   box.hidden = !rows.length && !recs.length;
 }
 function setRunning(on) {
-  if (!on) runEnded?.();   // whoever waits goes on after the handler that ended the run has shown its results
   refreshScenarios();
   $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#run-progress').hidden = !on || runContinuous;
   paused = false; syncPause(); syncSaveRun(); syncScriptRun();
@@ -1633,6 +1633,29 @@ function showReferenceError(msg) {
   dialog.append(title, body, foot); document.body.append(dialog); dialog.showModal(); close.focus();
 }
 
+/**
+ * The model Simulate runs, or null with the reason said:
+ * a tab with an .evlm document runs what the document compiles to (assets/js/evlm/fastsim-run.js): the diagram's pending changes go into
+ * it first, and text not applied, a change that cannot be written, an error or a line the FastSim does not run yet stop Simulate with
+ * the reason; an older model never runs in their place. A .json tab runs the editor's model.
+ */
+function prepareOpenModel() {
+  let m = buildModel();
+  if (evlmDoc) {
+    const r = prepareDocumentRun({doc: evlmDoc, generated: evlmGenerated, textDirty, model: m, lang, create: (t) => createEvlmDocument(t, {lang}),
+      print: (x) => printEvlmModel(x).text, last: lastRuns.get(evlmDoc) ?? null});
+    evlmDoc = r.doc; evlmGenerated = r.generated;
+    showDocumentText();   // the diagram's changes went into the document: the Text tab shows what runs (or what was refused)
+    if (!r.ok) { const text = tr('run.invalid', {message: r.reason.line ? tr('text.item', r.reason) : r.reason.message}); say(text); log(text, 'error'); return null; }
+    for (const n of r.notes) log(n, 'warn');
+    if (r.redraw && evlmDoc.view.model) { const c = checkModel(evlmDoc.view.model); if (c.ok) loadModel(c.model, tr('file.openUndo')); }
+    lastRuns.set(evlmDoc, {ir: r.ir, model: r.model});
+    if (r.kind === 'numeric') log(tr('run.numeric', {names: r.numeric.map((x) => x.path.slice(1).join('.')).join(', ')}));
+    m = structuredClone(r.model);
+  }
+  return m;
+}
+
 async function runSimulation() {
   if (running()) return;
   consolePanel.clearWarnings();   // the messages of an earlier run are not this run's
@@ -1644,22 +1667,7 @@ async function runSimulation() {
   leaveAutoOp();
   if (an.type === 'op' && !flowRegions().length) { const m = tr('an.opNeedsRegion'); say(m); log(m, 'warn'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
-  // a tab with an .evlm document runs what the document compiles to (assets/js/evlm/fastsim-run.js): the diagram's pending changes go into
-  // it first, and text not applied, a change that cannot be written, an error or a line the FastSim does not run yet stop Simulate with
-  // the reason; an older model never runs in their place. A .json tab runs the editor's model.
-  let m = buildModel();
-  if (evlmDoc) {
-    const r = prepareDocumentRun({doc: evlmDoc, generated: evlmGenerated, textDirty, model: m, lang, create: (t) => createEvlmDocument(t, {lang}),
-      print: (x) => printEvlmModel(x).text, last: lastRuns.get(evlmDoc) ?? null});
-    evlmDoc = r.doc; evlmGenerated = r.generated;
-    showDocumentText();   // the diagram's changes went into the document: the Text tab shows what runs (or what was refused)
-    if (!r.ok) { const text = tr('run.invalid', {message: r.reason.line ? tr('text.item', r.reason) : r.reason.message}); say(text); log(text, 'error'); return; }
-    for (const n of r.notes) log(n, 'warn');
-    if (r.redraw && evlmDoc.view.model) { const c = checkModel(evlmDoc.view.model); if (c.ok) loadModel(c.model, tr('file.openUndo')); }
-    lastRuns.set(evlmDoc, {ir: r.ir, model: r.model});
-    if (r.kind === 'numeric') log(tr('run.numeric', {names: r.numeric.map((x) => x.path.slice(1).join('.')).join(', ')}));
-    m = structuredClone(r.model);
-  }
+  const m = prepareOpenModel(); if (!m) return;
   const check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   if (an.type === 'op') return runRegionFlow(m);
@@ -1946,7 +1954,7 @@ function wireInfo(wireId) {
 }
 // ---------- scenarios (assets/js/fastsim/scenarios.js, docs/FAST-SIM.md "Cenários"): sets of values of the root parameters, kept in the model ----------
 // `scnBase`: the values when a scenario was last opened or saved (or the model was opened): what changed since then; `scnLast`: the scenario last opened.
-let scenarioPanel = null, scnBase = null, scnLast = null, scnBusy = false, scnFrame = 0, runEnded = null;
+let scenarioPanel = null, scnBase = null, scnLast = null, scnBusy = false, scnFrame = 0;
 const reservedWord = (n) => /^(end|for|if|while|function|case|variant|variants|model|true|false|inf|pi|none|inherit|continuous|auto|gnd)$/.test(n);
 const currentValues = () => snapshot({parameters: path.length ? model.parameters : modelPanel.getTables(model).parameters, simulation: model.simulation});
 function startScenarios() { scnBase = currentValues(); scnLast = activeScenario(model.scenarios, scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
@@ -1987,33 +1995,69 @@ const scenarioActions = {
   save(name, on) { if (!refuseLocked()) setScenarios(setSave(model.scenarios, name, on)); },
   runAll: runAllScenarios,
 };
-/** Runs the scenarios one after the other, keeps each result among the saved runs and shows them together. The one that is open goes last: the model ends as it was. */
+/** The model of one scenario: the text as it is, compiled with the values of the scenario as a run with other parameters is (`whole`: the open model, for a tab without a document). */
+function scenarioModel(s, whole) {
+  const {[STOP_TIME]: tStop, ...own} = valuesOf(s), values = Object.fromEntries(Object.entries(own).filter(([k]) => whole.parameters?.[k])), done = (m) => { if (tStop !== undefined) m.simulation.tStop = tStop; return {model: m}; };
+  if (!evlmDoc) { const m = structuredClone(whole); for (const [k, v] of Object.entries(values)) m.parameters[k].value = v; return done(m); }
+  const plain = (v) => (typeof v === 'string' && /^'[\s\S]*'$/.test(v) ? v.slice(1, -1).replace(/''/g, "'") : v);
+  const {view: v} = createEvlmDocument(evlmDoc.text, {lang, values: Object.fromEntries(Object.entries(values).map(([k, x]) => [k, plain(x)]))}), blocked = simulateBlock(v, {lang});
+  return blocked ? {error: blocked.line ? tr('text.item', blocked) : blocked.message} : done(structuredClone(v.model));
+}
+/** The figures a result brings, as the Figures panel would hold them. */
+function figureSpecs(msg) {
+  const specs = new Map();
+  for (const f of msg.figures ?? []) for (const o of f?.type === 'fig' ? f.ops ?? [] : []) { if (o.op === 'set') specs.set(o.id, o.spec); else if (o.op === 'close') specs.delete(o.id); }
+  return [...specs.values()];
+}
+/**
+ * Runs the scenarios at the same time, one Worker each (scenario-runs.js), keeps each result among the saved runs and shows them together. The model stays in the
+ * scenario it was, with the result of that one on screen. A scenario that fails does not stop the others.
+ */
 async function runAllScenarios() {
   if (running() || scnBusy) return;
   const st = scenarioState(); if (st.inSub || st.scenarios.length < 2) return;
   if (an.type !== 'tran' || contOn) { say(tr('scn.onlyTime')); return; }
   if (st.modified && !lock) { say(tr('scn.saveFirst')); return; }
-  const list = st.scenarios.filter((s) => s.name !== st.active); if (st.active) list.push(st.scenarios.find((s) => s.name === st.active));
-  for (const r of savedRuns.list()) if (list.some((s) => s.label === r.name)) savedRuns.remove(r.id);
-  const lost = []; scnBusy = true; refreshScenarios();
+  if (st.errors || !simValid()) { say(tr('run.invalid', {message: tr(st.errors ? 'tab.model' : 'tab.sim')})); return; }
+  if (!st.active && !openScenario(st.scenarios.at(-1).name)) return;
+  const shown = scnLast = st.active ?? st.scenarios.at(-1).name, list = st.scenarios, failed = [], results = new Map(), t0 = performance.now();
+  clearSimulationResults({silent: true}); consolePanel.clearWarnings(); scnBusy = true;
+  const fail = (s, message) => { failed.push(s.label); log(`${s.label}: ${message}`, 'error'); };
   try {
-    for (const [i, s] of list.entries()) {
-      log(tr('scn.running', {i: i + 1, n: list.length, name: s.label}));
-      if (!openScenario(s.name)) return;
-      const ended = new Promise((done) => { runEnded = done; });
-      await runSimulation();
-      if (running()) await ended;
-      runEnded = null;
-      const data = !simStale && currentRunData();
-      if (!data) { const text = tr('scn.stopped', {name: s.label}); say(text); log(text, 'warn'); return; }
-      const drawn = figures.exportState().figures.filter((f) => shownFigs.includes(f.id)).map((f) => f.spec);
-      const saved = savedRuns.save({...data, figures: drawn}, s.label); lost.push(...saved.dropped, ...(saved.run ? [] : [s.label]));
+    const jobs = [], whole = prepareOpenModel(); if (!whole) return;   // what is pending goes into the text first, as in Simulate
+    for (const s of list) {
+      const r = scenarioModel(s, whole), check = r.error ? null : checkModel(r.model);
+      if (r.error || !check.ok) { fail(s, tr('run.invalid', {message: r.error ?? check.message})); continue; }
+      if (!await compileSimpleCBlocks(r.model)) { fail(s, tr('scn.notCompiled')); continue; }   // the reason is already in the console
+      jobs.push({scenario: s, message: {...runMessage(r.model, r.model.diagram), scenario: s.name, engine: kernelEngine()}});
     }
-    const text = tr('scn.allDone', {n: list.length}) + (lost.length ? ' ' + tr('scn.dropped', {names: [...new Set(lost)].join(', ')}) : '');
-    say(text); log(text, lost.length ? 'warn' : 'info');
-    comparePanel.state.showCurrent = lost.length > 0;   // the current run is the last scenario: once is enough
-    setWsTab('cmp');
-  } finally { scnBusy = false; runEnded = null; refreshScenarios(); }
+    let mine = null;
+    if (jobs.length) {
+      runContinuous = false; liveRun = null; setRunning(true);
+      const all = runScenarios(jobs, {
+        makeWorker: () => new Worker(WORKER_URL, {type: 'module'}), limit: workerLimit(navigator),
+        onProgress: ({done, fraction}) => { const pct = Math.round(fraction * 100); $('#run-progress').value = pct; say(tr('scn.progress', {done, n: jobs.length, pct})); },
+        onLog: (s, text) => { if (!REC_LINE.test(text) && !DISPLAY_CUT.test(text)) log(`${s.label}: ${text}`, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info'); },
+        onResult: (s, msg) => {   // reduced now: only the one on screen keeps every sample
+          results.set(s.name, {...runDataOf(msg), figures: figureSpecs(msg)}); const kept = snapshotRun(results.get(s.name)); results.set(s.name, kept);
+          saveScenarioFiles(msg, s.name); if (s.name === shown) mine = msg;
+        },
+        onError: (s, msg) => fail(s, engineError(msg)),
+      });
+      worker = all;
+      await all.finished;
+      if (worker !== all) return;   // stopped, or the model changed
+      endRun();
+    }
+    for (const r of savedRuns.list()) if (list.some((s) => s.label === r.name)) savedRuns.remove(r.id);
+    const lost = [];
+    for (const s of list) if (results.has(s.name)) { const saved = savedRuns.save(results.get(s.name), s.label); lost.push(...saved.dropped, ...(saved.run ? [] : [s.label])); }
+    if (mine) { if (mine.sigInfo) { sigInfo = mine.sigInfo; netMemo.state = null; view.refresh(); } showResults(mine); showStats(mine.stats, []); showWorkspace(mine); showChecks(mine.checks); window.__fastSimLastResult = mine; tourEvent('sim:finished'); }
+    const text = [tr('scn.allDone', {n: results.size, ms: Math.round(performance.now() - t0)}), ...(failed.length ? [tr('scn.failed', {names: failed.join(', ')})] : []), ...(lost.length ? [tr('scn.dropped', {names: [...new Set(lost)].join(', ')})] : [])].join(' ');
+    say(text); log(text, failed.length || lost.length ? 'warn' : 'info');
+    if (results.size) { comparePanel.state.showCurrent = lost.length > 0 || !mine; setWsTab('cmp'); }   // the current run is one of the scenarios: once is enough
+  } catch (e) { const text = tr('run.error', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); if (running()) endRun(); }
+  finally { scnBusy = false; refreshScenarios(); }
 }
 /** After a run: the files its output script wrote, and the results of the scenario when it asks for them. */
 function saveScenarioFiles(msg, name) {
@@ -2029,8 +2073,8 @@ const savedRuns = createSavedRuns({onChange: () => { runsPanel?.render(); syncSa
 let runsPanel = null, comparePanel = null, wsTab = 'ws';
 function syncSaveRun() { const b = $('#ws-saverun'); if (b) b.disabled = !lastResult?.signals || running(); }
 /** Series, workspace and flat parameters of the current result, as saved-runs.js takes them to save or to compare. */
-function currentRunData() {
-  const r = lastResult; if (!r?.signals) return null;
+const currentRunData = () => (lastResult?.signals ? runDataOf(lastResult) : null);
+function runDataOf(r) {
   const series = Object.keys(r.signals).flatMap((n) => signalSeries(n, r.signals[n]).map(({label, y}) => ({label, y, x: r.times?.[n] ?? r.t, discrete: !!r.times?.[n]})));
   const params = {};
   for (const w of r.workspace ?? []) if (w.kind === 'var' && w.rows === 1 && w.cols === 1 && Number.isFinite(w.last)) params[w.name] = w.last;

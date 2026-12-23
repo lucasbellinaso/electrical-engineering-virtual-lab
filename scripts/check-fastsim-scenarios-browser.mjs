@@ -74,7 +74,7 @@ try {
   // each scenario with its circuit, its result and its files
   await click('.fs-scn[data-name=sol] .fs-scn-save input'); await settle();
   await click('#scn-run-all');
-  await wait(async () => /cenários simulados|não terminou/.test(await status()), 'the scenarios ran', 40000); assert.match(await status(), /2 cenários simulados/);
+  await wait(async () => /cenários simulados|Não terminaram/.test(await status()), 'the scenarios ran', 40000); assert.match(await status(), /2 cenários simulados/);
   const runs = await ev(`${T}.savedRuns.list().map(r=>[r.name,r.series.find(s=>s.label==='vx').y.at(-1)])`);
   assert.deepEqual(Object.fromEntries(runs), {'Sombra, duas cargas': 6, Sol: 10}); assert.equal((await values())[0], 10, 'the open one stays open');
   const saved = await ev('window.__saved.map(([n,h])=>[n,window.__blobs[h]])');
@@ -83,9 +83,20 @@ try {
   assert.equal(await ev("document.querySelector('#wtab-cmp').getAttribute('aria-selected')"), 'true'); await sleep(400); await shot('comparar');
   assert.deepEqual(await ev("[...document.querySelectorAll('.fs-cmp-runs input')].map(i=>i.checked)"), [false, true, true]);
   assert.match(await ev("document.querySelector('.fs-cmp-figs').textContent"), /Sombra, duas cargas.*Sol|Sol.*Sombra, duas cargas/, 'both curves in the figure of the script');
-  await open('sombra_duas_cargas'); await ev(`${T}.runSimulation()`); await wait(async () => /concluída/.test(await status()), 'run');
+  assert.deepEqual(await values(), [10, 1, 5, 1e-3], 'the model is as it was');
+  // the same samples as when it runs alone
+  const alone = async () => { await ev(`${T}.runSimulation()`); await wait(async () => /concluída/.test(await status()), 'run'); return ev('Array.from(window.__fastSimLastResult.signals.vx).join()'); };
+  const together = await ev(`(()=>{const r=${T}.savedRuns.list().find(r=>r.name==='Sombra, duas cargas').series.find(s=>s.label==='vx');return Array.from(r.y).join()})()`);
+  await open('sombra_duas_cargas'); assert.equal(await alone(), together);
   assert.equal(await ev(`${T}.doc.state.components.filter(c=>c.type==='resistor').length`), 2, 'a structural parameter draws its circuit');
   await open('sol');
+  // one that cannot run does not stop the others, and Stop ends them all
+  await type(cell('G'), '3'); await settle(); await addAs('Impossível'); await ev(`(${T}.model.scenarios.at(-1).values.n=0.5,${T}.openScenario('sol'))`); await settle();
+  await click('#scn-run-all'); await wait(async () => /cenários simulados/.test(await status()), 'the others ran', 40000);
+  assert.match(await status(), /2 cenários simulados.*Não terminaram: Impossível/);
+  await click('.fs-scn[data-name=impossivel] [data-act=remove]'); await settle(); await click('.fs-scn[data-name=impossivel] [data-act=remove]'); await settle();
+  await click('#scn-run-all'); await click('#stop-sim').catch(() => {}); await sleep(600);
+  assert.equal(await ev("document.querySelector('#run-sim').disabled"), false); assert.equal(await ev(`${T}.scenarioState().running`), false);
   console.log('PASS  all simulated and compared; the CSV of a scenario and the files of the output script');
 
   // rename, stop varying, delete in two steps, undo by reading the file again
@@ -103,7 +114,7 @@ try {
   assert.equal(await ev("!!document.querySelector('#scn-add, [data-act=remove], [data-act=rename], .fs-scn-save input')"), false);
   await open('sombra_duas_cargas'); assert.deepEqual((await values()).slice(0, 2), [6, 2]); assert.equal(await ev(`${cell('G')}.readOnly`), true);
   await ev(`(${T}.scenarioActions.add('x'),${T}.scenarioActions.remove('sol'),true)`); assert.equal((await cards()).length, 2);
-  await click('#scn-run-all'); await wait(async () => /cenários simulados|não terminou/.test(await status()), 'protected run', 40000); assert.match(await status(), /2 cenários simulados/);
+  await click('#scn-run-all'); await wait(async () => /cenários simulados|Não terminaram/.test(await status()), 'protected run', 40000); assert.match(await status(), /2 cenários simulados/);
   await shot('protegido');
   for (const l of ['en', 'es']) { await ev(`(()=>{const s=document.querySelector('#language');s.value=${J(l)};s.dispatchEvent(new Event('change'));return true})()`); await settle(); assert.equal(await ev("/scn\\.|undefined/.test(document.querySelector('#pane-scenarios').textContent)"), false); }
   await size(390, 780, true); await sleep(200);

@@ -3808,6 +3808,7 @@
         "experiments/fast-sim/protection.js",
         "experiments/fast-sim/region-flow.js",
         "experiments/fast-sim/scenario-panel.js",
+        "experiments/fast-sim/scenario-runs.js",
         "experiments/fast-sim/script-functions.js",
         "experiments/fast-sim/submodel-panel.js",
         "experiments/fast-sim/symbol-mode.js",
