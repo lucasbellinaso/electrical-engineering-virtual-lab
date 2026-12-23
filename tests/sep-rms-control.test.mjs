@@ -66,7 +66,7 @@ test('integrador no AVR: o regime fixa a saída do integrador e a referência pr
 });
 test('recusas com o motivo: bloco sem modelo, elétrico fora da região, sensor fora da região', async () => {
   const codes = async (extra) => { const r = await run([...REGION, ...extra]); if (process.env.DBG) console.log(JSON.stringify(r.diagnostics)); return r.diagnostics.map((d) => d.code); };
-  assert.ok((await codes([C('K', 'constant', {y: 'k'}, {value: 1}), C('DZ', 'deadzone', {u: 'k', y: 'z'}, {})])).includes('rms-control-unsupported'));
+  assert.ok((await codes([C('K', 'constant', {y: 'k'}, {value: 1}), C('DZ', 'pwm', {m: 'k', c: 'k', g: 'z', gn: 'z2'}, {})])).includes('rms-control-unsupported'));
   assert.ok((await codes([C('R1', 'resistor', {p: 'xa', n: '0'}, {R: 10})])).includes('flow-boundary'), 'elétrico ligado à região, fora dela');
   assert.ok((await codes([C('R1', 'resistor', {p: 'q', n: '0'}, {R: 10})])).includes('rms-control-unsupported'), 'elétrico solto fora da região');
   assert.ok((await codes([C('VM', 'voltmeter', {p: 'zz', n: '0', v: 'v'}, {}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'v'}, {gain: 1})])).includes('rms-control-sensor'));
@@ -165,4 +165,78 @@ test('com duas regiões, um controle que nenhuma reivindica (atuador invertido) 
   assert.ok(bad.every((r) => !('groups' in r)));
   const good = await runMany([{parts: A, members: mA}, {parts: B, members: mB}], [{tStop: 0.1}, {tStop: 0.1}]);
   assert.ok(good.every((r) => r.ok && !r.diagnostics.some((d) => d.severity === 'error')), JSON.stringify(good.map((r) => r.diagnostics)));
+});
+
+// ---- motor de blocos do FastSim no passo da RMS (acoplamento amostrado, sep-rms-blocks.js) ----
+const avrDz = (vf0, vref, extra = []) => [C('VM', 'voltmeter', {p: 'xa', n: '0', v: 'vt'}), C('VR', 'constant', {y: 'vref'}, {value: vref}),
+  C('E', 'sum', {u1: 'vref', u2: 'vt', y: 'err0'}, {signs: '+-'}), C('DZ', 'deadzone', {u: 'err0', y: 'err'}, {start: 0, end: 0}), C('KA', 'gain', {u: 'err', y: 'ka'}, {K: 0.05}),
+  C('F0', 'constant', {y: 'vf0'}, {value: vf0}), C('S', 'sum', {u1: 'vf0', u2: 'ka', y: 'vf'}, {signs: '++'}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1}), ...extra];
+
+test('bloco fora do conjunto compilado (zona morta nula): roda no motor de blocos, avisa o atraso de um passo e se aproxima do AVR compilado', async () => {
+  const vf0 = await vf0Of(), o = {tStop: 1.5, step: 0.001};
+  const ref = await run([...REGION, ...avr(vf0, Vph)], o), r = await run([...REGION, ...avrDz(vf0, Vph)], o);
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  assert.ok(r.diagnostics.some((d) => d.code === 'rms-control-sampled' && d.severity === 'warning'), 'avisa o atraso de um passo');
+  assert.ok(Math.max(...r.signals['G.Efd']) > r.signals['G.Efd'][0] + 1e-4, 'a tensão de campo sobe na falta');
+  near(r.signals['G.delta'].at(-1), ref.signals['G.delta'].at(-1), 2e-2, 'δ'); near(r.signals['G.Efd'].at(-1), ref.signals['G.Efd'].at(-1), 2e-2, 'Efd');
+  assert.equal(r.time.length, ref.time.length, 'os ticks do motor não criam amostras extras');
+});
+test('motor de blocos: partida sem transitório, ode45 concorda com o Tustin e a zona morta realmente age', async () => {
+  const vf0 = await vf0Of(), tu = await run([...REGION, ...avrDz(vf0, Vph)], {tStop: 1, step: 0.001}), od = await run([...REGION, ...avrDz(vf0, Vph)], {tStop: 1, method: 'ode45', step: 0.001, maxStep: 0.001});
+  assert.ok(tu.ok && od.ok, JSON.stringify([tu.diagnostics, od.diagnostics]));
+  near(tu.signals['G.Efd'][0], tu.signals['G.Efd'][1], 1e-6, 'sem transitório');
+  near(tu.signals['G.delta'].at(-1), od.signals['G.delta'].at(-1), 5e-3, 'Tustin × ode45');
+  const wide = await run([...REGION, ...avrDz(vf0, Vph).map((c) => (c.id === 'DZ' ? {...c, params: {...c.params, start: -1e9, end: 1e9}} : c))], {tStop: 1, step: 0.001});
+  assert.ok(wide.ok, JSON.stringify(wide.diagnostics)); near(wide.signals['G.Efd'].at(-1), wide.signals['G.Efd'][0], 1e-9, 'zona morta enorme: o regulador não age');
+});
+test('motor de blocos: regime inconsistente é recusado com o valor entregue e o esperado; PWM continua recusado', async () => {
+  const vf0 = await vf0Of(), bad = await run([...REGION, ...avrDz(vf0 * 1.1, Vph)], {tStop: 0.5, step: 0.001});
+  const d = bad.diagnostics.find((x) => x.code === 'rms-control-init-command');
+  assert.ok(!bad.ok && d && Math.abs(d.expected - vf0) < 1e-6 * vf0 && Math.abs(d.value - 1.1 * vf0) < 1e-6 * vf0, JSON.stringify(bad.diagnostics));
+  const pwm = await run([...REGION, ...avrDz(vf0, Vph), C('PW', 'pwm', {m: 'vf', c: 'vf', g: 'g1', gn: 'g2'}, {})], {tStop: 0.2, step: 0.001});
+  assert.ok(pwm.diagnostics.some((x) => x.code === 'rms-control-unsupported' && x.component === 'PW'), JSON.stringify(pwm.diagnostics));
+});
+
+test('revisão da #746: tick e evento simultâneos (0.009×30 contra 0.27), atuador vetorial pelo motor de blocos e arquivos recusados', async () => {
+  const vf0 = await vf0Of(), flt = (off) => REGION.map((c) => (c.id === 'F' ? {...c, params: {...c.params, t_on: 0.2, t_off: off}} : c));
+  for (const m of [{step: 0.009}, {method: 'ode45', step: 0.009, maxStep: 0.009}]) {
+    const a = await run([...flt(0.27), ...avrDz(vf0, Vph)], {tStop: 0.4, ...m}), b = await run([...flt(30 * 0.009), ...avrDz(vf0, Vph)], {tStop: 0.4, ...m});
+    assert.ok(a.ok && b.ok, JSON.stringify([a.diagnostics, b.diagnostics]));
+    const at = (r, t) => r.time.findIndex((x) => x > t);
+    near(a.signals['G.Efd'][at(a, 0.279)], b.signals['G.Efd'][at(b, 0.279)], 1e-6, 'mesma trajetória');
+    const pair = (r, t) => r.time.filter((x) => Math.abs(x - t) < 1e-9).length;
+    assert.equal(pair(a, 0.27), 2, 'só o par before/after em 0.27'); assert.equal(pair(b, 30 * 0.009), 2);
+  }
+  const f35 = await run([...flt(0.35), ...avrDz(vf0, Vph)], {tStop: 0.4, step: 0.001});
+  assert.equal(f35.time.filter((x) => Math.abs(x - 0.35) < 1e-9).length, 2, 'sem terceira amostra em 0.35');
+  const drive = (value) => [C('K', 'constant', {y: 'k'}, {value}), C('DZ', 'deadzone', {u: 'k', y: 'vf'}, {start: 0, end: 0}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})];
+  for (const v of [[vf0, 123], [vf0, 1000]]) assert.ok((await run([...REGION, ...drive(v)], {tStop: 0.05})).diagnostics.some((d) => d.code === 'rms-control-vector' && d.component === 'VC'), JSON.stringify(v));
+  assert.ok((await run([...REGION, ...drive(vf0)], {tStop: 0.05})).ok, 'escalar continua válido');
+  const file = (type, ports) => run([...REGION, C('K', 'constant', {y: 'k'}, {value: vf0}), C('DZ', 'deadzone', {u: 'k', y: 'vf'}, {start: 0, end: 0}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1}), C('FX', type, ports, {})], {tStop: 0.05});
+  assert.ok((await file('to_file', {u: 'vf'})).diagnostics.some((d) => d.code === 'rms-control-unsupported' && d.component === 'FX'), 'escrita');
+  assert.ok((await file('from_file', {y: 'fy'})).diagnostics.some((d) => d.code === 'rms-control-unsupported' && d.component === 'FX'), 'leitura');
+});
+
+test('revisão da #746 (2): atrasos discretos — o regime não é provado antes da fila esvaziar; período incompatível devolve rms-control-engine', async () => {
+  const vf0 = await vf0Of(), o = {tStop: 0.05, step: 0.001};
+  const delay = (value, N, extra = {}) => [C('K', 'constant', {y: 'k'}, {value}), C('DL', 'delayn', {u: 'k', y: 'vf'}, {N, x0: vf0, Ts: 0.001, ...extra}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})];
+  for (const N of [5, 20, 40]) {
+    const bad = await run([...REGION, ...delay(2 * vf0, N)], o);
+    assert.ok(!bad.ok && bad.diagnostics.some((d) => d.code === 'rms-control-init-command'), `N=${N} ${JSON.stringify(bad.diagnostics)}`);
+    const good = await run([...REGION, ...delay(vf0, N)], o);
+    assert.ok(good.ok, `N=${N} ${JSON.stringify(good.diagnostics)}`);
+    for (const v of good.signals['G.Efd']) near(v, good.signals['G.Efd'][0], 1e-9, `N=${N} trajetória constante`);
+  }
+  // períodos múltiplos do passo: a fila de 20 amostras a 5 ms leva 100 ms para renovar o conteúdo
+  for (const Ts of [0.002, 0.005]) {
+    const bad = await run([...REGION, ...delay(2 * vf0, 20, {Ts})], {tStop: 0.15, step: 0.001});
+    assert.ok(!bad.ok && bad.diagnostics.some((d) => d.code === 'rms-control-init-command'), `Ts=${Ts} ${JSON.stringify(bad.diagnostics)}`);
+    const good = await run([...REGION, ...delay(vf0, 20, {Ts})], {tStop: 0.15, step: 0.001});
+    assert.ok(good.ok, `Ts=${Ts} ${JSON.stringify(good.diagnostics)}`);
+    for (const v of good.signals['G.Efd']) near(v, good.signals['G.Efd'][0], 1e-9, `Ts=${Ts} trajetória constante`);
+  }
+  const noTs = await run([...REGION, ...delay(vf0, 20, {Ts: undefined})], o);
+  assert.ok(!noTs.ok && noTs.diagnostics.some((d) => d.code === 'rms-control-engine' && typeof d.component === 'string' && d.reason), JSON.stringify(noTs.diagnostics));
+  const badTs = await run([...REGION, ...delay(vf0, 20, {Ts: 0.0003})], o);
+  assert.ok(!badTs.ok && badTs.diagnostics.some((d) => d.code === 'rms-control-engine'), JSON.stringify(badTs.diagnostics));
 });

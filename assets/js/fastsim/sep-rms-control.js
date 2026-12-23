@@ -10,6 +10,7 @@
  */
 import { tf2ss } from '../core/control.js';
 import { msolve } from '../core/matrix.js';
+import { isEngineBlock, createBlockRunner } from './sep-rms-blocks.js';
 
 /** Blocos de sinal que a RMS sabe resolver. */
 export const RMS_CONTROL_BLOCKS = Object.freeze(['constant', 'step', 'gain', 'sum', 'saturation', 'integrator', 'tf']);
@@ -30,10 +31,10 @@ const sumInputs = (c) => Object.keys(c.ports).filter((k) => /^u\d+$/.test(k)).so
  *   (blocos ligados entre si) pertence à região cujas máquinas os sensores e atuadores dele tocam
  * @returns {{controller: object|null, diagnostics: object[], handled: Set<string>}}
  */
-export function compileRmsControl(comps, net, machines, scope = {}) {
+export function compileRmsControl(comps, net, machines, scope = {}) {   // scope.dt: passo da RMS (período do motor de blocos)
   const diagnostics = [], handled = new Set(), say = (code, details = {}) => diagnostics.push({ code, severity: 'error', ...details });
   const members = new Set(net.members.map((m) => m.id)), others = scope.others ?? new Set();
-  const isCtl = (c) => RMS_CONTROL_BLOCKS.includes(c.type) || SENSORS.includes(c.type) || ACTUATORS.includes(c.type);
+  const isCtl = (c) => RMS_CONTROL_BLOCKS.includes(c.type) || SENSORS.includes(c.type) || ACTUATORS.includes(c.type) || isEngineBlock(c.type);
   /* grupos de sinais: blocos, sensores e atuadores ligados pelas mesmas redes de sinal; o grupo é desta região se algum sensor/atuador toca uma máquina dela */
   const entries = [...machines.entries()];
   const touches = (c) => {
@@ -51,8 +52,15 @@ export function compileRmsControl(comps, net, machines, scope = {}) {
   const groups = new Map();   // grupo de sinais -> componentes (para o modelo conferir que algum grupo não ficou sem região)
   for (const c of ctl) { const r = root(c.id); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(c.id); }
   const groupInfo = { all: [...groups.values()].map((ids) => ids.slice().sort()), owned: [...mine].map((r) => groups.get(r).slice().sort()) };
+  let engineController = null;
+  const failed = () => diagnostics.some((d) => d.severity === 'error');
+  const done = (controller) => ({ controller, engine: engineController, controllers: [controller, engineController].filter(Boolean), diagnostics, handled, groups: groupInfo });
   const foreign = (c) => !!scope.multi && !mine.has(root(c.id));   // grupo de outra região: não é lido aqui
-  const blocks = comps.filter((c) => RMS_CONTROL_BLOCKS.includes(c.type) && !foreign(c));
+  /* grupo com algum bloco que a RMS não compila: roda inteiro no motor de blocos do FastSim (acoplamento amostrado, sep-rms-blocks.js) */
+  const engineRoots = new Set(ctl.filter((c) => !foreign(c) && isEngineBlock(c.type) && !RMS_CONTROL_BLOCKS.includes(c.type) && !SENSORS.includes(c.type) && !ACTUATORS.includes(c.type)).map((c) => root(c.id)));
+  const eng = (c) => engineRoots.has(root(c.id));
+  const engBlocks = comps.filter((c) => isEngineBlock(c.type) && !SENSORS.includes(c.type) && !ACTUATORS.includes(c.type) && !foreign(c) && eng(c));
+  const blocks = comps.filter((c) => RMS_CONTROL_BLOCKS.includes(c.type) && !foreign(c) && !eng(c));
   const sensors = comps.filter((c) => SENSORS.includes(c.type) && !foreign(c)), actuators = comps.filter((c) => ACTUATORS.includes(c.type) && !foreign(c));
   for (const c of comps) {
     if (isCtl(c)) continue;
@@ -60,24 +68,24 @@ export function compileRmsControl(comps, net, machines, scope = {}) {
     if (IGNORED.has(c.type)) continue;
     say('rms-control-unsupported', { component: c.id, type: c.type });
   }
-  const used = sensors.length + actuators.length + blocks.length;
-  if (!used || diagnostics.length) return { controller: null, diagnostics, handled, groups: groupInfo };
+  const used = sensors.length + actuators.length + blocks.length + engBlocks.length;
+  if (!used || failed()) return done(null);
 
   /* sinais: rede -> produtor */
   const producer = new Map();
   const produce = (netName, node) => { if (producer.has(netName)) say('rms-control-two-drivers', { component: node.id, net: netName }); else producer.set(netName, node); };
-  const sensor = [], actuator = [];
+  const sensor = [], actuator = [], sensorE = [], actuatorE = [];
   for (const c of sensors) {
     const p = net.node(c, 'p'), n = net.node(c, 'n');
     if (c.type === 'speed_sensor') {
       const m = [...machines.entries()].find(([, v]) => v.shaft !== undefined && v.shaft === p);
       if (!m) { say('rms-control-sensor', { component: c.id, reason: 'shaft' }); continue; }
-      const s = { id: c.id, kind: 'speed', machine: m[0], out: c.ports.w }; sensor.push(s); produce(s.out, s);
+      const s = { id: c.id, kind: 'speed', machine: m[0], out: c.ports.w }; if (eng(c)) sensorE.push(s); else { sensor.push(s); produce(s.out, s); }
     } else {
       const bus = net.buses.find((b) => b.live && b.nets[0] === p), mach = bus && [...machines.entries()].find(([, v]) => v.bus === bus.id);
       if (!bus || n !== null) { say('rms-control-sensor', { component: c.id, reason: bus ? 'line-to-line' : 'bus' }); continue; }
       if (!mach) { say('rms-control-sensor', { component: c.id, reason: 'machine-bus' }); continue; }
-      const s = { id: c.id, kind: 'voltage', machine: mach[0], out: c.ports.v }; sensor.push(s); produce(s.out, s);
+      const s = { id: c.id, kind: 'voltage', machine: mach[0], out: c.ports.v }; if (eng(c)) sensorE.push(s); else { sensor.push(s); produce(s.out, s); }
     }
     handled.add(c.id);
   }
@@ -86,11 +94,56 @@ export function compileRmsControl(comps, net, machines, scope = {}) {
     const m = [...machines.entries()].find(([, v]) => (c.type === 'vcontrolled' ? v.f !== null && v.f === p && v.fn === n : v.shaft !== undefined && v.shaft === p));
     if (!m) { say('rms-control-actuator', { component: c.id }); continue; }
     if (c.type === 'vcontrolled' && String(c.params.symbolStyle ?? 'pin') !== 'pin') { say('rms-control-actuator', { component: c.id, reason: 'signal-name' }); continue; }
-    actuator.push({ id: c.id, kind: c.type === 'vcontrolled' ? 'field' : 'torque', machine: m[0], gain: num(c.params.gain, 1), inp: [c.ports.u] });
+    (eng(c) ? actuatorE : actuator).push({ id: c.id, kind: c.type === 'vcontrolled' ? 'field' : 'torque', machine: m[0], gain: num(c.params.gain, 1), inp: [c.ports.u] });
     handled.add(c.id);
   }
   const taken = new Set();
-  for (const a of actuator) { const key = a.machine + ':' + a.kind; if (taken.has(key)) say('rms-control-two-actuators', { component: a.id, machine: a.machine, kind: a.kind }); taken.add(key); }
+  for (const a of [...actuator, ...actuatorE]) { const key = a.machine + ':' + a.kind; if (taken.has(key)) say('rms-control-two-actuators', { component: a.id, machine: a.machine, kind: a.kind }); taken.add(key); }
+  /* conversões de unidade entre o comando do atuador e o que a RMS espera (campo: V de fase do enrolamento -> pu da fem; torque: N·m -> pu) */
+  const expectedCmd = (a, meas) => { const v = machines.get(a.machine), m = meas[a.machine]; return a.kind === 'field' ? m.emf * v.Vphase * v.Rf * Math.SQRT2 / (v.W * v.Maf) : m.pm * v.S / (v.wm * (1 + m.speed)); };
+  const commandOut = (a, cmd, meas) => { const v = machines.get(a.machine); return a.kind === 'field' ? (v.W * v.Maf * cmd / (v.Rf * Math.SQRT2)) / v.Vphase : cmd * v.wm * (1 + meas[a.machine].speed) / v.S; };
+  /* grupos com blocos fora do conjunto compilado: motor de blocos do FastSim no passo da RMS, acoplamento amostrado (sep-rms-blocks.js) */
+  if (engBlocks.length || sensorE.length || actuatorE.length) {
+    const dt = scope.dt;
+    if (!actuatorE.length) say('rms-control-no-actuator');
+    else if (!(dt > 0)) say('rms-control-engine', { reason: 'step' });
+    else if (!failed()) {
+      const made = createBlockRunner(engBlocks, sensorE.map((q) => ({ id: q.id, out: q.out })), actuatorE.map((q) => ({ id: q.id, inp: q.inp[0] })), dt);
+      if (made.vector?.length) for (const id of made.vector) say('rms-control-vector', { component: id });
+      else if (!made.runner) say('rms-control-engine', { component: made.component ?? engBlocks[0]?.id ?? actuatorE[0]?.id, reason: made.errors.join('; ') });
+      else {
+        const hold = { efd: {}, pm: {} }, ids = [...new Set([...sensorE, ...actuatorE].map((q) => q.machine))];
+        const values = (meas) => sensorE.map((q) => { const v = machines.get(q.machine), m = meas[q.machine]; return q.kind === 'voltage' ? m.vt * v.Vphase : v.wm * (1 + m.speed); });
+        const sample = (t, k, meas) => { const cmd = made.runner.tick(t, k, values(meas)); actuatorE.forEach((a, i) => { hold[a.kind === 'field' ? 'efd' : 'pm'][a.machine] = commandOut(a, a.gain * cmd[i], meas); }); return cmd; };
+        diagnostics.push({ code: 'rms-control-sampled', severity: 'warning', dt, components: engBlocks.map((b) => b.id).join(', ') });
+        engineController = {
+          id: 'rms-control-blocks', type: 'system', machines: ids, dt,
+          /** Regime: o motor roda parado nas medidas iniciais até as saídas assentarem; elas têm de igualar o que o fluxo exige. */
+          init(meas) {
+            const expect = actuatorE.map((a) => expectedCmd(a, meas));
+            let cmd = null, still = 0;
+            const memory = made.runner.memory(), every = made.runner.period(), need = Math.max(10, (memory + 2) * every), limit = 4000 + 4 * need;
+            // a fila de um atraso de N amostras com período de `every` passos só prova o regime depois de (N + 2)·every passos iguais
+            try {
+              for (let j = 0; j < limit && still < need; j++) {
+                const next = made.runner.tick(0, j, values(meas)).map((v, i) => actuatorE[i].gain * v);
+                still = cmd && next.every((v, i) => Math.abs(v - cmd[i]) <= 1e-10 * (1 + Math.abs(v))) ? still + 1 : 0;
+                cmd = next;
+              }
+            } catch (e) { say('rms-control-engine', { component: actuatorE[0].id, reason: String(e.message ?? e) }); return null; }
+            if (still < need) { say('rms-control-engine', { component: actuatorE[0].id, reason: `as saídas não assentaram em ${limit} passos (regime não provado)` }); return null; }
+            const bad = cmd.findIndex((v, i) => !(Math.abs(v - expect[i]) <= 1e-6 * (1 + Math.abs(expect[i]))));
+            if (bad >= 0) { say('rms-control-init-command', { component: actuatorE[bad].id, value: cmd[bad], expected: expect[bad], unit: actuatorE[bad].kind === 'field' ? 'V' : 'N·m' }); return null; }
+            actuatorE.forEach((a, i) => { hold[a.kind === 'field' ? 'efd' : 'pm'][a.machine] = commandOut(a, cmd[i], meas); });
+            return [];
+          },
+          derive: () => ({ dx: [], efd: hold.efd, pm: hold.pm }),
+          tick: (t, meas) => { sample(t, Math.round(t / dt), meas); },
+        };
+      }
+    }
+  }
+  if (!blocks.length && !sensor.length && !actuator.length) return done(null);
   /* blocos */
   const nodes = [];
   for (const c of blocks) {
@@ -118,10 +171,10 @@ export function compileRmsControl(comps, net, machines, scope = {}) {
     if (node.out !== undefined) { produce(node.out, node); nodes.push(node); handled.add(c.id); }
   }
   for (const c of [...blocks]) if (!handled.has(c.id) && !diagnostics.some((d) => d.component === c.id)) say('rms-control-unsupported', { component: c.id, type: c.type });
-  if (diagnostics.length) return { controller: null, diagnostics, handled, groups: groupInfo };
-  if (!actuator.length) { say('rms-control-no-actuator'); return { controller: null, diagnostics, handled, groups: groupInfo }; }
+  if (failed()) return done(null);
+  if (!actuator.length) { say('rms-control-no-actuator'); return done(null); }
   for (const node of [...nodes, ...actuator]) for (const n of node.inp ?? []) if (!producer.has(n)) say('rms-control-open-input', { component: node.id, net: n });
-  if (diagnostics.length) return { controller: null, diagnostics, handled, groups: groupInfo };
+  if (failed()) return done(null);
 
   /* estados */
   let nx = 0;
@@ -169,7 +222,7 @@ export function compileRmsControl(comps, net, machines, scope = {}) {
     breaks: nodes.filter((n) => n.type === 'step').map((n) => n.t0),   // o degrau é descontinuidade: o motor para nele (sem antecipar o comando novo)
     /** Estado inicial do regime: a saída de cada integrador resolve os comandos que o fluxo exige. */
     init(meas) {
-      const sens = sensorsOf(meas), expect = actuator.map((a) => { const v = machines.get(a.machine), m = meas[a.machine]; return a.kind === 'field' ? m.emf * v.Vphase * v.Rf * Math.SQRT2 / (v.W * v.Maf) : m.pm * v.S / (v.wm * (1 + m.speed)); });
+      const sens = sensorsOf(meas), expect = actuator.map((a) => expectedCmd(a, meas));
       const N = integrators.length, resid = (z) => { const r = safe(() => evaluate(0, new Array(nx).fill(0), sens, 'dc', z)); return r && r.cmd.map((c, i) => c - expect[i]); };
       let z = new Array(N).fill(0), r = resid(z);
       if (!r) return null;
@@ -197,13 +250,9 @@ export function compileRmsControl(comps, net, machines, scope = {}) {
     },
     derive(t, x, meas) {
       const e = evaluate(t, x, sensorsOf(meas), 'dyn'), efd = {}, pm = {};
-      actuator.forEach((a, i) => {
-        const v = machines.get(a.machine);
-        if (a.kind === 'field') efd[a.machine] = (v.W * v.Maf * e.cmd[i] / (v.Rf * Math.SQRT2)) / v.Vphase;
-        else pm[a.machine] = e.cmd[i] * v.wm * (1 + meas[a.machine].speed) / v.S;
-      });
+      actuator.forEach((a, i) => { (a.kind === 'field' ? efd : pm)[a.machine] = commandOut(a, e.cmd[i], meas); });
       return { dx: e.dx, efd, pm };
     },
   };
-  return { controller, diagnostics, handled, groups: groupInfo };
+  return done(controller);
 }
