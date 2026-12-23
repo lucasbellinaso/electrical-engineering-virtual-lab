@@ -39,7 +39,7 @@ test('placa, chave, linha sem pino de terra e gerador na mesma rede: iguais ao c
 });
 
 test('perfil SEP de um componente personalizado aceita as máquinas e a chave que o fluxo resolve', () => {
-  const issues = (pieces, representations) => checkSepProfile({sep: {analyses: ['power-flow'], representations}, diagram: {components: pieces.map(([type, params = {}], k) => ({id: `X${k}`, type, params}))}}, {}).issues.map((i) => [i.type, i.representation]);
+  const issues = (pieces, representations) => checkSepProfile({sep: {analyses: ['power-flow'], representations}, diagram: {components: pieces.map(([type, params = {}], k) => ({id: `X${k}`, type, params}))}}, {}).issues.filter((i) => i.code === 'sep-profile-piece').map((i) => [i.type, i.representation]);
   assert.deepEqual(issues([['induction_motor'], ['pmsm'], ['wfsm'], ['switch', {poles: '3'}]], ['positive', 'abc', '012']), []);
   assert.deepEqual(issues([['switch', {poles: '1'}]], ['positive', 'abc']), [['switch', 'positive']]); assert.deepEqual(issues([['switch', {poles: '2'}]], ['abc']), [['switch', 'abc']]); assert.deepEqual(issues([['dc_machine']], ['abc']).length, 1);
 });

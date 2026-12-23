@@ -58,8 +58,8 @@ export function symbolDocument(external, empty) {
 
 export function externalFromState(state, previous, portNames = []) {
   const { ports = [], names = {}, label, width, height } = state.meta?.symbol ?? {}, before = new Map((previous?.symbol?.drawings ?? []).map((d) => [d.id, d]));
-  // a drawing shares its section of the text with the pins and with the frame, so it cannot have the name of one
-  const reserved = new Set(['symbol', ...portNames, ...ports.map((p) => p.id)]), used = new Set(reserved);
+  // a drawing shares its section of the text with the pins and with the frame, so it cannot have the name of one; `sep` is the SEP profile of the component
+  const reserved = new Set(['symbol', 'sep', ...portNames, ...ports.map((p) => p.id)]), used = new Set(reserved);
   const items = state.components.filter(allowedInSymbol), behind = items.filter((c) => c.params.behind === true);
   const drawings = [...behind, ...items.filter((c) => c.params.behind !== true)].map((c) => {   // all of them: the limit is kept by symbolRefusal, before a change, and never by cutting here
     let id = names[c.id] ?? c.id;

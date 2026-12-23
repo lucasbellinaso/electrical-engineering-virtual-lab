@@ -35,7 +35,7 @@ function valid(spec, v) {
 export function symbolFromExternal(ext) {
   const symbol = {}, lost = [], drawings = [];
   for (const e of ext ?? []) {
-    if (e.type === 'pin') continue;
+    if (e.type === 'pin' || e.type === 'sep_profile') continue;   // o perfil SEP não é desenho
     if (e.type === 'box') {
       if (e.name !== 'symbol') { lost.push(e.name); continue; }
       if (typeof e.label === 'string') symbol.label = e.label;

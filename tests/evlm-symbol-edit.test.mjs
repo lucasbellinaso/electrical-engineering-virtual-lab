@@ -109,3 +109,15 @@ test('the limit of drawings refuses the change before it happens and never cuts 
   assert.equal(externalFromState(over, s.sub.external, NAMES).symbol.drawings.length, 201);
   assert.equal(symbolRefusal({ components: over.components.slice(0, 200) }, over), null, 'and one over the limit can get smaller');
 });
+
+test('drawing the symbol keeps the SEP profile of the component, and no drawing takes its name', () => {
+  const profile = "sep = sep_profile(analyses='power-flow steady-state', representations='abc')";
+  const s = open(model(EXT.replace(/\nend\s*$/, `\n${profile}\nend\n`))), before = structuredClone(s.sub.sep);
+  assert.deepEqual(before.representations, ['abc']);
+  s.stack.addComponent({ ...line([{ x: 0, y: 0 }, { x: 10, y: 0 }]), id: 'sep' });
+  const text = s.write();
+  assert.ok(text.includes(profile), text);
+  assert.equal(s.doc.view.ok ?? true, true);
+  assert.deepEqual(s.doc.view.model.submodels.buck.sep, before);
+  assert.ok(s.sub.external.symbol.drawings.length > 4 && s.sub.external.symbol.drawings.every((d) => d.id !== 'sep'));
+});

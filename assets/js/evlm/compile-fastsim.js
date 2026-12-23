@@ -216,6 +216,9 @@ class Compiler {
     for (const e of m.external ?? []) {
       if (e.type === 'pin') out.external.ports.push({ id: e.name, side: SIDE_CODE[e.side] ?? 'l', ...(typeof e.order === 'number' ? { order: e.order - 1 } : {}) });
     }
+    // perfil SEP declarado (`sep = sep_profile(analyses="a b", representations="c d")` em `external`): as listas voltam como no editor
+    const sep = (m.external ?? []).find((e) => e.type === 'sep_profile' && e.name === 'sep');
+    if (sep) { const words = (v) => (typeof v === 'string' ? v.split(/\s+/).filter(Boolean) : []); out.sep = { analyses: words(sep.analyses), representations: words(sep.representations) }; }
     out.submodels = {};
     return { model: out, sources, ids, idOf, portKinds };
   }

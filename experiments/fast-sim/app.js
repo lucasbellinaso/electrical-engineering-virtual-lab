@@ -262,8 +262,8 @@ const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; 
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
 /** Miniatura do item; `region` (a Região SEP ativa) dá a ela o símbolo do contexto, o mesmo que o componente terá no Canvas. */
-function previewSvg(name, region = null, reg = registry) {
-  const d = reg.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...INSERT_DEFAULTS[name], ...(region && hasUniProfile(name) && (compatibility(name, null).reason === 'needs-region' || viewForRegion(region) === 'uni') ? (viewForRegion(region) === 'uni' ? uniParams(name) : {view: 'conv'}) : {}), ...pv?.params}}, region ? {region} : undefined);
+function previewSvg(name, region = null, reg = registry, extra = null) {
+  const d = reg.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...INSERT_DEFAULTS[name], ...(region && hasUniProfile(name) && (compatibility(name, null).reason === 'needs-region' || viewForRegion(region) === 'uni') ? (viewForRegion(region) === 'uni' ? uniParams(name) : {view: 'conv'}) : {}), ...pv?.params, ...extra}}, region ? {region} : undefined);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), m = 6;
   svg.setAttribute('viewBox', `${out.bbox.x - m} ${out.bbox.y - m} ${out.bbox.w + 2 * m} ${out.bbox.h + 2 * m}`);
   svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false'); svg.append(out.node);
@@ -291,7 +291,7 @@ function addCategory(box, id, title, items) {
     if (sepId === 'converters') p.dataset.sepId = sepId;
     if (preset) p.dataset.preset = JSON.stringify(preset);
     if (disabled) setPalOff(p, reason ?? '');
-    try { if (name) p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name, activeRegionObj())); } catch (e) { console.warn('preview', name, e); }
+    try { if (name) p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name, activeRegionObj(), registry, sepId === 'converters' ? CONVERTER_PRESET : null)); } catch (e) { console.warn('preview', name, e); }
     p.append(el('span', {}, label));
     const tip = special === 'probe' ? tr('palette.probeTip') : tr('tip.' + name);
     if (!disabled && name && tip !== 'tip.' + name) p.title = tip;
@@ -346,7 +346,7 @@ function applyPaletteContext(region = activeRegionObj()) {
   for (const b of document.querySelectorAll('.ce-pal[data-type]')) {
     const type = b.dataset.type, svg = b.querySelector('svg'), shown = b.dataset.armType || type;
     if (!type || type === PROBE_ITEM || !svg || !registry.hasType(shown) || (contextualSymbol(shown, {id: 'probe'}).context !== 'unifilar' && !hasUniProfile(shown) && (b.dataset.thumb ?? type) === shown)) continue;
-    try { svg.replaceWith(previewSvg(shown, region)); b.dataset.thumb = shown; } catch (e) { console.warn('preview', shown, e); }
+    try { svg.replaceWith(previewSvg(shown, region, registry, b.dataset.sepId === 'converters' ? CONVERTER_PRESET : null)); b.dataset.thumb = shown; } catch (e) { console.warn('preview', shown, e); }
   }
   syncLibraryButtons(region);
   filterPalette();
