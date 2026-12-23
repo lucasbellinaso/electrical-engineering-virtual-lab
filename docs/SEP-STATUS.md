@@ -26,6 +26,8 @@ Bases, unidades e zonas, Etapa B: [SEP-BASES.md](SEP-BASES.md) (núcleo puro, B1
 
 Fluxo a partir do desenho, Etapas D e E: [SEP-FLOW-CANVAS.md](SEP-FLOW-CANVAS.md) (sequência positiva, ABC e 012, tipo de simulação Ponto de operação).
 
+Dinâmica RMS a partir do desenho, adaptador (sem interface ainda): [SEP-RMS-CANVAS.md](SEP-RMS-CANVAS.md) (máquina de campo externo, falta por tempo, Tustin implícito ou ode45).
+
 Curto-circuito a partir do desenho: [SEP-SHORT-CIRCUIT.md](SEP-SHORT-CIRCUIT.md) (ABC e 012, faltas desenhadas e níveis por barra), com a contribuição das [máquinas](SEP-MACHINES.md).
 
 Partida da simulação EMT no ponto de operação: [SEP-EMT-START.md](SEP-EMT-START.md).
