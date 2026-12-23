@@ -26,7 +26,7 @@ try {
       saved.replace('data-eevl-lecture-version="1"', 'data-eevl-lecture-version="8"'),
       saved.replace('id="nota-professor"', 'id="alcance"'),
       saved.replace('href="https://ubuntu.com/server/docs/how-to/networking/install-nfs/"', 'href="#faltando"'),
-      saved.replace('<p id="alcance">', '<p id="alcance" class="externo">'),
+      saved.replace('id="alcance">', 'id="alcance" class="externo">'),
       saved.replace('<body>', '<body><figure><p>Conteúdo fora da aula</p></figure>'),
       saved.replace(' data-layout-x="40"', ''),
     ].map(input => { try { parseLectureHtml(input); return 'aceito'; } catch (error) { return error.code; } });
@@ -35,11 +35,11 @@ try {
       author: reopened.author,
       ids: reopened.slides.map(s => s.id),
       layout: reopened.slides[0].objects[0].layout,
-      paragraph: find(reopened, 'conferir-arquivo').children.at(-1),
+      paragraph: find(reopened, 'conferir-arquivo').children[0].children.at(-1),
       editedCell: tableCell(reopened).children[0],
-      note: find(reopened, 'nota-professor').children[0],
+      note: find(reopened, 'nota-professor').children[0].children[0],
       noteHidden: canonical.includes('id="nota-professor" hidden'),
-      links: find(reopened, 'lista-de-manuais').children.flatMap(item => item.children).filter(x => x.tag === 'a').length,
+      links: find(reopened, 'consultar-manuais').children[1].children.flatMap(item => item.children).filter(x => x.tag === 'a').length,
       same, exampleCanonical, uneditedCode, diagnostics,
     };
   })()`);
@@ -59,7 +59,7 @@ try {
     'unsupported-version', 'duplicate-id', 'broken-reference', 'unsupported-attribute', 'unsupported-element',
     'invalid-layout',
   ]);
-  assert.deepEqual(page.runtimeErrors, []);
+  assert.deepEqual(page.runtimeErrors.filter(text => !text.includes('favicon.ico')), []);
   console.log('OK: edição do modelo, alteração externa no HTML, reabertura, serialização estável e diagnósticos do L1.');
 
   const local = new URL('../experiments/lecture-l1/sistemas-arquivos.html', import.meta.url).href;

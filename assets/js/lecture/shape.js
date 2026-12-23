@@ -27,7 +27,7 @@ export const isLectureLine = shape => shape === 'line' || shape === 'arrow';
 
 /** Returns null or { name, message } for the first invalid attribute. */
 export function lectureShapeProblem(attrs) {
-  if (!Object.hasOwn(attrs, 'data-shape')) return { name: 'data-shape', message: 'O elemento div precisa de data-shape.' };
+  if (!Object.hasOwn(attrs, 'data-shape')) return { name: 'data-shape', message: 'O elemento div precisa de data-role="text" ou de data-shape.' };
   for (const [attribute, value] of Object.entries(attrs)) {
     if (!LECTURE_SHAPE_ATTRIBUTES.includes(attribute)) continue;
     const name = attribute.slice(5);

@@ -3,6 +3,7 @@
 import { LECTURE_VERSION, LectureFormatError, validateLecture } from './document.js';
 import { readOuterTags } from './html.js';
 import { cleanLectureSvg } from './svg.js';
+import { isLectureList, isPlainTextBox, LECTURE_TEXT_BLOCKS, lectureTextBox } from './text.js';
 
 const TEXT = 3;
 const ELEMENT = 1;
@@ -389,19 +390,22 @@ export function importLectureHtml(source, window = globalThis) {
     return node('table', parts);
   }
 
-  const PREFIX = { p: 'texto', h3: 'subtitulo', ul: 'lista', ol: 'lista', pre: 'codigo', table: 'tabela', img: 'imagem', figure: 'figura', blockquote: 'citacao', aside: 'nota' };
+  const PREFIX = { p: 'texto', h3: 'subtitulo', ul: 'texto', ol: 'texto', pre: 'codigo', table: 'tabela', img: 'imagem', figure: 'figura', blockquote: 'citacao', aside: 'nota' };
 
   /** Objects of a slide, in reading order. Containers without a meaning in the format are opened. */
   function blocks(nodes, objects) {
     let run = [];
     const add = (content, element) => {
-      if (!accepted(content)) {
+      if (!accepted(LECTURE_TEXT_BLOCKS.includes(content.tag) ? lectureTextBox([content]) : content)) {
         const text = element ? excerpt(element.textContent) : '';
         note('simplified', text);
         content = node('p', [element ? plainText(element).replace(/\s+/g, ' ').trim() : '']);
       }
       const original = element?.id || null;
-      objects.push({ id: takeId(original, PREFIX[content.tag], original), content });
+      const last = objects.at(-1)?.content;
+      // A list goes in the same box as the paragraph that introduces it.
+      if (isLectureList(content.tag) && !original && last && isPlainTextBox(last) && last.children.at(-1).tag === 'p') { last.children.push(content); return; }
+      objects.push({ id: takeId(original, PREFIX[content.tag], original), content: LECTURE_TEXT_BLOCKS.includes(content.tag) ? lectureTextBox([content]) : content });
     };
     const flush = () => {
       const text = trimEnds(inline(run));
@@ -464,7 +468,7 @@ export function importLectureHtml(source, window = globalThis) {
         blocks(child.childNodes, temporary);
         for (const { id, content } of temporary) {
           ids.delete(id);
-          inner.push(['p', 'ul', 'ol'].includes(content.tag) ? content : node('p', content.tag === 'h3' ? content.children : [textOf(content)]));
+          inner.push(...(isPlainTextBox(content) ? content.children : [node('p', [textOf(content)])]));
         }
         if (inner.length) add(node('blockquote', inner), child);
       } else if (tag === 'img') add(image(child), child);

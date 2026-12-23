@@ -11,7 +11,7 @@ const EDITING = '.inline-edit, .rich-layer, .rich-bar';
 export function createMenus({ workspace, slideList, sheet, label, actions }) {
   const item = (id, onSelect, options = {}) => ({ id, label: label(`menu-${id}`), onSelect, ...options });
 
-  function objectItems({ object, cell, text, croppable, orders, automatic, full, empty }) {
+  function objectItems({ object, cell, text, croppable, orders, automatic, full, empty, list }) {
     const table = object.content.tag === 'table' && cell;
     return [
       text && item('edit', actions.editText, { hint: 'Enter' }),
@@ -21,6 +21,8 @@ export function createMenus({ workspace, slideList, sheet, label, actions }) {
       item('duplicate', actions.duplicate, { hint: 'Ctrl+D' }),
       item('delete', actions.remove, { hint: 'Delete' }),
       SEPARATOR,
+      ...(list === undefined ? [] : [item('ul', () => actions.list('ul'), { hint: 'Ctrl+Shift+8', checked: list === 'ul' }),
+        item('ol', () => actions.list('ol'), { hint: 'Ctrl+Shift+7', checked: list === 'ol' }), SEPARATOR]),
       ...(table ? [...LECTURE_TABLE_ACTIONS.map(action =>
         item(action, () => actions.table(action), { disabled: !canEditLectureTable(object.content, cell, action) })), SEPARATOR] : []),
       ...['front', 'forward', 'backward', 'back'].map(where => item(where, () => actions.arrange(where), { disabled: !orders[where] })),

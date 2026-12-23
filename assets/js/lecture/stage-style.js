@@ -14,6 +14,7 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content { padding: 3px 8px; overflow-wrap: anywhere; }
 .stage-object[data-positioned] > .object-content { height: 100%; overflow: auto; }
 .object-content :is(p, pre, ul, ol, blockquote, figure, aside, h3) { margin: 0; }
+.object-content [data-role="text"] > :is(p, h3):empty::before { content: "\\200b"; }
 .object-content h3 { color: var(--lecture-heading); font-size: 1.17em; line-height: 1.2; }
 .object-content > [data-area="subtitle"] { color: var(--lecture-muted); font-size: 1.24em; text-align: center; }
 .object-content :is(ul, ol) { padding-inline-start: 1.4em; }

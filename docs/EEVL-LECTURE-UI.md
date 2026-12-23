@@ -27,15 +27,22 @@ A [apresentação](../experiments/lecture-l2/presentation.js) monta a mesma pág
 
 Um duplo clique, ou Enter com o objeto selecionado, abre a [edição sobre o slide](../experiments/lecture-l2/inline-edit.js). O duplo clique seleciona a palavra, e Enter seleciona tudo. Escape fecha e mantém o que foi escrito. Um objeto com vários textos continua no painel lateral.
 
-Parágrafos, subtítulos, listas, células e rótulos de forma aparecem [já formatados](../experiments/lecture-l2/rich-edit.js), sem as marcas do painel lateral. Uma barra junto do texto traz negrito, itálico, sublinhado e tachado e, nas listas, marcador, número e nível.
+Caixas de texto, células e rótulos de forma aparecem [já formatados](../experiments/lecture-l2/rich-edit.js), sem as marcas do painel lateral. Uma barra junto do texto traz negrito, itálico, sublinhado e tachado e, nas caixas de texto, marcador, número e nível.
+
+### Listas dentro da caixa de texto
+
+Uma caixa de texto mistura parágrafos, marcadores e numeração. Os botões de lista da barra superior, da barra do texto, do painel e do menu de contexto mudam o tipo das linhas do cursor ou da seleção, e de todas as linhas quando a caixa está só selecionada. Se as linhas já são daquele tipo, voltam a ser parágrafos. Sem caixa selecionada, o botão começa uma caixa com um marcador, na área livre do layout quando há uma.
 
 | Teclas | Ação |
 | --- | --- |
 | Ctrl+B, Ctrl+I, Ctrl+U | Negrito, itálico, sublinhado |
 | Alt+Shift+5, Ctrl+Shift+X | Tachado |
-| Tab, Shift+Tab | Nível do item |
-| Enter | Quebra de linha ou próximo item; em um item vazio, sobe um nível |
-| Backspace no início do item | Sobe um nível ou junta com o item anterior |
+| Ctrl+Shift+8, Ctrl+Shift+7 | Marcadores, numeração |
+| `- ` ou `1. ` no início de um parágrafo | Começa a lista; Ctrl+Z devolve os caracteres |
+| Tab, Shift+Tab | Nível do item. Em um parágrafo, Tab sai do texto |
+| Enter | Próximo parágrafo ou item; em um item vazio, sobe um nível e depois sai da lista |
+| Shift+Enter | Quebra de linha no mesmo parágrafo ou item |
+| Backspace no início da linha | Tira o marcador e, de novo, junta com a linha anterior |
 | Ctrl+Z, Ctrl+Y | Desfazer e refazer na edição aberta |
 
 Equações e código no meio do texto são peças inteiras. Um clique seleciona a peça, e outro clique, ou Enter, abre seu texto com os sinais. A peça se fecha com Enter ou quando o cursor sai. Ao digitar `$x$` ou `` `x` ``, o texto vira equação ou código. O texto de um link é editável, e o endereço muda no painel lateral. A colagem insere só o texto puro.
@@ -95,6 +102,7 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-usability-browser.mjs
 node --test tests/lecture-placement.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-gestures-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-text-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-box-browser.mjs
 node --test tests/lecture-objects.test.mjs tests/lecture-background.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-menu-browser.mjs
 node --test tests/lecture-layouts.test.mjs

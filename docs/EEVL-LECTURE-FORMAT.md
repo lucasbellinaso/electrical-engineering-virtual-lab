@@ -17,11 +17,20 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
   <h1>Resposta de um circuito RC</h1>
   <section id="degrau">
     <h2>Entrada em degrau</h2>
-    <p id="objetivo">Compare a forma da curva em <a href="#medicao">medição</a>.</p>
+    <div data-role="text" id="objetivo">
+      <p>Compare a forma da curva em <a href="#medicao">medição</a>:</p>
+      <ul>
+        <li>o valor inicial</li>
+        <li>o tempo de subida</li>
+      </ul>
+      <p>Anote os dois valores.</p>
+    </div>
   </section>
   <section id="medicao">
     <h2>Medição da tensão</h2>
-    <p id="equacao">A constante de tempo é <code data-math="inline">\tau = RC</code>.</p>
+    <div data-role="text" id="equacao">
+      <p>A constante de tempo é <code data-math="inline">\tau = RC</code>.</p>
+    </div>
   </section>
 </main>
 </body>
@@ -42,13 +51,14 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 
 ## Objetos e marcação
 
-- **Texto e listas.** `p`, `h3`, `blockquote`, `ul` e `ol`. Use `strong`, `em`, `u` (sublinhado), `s` (tachado), `sub`, `sup`, `br`, `code` e `a` dentro de trechos de texto. O link aceita HTTP, HTTPS ou `#id` local.
-- **Níveis de lista.** A sublista fica dentro do `li` do item que a abre: `<li>Item<ul><li>Subitem</li></ul></li>`. Marcadores (`ul`) e números (`ol`) podem ser combinados. Os três primeiros níveis têm marcas próprias (•, ◦, ▪ e 1, a, i). No editor, cada linha é um item: `- ` é marcador, `1. ` é número, o recuo define o nível, Tab e Shift+Tab o alteram e Enter cria o próximo item (até 9 níveis).
+- **Caixa de texto.** Todo texto comum fica em `<div data-role="text" id="…">`, com ao menos um bloco: `p`, `h3` (subtítulo), `ul` ou `ol`, em qualquer ordem e quantidade. Uma lista não é um objeto: ela fica dentro da caixa, junto dos parágrafos. `blockquote` (citação) e a nota do professor têm os mesmos blocos.
+- **Marcas no texto.** Use `strong`, `em`, `u` (sublinhado), `s` (tachado), `sub`, `sup`, `br`, `code` e `a` dentro dos blocos. O link aceita HTTP, HTTPS ou `#id` local.
+- **Níveis de lista.** A sublista fica dentro do `li` do item que a abre: `<li>Item<ul><li>Subitem</li></ul></li>`. Marcadores (`ul`) e números (`ol`) podem ser combinados, até 9 níveis. Os três primeiros níveis têm marcas próprias (•, ◦, ▪ e 1, a, i). Depois de um parágrafo, a numeração recomeça em 1.
 - **Código e equações.** Use `pre > code` para um bloco com quebras e recuos literais. `code[data-math="inline"]` ou `code[data-math="display"]` guarda LaTeX como texto. O editor desenha as equações ao salvar, conforme o [L4](EEVL-LECTURE-L4.md).
 - **Tabela.** Use `table`, `caption` opcional, `thead` opcional e `tbody`, com `tr`, `th` e `td`. `th` aceita `scope="row"` ou `scope="col"`.
 - **Imagem.** Use `img` ou `figure` com `img` e `figcaption`. Forneça `alt`, inclusive `alt=""` para imagem decorativa. `src` aceita caminho relativo dentro do projeto para PNG, APNG, JPEG, GIF, WebP ou SVG. PNG, JPEG, GIF, WebP e SVG também podem ser incorporados como dados Base64. Caminhos relativos usam barras `/`, sem parâmetros, fragmentos ou escapes percentuais. O recorte opcional usa os atributos `data-crop*` do [L4c](EEVL-LECTURE-L4C.md).
 - **Formas e setas.** `div` com `data-shape`, rótulo opcional e layout obrigatório. Os atributos estão no [L4](EEVL-LECTURE-L4.md#formas-e-setas).
-- **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden>…</aside>`. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
+- **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden><p>…</p></aside>`. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
 
 ## Leitura, validação e salvamento
 

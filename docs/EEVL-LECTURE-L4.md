@@ -12,11 +12,14 @@ O texto de cada objeto é editado no inspetor em Markdown, com botões de format
 | `$x$`, `$$x$$` | `code` com `data-math="inline"` ou `"display"` |
 | `[texto](https://endereço)`, `[texto](#id)` | `a` |
 | `~texto~`, `^texto^` | `sub`, `sup` |
-| Nova linha | `br` ou novo item da lista |
+| Nova linha | Outro bloco da caixa: `p` ou item da lista. Em célula, legenda ou rótulo, `br` |
+| `- texto`, `1. texto` | Item de `ul` ou `ol`; o recuo de dois espaços define o nível |
+| `### texto` | `h3` |
+| `\` no fim da linha | `br` dentro do mesmo parágrafo ou item |
 
-Uma barra invertida antes de um sinal mostra o próprio sinal. Entre duas marcas que seriam lidas como outra, o editor escreve `\|`, que não aparece no texto: `*\|**a** b*`. Valores como `R$ 5 e R$ 10` continuam sendo texto. Parágrafo, subtítulo e listas podem ser trocados entre si pelo Tipo de texto.
+Uma barra invertida antes de um sinal mostra o próprio sinal. Entre duas marcas que seriam lidas como outra, o editor escreve `\|`, que não aparece no texto: `*\|**a** b*`. Valores como `R$ 5 e R$ 10` continuam sendo texto. Antes de um marcador, a barra também vale: `\- 5` é um parágrafo que começa com hífen. O Tipo de texto muda todas as linhas da caixa; os botões de lista, só as linhas do cursor ou da seleção.
 
-A [conversão](../assets/js/lecture/text.js) só é usada quando preserva a marcação do objeto. Nos demais casos, o editor mostra um campo para cada trecho de texto.
+A conversão ([marcas](../assets/js/lecture/text.js), [blocos](../assets/js/lecture/text-box.js)) só é usada quando preserva a marcação do objeto. Nos demais casos, o editor mostra um campo para cada trecho de texto.
 
 ## Segurança
 

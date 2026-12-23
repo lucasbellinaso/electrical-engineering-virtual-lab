@@ -8,7 +8,8 @@ Ao abrir um HTML que não segue a [convenção do Lecture](EEVL-LECTURE-FORMAT.m
 | --- | --- |
 | `section[data-slide-id]`, `.reveal .slides`, `.slide`, `section` ou `article`; sem eles, os títulos do nível principal | Slides |
 | Primeiro título do slide | Título do slide |
-| Parágrafos, títulos, listas, citações, código e tabelas | Objetos equivalentes |
+| Parágrafos, títulos e listas | Caixas de texto. Uma lista sem `id` fica na mesma caixa do parágrafo que a introduz |
+| Citações, código e tabelas | Objetos equivalentes |
 | `\(…\)`, `\[…\]`, `$$…$$`, KaTeX, `math` com anotação TeX e `script[type="math/tex"]` | Equações em LaTeX |
 | `img` incorporada ou com caminho relativo, `figure` e SVG | Imagens; o SVG passa pela limpeza do [L4](EEVL-LECTURE-L4.md) |
 | `aside.notes`, `data-role="speaker-note"`, ou `.note` que o CSS da página esconde | Nota do professor |

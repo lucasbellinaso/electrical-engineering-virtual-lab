@@ -5,7 +5,7 @@
 /** Top left of the space of the objects in a slide with a layout: the padding of the sheet (stage-style.js). */
 export const LECTURE_LAYOUT_ORIGIN = Object.freeze({ x: 43, y: 38 });
 
-/** What an area is for: prefix of the ids, element of the empty area and contents that it offers when empty. */
+/** What an area is for: prefix of the ids, block of the empty text box and contents that it offers when empty. */
 export const LECTURE_AREA_ROLES = Object.freeze({
   subtitle: Object.freeze({ prefix: 'subtitulo', tag: 'p', offers: Object.freeze([]) }),
   heading: Object.freeze({ prefix: 'cabecalho', tag: 'h3', offers: Object.freeze([]) }),
@@ -36,12 +36,12 @@ export const LECTURE_LAYOUTS = Object.freeze({
 /** Place of a title in a layout without one. */
 export const LECTURE_TITLE_BOX = TOP;
 
-const EMPTY_TAGS = ['p', 'h3', 'ul', 'ol', 'pre', 'blockquote'];
+const canBeEmpty = ({ tag, attrs }) => tag === 'pre' || tag === 'blockquote' || (tag === 'div' && attrs['data-role'] === 'text');
 const hasText = node => typeof node === 'string' ? !!node.trim() : node.children.some(hasText);
 
 /** An area without content. It is only a help of the editor: the lesson never shows it. */
 export function isLecturePlaceholder({ area: role, content }) {
-  return role !== undefined && EMPTY_TAGS.includes(content.tag) && !hasText(content);
+  return role !== undefined && canBeEmpty(content) && !hasText(content);
 }
 
 /**

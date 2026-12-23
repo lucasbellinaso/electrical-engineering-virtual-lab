@@ -72,7 +72,7 @@ try {
   await click('#add-shape');
   // Without a fill, the inside of a shape is not part of it.
   await set('[data-field="fill"]', 'surface');
-  assert.deepEqual(await menuAt('[data-object="texto-1"] p'), ['edit', 'cut', 'copy', 'paste-', 'duplicate', 'delete', 'front', 'forward', 'backward-', 'back-',
+  assert.deepEqual(await menuAt('[data-object="texto-1"] p'), ['edit', 'cut', 'copy', 'paste-', 'duplicate', 'delete', 'ul', 'ol', 'front', 'forward', 'backward-', 'back-',
     'center-x', 'center-y', 'automatic-', 'properties']);
   assert.equal(await selected(), 'texto-1');
   await page.shot('menu-objeto');
@@ -135,7 +135,7 @@ try {
   assert.equal((await objects()).length, 1);
   assert.equal(await field('x'), x);
   await ev(`(() => { const data = new DataTransfer(); data.setData('text/plain', 'Linha 1\\nLinha <b>2</b>'); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
-  assert.equal(await ev("document.querySelector('[data-object^=\"texto-\"] p').innerHTML"), 'Linha 1<br>Linha &lt;b&gt;2&lt;/b&gt;');
+  assert.equal(await ev("document.querySelector('[data-object^=\"texto-\"] [data-role]').innerHTML"), '<p>Linha 1</p><p>Linha &lt;b&gt;2&lt;/b&gt;</p>');
   await ev(`(() => { const data = new DataTransfer(); data.setData('application/x-eevl-lecture-object', JSON.stringify({ id: 'x', content: { tag: 'script', attrs: {}, children: ['alert(1)'] } })); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
   assert.equal((await objects()).length, 2);
   assert.equal(await ev("document.querySelector('#status').dataset.error"), 'true');
@@ -193,10 +193,10 @@ try {
   assert.equal(await selected(), null);
   await page.shot('menu-slide');
   await choose('numbered');
-  assert.equal(await ev("document.querySelectorAll('[data-object=\"lista-1\"] ol').length"), 1);
+  assert.equal(await ev("document.querySelectorAll('[data-object=\"texto-2\"] ol').length"), 1);
   await menuAt(await spot(900, 500));
   await choose('duplicate-slide');
-  assert.deepEqual([await slides(), await current(), await objects()], [['slide-1', 'slide-2'], 'slide-2', ['texto-2', 'forma-3', 'forma-4', 'lista-2']]);
+  assert.deepEqual([await slides(), await current(), await objects()], [['slide-1', 'slide-2'], 'slide-2', ['texto-3', 'forma-3', 'forma-4', 'texto-4']]);
   assert.deepEqual(await menuAt('[data-slide="slide-1"]'), ['new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'slide-up-', 'slide-down', 'layout', 'background', 'delete-slide']);
   await page.shot('menu-miniatura');
   assert.equal(await current(), 'slide-1');

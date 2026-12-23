@@ -143,6 +143,7 @@ main, section { background: var(--lecture-background); color: var(--lecture-text
 main > h1, section { padding: 1.2em max(1em, calc((100% - 60rem) / 2)); margin: 0; }
 section { border-top: 1px solid var(--lecture-line); overflow-wrap: anywhere; }
 section > * { margin: 0 0 var(--lecture-spacing); }
+section > div > * { margin: 0; }
 h1, h2, h3 { color: var(--lecture-heading); line-height: 1.2; }
 a { color: var(--lecture-accent); }
 pre, th { background: var(--lecture-surface); }

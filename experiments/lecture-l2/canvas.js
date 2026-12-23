@@ -3,6 +3,7 @@ import { cropLectureImage, LECTURE_CROP_ATTRIBUTES } from '../../assets/js/lectu
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../assets/js/lecture/layouts.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
+import { isLectureTextBox } from '../../assets/js/lecture/text.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
 import {
   alignLectureBox, LECTURE_IMAGE_FRAME, LECTURE_RESIZE_HANDLES, lectureBounds, lectureCenter, lectureGuides, resizeLectureLayout,
@@ -52,6 +53,7 @@ export function contentView(node, label, path = []) {
     for (const name of LECTURE_CROP_ATTRIBUTES) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   }
   if (isLectureShape(node)) for (const [name, value] of Object.entries(node.attrs)) element.setAttribute(name, value);
+  if (isLectureTextBox(node) && node.attrs['data-role']) element.dataset.role = node.attrs['data-role'];
   if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];
   if (node.tag === 'th' && node.attrs.scope) element.scope = node.attrs.scope;
   if (node.tag === 'td' || node.tag === 'th') element.dataset.cell = JSON.stringify(path);

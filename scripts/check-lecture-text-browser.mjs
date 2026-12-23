@@ -189,14 +189,16 @@ try {
   // Paste: only the plain text.
   await press('End', CTRL);
   await paste(' <i>colado</i>\n**linha**');
-  assert.match(await field(), /R\\\$10 <i>colado<\/i>\n\\\*\\\*linha\\\*\\\*$/);
+  assert.match(await field(), /R\$10 <i>colado<\/i>\n\\\*\\\*linha\\\*\\\*$/);
   assert.equal(await ev("window.hacked === undefined && !document.querySelector('.rich-edit img, .rich-edit b, #blocks img')"), true);
   await press('Escape');
   console.log('OK: equação, código e link preservados; equação digitada e aberta no lugar; colagem só com texto.');
 
   // A list of three levels typed on the slide.
+  // Without a selected box, the button starts another one.
+  await ev("(() => { const x = document.querySelector('#workspace'); x.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); x.click(); })()");
   await click('#add-list');
-  await focus('lista-1');
+  await focus('texto-2');
   await press('Enter');
   await type('Fonte');
   await press('Enter');
@@ -219,6 +221,8 @@ try {
   assert.equal(await field(), items);
   await press('Home');
   await press('Backspace');
+  assert.equal(await field(), items.replace('\n- Carga', '\nCarga'));
+  await press('Backspace');
   assert.equal(await field(), items.replace('\n- Carga', 'Carga'));
   await press('Enter');
   assert.equal(await field(), items.replace('- Carga', '  - Carga'));
@@ -232,7 +236,7 @@ try {
   assert.equal(await field(), items.replace('- Corrente', '1. **Corrente**'));
   await page.shot('texto-lista');
   // The text on the slide and the one being edited have the same place.
-  const [real, shown] = [await pointOf('[data-object="lista-1"]', 'pico'), await pointOf('.rich-edit', 'pico')];
+  const [real, shown] = [await pointOf('[data-object="texto-2"]', 'pico'), await pointOf('.rich-edit', 'pico')];
   assert.ok(Math.abs(real.x - shown.x) < 1 && Math.abs(real.y - shown.y) < 1, JSON.stringify([real, shown]));
   // Select across items and delete.
   await ev(`(() => { const x = [...document.querySelectorAll('.rich-edit li')]; getSelection().setBaseAndExtent(x[1].firstChild, 3, x[3].querySelector('strong').firstChild, 3); })()`);

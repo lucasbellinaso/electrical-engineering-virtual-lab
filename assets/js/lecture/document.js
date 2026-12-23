@@ -3,6 +3,7 @@ import { validateFilePath } from '../virtual-files.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
+import { isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
 import { LECTURE_NO_IMAGE, LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
 
 export const LECTURE_VERSION = 1;
@@ -11,9 +12,9 @@ export const LECTURE_LAYOUT_FIELDS = Object.freeze(['x', 'y', 'width', 'height',
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const LOCALE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const INLINE = ['a', 'br', 'code', 'em', 's', 'strong', 'sub', 'sup', 'u'];
-const BLOCKS = ['aside', 'blockquote', 'div', 'figure', 'h3', 'img', 'ol', 'p', 'pre', 'table', 'ul'];
+const BLOCKS = ['aside', 'blockquote', 'div', 'figure', 'img', 'pre', 'table'];
 const CHILDREN = {
-  a: INLINE, aside: ['p', 'ol', 'ul'], blockquote: ['p', 'ol', 'ul'], br: [],
+  a: INLINE, br: [],
   caption: INLINE, code: [], div: INLINE, em: INLINE, figcaption: INLINE, figure: ['img', 'figcaption'],
   h3: INLINE, img: [], li: [...INLINE, 'p', 'ol', 'ul'], ol: ['li'], p: INLINE,
   pre: ['code'], s: INLINE, strong: INLINE, sub: INLINE, sup: INLINE, u: INLINE,
@@ -21,9 +22,9 @@ const CHILDREN = {
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
 const ATTRIBUTES = {
-  a: ['href'], aside: ['data-role'], code: ['data-math'], div: ['aria-label', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], th: ['scope'],
+  a: ['href'], aside: ['data-role'], code: ['data-math'], div: ['aria-label', 'data-role', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], th: ['scope'],
 };
-const NO_TEXT = new Set(['br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
+const NO_TEXT = new Set(['aside', 'blockquote', 'br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
 const VOID = new Set(['br', 'img']);
 
 export class LectureFormatError extends Error {
@@ -87,7 +88,10 @@ function validateAttributes(tag, attrs, path, references) {
     const problem = lectureCropProblem(attrs);
     if (problem) throw new LectureFormatError('invalid-crop', `${path}.${problem.name}`, problem.message);
   }
-  if (tag === 'div') {
+  if (tag === 'div' && Object.hasOwn(attrs, 'data-role')) {
+    requireValue(attrs['data-role'] === 'text' && Object.keys(attrs).length === 1, 'invalid-attributes', path,
+      'Uma caixa de texto tem só data-role="text".');
+  } else if (tag === 'div') {
     const problem = lectureShapeProblem(attrs);
     if (problem) throw new LectureFormatError('invalid-shape', `${path}.${problem.name}`, problem.message);
   }
@@ -99,8 +103,9 @@ function validateAttributes(tag, attrs, path, references) {
     'invalid-attributes', path, 'Use data-math="inline" ou "display".');
 }
 
-export function lectureAcceptsText(tag) {
-  return !NO_TEXT.has(tag);
+/** A text box has blocks, and not text of its own. The label of a shape is text. */
+export function lectureAcceptsText(tag, attrs = {}) {
+  return !NO_TEXT.has(tag) && !isPlainTextBox({ tag, attrs });
 }
 
 function validateNode(node, allowed, path, references, depth = 0, inLink = false) {
@@ -108,19 +113,21 @@ function validateNode(node, allowed, path, references, depth = 0, inLink = false
   shape(node, ['tag', 'attrs', 'children'], path);
   const { tag, attrs, children } = node;
   requireValue(allowed.includes(tag) && !(tag === 'a' && inLink), 'unsupported-element', path,
-    `Elemento não aceito nesta posição: ${String(tag)}.`);
+    `Elemento não aceito nesta posição: ${String(tag)}.${!depth && LECTURE_TEXT_BLOCKS.includes(tag) ? ' Coloque o texto em <div data-role="text">.' : ''}`);
   validateAttributes(tag, attrs, path, references);
   requireValue(Array.isArray(children), 'invalid-model', path, 'Filhos precisam ser uma lista.');
   if (tag === 'pre') requireValue(children.length === 1 && children[0]?.tag === 'code', 'invalid-code', path,
     'Um bloco pre contém exatamente um elemento code.');
+  const box = isLectureTextBox(node);
+  requireValue(!box || children.length > 0, 'invalid-text', path, 'Uma caixa de texto tem ao menos um bloco.');
   for (const [index, child] of children.entries()) {
     const childPath = `${path}.children[${index}]`;
     if (typeof child === 'string') {
-      requireValue(lectureAcceptsText(tag), 'unexpected-text', childPath, 'Texto fora de um objeto de conteúdo.');
+      requireValue(lectureAcceptsText(tag, attrs), 'unexpected-text', childPath, 'Texto fora de um objeto de conteúdo.');
       text(child, childPath);
       continue;
     }
-    validateNode(child, CHILDREN[tag], childPath, references, depth + 1, inLink || tag === 'a');
+    validateNode(child, box ? LECTURE_TEXT_BLOCKS : CHILDREN[tag], childPath, references, depth + 1, inLink || tag === 'a');
   }
 }
 
@@ -239,7 +246,7 @@ function serializeNode(node, object, depth) {
   const hidden = tag === 'aside' || (object && isLecturePlaceholder(object)) ? ' hidden' : '';
   const open = `<${tag}${attributes.map(([key, value]) => ` ${key}="${normalizedText(value)}"`).join('')}${hidden}>`;
   if (VOID.has(tag)) return open;
-  if (NO_TEXT.has(tag) && tag !== 'pre' && children.length) {
+  if (!lectureAcceptsText(tag, attrs) && tag !== 'pre' && children.length) {
     const indent = '  '.repeat(depth);
     const body = children.map(child => `${indent}  ${serializeNode(child, null, depth + 1)}`).join('\n');
     return `${open}\n${body}\n${indent}</${tag}>`;

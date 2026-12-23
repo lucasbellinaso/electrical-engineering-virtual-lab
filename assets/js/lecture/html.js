@@ -51,7 +51,7 @@ function readNode(element, path, objectRoot = false, depth = 0) {
   for (const child of element.childNodes) {
     if (child.nodeType === COMMENT) continue;
     if (child.nodeType === TEXT) {
-      if (lectureAcceptsText(tag) || child.data.trim()) {
+      if (lectureAcceptsText(tag, attrs) || child.data.trim()) {
         // Comments are not part of the model. Merge text split by a comment.
         const last = children.length - 1;
         if (typeof children[last] === 'string') children[last] += child.data;

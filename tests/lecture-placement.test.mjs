@@ -60,7 +60,7 @@ test('Lecture: guias pelo lado ou centro mais próximo', () => {
 });
 
 test('Lecture: rotação opcional no arquivo, sem mudar aulas antigas', () => {
-  const lesson = (layout, content = { tag: 'p', attrs: {}, children: ['Texto'] }) => ({
+  const lesson = (layout, content = { tag: 'div', attrs: { 'data-role': 'text' }, children: [{ tag: 'p', attrs: {}, children: ['Texto'] }] }) => ({
     version: 1, lang: 'pt-BR', title: 'Aula', slides: [{ id: 'slide-1', title: 'Slide', objects: [{ id: 'texto', content, layout }] }],
   });
   assert.match(serializeLecture(lesson({ ...box, rotation: 12.5 })), /data-layout-rotation="12.5"/);

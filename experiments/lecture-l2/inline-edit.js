@@ -1,20 +1,19 @@
 import { lectureNodeAt } from '../../assets/js/lecture/editor-state.js';
-import { lectureTextFields, setLectureTextField } from '../../assets/js/lecture/text.js';
+import { lectureLoneEquation, lectureTextFields, setLectureTextField } from '../../assets/js/lecture/text-box.js';
 import { richLinesOf, richPlainText, setRichLines } from '../../assets/js/lecture/rich-text.js';
 import { setLectureTitle } from '../../assets/js/lecture/slide-layout.js';
 import { makeElement } from './canvas.js';
 import { createRichEdit } from './rich-edit.js';
 
 /**
- * Editing over the slide, opened by a double click or Enter. Paragraphs, headings, items, cells and labels are edited as they
- * look. A title, a block of code and an equation alone use a text field. With an equation, the field stays below the
+ * Editing over the slide, opened by a double click or Enter. Text boxes, cells and labels are edited as they look. A title, a block of code and an equation alone use a text field. With an equation, the field stays below the
  * object, so the drawing can be followed while typing.
  */
-export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onClose }) {
+export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onClose, onState }) {
   const field = document.createElement('textarea');
   field.className = 'inline-edit';
   field.hidden = true;
-  const rich = createRichEdit({ label, math, onChange: writeRich, onMove: () => { if (target) place(); } });
+  const rich = createRichEdit({ label, math, onChange: writeRich, onMove: () => { if (target) place(); }, onState });
   const layer = makeElement('div', 'rich-layer object-content');
   layer.append(rich.host);
   layer.hidden = rich.bar.hidden = true;
@@ -90,10 +89,8 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     set('color', getComputedStyle(inked).color);
     for (const name of ['font-family', 'font-size', 'font-weight', 'font-style', 'text-align']) set(name, style.getPropertyValue(name));
     set('line-height', String(parseFloat(style.lineHeight) / parseFloat(style.fontSize) || 1.4));
-    // The list has its own indentation inside of the layer.
-    const list = /^[UO]L$/.test(text.nodeName);
     for (const side of ['top', 'right', 'bottom', 'left']) {
-      set(`padding-${side}`, list ? '0' : `${parseFloat(style.getPropertyValue(`padding-${side}`)) + parseFloat(style.getPropertyValue(`border-${side}-width`))}px`);
+      set(`padding-${side}`, `${parseFloat(style.getPropertyValue(`padding-${side}`)) + parseFloat(style.getPropertyValue(`border-${side}-width`))}px`);
     }
     layer.toggleAttribute('data-middle', shape || !!target.cell);
     element.setAttribute('data-editing', '');
@@ -128,6 +125,7 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     field.hidden = layer.hidden = rich.bar.hidden = true;
     endGroup();
     onClose(id, refocus);
+    onState();
     closing = false;
   }
 
@@ -169,6 +167,9 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
 
   return {
     get open() { return !!target; },
+    /** Type of the chosen lines of the box that is open, null for a mixture, undefined without a box. */
+    get listType() { return target?.rich ? rich.type : undefined; },
+    list: type => rich.list(type),
     title(value, clears = false) {
       target = { id: null, below: false, sign: '', clears };
       field.setAttribute('aria-label', label('slide-title'));
@@ -181,8 +182,8 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
       const node = lectureNodeAt(object.content, base);
       const fields = lectureTextFields(node, base);
       const [item] = fields;
-      const [equation, ...others] = fields.length === 1 && item.kind === 'inline' ? lectureNodeAt(object.content, item.path).children : [];
-      const sign = others.length ? '' : { inline: '$', display: '$$' }[equation?.attrs?.['data-math']] ?? '';
+      const equation = lectureLoneEquation(node);
+      const sign = { inline: '$', display: '$$' }[equation?.attrs?.['data-math']] ?? '';
       if (!sign && item?.kind !== 'code') {
         const at = richLinesOf(node) || fields.length !== 1 ? base : item.path;
         const lines = richLinesOf(lectureNodeAt(object.content, at));
@@ -203,7 +204,7 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
   function openRich(id, cell, path, lines) {
     const wanted = point;
     target = { id, cell, path, rich: true };
-    rich.host.setAttribute('aria-label', label(cell ? 'cell' : lines[0].type ? 'items' : 'text'));
+    rich.host.setAttribute('aria-label', label(cell ? 'cell' : 'text'));
     layer.hidden = rich.bar.hidden = false;
     rich.open(lines);
     place();
