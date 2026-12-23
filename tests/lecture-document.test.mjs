@@ -3,16 +3,17 @@ import { test } from 'node:test';
 import { LECTURE_VERSION, LectureFormatError, serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
 
 const node = (tag, children, attrs = {}) => ({ tag, attrs, children });
+const box = (...children) => node('div', [node('p', children)], { 'data-role': 'text' });
 const lesson = () => ({
   version: LECTURE_VERSION, lang: 'pt-BR', title: 'Circuitos & sinais', slides: [{
     id: 'inicio', title: 'Introdução', objects: [
-      { id: 'texto', content: node('p', ['Entre A < B e C > D. ', node('a', ['Próximo'], { href: '#exemplo' })]) },
+      { id: 'texto', content: box('Entre A < B e C > D. ', node('a', ['Próximo'], { href: '#exemplo' })) },
       { id: 'figura', content: node('img', [], { src: 'figuras/curva.png', alt: 'Curva "A"' }) },
     ],
   }, {
     id: 'exemplo', title: 'Exemplo', objects: [
       { id: 'comando', content: node('pre', [node('code', ["printf 'a\\n'\n  cat > arquivo\n"])]) },
-      { id: 'nota', content: node('aside', ['Nota docente.'], { 'data-role': 'speaker-note' }) },
+      { id: 'nota', content: node('aside', [node('p', ['Nota docente.'])], { 'data-role': 'speaker-note' }) },
     ],
   }],
 });
@@ -45,7 +46,7 @@ test('L1 grava autoria e geometria sem alterar a ordem semântica dos objetos', 
   data.slides[0].objects[0].layout = { x: -12.25, y: 5, width: 520, height: 90, layer: 2 };
   const html = serializeLecture(data);
   assert.match(html, /data-author="Autora &amp; colaborador"/);
-  assert.match(html, /<p data-layout-height="90" data-layout-layer="2" data-layout-width="520" data-layout-x="-12.25" data-layout-y="5" id="texto">/);
+  assert.match(html, /<div data-layout-height="90" data-layout-layer="2" data-layout-width="520" data-layout-x="-12.25" data-layout-y="5" data-role="text" id="texto">/);
   assert.ok(html.indexOf('id="texto"') < html.indexOf('id="figura"'));
   data.slides[0].objects[0].layout.width = 0;
   diagnostic(() => validateLecture(data), 'invalid-layout');
@@ -76,4 +77,22 @@ test('L1 recusa marcação fora da convenção e aceita imagens raster incorpora
   delete img.attrs.style;
   data.slides[1].objects[0].content.children = ['Comando fora de code'];
   diagnostic(() => validateLecture(data), 'invalid-code');
+});
+
+test('Lecture: uma caixa de texto mistura parágrafos, subtítulos e listas, e nenhum deles é um objeto sozinho', () => {
+  const data = lesson();
+  const [object] = data.slides[0].objects;
+  data.slides[0].objects[0].content = node('div', [node('p', ['Intro']), node('ul', [node('li', ['a', node('ol', [node('li', ['b'])])])]),
+    node('p', []), node('h3', ['Fim']), node('ol', [node('li', ['c'])])], { 'data-role': 'text' });
+  assert.match(serializeLecture(data), /<div data-role="text" id="texto">\n      <p>Intro<\/p>\n      <ul>\n        <li>a<ol>[\s\S]*<p><\/p>\n      <h3>Fim<\/h3>\n      <ol>/);
+  for (const [content, code] of [
+    [node('p', ['a']), 'unsupported-element'], [node('ul', [node('li', ['a'])]), 'unsupported-element'], [node('ol', []), 'unsupported-element'], [node('h3', ['a']), 'unsupported-element'],
+    [node('div', ['a'], { 'data-role': 'text' }), 'unexpected-text'], [node('div', [], { 'data-role': 'text' }), 'invalid-text'],
+    [node('div', [node('p', [])], { 'data-role': 'texto' }), 'invalid-attributes'], [node('div', [node('p', [])], { 'data-role': 'text', 'data-shape': 'box' }), 'invalid-attributes'],
+    [node('div', [node('p', [])]), 'invalid-shape'], [node('div', [node('img', [], { alt: '', src: 'a.png' })], { 'data-role': 'text' }), 'unsupported-element'],
+    [node('aside', ['a'], { 'data-role': 'speaker-note' }), 'unexpected-text'],
+  ]) {
+    object.content = content;
+    diagnostic(() => validateLecture(data), code);
+  }
 });

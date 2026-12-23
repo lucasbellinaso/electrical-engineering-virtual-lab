@@ -83,8 +83,10 @@ apresentar e editar no próprio slide.
 A [primeira parte do L1b](EEVL-LECTURE-L1B.md) converte HTML de fora da convenção, com relatório. Os
 blocos opacos dependem da decisão 17 da seção 12.1.
 
-A [primeira parte do L5](EEVL-LECTURE-L5.md) insere no slide os aplicativos do catálogo, com a página
-inteira. Conteúdo externo entra como link. O contrato de montagem continua pendente.
+O [L5](EEVL-LECTURE-L5.md) insere no slide os aplicativos do catálogo. Três deles oferecem o
+[modo compacto](LESSON-VIEW.md), por partes e no idioma da aula; os demais aparecem com a página inteira.
+Conteúdo externo entra como link. Na impressão, o próprio navegador mostra o estado do aplicativo aberto. O instantâneo nas miniaturas e a
+sessão compartilhada continuam pendentes.
 
 ## 4. Inventário da infraestrutura existente do EEVL
 
@@ -466,7 +468,7 @@ Meta: criar aulas como no PowerPoint, sem programar. Primeira versão simples
 | **Recorte** de imagens, figuras e quadros, retangular e por forma geométrica | **Novo**; ver 9.1.3 |
 | **Inserir simulador** (integral ou parte, nível de interação, sessão) | **Novo**; ver 9.1.2 |
 | Formas, setas, desenhos | **Reutilizável** (`drawing.js`) |
-| Tabelas | **Nova**; **pós-MVP** |
+| Tabelas | **Implementado** no editor; ver [Tabelas](EEVL-LECTURE-UI.md#tabelas) |
 | Notas do professor | **Nova** no documento; exibição no Presenter |
 | Animações e revelação progressiva | **Nova**; mapeia em *fragments* do motor |
 | Anotações durante a apresentação | **Reutilizável** (`assets/js/annotations/`) |

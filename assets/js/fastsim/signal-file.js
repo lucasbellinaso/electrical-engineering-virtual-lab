@@ -5,30 +5,8 @@
  * tab as separator a comma is a decimal comma (spreadsheets in Portuguese / Spanish). The block keeps the table in a parameter as one line: rows separated by
  * `;`, values by one space (the text model writes parameters in a single line).
  */
-export const MAX_FILE_CHARS = 2e6;
-const NUM = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
-
-/** @returns {{rows:number[][], data:string}} rows of equal length. Throws with a message in Portuguese. */
-export function parseSignalText(text) {
-  const rows = [];
-  for (const raw of String(text).replace(/^﻿/, '').split(/\r\n?|\n/)) {
-    const line = raw.trim();
-    if (!line) continue;
-    const decimalComma = /[;\t]/.test(line);
-    const cells = (decimalComma ? line.split(/[;\t]/).map((c) => c.trim().replace(',', '.')) : line.split(/\s*,\s*|\s+/)).filter((c) => c !== '');
-    if (!cells.length || !cells.every((c) => NUM.test(c))) {
-      if (rows.length) throw new Error(`linha não numérica no meio do arquivo: "${line.slice(0, 40)}"`);
-      continue;   // header
-    }
-    const row = cells.map(Number);
-    if (rows.length && row.length !== rows[0].length) throw new Error(`a linha ${rows.length + 1} tem ${row.length} colunas e a primeira tem ${rows[0].length}`);
-    rows.push(row);
-  }
-  if (!rows.length) throw new Error('o arquivo não tem linhas numéricas');
-  const data = rows.map((r) => r.join(' ')).join(';');
-  if (data.length > MAX_FILE_CHARS) throw new Error('arquivo grande demais para guardar no modelo (limite de cerca de 2 MB)');
-  return {rows, data};
-}
+import { MAX_FILE_CHARS, parseSignalText } from '../evlm/csv-table.js';
+export { MAX_FILE_CHARS, parseSignalText };   // the text of a model holds the same tables (```csv file=name)
 
 /** The table kept in the parameter. */
 export function parseSignalData(data) {
@@ -63,4 +41,33 @@ export function signalCsv(t, columns) {
     })].join(','));
   }
   return lines.join('\n') + '\n';
+}
+
+/** A file name as the model keeps it: no spaces, quotes or paths, so that it fits in the line ```csv file=name of the text. */
+export const tableName = (name) => String(name).split(/[\\/]/).at(-1).normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'dados.csv';
+/** The table of a parameter as CSV lines, to be written in the model's text. */
+export const tableText = (data) => String(data ?? '').split(';').map((r) => r.trim().split(/\s+/).join(',')).filter(Boolean).join('\n');
+const plainText = (v) => { const m = /^'([\s\S]*)'$/.exec(String(v ?? '').trim()); return m ? m[1].replace(/''/g, "'") : String(v ?? '').trim(); };
+/** The file a `from_file` block reads: `file` is a name, or a text parameter of the main model that holds one (which a scenario can change). */
+export function fileOf(file, params = {}) { const f = String(file ?? '').trim(); return Object.hasOwn(params, f) ? plainText(params[f]) : f; }
+/**
+ * The model with the table of each `from_file` that reads one of the files of the model (`model.files`: name -> table) put in the block, as the engine takes it.
+ * `params`: the values of this run. A block with a table of its own (`fileData`) is left as it is. Inside a submodel, `file` is a name: parameters are the main model's.
+ */
+export function withFiles(model, params = {}) {
+  const root = { ...Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, p !== null && typeof p === 'object' && !Array.isArray(p) ? p.value : p])), ...params };
+  const block = (c, scope) => {
+    if (c.type !== 'from_file' || c.disabled === true || String(c.params?.fileData ?? '').trim() || !String(c.params?.file ?? '').trim()) return c;
+    const name = fileOf(c.params.file, scope), data = Object.hasOwn(model.files ?? {}, name) ? model.files[name] : null;
+    if (data === null) throw new Error(`fastsim: ${c.id}: o arquivo '${name}' não está no modelo`);
+    return { ...c, params: { ...c.params, fileData: data } };
+  };
+  const list = (o, scope) => { const next = o.components.map((c) => block(c, scope)); return next.some((c, i) => c !== o.components[i]) ? { ...o, components: next } : o; };
+  const level = (m, scope) => {
+    const out = { ...m };
+    for (const k of ['diagram', 'netlist']) if (Array.isArray(m[k]?.components)) out[k] = list(m[k], scope);
+    if (m.submodels) out.submodels = Object.fromEntries(Object.entries(m.submodels).map(([k, s]) => [k, s && typeof s === 'object' ? level(s, {}) : s]));
+    return out;
+  };
+  return level(model, root);
 }

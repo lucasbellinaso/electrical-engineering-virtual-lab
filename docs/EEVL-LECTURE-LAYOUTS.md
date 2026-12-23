@@ -47,7 +47,9 @@ Os atributos são opcionais, e a versão da convenção continua 1.
 ```html
 <section data-layout="title-content" id="slide-2">
   <h2 data-layout-height="92" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="-18">Circuito RC</h2>
-  <p data-area="content" data-layout-height="376" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="86" hidden id="conteudo-1"></p>
+  <div data-area="content" data-layout-height="376" data-layout-layer="0" data-layout-width="874" data-layout-x="0" data-layout-y="86" data-role="text" id="conteudo-1" hidden>
+    <p></p>
+  </div>
 </section>
 ```
 

@@ -5,6 +5,7 @@ import { serializeLecture } from './document.js';
 import { lecturePlayer } from './player.js';
 import { lectureShapeSource } from './shape.js';
 import { LECTURE_STAGE_RULES } from './stage-style.js';
+import { lectureTableSource } from './table.js';
 import { lectureThemeStylesheet } from './theme.js';
 
 const PLAYER_RULES = `[hidden] { display: none !important; }
@@ -47,7 +48,9 @@ main :focus-visible:not(.sheet) { outline: 3px solid var(--lecture-accent); outl
 .lecture-bar, [data-lecture-player] main > h1 { display: none !important; }
 [data-lecture-player] main > section, [data-lecture-player] main > section[hidden] { display: block !important; padding: 0; border: 0; break-after: page; }
 [data-lecture-player] main > section:last-of-type { break-after: auto; }
-[data-lecture-live], .app-frame, .app-status { display: none !important; }
+[data-lecture-live], .app-status { display: none !important; }
+/* An open application is printed as it is. The others leave their title and address. */
+.object-content [data-app-state="open"] > a { visibility: hidden; }
 .object-content [data-app] > a::after { content: attr(href); display: block; font-size: .7em; font-weight: 400; overflow-wrap: anywhere; }
 .sheet-frame { width: auto !important; height: auto !important; }
 .sheet { transform: none !important; zoom: var(--lecture-print, 1); min-height: 539px; margin-inline: auto; }
@@ -71,7 +74,7 @@ export function buildLecturePage(document, { views = '', equations = [], site = 
   const lesson = serializeLecture(document);
   const theme = `\n${lectureThemeStylesheet(document, true)}\n`;
   const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n`;
-  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}${apps ? `, ${lectureAppSource(site)}` : ''});`;
+  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${apps ? lectureAppSource(site) : 'null'}, ${lectureTableSource()});`;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
   const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${apps ? ` ${site}logoEEVL.svg` : ''}`, ...(apps ? [`frame-src ${site}`] : []),
     `script-src ${cspHash(script)}`, `style-src ${cspHash(theme)} ${cspHash(rules)}`].join('; ');

@@ -1,6 +1,7 @@
 import {initialize} from '../../../assets/js/common.js';
 import {escapeHtml, downloadBlob} from '../../../assets/js/util.js';
-import {language} from '../../../assets/js/i18n.js';
+import {language, t} from '../../../assets/js/i18n.js';
+import {setupLessonParts} from '../../../assets/js/lesson-view.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {bounds, presets, simulate} from './model.js';
 import {equations} from './equations.js';
@@ -404,6 +405,7 @@ try {
   await initialize();
   dictionary = await fetch(new URL('./locales.json', import.meta.url)).then(r => r.json());
   previousPresetText = tr('presetText');
+  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullscreen')});
   selectPreset('text');
 } catch (error) {
   console.error(error);

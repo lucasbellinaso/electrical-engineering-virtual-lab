@@ -1,5 +1,9 @@
 import { LECTURE_LAYOUT_FIELDS, LECTURE_VERSION, LectureFormatError, lectureAcceptsText, validateLecture } from './document.js';
 import { isLecturePlaceholder, LECTURE_LAYOUTS, LECTURE_TITLE_BOX, lectureLayoutBox } from './layouts.js';
+import { LECTURE_STYLE_ATTRIBUTES } from './font.js';
+import { LECTURE_GUIDE_AXES, LECTURE_SLIDE_SIZE, readLectureGuides } from './guides.js';
+import { LECTURE_NUMBERING } from './numbering.js';
+import { LECTURE_SOURCE_FIELDS } from './sources.js';
 import { LECTURE_THEME_FIELDS, lectureThemeFromText } from './theme.js';
 
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
@@ -10,6 +14,12 @@ const LAYOUT_ATTRIBUTES = LECTURE_LAYOUT_FIELDS.map(field => `data-layout-${fiel
 const ROTATION_ATTRIBUTE = 'data-layout-rotation';
 const AREA_ATTRIBUTE = 'data-area';
 const COLUMN_ATTRIBUTE = 'data-column';
+const GROUP_ATTRIBUTE = 'data-group';
+const EQUATION_ATTRIBUTES = ['data-math', 'id', 'data-number'];
+const GENERATED_ATTRIBUTE = 'data-generated';
+const FILE_ATTRIBUTES = { path: 'data-file', from: 'data-file-from', hash: 'data-file-hash' };
+const NUMBERING_ATTRIBUTES = Object.keys(LECTURE_NUMBERING).map(key => `data-number-${key}`);
+const GUIDE_ATTRIBUTES = LECTURE_GUIDE_AXES.map(axis => `data-guides-${axis}`);
 const THEME_ATTRIBUTES = LECTURE_THEME_FIELDS.map(field => `data-theme-${field}`);
 const DERIVED = [['style', 'data-eevl-lecture-theme'], ['style', 'data-eevl-lecture-player'], ['script', 'data-eevl-lecture-player'],
   ['template', 'data-eevl-lecture-math']];
@@ -44,14 +54,21 @@ function readNode(element, path, objectRoot = false, depth = 0) {
     throw new LectureFormatError('unsupported-element', path, 'Elemento de outra linguagem ou fora do limite de aninhamento.');
   }
   const tag = element.localName;
-  const attrs = Object.fromEntries(element.getAttributeNames().filter(name =>
-    !(objectRoot && (name === 'id' || name === AREA_ATTRIBUTE || name === COLUMN_ATTRIBUTE || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
-    .map(name => [name, element.getAttribute(name)]));
+  // The text, the address and the number are written again from the ids: what the file has can be out of date.
+  if (tag === 'a' && element.hasAttribute('data-ref')) {
+    attributes(element, ['data-ref', 'href', 'data-missing'], path);
+    return { tag, attrs: { 'data-ref': element.getAttribute('data-ref') }, children: [] };
+  }
+  // The same order as in the editor: the attributes of an equation are compared as text.
+  const names = tag === 'code' ? element.getAttributeNames().sort((a, b) => EQUATION_ATTRIBUTES.indexOf(a) - EQUATION_ATTRIBUTES.indexOf(b)) : element.getAttributeNames();
+  const attrs = Object.fromEntries(names.filter(name =>
+    !(objectRoot && (name === 'id' || name === AREA_ATTRIBUTE || name === COLUMN_ATTRIBUTE || name === GROUP_ATTRIBUTE || name === GENERATED_ATTRIBUTE || Object.values(FILE_ATTRIBUTES).includes(name) || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
+    .map(name => [name, tag === 'code' && name === 'data-number' ? '' : element.getAttribute(name)]));
   const children = [];
   for (const child of element.childNodes) {
     if (child.nodeType === COMMENT) continue;
     if (child.nodeType === TEXT) {
-      if (lectureAcceptsText(tag) || child.data.trim()) {
+      if (lectureAcceptsText(tag, attrs) || child.data.trim()) {
         // Comments are not part of the model. Merge text split by a comment.
         const last = children.length - 1;
         if (typeof children[last] === 'string') children[last] += child.data;
@@ -84,6 +101,13 @@ function readObject(element, path) {
   const result = { id: element.getAttribute('id'), content: readNode(element, path, true) };
   const layout = readLayout(element, path);
   if (layout) result.layout = layout;
+  if (element.hasAttribute(GENERATED_ATTRIBUTE)) {
+    if (element.getAttribute(GENERATED_ATTRIBUTE) !== 'references') throw new LectureFormatError('unsupported-attribute', path, `Use ${GENERATED_ATTRIBUTE}="references".`);
+    result.generated = true;
+  }
+  if (element.hasAttribute(GROUP_ATTRIBUTE)) result.group = element.getAttribute(GROUP_ATTRIBUTE);
+  const link = Object.entries(FILE_ATTRIBUTES).filter(([, name]) => element.hasAttribute(name)).map(([field, name]) => [field, element.getAttribute(name)]);
+  if (link.length) result.file = Object.fromEntries(link);
   // Anything but 0 or 1 is refused by the validation of the lesson.
   if (element.hasAttribute(COLUMN_ATTRIBUTE)) result.column = { 0: 0, 1: 1 }[element.getAttribute(COLUMN_ATTRIBUTE)] ?? -1;
   if (element.hasAttribute(AREA_ATTRIBUTE)) {
@@ -99,11 +123,13 @@ function readObject(element, path) {
 /** Title and layout of a slide. Without a position in the file, the title takes the one of the layout. */
 function readTitle(section, element, path) {
   const id = section.getAttribute('data-layout');
-  const title = heading(element, 'h2', path, id === null ? [] : ['hidden', ROTATION_ATTRIBUTE, ...LAYOUT_ATTRIBUTES]);
-  if (id === null) return { title };
+  const title = heading(element, 'h2', path, id === null ? LECTURE_STYLE_ATTRIBUTES : [...LECTURE_STYLE_ATTRIBUTES, 'hidden', ROTATION_ATTRIBUTE, ...LAYOUT_ATTRIBUTES]);
+  const titleAttrs = Object.fromEntries(LECTURE_STYLE_ATTRIBUTES.filter(name => element.hasAttribute(name)).map(name => [name, element.getAttribute(name)]));
+  const style = Object.keys(titleAttrs).length ? { titleAttrs } : {};
+  if (id === null) return { title, ...style };
   if (element.hasAttribute('hidden') && title.trim()) throw new LectureFormatError('missing-title', path, 'Um título com texto não pode ter o atributo hidden.');
   const place = readLayout(element, path) ?? (title.trim() ? lectureLayoutBox((Object.hasOwn(LECTURE_LAYOUTS, id) && LECTURE_LAYOUTS[id].title) || LECTURE_TITLE_BOX) : null);
-  return { title: title.trim() ? title : '', layout: id, ...(place ? { titleLayout: place } : {}) };
+  return { title: title.trim() ? title : '', layout: id, ...(place ? { titleLayout: place } : {}), ...style };
 }
 
 function readTheme(element) {
@@ -115,10 +141,12 @@ function readTheme(element) {
 function readSlide(element, index) {
   const path = `aula.slides[${index}]`;
   if (element.localName !== 'section') throw new LectureFormatError('invalid-slide', path, 'Esperado um elemento section.');
-  attributes(element, ['id', 'data-layout', ...THEME_ATTRIBUTES], path);
+  attributes(element, ['id', 'data-layout', 'data-section', 'data-section-title', ...THEME_ATTRIBUTES], path);
+  const section = element.hasAttribute('data-section') || element.hasAttribute('data-section-title')
+    ? { section: { id: element.getAttribute('data-section'), title: element.getAttribute('data-section-title') } } : {};
   const [title, ...objects] = structure(element, path);
   return {
-    id: element.getAttribute('id'), ...readTitle(element, title, path),
+    id: element.getAttribute('id'), ...readTitle(element, title, path), ...section,
     objects: objects.map((element, at) => readObject(element, `${path}.objects[${at}]`)), ...readTheme(element),
   };
 }
@@ -131,6 +159,26 @@ function readImage(element, index) {
     throw new LectureFormatError('unsupported-element', path, 'Uma imagem fora dos slides precisa de data-role="background".');
   }
   return { id: element.getAttribute('id'), src: element.getAttribute('src') };
+}
+
+function readGuides(main) {
+  const guides = LECTURE_GUIDE_AXES.filter(axis => main.hasAttribute(`data-guides-${axis}`)).map(axis => {
+    const positions = readLectureGuides(main.getAttribute(`data-guides-${axis}`), axis);
+    if (!positions) throw new LectureFormatError('invalid-guide', `aula.guides.${axis}`, `Informe posições decimais de 0 a ${LECTURE_SLIDE_SIZE[axis]}, separadas por espaço.`);
+    return [axis, positions];
+  });
+  return guides.length ? { guides: Object.fromEntries(guides) } : {};
+}
+
+/** The bibliographic sources come after the slides too. */
+function readSource(element, index) {
+  const path = `aula.sources[${index}]`;
+  attributes(element, ['data-role', 'hidden', 'id', ...LECTURE_SOURCE_FIELDS.map(field => `data-${field}`)], path);
+  if (element.getAttribute('data-role') !== 'source' || element.childNodes.length) {
+    throw new LectureFormatError('unsupported-element', path, 'Um parágrafo fora dos slides precisa de data-role="source" e não tem conteúdo.');
+  }
+  return { id: element.getAttribute('id'), title: element.getAttribute('data-title'),
+    ...Object.fromEntries(LECTURE_SOURCE_FIELDS.filter(field => element.hasAttribute(`data-${field}`)).map(field => [field, element.getAttribute(`data-${field}`)])) };
 }
 
 /**
@@ -201,7 +249,7 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
     throw new LectureFormatError('unsupported-version', 'aula', `Versão ${version} sem migração disponível.`);
   }
 
-  attributes(main, ['data-eevl-lecture-version', 'lang', 'data-author', 'data-license', ...THEME_ATTRIBUTES], 'aula');
+  attributes(main, ['data-eevl-lecture-version', 'lang', 'data-author', 'data-license', ...NUMBERING_ATTRIBUTES, ...GUIDE_ATTRIBUTES, ...THEME_ATTRIBUTES], 'aula');
   for (const element of roots) {
     if (element === main) continue;
     if (element.localName === 'title') {
@@ -221,12 +269,17 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
   }
   const [title, ...parts] = structure(main, 'aula');
   const images = parts.filter(({ localName }) => localName === 'img');
-  const slides = parts.filter(({ localName }) => localName !== 'img');
+  const sources = parts.filter(({ localName }) => localName === 'p');
+  const slides = parts.filter(({ localName }) => localName !== 'img' && localName !== 'p');
+  const numbering = Object.fromEntries(Object.keys(LECTURE_NUMBERING).filter(key => main.hasAttribute(`data-number-${key}`))
+    .map(key => [key, main.getAttribute(`data-number-${key}`)]));
   const metadata = Object.fromEntries(['author', 'license'].filter(key => main.hasAttribute(`data-${key}`))
     .map(key => [key, main.getAttribute(`data-${key}`)]));
   return validateLecture({
     version: LECTURE_VERSION, lang: main.getAttribute('lang'), title: heading(title, 'h1', 'aula'),
-    slides: slides.map(readSlide), ...metadata, ...readTheme(main),
+    slides: slides.map(readSlide), ...metadata, ...readGuides(main), ...readTheme(main),
     ...(images.length ? { images: images.map(readImage) } : {}),
+    ...(Object.keys(numbering).length ? { numbering } : {}),
+    ...(sources.length ? { sources: sources.map(readSource) } : {}),
   });
 }

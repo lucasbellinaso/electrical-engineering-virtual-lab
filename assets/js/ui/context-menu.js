@@ -6,6 +6,7 @@ export function closeContextMenu() { if (current) { const {el, off} = current; c
 
 export function openContextMenu({x, y, items, label = ''}) {
   closeContextMenu();
+  const before = document.activeElement;
   const el = document.createElement('div');
   el.className = 'ce-ctx'; el.setAttribute('role', 'menu'); if (label) el.setAttribute('aria-label', label);
   const buttons = [];
@@ -21,7 +22,7 @@ export function openContextMenu({x, y, items, label = ''}) {
   const enabled = () => buttons.filter((b) => !b.disabled);
   const onDown = (e) => { if (!el.contains(e.target)) closeContextMenu(); };
   const onKey = (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); closeContextMenu(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); closeContextMenu(); if (before?.isConnected) before.focus?.({preventScroll: true}); return; }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault(); const list = enabled(); if (!list.length) return;
     const i = list.indexOf(document.activeElement);

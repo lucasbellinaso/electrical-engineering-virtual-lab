@@ -6,15 +6,19 @@ import {
   isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUT_ORIGIN, LECTURE_LAYOUTS, LECTURE_TITLE_BOX, lectureLayoutBox,
 } from './layouts.js';
 import { isLectureShape } from './shape.js';
+import { isPlainTextBox, lectureTextBox } from './text.js';
 
 const GAP = 10;
 const MIN_HEIGHT = 8;
 const SLIDE_CENTER = 480;
 const round = value => Math.round(value * 100) / 100 || 0;
-const emptyContent = role => ({ tag: LECTURE_AREA_ROLES[role].tag, attrs: {}, children: [] });
+/** Text box with one empty block, of the type of the area. */
+export const emptyLectureArea = role => lectureTextBox([{ tag: LECTURE_AREA_ROLES[role].tag, attrs: {}, children: [] }]);
+/** A text box with blocks of one type only. */
+const isOnly = (content, tag) => isPlainTextBox(content) && content.children.every(block => block.tag === tag);
 
 function addArea(lesson, slide, { role, box }) {
-  const object = { id: nextLectureId(lesson, LECTURE_AREA_ROLES[role].prefix), content: emptyContent(role), area: role, layout: lectureLayoutBox(box) };
+  const object = { id: nextLectureId(lesson, LECTURE_AREA_ROLES[role].prefix), content: emptyLectureArea(role), area: role, layout: lectureLayoutBox(box) };
   slide.objects.push(object);
   return object;
 }
@@ -66,6 +70,7 @@ export function removeLectureTitle(slide, originY = LECTURE_LAYOUT_ORIGIN.y) {
   leaveFlow(slide, 'blank', originY);
   slide.title = '';
   delete slide.titleLayout;
+  delete slide.titleAttrs;
 }
 
 /** Place that the layout of the slide gives to an object in an area, or null. */
@@ -82,7 +87,7 @@ export function lectureAreaLayout(slide, id) {
 function roleOf(object) {
   if (object.area) return object.area;
   if (object.layout || isLectureShape(object.content) || object.content.tag === 'aside') return null;
-  return object.content.tag === 'h3' ? 'heading' : 'content';
+  return isOnly(object.content, 'h3') ? 'heading' : 'content';
 }
 
 /**
@@ -181,7 +186,7 @@ export function applyLectureLayout(lesson, slideId, layoutId, { originY = LECTUR
   // Without an area for it, a subtitle is one more content, in its place in the reading order.
   const as = slots.some(({ role }) => role === 'subtitle') ? roleOf : object => roleOf(object) === 'subtitle' ? 'content' : roleOf(object);
   for (const slot of slots) fill(slot, object => as(object) === slot.role);
-  for (const slot of slots) if (slot.role === 'subtitle') fill(slot, object => roleOf(object) === 'content' && object.content.tag === 'p');
+  for (const slot of slots) if (slot.role === 'subtitle') fill(slot, object => roleOf(object) === 'content' && isOnly(object.content, 'p'));
 
   const places = slots.filter(({ role }) => role === 'content');
   if (!places.length && target.rest) places.push({ box: target.rest, items: [] });
@@ -203,7 +208,7 @@ export function applyLectureLayout(lesson, slideId, layoutId, { originY = LECTUR
     const slot = slots.find(item => item.role === object.area && !item.items.length && inColumn(object, item));
     if (slot) {
       slot.items.push(object);
-      object.content = emptyContent(slot.role);
+      object.content = emptyLectureArea(slot.role);
     } else if (!text.includes(`"#${object.id}"`)) spare.push(object);
   }
   slide.objects = slide.objects.filter(object => !spare.includes(object));

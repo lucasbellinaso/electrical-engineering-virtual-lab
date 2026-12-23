@@ -40,6 +40,7 @@ try {
   const mouse = async (at, clicks = 1) => {
     for (let clickCount = 1; clickCount <= clicks; clickCount++) for (const kind of ['mousePressed', 'mouseReleased']) {
       await page.cdp('Input.dispatchMouseEvent', { type: kind, ...at, button: 'left', clickCount, buttons: kind === 'mousePressed' ? 1 : 0 });
+      if (kind === 'mousePressed') await page.sleep(90);
     }
   };
   /** Center of a word, or of an element, in the window. */
@@ -75,7 +76,7 @@ try {
     await ev('new Promise(done => setTimeout(done, 20))');
   };
   const focus = id => ev(`document.querySelector('[data-object="${id}"]').focus()`);
-  const pressed = () => ev("[...document.querySelectorAll('.rich-bar [aria-pressed=\"true\"]')].map(x => x.dataset.mark ?? x.dataset.list).join()");
+  const pressed = () => ev("[...document.querySelectorAll('.rich-bar :is([data-mark], [data-list])[aria-pressed=\"true\"]')].map(x => x.dataset.mark ?? x.dataset.list).join()");
   const paste = text => ev(`(() => {
     const clipboardData = new DataTransfer();
     clipboardData.setData('text/plain', ${JSON.stringify(text)});
@@ -168,35 +169,46 @@ try {
   await page.wait(() => ev("document.querySelectorAll('.rich-edit code[data-math] svg').length === 2"), 'Equação digitada');
   await type(' Custa R$5 ou R$10');
   assert.equal(await field().then(text => text.endsWith('Custa R$5 ou R$10')), true);
-  // Open the equation as text, change it and leave with the arrow.
-  await mouse(await pointOf('.rich-edit [data-math]'));
+  // The code opens as text with its signs, and the arrow leaves it.
+  await mouse(await pointOf('.rich-edit code:not([data-math])'));
   assert.equal(await ev("document.querySelectorAll('.rich-edit [data-chosen]').length"), 1);
+  await press('Enter');
+  assert.equal(await ev("document.querySelector('.rich-edit [data-raw]').textContent"), '`ls -l`');
+  assert.equal(await chosen(), 'ls -l');
+  await type('ls -a');
+  await press('ArrowRight', 0, 2);
+  assert.equal(await ev("document.querySelector('.rich-edit [data-raw]')"), null);
+  assert.match(await field(), / e `ls -a` em /);
+  // The equation opens in its own field, below the drawing.
+  await mouse(await pointOf('.rich-edit [data-math]'));
   await page.shot('texto-equacao-escolhida');
   await press('Enter');
-  assert.equal(await ev("document.querySelector('.rich-edit [data-raw]').textContent"), '$\\tau = RC$');
-  assert.equal(await chosen(), '\\tau = RC');
+  assert.equal(await editing(), 'inline-edit is-code');
+  await press('a', CTRL);
   await type('\\tau = L/R');
   await page.shot('texto-equacao-aberta');
   assert.match(await field(), /^Seja \$\\tau = L\/R\$ e /);
-  await press('ArrowRight', 0, 2);
-  assert.equal(await ev("document.querySelector('.rich-edit [data-raw]')"), null);
+  await press('Enter');
+  assert.equal(await editing(), 'rich-edit');
   await type('!');
-  assert.match(await field(), /^Seja \$\\tau = L\/R\$! e `ls -l` em \[guia\]\(https:\/\/example\.com\/a\)/);
+  assert.match(await field(), /^Seja \$\\tau = L\/R\$! e `ls -[la]` em \[guia\]\(https:\/\/example\.com\/a\)/);
   await press('Backspace', 0, 2);
-  assert.match(await field(), /^Seja  e `ls -l`/);
+  assert.match(await field(), /^Seja  e `ls -[la]`/);
   await press('z', CTRL, 2);
   assert.match(await field(), /^Seja \$\\tau = L\/R\$/);
   // Paste: only the plain text.
   await press('End', CTRL);
   await paste(' <i>colado</i>\n**linha**');
-  assert.match(await field(), /R\\\$10 <i>colado<\/i>\n\\\*\\\*linha\\\*\\\*$/);
+  assert.match(await field(), /R\$10 <i>colado<\/i>\n\\\*\\\*linha\\\*\\\*$/);
   assert.equal(await ev("window.hacked === undefined && !document.querySelector('.rich-edit img, .rich-edit b, #blocks img')"), true);
   await press('Escape');
   console.log('OK: equação, código e link preservados; equação digitada e aberta no lugar; colagem só com texto.');
 
   // A list of three levels typed on the slide.
+  // Without a selected box, the button starts another one.
+  await ev("(() => { const x = document.querySelector('#workspace'); x.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); x.click(); })()");
   await click('#add-list');
-  await focus('lista-1');
+  await focus('texto-2');
   await press('Enter');
   await type('Fonte');
   await press('Enter');
@@ -219,6 +231,8 @@ try {
   assert.equal(await field(), items);
   await press('Home');
   await press('Backspace');
+  assert.equal(await field(), items.replace('\n- Carga', '\nCarga'));
+  await press('Backspace');
   assert.equal(await field(), items.replace('\n- Carga', 'Carga'));
   await press('Enter');
   assert.equal(await field(), items.replace('- Carga', '  - Carga'));
@@ -232,7 +246,7 @@ try {
   assert.equal(await field(), items.replace('- Corrente', '1. **Corrente**'));
   await page.shot('texto-lista');
   // The text on the slide and the one being edited have the same place.
-  const [real, shown] = [await pointOf('[data-object="lista-1"]', 'pico'), await pointOf('.rich-edit', 'pico')];
+  const [real, shown] = [await pointOf('[data-object="texto-2"]', 'pico'), await pointOf('.rich-edit', 'pico')];
   assert.ok(Math.abs(real.x - shown.x) < 1 && Math.abs(real.y - shown.y) < 1, JSON.stringify([real, shown]));
   // Select across items and delete.
   await ev(`(() => { const x = [...document.querySelectorAll('.rich-edit li')]; getSelection().setBaseAndExtent(x[1].firstChild, 3, x[3].querySelector('strong').firstChild, 3); })()`);
@@ -268,7 +282,7 @@ try {
   await press('5', ALT | SHIFT);
   assert.match(await html('#blocks th'), /<s>/);
   await press('Escape');
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   await press('Enter');
   await type('Servidor');
   await press('a', CTRL);
@@ -292,7 +306,7 @@ try {
     await click('#add-text');
     await focus(await ev("document.querySelector('.stage-object[data-selected]').dataset.object"));
     await press('Enter');
-    assert.equal(await ev("document.querySelector('.rich-bar').textContent"), signs);
+    assert.equal(await ev("[...document.querySelectorAll('.rich-bar [data-mark]')].map(x => x.textContent).join('')"), signs);
     assert.equal(await ev("[...document.querySelectorAll('.rich-bar button')].every(x => x.title && x.getAttribute('aria-label') === x.title)"), true);
     await press('Escape');
   }

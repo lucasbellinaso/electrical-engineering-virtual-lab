@@ -25,7 +25,7 @@ try {
   const rect = selector => ev(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; })()`);
   const css = (selector, name) => ev(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).getPropertyValue(${JSON.stringify(name)})`);
   const settle = () => ev('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
-  const codes = { Escape: 27, Enter: 13, Tab: 9, ArrowRight: 39, ArrowLeft: 37, F5: 116, b: 66 };
+  const codes = { Escape: 27, Enter: 13, Tab: 9, ArrowRight: 39, ArrowLeft: 37, F5: 116, b: 66, m: 77, 2: 50, '.': 190, z: 90, Delete: 46 };
   const press = async (key, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: codes[key], modifiers, ...(key === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) });
   };
@@ -33,7 +33,10 @@ try {
   const doubleClick = async selector => {
     const box = await rect(selector);
     const at = { x: box.x + Math.min(40, box.width / 2), y: box.y + box.height / 2, button: 'left' };
-    for (const clickCount of [1, 2]) for (const kind of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', { type: kind, ...at, clickCount, buttons: kind === 'mousePressed' ? 1 : 0 });
+    for (const clickCount of [1, 2]) for (const kind of ['mousePressed', 'mouseReleased']) {
+      await page.cdp('Input.dispatchMouseEvent', { type: kind, ...at, clickCount, buttons: kind === 'mousePressed' ? 1 : 0 });
+      if (kind === 'mousePressed') await page.sleep(90);
+    }
   };
   const visible = selector => ev(`(() => { const x = document.querySelector(${JSON.stringify(selector)}), r = x.getBoundingClientRect(); return r.width > 0 && r.x >= 0 && r.right <= innerWidth + .5 && r.y >= 0 && r.bottom <= innerHeight + .5; })()`);
 
@@ -43,8 +46,8 @@ try {
   assert.equal(await ev("document.querySelector('#file-name').textContent + document.querySelector('#dirty-state').textContent"), 'aula.htmlSem alterações');
   const bar = await rect('.toolbar');
   assert.ok(bar.height <= 56, `Barra com ${bar.height} px`);
-  const tools = ['toggle-rail', 'new-lesson', 'open-lesson', 'save-lesson', 'undo', 'redo', 'add-text', 'add-list', 'add-numbered', 'add-equation', 'add-code', 'add-image',
-    'add-shape', 'add-arrow', 'add-app', 'theme', 'organize', 'more-menu', 'present', 'toggle-inspector'];
+  const tools = ['toggle-rail', 'new-lesson', 'open-lesson', 'save-lesson', 'undo', 'redo', 'add-text', 'add-list', 'add-numbered', 'add-symbols', 'add-equation', 'add-reference', 'add-code', 'add-image',
+    'add-table', 'add-shape', 'add-arrow', 'add-app', 'theme', 'numbering', 'organize', 'more-menu', 'present', 'toggle-inspector'];
   for (const id of tools) assert.equal(await visible(`#${id}`), true, id);
   for (const language of ['en', 'es', 'pt-BR']) {
     await ev(`(() => { const x = document.querySelector('#language'); x.value = '${language}'; x.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -125,8 +128,52 @@ try {
   await page.wait(() => ev("!!document.querySelector('[data-object=\"equacao-2\"] svg')"), 'Segunda equação');
   const inFrame = code => ev(`(page => ${code})(document.querySelector('#presentation iframe').contentDocument)`);
   await ev('document.activeElement.blur()');
+  // F5 starts at the first slide, Shift+F5 at the current one. In it: blank screen, number and Enter, F5 again.
+  const slide = () => inFrame("page.querySelector('main > section:not([hidden])').id");
+  const started = () => page.wait(() => ev("!!document.querySelector('#presentation iframe')?.contentDocument.querySelector('[data-back]')"), 'Apresentação');
   await press('F5');
-  await page.wait(() => ev("!!document.querySelector('#presentation iframe')?.contentDocument.querySelector('[data-back]')"), 'Apresentação');
+  await started();
+  assert.equal(await slide(), 'slide-1');
+  await press('.');
+  assert.equal(await inFrame("page.querySelectorAll('.lecture-blank').length"), 1);
+  await press('Escape');
+  assert.equal(await inFrame("page.querySelectorAll('.lecture-blank').length"), 0);
+  assert.equal(await ev("document.querySelector('#presentation').open"), true);
+  // The blank screen also covers the lesson in full screen.
+  const full = await ev("(() => { const f = document.querySelector('#presentation iframe'), a = f.getBoundingClientRect(), b = f.contentDocument.querySelector('[data-fullscreen]').getBoundingClientRect(); return { x: a.x + b.x + b.width / 2, y: a.y + b.y + b.height / 2 }; })()");
+  for (const kind of ['mousePressed', 'mouseReleased']) {
+    await page.cdp('Input.dispatchMouseEvent', { type: kind, ...full, button: 'left', clickCount: 1, buttons: kind === 'mousePressed' ? 1 : 0 });
+    if (kind === 'mousePressed') await page.sleep(90);
+  }
+  await page.wait(() => inFrame('!!page.fullscreenElement'), 'Tela cheia');
+  await press('.');
+  assert.equal(await inFrame("page.elementFromPoint(page.documentElement.clientWidth / 2, page.documentElement.clientHeight / 2).className"), 'lecture-blank');
+  await press('.');
+  assert.equal(await inFrame("page.querySelectorAll('.lecture-blank').length"), 0);
+  await inFrame('page.exitFullscreen()');
+  await page.wait(() => inFrame('!page.fullscreenElement'), 'Fim da tela cheia');
+  await press('2'); await press('Enter');
+  assert.equal(await slide(), 'slide-2');
+  await press('F5');
+  assert.equal(await slide(), 'slide-1');
+  await press('Escape');
+  await press('m', 2);
+  assert.equal(await ev("document.querySelectorAll('#slide-list li').length"), 3);
+  await ev('document.activeElement.blur()');
+  await press('z', 2);
+  // The button below the column adds; Delete on a slide of the column asks before it removes.
+  const slides = () => ev("document.querySelectorAll('#slide-list li').length");
+  await click('#add-after');
+  assert.equal(await slides(), 3);
+  await ev("window.answer = false; window.asked = 0; window.confirm = () => { window.asked++; return window.answer; }; document.querySelector('#slide-list [aria-current]').focus()");
+  await press('Delete');
+  assert.deepEqual([await slides(), await ev('window.asked')], [3, 1]);
+  await ev('window.answer = true');
+  await press('Delete');
+  assert.deepEqual([await slides(), await ev("!!document.activeElement.closest('#slide-list [data-slide]')")], [2, true]);
+  await ev("document.querySelectorAll('#slide-list [data-slide]')[1].click()");
+  await press('F5', 8);
+  await started();
   assert.equal(await inFrame("page.querySelector('main > section:not([hidden])').id + page.compatMode"), 'slide-2CSS1Compat');
   assert.equal(await inFrame("page.querySelectorAll('main > section:not([hidden]) code[data-drawn] svg').length"), 1);
   await press('ArrowLeft');
@@ -181,7 +228,7 @@ try {
     const box = await rect(`#${id}`);
     assert.ok(box.width >= 40 && box.height >= 44, `${id}: ${box.width} x ${box.height}`);
   }
-  for (const [menu, ids] of [['insert-menu', ['add-text', 'add-list', 'add-numbered', 'add-equation', 'add-code', 'add-image', 'add-shape', 'add-arrow', 'add-app']], ['more-menu', ['new-lesson', 'open-lesson', 'theme', 'organize', 'reference']]]) {
+  for (const [menu, ids] of [['insert-menu', ['add-text', 'add-list', 'add-numbered', 'add-symbols', 'add-equation', 'add-reference', 'add-code', 'add-image', 'add-table', 'add-shape', 'add-arrow', 'add-app']], ['more-menu', ['new-lesson', 'open-lesson', 'theme', 'numbering', 'organize', 'reference']]]) {
     await click(`#${menu}`);
     assert.equal(await ev(`document.querySelector('#${menu}').getAttribute('aria-expanded')`), 'true');
     for (const id of ids) {

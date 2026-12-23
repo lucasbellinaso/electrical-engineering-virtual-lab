@@ -29,7 +29,7 @@ export function createToolbar({ onLayout }) {
   }
 
   function closeMenus(except) {
-    for (const button of bar.querySelectorAll('[aria-expanded="true"]')) if (button !== except) button.setAttribute('aria-expanded', 'false');
+    for (const button of bar.querySelectorAll('[data-menu-button][aria-expanded="true"]')) if (button !== except) button.setAttribute('aria-expanded', 'false');
   }
 
   function arrange() {
@@ -54,7 +54,7 @@ export function createToolbar({ onLayout }) {
   document.addEventListener('focusin', event => closeMenus(event.target.closest?.('.tool-menu')?.querySelector('[data-menu-button]')));
   bar.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
-    const opened = bar.querySelector('[aria-expanded="true"]');
+    const opened = bar.querySelector('[data-menu-button][aria-expanded="true"]');
     closeMenus();
     opened?.focus();
     // Also hides the tip that is covering something, until the next button.

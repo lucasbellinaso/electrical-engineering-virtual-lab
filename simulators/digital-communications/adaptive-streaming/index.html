@@ -45,13 +45,13 @@
     <button type="button" data-preset="mobile" data-m="expMobile"></button>
   </div>
 
-  <details class="prediction">
+  <details class="prediction" data-part="rules">
     <summary data-m="predict"></summary>
     <p id="prediction"></p>
   </details>
 
   <div class="as-layout">
-    <section class="panel controls" aria-labelledby="parameters-title">
+    <section class="panel controls" data-part="rules" aria-labelledby="parameters-title">
       <h2 id="parameters-title" data-m="parameters"></h2>
       <form id="parameters" novalidate>
         <fieldset>
@@ -117,7 +117,7 @@
     </section>
 
     <section class="results">
-      <div class="panel">
+      <div class="panel" data-part="rules">
         <h2 data-m="metricsTitle"></h2>
         <div class="table-scroll" tabindex="0" role="region" data-m-aria="metricsTitle">
           <table class="metrics-table">
@@ -135,7 +135,7 @@
         <p id="trace-note" class="hint"></p>
       </div>
 
-      <div class="panel">
+      <div class="panel" data-part="timeline">
         <h2 data-m="timelineTitle"></h2>
         <svg id="timeline" role="img" viewBox="0 0 900 560" aria-labelledby="timeline-title timeline-desc"><title id="timeline-title"></title><desc id="timeline-desc"></desc><g id="timeline-content"></g></svg>
         <div class="legend-row">
@@ -147,7 +147,7 @@
         </div>
       </div>
 
-      <div class="panel">
+      <div class="panel" data-part="qoe">
         <h2 data-m="qoeTitle"></h2>
         <svg id="qoe" role="img" viewBox="0 0 900 220" aria-labelledby="qoe-title qoe-desc"><title id="qoe-title"></title><desc id="qoe-desc"></desc><g id="qoe-content"></g></svg>
         <div class="legend-row">
@@ -159,12 +159,12 @@
         <p class="hint" data-m="qoeNote"></p>
       </div>
 
-      <details class="panel equations-panel">
+      <details class="panel equations-panel" data-part="equations">
         <summary><h2 class="inline-heading" data-m="equationsTitle"></h2></summary>
         <div id="equations" class="equations-list"></div>
       </details>
 
-      <section class="panel">
+      <section class="panel" data-part="equations">
         <h2 data-m="limitationsTitle"></h2>
         <p data-m="limitationsText"></p>
         <p class="doc-links">

@@ -21,15 +21,30 @@ export function lectureEquations(lesson) {
   return [...found.values()];
 }
 
+/** Part of the height of a drawing that has ink, with a little space above and below. */
+function inkOf(root, height, document) {
+  const probe = document.importNode(root, true);
+  for (const [name, value] of [['position', 'absolute'], ['left', '-10000px'], ['top', '0'], ['visibility', 'hidden']]) probe.style.setProperty(name, value);
+  document.body.append(probe);
+  const box = probe.getBBox();
+  probe.remove();
+  if (!box.height) return { top: 0, height, depth: 0 };
+  const top = Math.max(0, Math.floor(box.y - SIZE / 8));
+  return { top, height: Math.min(height, Math.ceil(box.y + box.height + SIZE / 8)) - top, depth: 0 };
+}
+
 /** Vector drawing with glyph outlines: em units and the color of the text around it. */
 async function draw({ latex, mode }, document) {
   const { svg, width, height, baseline } = await renderLatexSvg(latex, { fontSize: SIZE, displayMode: mode === 'display', color: INK, document });
   const window = document.defaultView;
   const root = new window.DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+  // A centered equation comes with the margins of a page. On the slide the space around it is the one of the text.
+  const place = mode === 'display' ? inkOf(root, height, document) : { top: 0, height, depth: height - baseline };
+  root.setAttribute('viewBox', `0 ${place.top} ${width} ${place.height}`);
   root.setAttribute('width', em(width));
-  root.setAttribute('height', em(height));
+  root.setAttribute('height', em(place.height));
   root.setAttribute('data-math', mode);
-  root.setAttribute('data-depth', em(height - baseline));
+  root.setAttribute('data-depth', em(place.depth));
   for (const element of root.querySelectorAll('*')) {
     for (const name of ['fill', 'stroke']) if (element.getAttribute(name) === 'rgb(1, 2, 3)') element.setAttribute(name, 'currentColor');
   }

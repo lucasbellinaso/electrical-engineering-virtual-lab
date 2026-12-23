@@ -2,28 +2,27 @@ const TYPE = 'application/x-eevl-lecture-object';
 const FIELD = 'input, textarea, select, [contenteditable]';
 
 /**
- * Clipboard of the objects. Ctrl+C, X and V arrive as events of the browser, so an object also passes to another tab with the editor,
- * and an image or a text copied in another program can be pasted. The menu has no access to that content: it pastes the last object.
+ * Clipboard of the objects. Ctrl+C, X and V arrive as events of the browser, so the objects also pass to another tab with the editor,
+ * and an image or a text copied in another program can be pasted. The menu has no access to that content: it pastes the last ones.
  * What is pasted is only data, checked by the format before it enters the lesson.
  */
-export function createObjectClipboard({ selected, textOf, busy, onStage, remove, paste, pasteText, pasteImage }) {
+export function createObjectClipboard({ selected, textOf, busy, onStage, remove, paste, pasteText, pasteImage, origin }) {
   let kept = null;
   let intended = false;
 
   function write(event) {
-    const object = selected();
+    const objects = selected();
     const typed = document.activeElement?.closest(FIELD) || !(getSelection()?.isCollapsed ?? true);
-    if (!object || busy() || !intended && (typed || !onStage())) return null;
-    kept = structuredClone(object);
-    event.clipboardData.setData(TYPE, JSON.stringify(object));
-    event.clipboardData.setData('text/plain', textOf(object.id));
+    if (!objects.length || busy() || !intended && (typed || !onStage())) return null;
+    kept = structuredClone(objects);
+    event.clipboardData.setData(TYPE, JSON.stringify({ objects, origin: origin() }));
+    event.clipboardData.setData('text/plain', textOf());
     event.preventDefault();
-    return object;
+    return true;
   }
   document.addEventListener('copy', write);
   document.addEventListener('cut', event => {
-    const object = write(event);
-    if (object) remove(object.id);
+    if (write(event)) remove();
   });
   document.addEventListener('paste', event => {
     // The keys act on the slide only; the menu has its own command.
@@ -33,9 +32,11 @@ export function createObjectClipboard({ selected, textOf, busy, onStage, remove,
     const image = [...data.files].find(({ type }) => type.startsWith('image/'));
     const text = data.getData('text/plain').replaceAll('\0', '');
     if (own) {
-      let object;
-      try { object = JSON.parse(own); } catch { return; }
-      paste(object);
+      let copied;
+      try { copied = JSON.parse(own); } catch { return; }
+      if (!Array.isArray(copied?.objects)) return;
+      // In another lesson the same ids are of other things.
+      paste(copied.objects, !!copied.origin && copied.origin !== origin());
     } else if (image) pasteImage(image);
     else if (text.trim()) pasteText(text.trim());
     else return;
@@ -45,9 +46,9 @@ export function createObjectClipboard({ selected, textOf, busy, onStage, remove,
   return {
     get full() { return !!kept; },
     copy() {
-      const object = selected();
-      if (!object) return;
-      kept = structuredClone(object);
+      const objects = selected();
+      if (!objects.length) return;
+      kept = structuredClone(objects);
       // Also for the other programs, when the browser allows it.
       intended = true;
       try { document.execCommand('copy'); } finally { intended = false; }

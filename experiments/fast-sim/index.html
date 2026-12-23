@@ -69,6 +69,7 @@
       <button type="button" class="ce-btn ce-ltab" role="tab" id="tab-components" aria-selected="true" aria-controls="palette-body" data-icon="parts" data-m="palette" data-m-tip="palette"></button>
       <button type="button" class="ce-btn ce-ltab" role="tab" id="tab-scripts" aria-selected="false" aria-controls="pane-scripts" tabindex="-1" data-icon="code" data-m="tab.scripts" data-m-tip="tab.scripts"></button>
       <button type="button" class="ce-btn ce-ltab" role="tab" id="tab-model" aria-selected="false" aria-controls="pane-model-text" tabindex="-1" data-icon="model" data-m="tab.modelText" data-m-tip="tab.modelText"></button>
+      <button type="button" class="ce-btn ce-ltab" role="tab" id="tab-scenarios" aria-selected="false" aria-controls="pane-scenarios" tabindex="-1" data-icon="scenarios" data-m="scn.title" data-m-tip="scn.title"></button>
     </div>
     <div class="ce-panel-body fs-pane" id="folder-body" role="tabpanel" aria-labelledby="tab-folder" hidden></div>
     <div class="ce-panel-body fs-pane" id="palette-body" role="tabpanel" aria-labelledby="tab-components">
@@ -95,6 +96,7 @@
           <p class="ce-hint" id="script-hint"></p>
           <div id="script-host" class="fs-code" role="tabpanel"></div>
     </div>
+    <div class="ce-panel-body fs-pane fs-scenarios" id="pane-scenarios" role="tabpanel" aria-labelledby="tab-scenarios" hidden></div>
     <div class="ce-panel-body fs-pane" id="pane-model-text" role="tabpanel" aria-labelledby="tab-model" hidden>
       <div id="pane-model"></div>
         <div id="pane-text" role="group" aria-labelledby="pane-text-h" class="fs-scripts fs-textpane">
@@ -307,6 +309,7 @@
 <link rel="modulepreload" href="../../assets/js/evlm/checks.js">
 <link rel="modulepreload" href="../../assets/js/evlm/compile-fastsim.js">
 <link rel="modulepreload" href="../../assets/js/evlm/conductors.js">
+<link rel="modulepreload" href="../../assets/js/evlm/csv-table.js">
 <link rel="modulepreload" href="../../assets/js/evlm/edit.js">
 <link rel="modulepreload" href="../../assets/js/evlm/expand.js">
 <link rel="modulepreload" href="../../assets/js/evlm/fastsim-engine.js">
@@ -346,6 +349,7 @@
 <link rel="modulepreload" href="../../assets/js/fastsim/pu-guard.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/reference.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/sample-rate.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/scenarios.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/sep-flow-network.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/sep-machine.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/sep-rms-plots.js?v=1.1.183">
@@ -370,6 +374,7 @@
 <link rel="modulepreload" href="../../assets/js/graphics/truetype-outline.js">
 <link rel="modulepreload" href="../../assets/js/help/component-help.js">
 <link rel="modulepreload" href="../../assets/js/i18n.js">
+<link rel="modulepreload" href="../../assets/js/lesson-view.js">
 <link rel="modulepreload" href="../../assets/js/offline.js">
 <link rel="modulepreload" href="../../assets/js/presenter/channel.js?v=1.1.83">
 <link rel="modulepreload" href="../../assets/js/presenter/commands.js?v=1.1.90">
@@ -550,6 +555,8 @@
 <link rel="modulepreload" href="probe-layer.js?v=1.1.183">
 <link rel="modulepreload" href="protection.js?v=1.1.183">
 <link rel="modulepreload" href="region-flow.js?v=1.1.183">
+<link rel="modulepreload" href="scenario-panel.js">
+<link rel="modulepreload" href="scenario-runs.js">
 <link rel="modulepreload" href="script-functions.js">
 <link rel="modulepreload" href="submodel-panel.js?v=1.1.183">
 <link rel="modulepreload" href="symbol-mode.js?v=1.1.183">

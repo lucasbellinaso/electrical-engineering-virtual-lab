@@ -58,6 +58,16 @@ model pv_boost_mrac
       open=true,
     )
   end
+  scenarios
+    g_50_1000 = scenario(label='Irradiance 50 to 1000 W/m2', values={test: 'G 50-1000'})
+    g_1000_50 = scenario(label='Irradiance 1000 to 50 W/m2', values={test: 'G 1000-50'})
+    g_500_1000 = scenario(label='Irradiance 500 to 1000 W/m2', values={test: 'G 500-1000'})
+    g_1000_500 = scenario(label='Irradiance 1000 to 500 W/m2', values={test: 'G 1000-500'})
+    v_67_87 = scenario(label='Reference 67 to 87 V', values={test: 'V 67-87'})
+    v_87_67 = scenario(label='Reference 87 to 67 V', values={test: 'V 87-67'})
+    v_67_73_5 = scenario(label='Reference 67 to 73.5 V', values={test: 'V 67-73.5'})
+    v_73_5_67 = scenario(label='Reference 73.5 to 67 V', values={test: 'V 73.5-67'})
+  end
   probes
     v_mrac = probe(net=VMA.v)
     v_pi = probe(net=VMB.v)
@@ -291,7 +301,7 @@ model pv_boost_mrac
     T7 = note(text='Adaptive voltage controller (MRAC), proposed in the paper', x=60, y=362)
     T8 = note(text='Fixed-gain PI voltage controller, for comparison', x=60, y=622)
     T9 = note(
-      text='Test: irradiance (W/m2), cell temperature (°C) and voltage reference (V). Choose it in the Model tab.',
+      text='Test: irradiance (W/m2), cell temperature (°C) and voltage reference (V). Choose it in the Scenarios tab.',
       x=60,
       y=898,
     )

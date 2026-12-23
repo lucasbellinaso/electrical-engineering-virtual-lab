@@ -1,6 +1,7 @@
 import {initialize} from '../../../assets/js/common.js';
 import {escapeHtml} from '../../../assets/js/util.js';
-import {language} from '../../../assets/js/i18n.js';
+import {language, t} from '../../../assets/js/i18n.js';
+import {setupLessonParts} from '../../../assets/js/lesson-view.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {presets, simulate, RULES, bounds} from './model.js';
 import {equations} from './equations.js';
@@ -229,6 +230,7 @@ document.addEventListener('languagechange', () => {
 try {
   await initialize();
   dictionary = await fetch(new URL('./locales.json', import.meta.url)).then(r => r.json());
+  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullscreen')});
   selectPreset('drop');
 } catch (error) {
   console.error(error);

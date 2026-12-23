@@ -26,7 +26,7 @@
 //   Setas:      { arrows: { left: Item, right: Item } }  (uma linha com dois botões ← e →; ←/→ alternam entre eles)
 //     detail (opcional): segunda linha em texto menor sob o rótulo (ex.: resumo); tip: dica (title) do item.
 //     image (opcional): URL da miniatura decorativa, reutilizada do catálogo de aplicativos.
-//     icon é texto curto (ex.: "←"); no grupo de setas o padrão é ← e →. hint é texto à direita (ex.: "botão do meio").
+//     icon é texto curto (ex.: "←") ou um elemento, como o de strokeIcon (assets/js/ui/icons.js); no grupo de setas o padrão é ← e →. hint é texto à direita (ex.: "botão do meio").
 //     Item desativado não é focável (as setas o pulam); disabledTip vira o title (dica ao passar o mouse).
 //     onSelect() roda DEPOIS de o menu fechar e de o foco voltar à origem (pode mover o foco depois).
 //
@@ -127,7 +127,7 @@ function makeButton(item, { arrow = false, defaultIcon = '' } = {}) {
   b.className = `s-ctx-item${arrow ? ' s-ctx-arrow' : ''}${item.danger ? ' is-danger' : ''}`;
   if (item.id) b.dataset.id = item.id;
   const icon = toggle ? (item.checked ? '\u2713' : '') : (item.icon ?? defaultIcon);
-  if (icon || toggle) { const i = document.createElement('span'); i.className = 's-ctx-icon'; i.setAttribute('aria-hidden', 'true'); i.textContent = icon; b.append(i); }
+  if (icon || toggle) { const i = document.createElement('span'); i.className = 's-ctx-icon'; i.setAttribute('aria-hidden', 'true'); i.append(icon); b.append(i); }
   if (item.image && !arrow) { const image = document.createElement('img'); image.className = 's-ctx-image'; image.src = item.image; image.alt = ''; image.width = 72; image.height = 45; b.append(image); b.classList.add('has-image'); }
   if (arrow) b.setAttribute('aria-label', item.label || '');
   if (!arrow) { const l = document.createElement('span'); l.className = 's-ctx-label'; l.textContent = item.label || ''; b.append(l); }

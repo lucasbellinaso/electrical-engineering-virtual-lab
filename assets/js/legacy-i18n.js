@@ -254,9 +254,12 @@ export function translateDocument(doc, language) {
   if (doc.title) {
     const original = sourceText(originalText.get(doc), doc.title);
     originalText.set(doc, original);
-    doc.title = translateText(original, language);
+    const translated = translateText(original, language);
+    if (translated !== doc.title) doc.title = translated;
   }
-  if (doc.documentElement) doc.documentElement.lang = language;
+  // Escrever o mesmo valor também avisa quem observa o atributo (botão Citar, Modo do Apresentador). Eles refazem
+  // os próprios textos, e esta camada traduziria de novo, sem parar.
+  if (doc.documentElement && doc.documentElement.lang !== language) doc.documentElement.lang = language;
   for (const code of doc.querySelectorAll('pre,code')) {
     if (code.getAttribute('lang') !== 'pt-BR') code.setAttribute('lang','pt-BR');
   }

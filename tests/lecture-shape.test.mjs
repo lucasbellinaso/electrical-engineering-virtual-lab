@@ -4,8 +4,9 @@ import { ARROW_END_STYLES, canvasDrawingDescriptor } from '../assets/js/editor/d
 import { LectureFormatError, serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
 import { blankLecture } from '../assets/js/lecture/editor-state.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
+import { LECTURE_SHAPE_CATALOG } from '../assets/js/lecture/shape-catalog.js';
 import {
-  LECTURE_SHAPE_DEFAULTS, LECTURE_SHAPE_OPTIONS, lectureLineEnds, lectureLineLayout, lectureShapeProblem,
+  changeLectureShape, LECTURE_SHAPE_DEFAULTS, LECTURE_SHAPE_DIRECTIONS, LECTURE_SHAPE_OPTIONS, lectureLineEnds, lectureLineLayout, lectureShapeOutline, lectureShapeProblem,
 } from '../assets/js/lecture/shape.js';
 
 const layout = { x: 10, y: 20, width: 200, height: 80, layer: 0 };
@@ -42,7 +43,9 @@ test('Lecture L4: recusa formas fora do contrato', () => {
   }
   assert.throws(() => validateLecture(lesson({ 'data-shape': 'box', style: 'x' })), { code: 'unsupported-attribute' });
   assert.throws(() => validateLecture(lesson({ 'data-shape': 'box' }, [], null)), { code: 'invalid-layout' });
-  assert.throws(() => validateLecture(lesson({ 'data-shape': 'box' }, [{ tag: 'p', attrs: {}, children: [] }])), { code: 'unsupported-element' });
+  assert.throws(() => validateLecture(lesson({ 'data-shape': 'box' }, [{ tag: 'img', attrs: { alt: '', src: 'a.png' }, children: [] }])), { code: 'unsupported-element' });
+  // The text of a shape takes blocks, but not blocks mixed with loose text.
+  assert.throws(() => validateLecture(lesson({ 'data-shape': 'box' }, [{ tag: 'p', attrs: {}, children: ['a'] }, 'solto'])), { code: 'invalid-text' });
 });
 
 test('Lecture L4: pontas da linha e caixa são equivalentes nas oito direções', () => {
@@ -65,7 +68,7 @@ test('Lecture L4: o desenho incorporado é autocontido', () => {
   const nodes = [];
   const make = tag => ({ tag, attributes: {}, style: { setProperty() {} }, setAttribute(name, value) { this.attributes[name] = value; }, append(...items) { nodes.push(...items); } });
   const element = {
-    ownerDocument: { createElementNS: (_, tag) => make(tag) }, textContent: '', querySelector: () => null, prepend() {},
+    ownerDocument: { createElementNS: (_, tag) => make(tag) }, textContent: '', querySelector: () => null, prepend() {}, style: { setProperty() {}, removeProperty() {} },
     getAttribute: name => ({ 'data-shape': 'arrow' })[name] ?? null,
   };
   new Function(`return ${source}`)()(element, 200, 16);
@@ -85,4 +88,67 @@ test('Lecture L4: imagem SVG entra só como imagem', () => {
     data.slides[0].objects[0].content = image(src);
     assert.throws(() => validateLecture(data), { code: 'invalid-image' });
   }
+});
+
+test('Lecture L4: o texto da forma é uma caixa de texto, com parágrafos, listas e alinhamento', async () => {
+  const { isLectureShapeBlocks } = await import('../assets/js/lecture/text.js');
+  const { richLinesOf, setRichLines } = await import('../assets/js/lecture/rich-text.js');
+  const node = (tag, children, attrs = {}) => ({ tag, attrs, children });
+  const blocks = [node('p', ['Título'], { 'data-align': 'left' }), node('ul', [node('li', ['um']), node('li', ['dois'])])];
+  const data = lesson({ 'data-shape': 'ellipse', 'data-fill': 'surface' }, blocks);
+  assert.doesNotThrow(() => validateLecture(data));
+  const html = serializeLecture(data);
+  assert.match(html, /<div [^>]*data-shape="ellipse"[^>]*>\s*<p data-align="left">Título<\/p>\s*<ul>\s*<li>um<\/li>/);
+  const [content] = [data.slides[0].objects.at(-1).content];
+  assert.equal(isLectureShapeBlocks(content), true);
+  const lines = richLinesOf(content);
+  assert.deepEqual(lines.map(({ type, depth }) => [type, depth]), [['p', 0], ['ul', 0], ['ul', 0]]);
+  // Alone and plain, the paragraph goes back to the text of the shape, as in the files that already exist.
+  setRichLines(content, [{ depth: 0, type: 'p', units: [...'Servidor'].map(text => ({ text, marks: [] })) }]);
+  assert.deepEqual(content.children, ['Servidor']);
+  setRichLines(content, [{ depth: 0, type: 'p', align: 'right', units: [...'Servidor'].map(text => ({ text, marks: [] })) }]);
+  assert.equal(content.children[0].tag, 'p');
+  assert.equal(content.children[0].attrs['data-align'], 'right');
+});
+
+const inside = (points, x, y) => points.reduce((result, [x1, y1], index) => {
+  const [x2, y2] = points[(index + 1) % points.length];
+  return (y1 > y) !== (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 ? !result : result;
+}, false);
+
+test('Lecture formas: o catálogo só tem formas aceitas pelo formato, sem nomes repetidos', () => {
+  const items = LECTURE_SHAPE_CATALOG.flatMap(({ items }) => items);
+  assert.equal(new Set(items.map(({ id }) => id)).size, items.length);
+  assert.deepEqual([...new Set(items.map(({ attrs }) => attrs['data-shape']))].sort(), [...LECTURE_SHAPE_OPTIONS.shape].sort());
+  for (const { id, attrs, width, height } of items) validateLecture(lesson({ ...attrs }, ['a'], { ...layout, width, height }), id);
+  assert.equal(new Set(items.map(({ attrs, width, height }) => JSON.stringify([attrs, width === height]))).size, items.length);
+});
+
+test('Lecture formas: contorno dentro da caixa, tocando os quatro lados, com lugar para o texto', () => {
+  for (const [shape, directions] of Object.entries({ ...LECTURE_SHAPE_DIRECTIONS, diamond: ['right'], 'quad-arrow': ['right'] })) {
+    if (shape === 'arrow' || shape === 'line') { assert.equal(lectureShapeOutline(shape, 'right', 100, 50), null); continue; }
+    for (const direction of directions) for (const [width, height] of [[180, 88], [60, 300], [40, 40]]) {
+      const { points, text: [left, top, right, bottom] } = lectureShapeOutline(shape, direction, width, height);
+      const name = `${shape} ${direction} ${width}x${height}`;
+      const range = axis => [Math.min(...points.map(point => point[axis])), Math.max(...points.map(point => point[axis]))].map(value => Math.round(value * 1e6) / 1e6 + 0);
+      assert.deepEqual([range(0), range(1)], [[0, width], [0, height]], name);
+      assert.ok(left >= 0 && top >= 0 && right <= width && bottom <= height && right > left && bottom > top, name);
+      assert.ok(inside(points, (left + right) / 2, (top + bottom) / 2 + .01), `${name}: centro do texto`);
+    }
+  }
+  // The tip is where the direction says.
+  const tip = (direction, at) => assert.ok(lectureShapeOutline('block-arrow', direction, 180, 88).points.some(([x, y]) => x === at[0] && y === at[1]), direction);
+  for (const [direction, at] of [['right', [180, 44]], ['left', [0, 44]], ['up', [90, 0]], ['down', [90, 88]], ['right-up', [180, 0]], ['left-down', [0, 88]], ['right-down', [180, 88]], ['left-up', [0, 0]]]) tip(direction, at);
+});
+
+test('Lecture formas: direções próprias de cada forma, e troca de forma', () => {
+  for (const [shape, direction] of [['triangle', 'right-down'], ['right-triangle', 'up'], ['double-arrow', 'left'], ['chevron', 'left-up']]) {
+    assert.throws(() => validateLecture(lesson({ 'data-shape': shape, 'data-direction': direction })), { code: 'invalid-shape' });
+    validateLecture(lesson({ 'data-shape': shape }));
+  }
+  const attrs = { 'data-shape': 'block-arrow', 'data-direction': 'left', 'data-fill': 'accent' };
+  changeLectureShape(attrs, 'chevron');
+  assert.deepEqual(attrs, { 'data-shape': 'chevron', 'data-direction': 'left', 'data-fill': 'accent' });
+  changeLectureShape(attrs, 'double-arrow');
+  assert.deepEqual(attrs, { 'data-shape': 'double-arrow', 'data-fill': 'accent' });
 });

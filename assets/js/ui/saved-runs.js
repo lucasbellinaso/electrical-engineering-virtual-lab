@@ -6,7 +6,7 @@
 import {decimate, PALETTE_SIZE} from '../script/runtime/figures.js';
 import {estimateBytes} from './state-size.js?v=1.1.183';
 
-export const SAVED_RUN_LIMITS = Object.freeze({maxRuns: 8, maxBytes: 150 * 1024 * 1024, maxPoints: 20000});
+export const SAVED_RUN_LIMITS = Object.freeze({maxRuns: 16, maxBytes: 150 * 1024 * 1024, maxPoints: 20000});
 const STYLES = ['--', ':', '-.'];   // line styles of the overlaid runs (the current run stays solid)
 
 /** Copy of one curve, reduced to at most `maxPoints` points keeping the envelope (decimate). Float64Array out. */
@@ -19,9 +19,9 @@ export function copySeries(x, y, maxPoints = SAVED_RUN_LIMITS.maxPoints) {
  * @param {{series: {label:string, x:ArrayLike<number>, y:ArrayLike<number>, discrete?:boolean}[], workspace?: object[], params?: object, name?: string}} data
  * Builds a run record (no id yet).
  */
-export function snapshotRun({series, workspace = [], params = {}}, maxPoints = SAVED_RUN_LIMITS.maxPoints) {
+export function snapshotRun({series, workspace = [], params = {}, figures = null}, maxPoints = SAVED_RUN_LIMITS.maxPoints) {
   const out = series.map(({label, x, y, discrete = false}) => ({label, discrete, ...copySeries(x, y, maxPoints)}));
-  return {series: out, workspace: structuredClone(workspace), params: {...params}, decimated: out.some((s) => s.decimated > 0)};
+  return {series: out, workspace: structuredClone(workspace), params: {...params}, decimated: out.some((s) => s.decimated > 0), ...(figures?.length ? {figures: structuredClone(figures)} : {})};
 }
 
 export function createSavedRuns({limits = {}, now = () => Date.now(), onChange = () => {}} = {}) {
@@ -40,13 +40,19 @@ export function createSavedRuns({limits = {}, now = () => Date.now(), onChange =
   }
   const api = {
     limits: lim,
-    /** Saves a copy. Returns {run, dropped:[names]}; a run that alone exceeds maxBytes is refused ({run: null}). */
-    save(data, name) {
-      const rec = snapshotRun(data, lim.maxPoints);
-      rec.bytes = estimateBytes(rec.series);
+    /**
+     * Saves a copy. Returns {run, dropped:[names]}; a run that alone exceeds maxBytes is refused ({run: null}). `origin` (a scenario): the earlier run of the
+     * same origin gives its place, and its ★, to this one, only once this one is good to keep; runs the person saved have none and are never replaced.
+     * `reduced`: `data` is what snapshotRun gave, and is kept as it is: reducing it again would change the curves and lose the count of what was reduced.
+     */
+    save(data, name, {origin = null, reduced = false} = {}) {
+      const rec = reduced ? {...data} : snapshotRun(data, lim.maxPoints);
+      rec.bytes = estimateBytes(rec.series) + (rec.figures ? estimateBytes(rec.figures) : 0);
       if (rec.bytes > lim.maxBytes) return {run: null, dropped: []};
       const id = ++counter;
-      const run = {id, name: name || `Run ${id}`, time: now(), ...rec};
+      const run = {id, name: name || `Run ${id}`, time: now(), ...(origin ? {origin} : {}), ...rec};
+      const old = origin ? runs.find((r) => r.origin === origin) : null;
+      if (old) { runs = runs.filter((r) => r !== old); if (reference === old.id) reference = id; }
       runs.push(run);
       const dropped = enforce();
       emit();

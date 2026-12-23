@@ -3,6 +3,10 @@ import {awaitCanvasNoteMath} from './canvas-note.js?v=1.1.183';
 const NS = 'http://www.w3.org/2000/svg';
 const CONTENT = '.eev-wires, .eev-comps, .eev-labels, .eev-junctions, .eev-drawings-behind, .eev-drawings-front';
 
+const FONTS = '"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif';
+/** Colors and text sizes of the exported Canvas. */
+export const CANVAS_EXPORT_RULES = `.eev-comp,.eev-wire{color:#1b2a3a}.eev-comp g{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.eev-wire{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}.eev-junction{fill:#1b2a3a}.eev-wire[data-bundle]{stroke-width:5;color:#6b5b95}.eev-conductor-tick{stroke:#6b5b95;stroke-width:1.6;stroke-linecap:round}.eev-conductor-label{fill:#6b5b95;font:600 11px ${FONTS}}.eev-label{font:11px ${FONTS};fill:#1b2a3a}.eev-note-text{font-family:${FONTS}}.fs-tex path,.fs-tex rect,.fs-tex line{fill:currentColor;stroke:none}.eev-comp .eev-polarity{opacity:0;fill:currentColor;stroke:none}.eev-comp .eev-polarity[data-on="1"]{opacity:1}.eev-region-title,.eev-region-summary{fill:#1b2a3a;stroke:none}`;
+
 /** A standalone SVG of the Canvas, with the same crop for vector and raster output. */
 export function canvasSvg(view, {selection = false, margin = 20, area = null} = {}) {
   const live = view.svg;
@@ -42,7 +46,7 @@ export function canvasSvg(view, {selection = false, margin = 20, area = null} = 
   clone.setAttribute('width', String(Math.ceil(width * 1.5)));
   clone.setAttribute('height', String(Math.ceil(height * 1.5)));
   const style = document.createElementNS(NS, 'style');
-  style.textContent = 'svg{font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif}.eev-comp,.eev-wire{color:#1b2a3a}.eev-comp g{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.eev-wire{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}.eev-junction{fill:#1b2a3a}.eev-wire[data-bundle]{stroke-width:5;color:#6b5b95}.eev-conductor-tick{stroke:#6b5b95;stroke-width:1.6;stroke-linecap:round}.eev-conductor-label{fill:#6b5b95;font:600 11px "Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif}.eev-label{font:11px "Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif;fill:#1b2a3a}.eev-note-text{font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif}';
+  style.textContent = `svg{font-family:${FONTS}}${CANVAS_EXPORT_RULES}`;
   const background = document.createElementNS(NS, 'rect');
   for (const [key, value] of Object.entries({x, y, width, height, fill: '#ffffff'})) background.setAttribute(key, String(value));
   if (area) clone.prepend(style); else clone.prepend(style, background);
@@ -102,10 +106,11 @@ async function setPngDpi(blob, dpi) {
   return new Blob([bytes.subarray(0,33),chunk,bytes.subarray(33)],{type:'image/png'});
 }
 
-export async function exportCanvas(view, {format = 'svg', selection = false, name = 'canvas', area = null, dpi = 300, onClipped = () => {}} = {}) {
+/** The Canvas as an SVG text that needs no other file: formulas are drawn and the images are embedded. null when there is nothing to show. */
+export async function selfContainedSvg(view, {selection = false, area = null} = {}) {
   await awaitCanvasNoteMath(view.svg);
-  let svg = canvasSvg(view, {selection, area});
-  if (!svg) return false;
+  const svg = canvasSvg(view, {selection, area});
+  if (!svg) return null;
   const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
   for (const image of parsed.querySelectorAll('image')) {
     const href = image.getAttribute('href') ?? image.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
@@ -122,7 +127,12 @@ export async function exportCanvas(view, {format = 'svg', selection = false, nam
     image.removeAttributeNS('http://www.w3.org/1999/xlink', 'href');
     image.setAttribute('href', data);
   }
-  svg = new XMLSerializer().serializeToString(parsed.documentElement);
+  return new XMLSerializer().serializeToString(parsed.documentElement);
+}
+
+export async function exportCanvas(view, {format = 'svg', selection = false, name = 'canvas', area = null, dpi = 300, onClipped = () => {}} = {}) {
+  let svg = await selfContainedSvg(view, {selection, area});
+  if (!svg) return false;
   let dimensions = null;
   if (area) { dimensions = await trimAreaSvg(svg, area); if (!dimensions) return false; svg = dimensions.svg; }
   if (area && format === 'png' && (!Number.isFinite(dpi) || dpi < 72 || dpi > 2400)) throw Error('INVALID_DPI');
