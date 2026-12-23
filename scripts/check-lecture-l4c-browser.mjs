@@ -88,7 +88,8 @@ try {
   await page.wait(() => ev(`document.querySelector('${frame}')?.style.getPropertyValue('--crop-ratio') === '2'`), 'Recorte aplicado');
   assert.deepEqual(await rect(frame).then(({ width, height }) => Math.round(width / height * 100)), 200);
   await same(frame, [[.03, .05, 'green'], [.97, .05, 'green'], [.03, .95, 'green'], [.97, .95, 'green']], 'Quadrante recortado');
-  await same(thumbCrop, [[.1, .1, 'green'], [.9, .9, 'green']], 'Miniatura');
+  // The miniature is a few pixels wide: sample away from its blended edges.
+  await same(thumbCrop, [[.25, .25, 'green'], [.75, .75, 'green']], 'Miniatura');
   assert.equal(await ev("document.querySelector('[data-object=\"imagem-1\"] img').src"), original);
 
   // Adjusted later: the area moves to the center, by keyboard.
