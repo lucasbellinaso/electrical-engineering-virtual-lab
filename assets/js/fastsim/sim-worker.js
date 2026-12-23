@@ -49,6 +49,18 @@ self.onmessage = async (ev) => {
     } catch (e) { self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) }); }
     return;
   }
+  if (msg.type === 'rms') {   // RMS dynamics of drawn SEP regions (sep-rms.js): {model, params, regions, options} -> {type:'rmsResult', results}, one per region
+    try {
+      await ensureKernels(msg.engine);
+      const { solveRegionRms, claimOrphanControls } = await import('./sep-rms.js');
+      const comps = await resolveComponents(msg.model, msg.params ?? {}, { onLog: (text) => self.postMessage({ type: 'log', text }) });
+      self.postMessage({ type: 'rmsResult', results: claimOrphanControls(msg.regions.map((r) => solveRegionRms(comps, r, {
+        ...(msg.options ?? {}),   // várias regiões no modelo: cada uma lê só os seus membros e os controles ligados às suas máquinas
+        multi: msg.regions.length > 1, otherMembers: msg.regions.filter((o) => o !== r).flatMap((o) => o.members ?? []),
+      }))) });
+    } catch (e) { self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) }); }
+    return;
+  }
   if (msg.type !== 'run') return;
   paused = false;
   try {

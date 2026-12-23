@@ -29,6 +29,9 @@
       "flow_method": "Método do fluxo de potência: Newton-Raphson (qualquer rede) ou varredura radial (backward/forward sweep), só para redes radiais e sem fonte PV. Os dois resolvem as mesmas equações.",
       "flow_tolerance": "Tolerância da varredura radial: maior resíduo por barra, em pu da potência-base.",
       "flow_iterations": "Limite de iterações da varredura radial. Sem convergência, nenhum valor é mostrado.",
+      "rms_method": "Método de integração da dinâmica RMS: Tustin implícito (passo fixo, também estável com controle rápido) ou ode45 (passo adaptativo).",
+      "rms_step": "Passo do Tustin implícito, em segundos.",
+      "rms_t_stop": "Duração da simulação RMS, em segundos.",
       "f_nom": {
         "text": "Frequência nominal da região, em Hz. Duas regiões podem ter 50 e 60 Hz.",
         "example": "60"

@@ -71,3 +71,52 @@ test('trapezoidal (Tustin) method: equilibrium, exact event hits and agreement w
   for(const s of eq.samples){near(s.machines[0].speed,0);near(s.machines[0].pe,0.5);}
   assert.throws(()=>simulateRms(network,{...opts,method:'tustin'}),/Invalid RMS method/);
 });
+
+// ---- controladores (AVR, regulador de velocidade, personalizado) ----
+const dynMachines=[{id:'G',bus:'gen',x:0.25,H:3,rating:0.5,D:0.5,Tdo:5}];
+const fault=[{time:0.1,type:'shunt',id:'gen',value:z(3)},{time:0.25,type:'shunt',id:'gen',value:z(0)}];
+const ctlOpts={machines:dynMachines,tStop:1.5,events:fault,maxStep:0.005,relTol:1e-9,absTol:1e-11};
+const avr={id:'avr',type:'avr',machine:'G',Ka:50,Ta:0.05,efdMax:2.5};
+const gov={id:'gov',type:'governor',machine:'G',R:0.05,Tg:0.5};
+test('controllers at equilibrium: no transient with AVR, governor and custom block',()=>{
+  const custom={id:'c',type:'custom',machine:'G',init:()=>[0],derive:(t,x,g)=>({dx:[-x[0]+g.speed]})};
+  for(const method of ['ode45','trapezoidal']){
+    const r=simulateRms(network,{machines:dynMachines,tStop:0.5,method,step:0.01,controllers:[avr,gov,custom]});
+    assert.ok(r.initialResidual<1e-8);
+    for(const s of r.samples){near(s.machines[0].speed,0);near(s.machines[0].emf,r.samples[0].machines[0].emf);
+      near(s.machines[0].pmMech,0.5);near(s.controllers[2].states[0],0);}
+  }
+});
+test('AVR raises the internal emf during the fault and governor responds to speed; ode45 and Tustin agree',()=>{
+  const ctl=[avr,gov];
+  const ref=simulateRms(network,{...ctlOpts,controllers:ctl});
+  const tu=simulateRms(network,{...ctlOpts,controllers:ctl,method:'trapezoidal',step:0.001});
+  const tu2=simulateRms(network,{...ctlOpts,controllers:ctl,method:'trapezoidal',step:0.002});
+  const e=r=>Math.abs(r.samples.at(-1).machines[0].delta-ref.samples.at(-1).machines[0].delta);
+  assert.ok(e(tu2)/e(tu)>3,'second order with controllers: '+e(tu2)/e(tu));
+  const noAvr=simulateRms(network,{...ctlOpts,controllers:[gov]});
+  const at=(r,t)=>r.samples.find(s=>Math.abs(s.time-t)<1e-9&&s.side!=='before')??r.samples.find(s=>s.time>=t);
+  assert.ok(Math.max(...ref.samples.map(s=>s.machines[0].emf))>ref.samples[0].machines[0].emf+1e-3,'emf rises');
+  assert.ok(Math.max(...ref.samples.map(s=>Math.abs(s.machines[0].pmMech-ref.samples[0].machines[0].pmMech)))>1e-3,'governor moves Pm');
+  assert.ok(Math.abs(noAvr.samples.at(-1).machines[0].emf-noAvr.samples[0].machines[0].emf)<1e-12,'no AVR: constant emf');
+  for(const q of ['delta','speed','emf','pmMech'])
+    near(ref.samples.at(-1).machines[0][q],tu.samples.at(-1).machines[0][q],q==='delta'?1e-3:1e-4);
+  assert.ok(ref.samples.at(-1).controllers.length===2);
+});
+test('controller validation',()=>{
+  const bad=c=>()=>simulateRms(network,{machines:machines,tStop:0.1,controllers:c});
+  assert.throws(bad([{id:'a',type:'avr',machine:'G',Ka:10}]),/Tdo/);
+  assert.throws(()=>simulateRms(network,{machines:dynMachines,tStop:0.1,controllers:[avr,{...avr,id:'b'}]}),/already has/);
+  assert.throws(()=>simulateRms(network,{machines:dynMachines,tStop:0.1,controllers:[{id:'x',type:'gov',machine:'G'}]}),/Unknown RMS controller/);
+  assert.throws(()=>simulateRms(network,{machines:dynMachines,tStop:0.1,controllers:[{id:'x',type:'governor',machine:'Z',R:0.05}]}),/machine not found/);
+});
+test('trapezoidal: simultaneous events at 0 and at tStop, both sides recorded',()=>{
+  const events=[{time:0,type:'mechanicalPower',id:'G',value:0.55},{time:0,type:'shunt',id:'gen',value:z(1)},
+    {time:0.2,type:'mechanicalPower',id:'G',value:0.5},{time:0.2,type:'shunt',id:'gen',value:z(0)}];
+  const r=simulateRms(network,{...opts,method:'trapezoidal',step:0.01,events});
+  for(const t of [0,0.2]){
+    const b=r.samples.find(s=>s.time===t&&s.side==='before'),a=r.samples.find(s=>s.time===t&&s.side==='after');
+    assert.ok(b&&a);near(b.machines[0].delta,a.machines[0].delta);near(b.machines[0].speed,a.machines[0].speed);
+  }
+  assert.equal(r.samples.at(-1).time,0.2);
+});
