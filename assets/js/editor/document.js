@@ -523,7 +523,7 @@ export function emptyState(domain = null, meta = {}) {
 
 /** Next free id with deterministic counter. Returns {id, n}. */
 export function nextId(state, kind, prefix) {
-  const taken = kind === 'component' ? new Set(state.components.map((c) => c.id))
+  const taken = kind === 'component' ? new Set([...state.components.map((c) => c.id), ...state.components.map((c) => c.group).filter(Boolean)])
     : kind === 'wire' ? new Set(state.wires.map((w) => w.id)) : new Set(state.junctions.map((j) => j.id));
   let n = kind === 'component' ? (state.counters.component[prefix] ?? 0) : state.counters[kind];
   do n++; while (taken.has(prefix + n));

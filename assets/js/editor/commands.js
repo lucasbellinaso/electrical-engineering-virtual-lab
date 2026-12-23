@@ -419,6 +419,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         if (id !== undefined) {
           checkComponentId(id);
           if (s.components.some((c) => c.id === id)) fail('duplicate-id', `Id "${id}" já existe.`, {id});
+          if (s.components.some((c) => c.group === id)) fail('group-name', `"${id}" já é o nome de um grupo de componentes.`, {id});
           cid = id;
         } else {
           const n = nextId(s, 'component', d.prefix);
@@ -494,6 +495,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     setGroup(ids, name = '') {
       if (name !== '' && !isGroupName(name)) fail('invalid-component', 'Nome de grupo inválido.');
       return run('grupo de componentes', (s) => {
+        if (name !== '' && s.components.some((c) => c.id === name)) fail('group-name', `"${name}" já é o nome de um componente.`, {id: name});
         const set = new Set([...idList(s, ids)].filter((id) => { const c = s.components.find((x) => x.id === id); return canDisable(registry.getType(c.type), c) && (c.group ?? '') !== name; }));
         if (!set.size) return {state: s, result: false};
         return {state: mapComponents(s, set, (c) => { const {group, ...rest} = c; void group; return name ? {...rest, group: name} : rest; }), result: true};
@@ -704,6 +706,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         if (newId === id) return {state: s, result: false};
         const clash = s.components.find((c) => c.id !== id && c.id.toLowerCase() === newId.toLowerCase());
         if (clash) fail('duplicate-id', `Id "${newId}" já existe${clash.id === newId ? '' : ` (como "${clash.id}", maiúsculas/minúsculas não distinguem)`}.`, {id: newId, existing: clash.id});
+        if (s.components.some((c) => c.group === newId)) fail('group-name', `"${newId}" já é o nome de um grupo de componentes.`, {id: newId});
         const d = registry.getType(c0.type), pkg = registry.getPackage(d.domainId);
         if (pkg.validateComponentName) {
           const r = pkg.validateComponentName(c0.type, newId);

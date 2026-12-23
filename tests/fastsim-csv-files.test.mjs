@@ -87,3 +87,10 @@ test('names and tables: what fits in the text, and a block inside a submodel', (
   const out = withFiles(m); assert.equal(out.diagram.components[0].params.fileData, '0 1'); assert.equal(out.submodels.s.diagram.components[0].params.fileData, '0 1'); assert.equal(m.diagram.components[0].params.fileData, undefined, 'the model is not changed');
   assert.throws(() => withFiles({ ...m, submodels: { s: { diagram: block('entrada') } } }), /não está no modelo/);
 });
+
+test('um nome de arquivo entre aspas que é também o de um parâmetro é recusado, e o parâmetro sem aspas segue valendo', () => {
+  const codes = (text) => createEvlmDocument(text).view.problems.validation.filter((p) => p.code !== 'W201').map((p) => [p.code, p.params.name]);
+  assert.deepEqual(codes(TEXT), [], 'o texto do teste, sem colisão, é válido');
+  const clash = TEXT.replace("file='sol.csv')", "file='entrada')");
+  assert.ok(codes(clash).some(([code, name]) => code === 'E123' && name === 'entrada'));
+});

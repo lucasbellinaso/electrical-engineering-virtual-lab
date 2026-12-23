@@ -2152,15 +2152,18 @@ const scenarioActions = {
 /** The model of one scenario: the text as it is, compiled with the values of the scenario as a run with other parameters is (`whole`: the open model, for a tab without a document). */
 function scenarioModel(s, whole) {
   const {[STOP_TIME]: tStop, ...own} = valuesOf(s), values = Object.fromEntries(Object.entries(own).filter(([k]) => whole.parameters?.[k])), out = new Map(Object.entries(own).filter(([k]) => isOff(k)).map(([k, off]) => [offId(k), off]));
-  const done = (m) => {
+  const done = (m, ids) => {
     if (tStop !== undefined) m.simulation.tStop = tStop;
-    for (const c of [...(m.diagram?.components ?? []), ...(m.netlist?.components ?? [])]) if (out.has(c.id)) { if (out.get(c.id)) c.disabled = true; else delete c.disabled; }
+    // what is off comes from the names the scenario keeps, read in the drawing this scenario compiles (a count or a group can differ from the open one)
+    const mine = ids ? unfold(model.scenarios ?? [], partsOf(m.diagram, partOf, ids)).find((x) => x.name === s.name) : null;
+    const off = mine ? new Map(Object.entries(mine.values).filter(([k]) => isOff(k)).map(([k, v]) => [offId(k), v])) : out;
+    for (const c of [...(m.diagram?.components ?? []), ...(m.netlist?.components ?? [])]) if (off.has(c.id)) { if (off.get(c.id)) c.disabled = true; else delete c.disabled; }
     return {model: m};
   };
   if (!evlmDoc) { const m = structuredClone(whole); for (const [k, v] of Object.entries(values)) m.parameters[k].value = v; return done(m); }
   const plain = (v) => (typeof v === 'string' && /^'[\s\S]*'$/.test(v) ? v.slice(1, -1).replace(/''/g, "'") : v);
   const {view: v} = createEvlmDocument(evlmDoc.text, {lang, values: Object.fromEntries(Object.entries(values).map(([k, x]) => [k, plain(x)]))}), blocked = simulateBlock(v, {lang});
-  return blocked ? {error: blocked.line ? tr('text.item', blocked) : blocked.message} : done(structuredClone(v.model));
+  return blocked ? {error: blocked.line ? tr('text.item', blocked) : blocked.message} : done(structuredClone(v.model), v.ids?.[v.root]);
 }
 /** The figures a result brings, as the Figures panel would hold them. */
 function figureSpecs(msg) {

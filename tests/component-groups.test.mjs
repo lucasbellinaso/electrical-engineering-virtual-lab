@@ -129,3 +129,38 @@ end
 `).view;
   const b = v.model.diagram.components.find((c) => c.id === 'B'); assert.equal(b.group, undefined); assert.equal(String(b.params.group), '5');
 });
+
+test('.evlm: um grupo não pode ter o nome de um componente (nem de um array)', () => {
+  const codes = (more) => createEvlmDocument(TEXT.replace('R=1)', `R=1, ${more})`)).view.problems.validation.filter((p) => p.code !== 'W201').map((p) => [p.code, p.params.name]);
+  assert.deepEqual(codes("group='R2'"), [['E123', 'R2']]);
+  assert.deepEqual(codes("group='C'"), [['E123', 'C']], 'o nome do array também');
+  assert.deepEqual(codes("group='filtro'"), []);
+});
+
+test('o editor não cria nem renomeia um componente com o nome de um grupo, e não dá a um grupo o nome de um componente', () => {
+  const doc = createDocument({ domain: 'fastsim', registry }), stack = createCommandStack(doc);
+  const a = stack.addComponent({ type: 'resistor', id: 'R1' }), b = stack.addComponent({ type: 'resistor', id: 'R2', position: { x: 100, y: 0 } });
+  assert.throws(() => stack.setGroup([a], 'R2'), /nome de um componente/);
+  stack.setGroup([a], 'R3');
+  assert.throws(() => stack.renameComponent(b, 'R3'), /nome de um grupo/);
+  assert.throws(() => stack.addComponent({ type: 'resistor', id: 'R3', position: { x: 200, y: 0 } }), /nome de um grupo/);
+  assert.notEqual(stack.addComponent({ type: 'resistor', position: { x: 300, y: 0 } }), 'R3', 'o id gerado pula o nome do grupo');
+});
+
+test('um cenário que muda o n estrutural desliga o grupo inteiro no desenho que ele compila, de 2 para 3 e de 3 para 2', () => {
+  const grouped = TEXT.replace('C(k) = capacitor(p=x, n=gnd, C=1e-6)', "C(k) = capacitor(p=x, n=gnd, C=1e-6, group='filtro')");
+  const scenarios = [{ name: 'a', label: 'A', values: { n: 2 } }, { name: 'b', label: 'B', values: { n: 3 }, disabled: ['filtro'] }];
+  // como o aplicativo: cada cenário é compilado com os seus valores e os nomes são lidos no desenho que resultou
+  const offOf = (s) => {
+    const { view } = createEvlmDocument(grouped, { values: s.values });
+    const mine = S.unfold(scenarios, S.partsOf(view.model.diagram, () => true, view.ids?.[view.root])).find((x) => x.name === s.name);
+    const comps = view.model.diagram.components.filter((c) => c.type === 'capacitor').map((c) => c.id);
+    return { comps, off: comps.filter((id) => mine.values[S.offKey(id)] === true) };
+  };
+  assert.deepEqual(offOf(scenarios[1]), { comps: ['C_1', 'C_2', 'C_3'], off: ['C_1', 'C_2', 'C_3'] }, 'os três do grupo, não só os dois do desenho aberto');
+  assert.deepEqual(offOf(scenarios[0]), { comps: ['C_1', 'C_2'], off: [] });
+  const swapped = [{ name: 'a', label: 'A', values: { n: 3 } }, { name: 'b', label: 'B', values: { n: 2 }, disabled: ['filtro'] }];
+  const { view } = createEvlmDocument(grouped, { values: { n: 2 } });
+  const mine = S.unfold(swapped, S.partsOf(view.model.diagram, () => true, view.ids?.[view.root])).find((x) => x.name === 'b');
+  assert.deepEqual(['C_1', 'C_2'].map((id) => mine.values[S.offKey(id)]), [true, true]);
+});
