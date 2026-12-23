@@ -116,3 +116,16 @@ test('Lecture tabela: o desenho incorporado é autocontido', () => {
   assert.deepEqual(cell.style.set, { 'background-color': '#ffff00', color: '#111111' });
   assert.deepEqual(['#102a49', 'accent', 'surface'].map(lectureInkOver), ['#ffffff', 'var(--lecture-background)', 'var(--lecture-text)']);
 });
+
+test('Lecture tabela: linha sem células aceita uma coluna nova, e o painel respeita a largura mínima', () => {
+  const row = (...cells) => ({ tag: 'tr', attrs: {}, children: cells });
+  for (const action of ['column-left', 'column-right']) {
+    const table = { tag: 'table', attrs: {}, children: [{ tag: 'tbody', attrs: {}, children: [row(), row({ tag: 'td', attrs: {}, children: ['a'] })] }] };
+    editLectureTable(table, [0, 1, 0], action);
+    assert.deepEqual(table.children[0].children.map(line => line.children.length), [1, 2], action);
+    assert.doesNotThrow(() => validateLecture(lesson(table)));
+  }
+  assert.equal(shareLectureColumn([100, 100, 100], 0, 5, 24), null, 'A coluna escolhida ficaria estreita');
+  assert.equal(shareLectureColumn([100, 100, 100], 0, 90, 24), null, 'As outras ficariam estreitas');
+  assert.deepEqual(shareLectureColumn([100, 100, 100], 0, 8, 24), [8, 46, 46]);
+});

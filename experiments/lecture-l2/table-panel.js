@@ -1,5 +1,5 @@
 import {
-  canEditLectureTable, hasLectureHeading, LECTURE_TABLE_ACTIONS, LECTURE_TABLE_DEFAULTS, LECTURE_TABLE_OPTIONS, lectureCellsIn, setLectureColumns, shareLectureColumn,
+  canEditLectureTable, hasLectureHeading, LECTURE_COLUMN_MIN, LECTURE_TABLE_ACTIONS, LECTURE_TABLE_DEFAULTS, LECTURE_TABLE_OPTIONS, lectureCellsIn, setLectureColumns, shareLectureColumn,
 } from '../../assets/js/lecture/table.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { makeElement } from './canvas.js';
@@ -102,9 +102,11 @@ export function createTablePanel({ label, edit, endGroup, labeledInput, say, ref
     if (!path) { section(row); return; }
     const now = Math.round(widths[path[2]] / total * 1000) / 10;
     const { field, element } = labeledInput(label('table-width'), now, { type: 'number', key: 'table-width' });
-    [element.min, element.max] = [1, 100 - widths.length + 1];
+    // The same narrowest column as with the drag of the lines.
+    const narrowest = Math.ceil(Math.min(LECTURE_COLUMN_MIN, widths[path[2]]) / total * 1000) / 10;
+    [element.min, element.max] = [narrowest, Math.round((100 - narrowest * (widths.length - 1)) * 10) / 10];
     element.addEventListener('change', () => {
-      const next = shareLectureColumn(widths, path[2], element.valueAsNumber);
+      const next = shareLectureColumn(widths, path[2], element.valueAsNumber, LECTURE_COLUMN_MIN);
       if (next) { setColumns(next); reopen('table-width'); } else { say('error-layout', true); element.value = now; }
     });
     section(field, row);
