@@ -27,6 +27,8 @@ export function addLectureCopy(lesson, slideId, source, after = null) {
   const copy = { id, content, ...(source.area === undefined ? {} : { area: source.area }) };
   if (source.layout) {
     copy.layout = { ...source.layout };
+    // Far beyond the slide a step is lost in the precision of the numbers, and the search below would never end.
+    for (const axis of ['x', 'y']) if (Math.abs(copy.layout[axis]) > 1e9) copy.layout[axis] = 0;
     while (objects.some(({ layout }) => layout?.x === copy.layout.x && layout.y === copy.layout.y)) {
       copy.layout.x = round(copy.layout.x + COPY_STEP);
       copy.layout.y = round(copy.layout.y + COPY_STEP);

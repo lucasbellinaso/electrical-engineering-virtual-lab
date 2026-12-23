@@ -167,7 +167,7 @@ escopo e limitações em [SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md)
 navegadores podem ampliar a cobertura; não são pré-requisito retroativo para
 encerrar este plano. A classificação experimental do EEVL Scripts permanece.
 
-## EEVL Lecture (planejado; sem implementação)
+## EEVL Lecture (experimental; editor em desenvolvimento)
 
 **Coautores do EEVL Lecture** — Lucas Bellinaso e Bruno Boessio Vizzotto.
 

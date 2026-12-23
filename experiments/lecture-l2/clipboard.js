@@ -13,7 +13,7 @@ export function createObjectClipboard({ selected, textOf, busy, onStage, remove,
   function write(event) {
     const object = selected();
     const typed = document.activeElement?.closest(FIELD) || !(getSelection()?.isCollapsed ?? true);
-    if (!object || busy() || !intended && typed) return null;
+    if (!object || busy() || !intended && (typed || !onStage())) return null;
     kept = structuredClone(object);
     event.clipboardData.setData(TYPE, JSON.stringify(object));
     event.clipboardData.setData('text/plain', textOf(object.id));
@@ -22,12 +22,12 @@ export function createObjectClipboard({ selected, textOf, busy, onStage, remove,
   }
   document.addEventListener('copy', write);
   document.addEventListener('cut', event => {
-    if (!onStage()) return;
     const object = write(event);
     if (object) remove(object.id);
   });
   document.addEventListener('paste', event => {
-    if (busy() || document.activeElement?.closest(FIELD)) return;
+    // The keys act on the slide only; the menu has its own command.
+    if (busy() || !onStage() || document.activeElement?.closest(FIELD)) return;
     const data = event.clipboardData;
     const own = data.getData(TYPE);
     const image = [...data.files].find(({ type }) => type.startsWith('image/'));

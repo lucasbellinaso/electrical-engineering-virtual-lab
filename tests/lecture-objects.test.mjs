@@ -75,3 +75,14 @@ test('Lecture tabela: linhas e colunas novas seguem o cabeçalho e a última nã
   assert.equal(canEditLectureTable(table, [1, 0, 0], 'column-delete'), false);
   assert.equal(text(), 'td2');
 });
+
+test('Lecture objetos: duplicar termina também com posição fora da precisão dos números', () => {
+  const data = lesson();
+  const [source] = data.slides[0].objects;
+  source.layout = box(1e18, 1e18);
+  validateLecture(data);
+  const id = addLectureCopy(data, 'slide-1', source);
+  assert.deepEqual(data.slides[0].objects.find(object => object.id === id).layout, box(0, 0));
+  assert.deepEqual(source.layout, box(1e18, 1e18));
+  validateLecture(data);
+});
