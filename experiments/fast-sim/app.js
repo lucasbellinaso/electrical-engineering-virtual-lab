@@ -1635,8 +1635,8 @@ function showReferenceError(msg) {
 
 async function runSimulation() {
   if (running()) return;
-  if (!scnBusy && comparePanel) comparePanel.state.showCurrent = true;
   consolePanel.clearWarnings();   // the messages of an earlier run are not this run's
+  if (!scnBusy && comparePanel) comparePanel.state.showCurrent = true;
   if (FUTURE_ANALYSES.has(an.type)) { const m = tr('an.futureTip'); say(m); log(m, 'warn'); return; }
   if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
