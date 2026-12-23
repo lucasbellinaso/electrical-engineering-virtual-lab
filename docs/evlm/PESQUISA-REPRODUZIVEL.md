@@ -12,7 +12,7 @@ os experimentos e o EEVL Scripts. Pedido pelo autor em 22/12/2026, em três part
 | P1, P2 | [Modo protegido](../FAST-SIM.md#modo-protegido), cópia, parâmetros liberados com `open=true`, Restaurar; exemplos protegidos | #690, #699 |
 | P4, em parte | corrente de indutor lida dentro do motor, sem sensor | #734 |
 | V1 | **Registrar versão testada**: versão do EEVL, data e todos os ajustes da simulação no modelo: [Abrir por link](../FAST-SIM.md#abrir-por-link) | #742 |
-| R7, em parte | **Cenários** no mesmo circuito: parâmetros, grupos de componentes e arquivo CSV de cada um, simulação em paralelo, comparação e arquivos de resultado: [Cenários](../FAST-SIM.md#cenários) | #743, #760 |
+| R7, em parte | **Cenários** no mesmo circuito: parâmetros, grupos de componentes e arquivo CSV de cada um, simulação em paralelo, comparação e arquivos de resultado: [Cenários](../FAST-SIM.md#cenários) | #743, #760, #764 |
 
 O que falta está na [seção 13](#13-plano-de-implementação).
 
@@ -510,7 +510,7 @@ que ela rode no futuro: navegadores mudam.
 | **S2** | EEVL Scripts: proteção, Workspace em duas partes, ações | P1, P3 | falta |
 | **S3** | EEVL Scripts: funções em outros arquivos e subpastas | | falta |
 | **R5** | Dependências relativas iguais por link e por pasta; pacote único | R2 | falta |
-| **R7** | Experimentos, figuras e painel | V1, R4 | **feito, em parte** (#743, #760): cenários de simulação cobrem conjuntos de parâmetros, componentes dentro e fora, arquivo de entrada, comparação e arquivos de resultado. Falta ligar cenário a figura e indicador do artigo |
+| **R7** | Experimentos, figuras e painel | V1, R4 | **feito, em parte** (#743, #760, #764): cenários de simulação cobrem conjuntos de parâmetros, componentes dentro e fora, arquivo de entrada, passo, comparação e arquivos de resultado. O exemplo `pv-boost-mrac.evlm` tem um cenário para cada resultado de um artigo, ligado à figura ou tabela só pelo nome. Falta ligar cenário a figura e indicador do artigo |
 | **R8** | `match`, dados de referência e comparação | R7 | falta |
 | **R6** | Repositório de versões e diagnóstico de versão ausente | V1 | falta |
 | **E1** | Integridade e regressão dos exemplos oficiais | | falta |
