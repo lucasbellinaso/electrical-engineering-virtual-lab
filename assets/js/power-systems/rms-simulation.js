@@ -81,6 +81,10 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   const breaks=controllers.flatMap(k=>Array.isArray(k?.breaks)?k.breaks:[]).filter(q=>Number.isFinite(q)&&q>0&&q<=tStop).map(time=>({type:'mark',time}));
   // Sampled controllers (`dt` and `tick`): a tick at every multiple of dt, applied after the network events of the same instant. Silent: no extra samples.
   const ticks=controllers.flatMap(k=>k?.type==='system'&&k.dt>0?Array.from({length:Math.floor(tStop/k.dt+1e-9)},(_,j)=>({type:'tick',time:Math.min(tStop,(j+1)*k.dt),src:k})):[]);
+  // A tick that falls within rounding of another event (j*dt against a typed 0.27 s, or tStop) takes that instant, so the network change is applied first and
+  // the pair is never split into two instants a rounding error apart.
+  const instants=[...events,...breaks].map(e=>e.time).filter(Number.isFinite).concat(tStop);
+  for(const q of ticks){const tol=1e-6*q.src.dt,hit=instants.find(x=>Math.abs(x-q.time)<=tol);if(hit!==undefined)q.time=hit;}
   const eventList=[...events,...breaks,...ticks].map((e,k)=>{
     if(!Number.isFinite(e.time)||e.time<0||e.time>tStop)throw new RangeError('Invalid event time');
     if(e.type==='branch'){

@@ -196,3 +196,23 @@ test('motor de blocos: regime inconsistente é recusado com o valor entregue e o
   const pwm = await run([...REGION, ...avrDz(vf0, Vph), C('PW', 'pwm', {m: 'vf', c: 'vf', g: 'g1', gn: 'g2'}, {})], {tStop: 0.2, step: 0.001});
   assert.ok(pwm.diagnostics.some((x) => x.code === 'rms-control-unsupported' && x.component === 'PW'), JSON.stringify(pwm.diagnostics));
 });
+
+test('revisão da #746: tick e evento simultâneos (0.009×30 contra 0.27), atuador vetorial pelo motor de blocos e arquivos recusados', async () => {
+  const vf0 = await vf0Of(), flt = (off) => REGION.map((c) => (c.id === 'F' ? {...c, params: {...c.params, t_on: 0.2, t_off: off}} : c));
+  for (const m of [{step: 0.009}, {method: 'ode45', step: 0.009, maxStep: 0.009}]) {
+    const a = await run([...flt(0.27), ...avrDz(vf0, Vph)], {tStop: 0.4, ...m}), b = await run([...flt(30 * 0.009), ...avrDz(vf0, Vph)], {tStop: 0.4, ...m});
+    assert.ok(a.ok && b.ok, JSON.stringify([a.diagnostics, b.diagnostics]));
+    const at = (r, t) => r.time.findIndex((x) => x > t);
+    near(a.signals['G.Efd'][at(a, 0.279)], b.signals['G.Efd'][at(b, 0.279)], 1e-6, 'mesma trajetória');
+    const pair = (r, t) => r.time.filter((x) => Math.abs(x - t) < 1e-9).length;
+    assert.equal(pair(a, 0.27), 2, 'só o par before/after em 0.27'); assert.equal(pair(b, 30 * 0.009), 2);
+  }
+  const f35 = await run([...flt(0.35), ...avrDz(vf0, Vph)], {tStop: 0.4, step: 0.001});
+  assert.equal(f35.time.filter((x) => Math.abs(x - 0.35) < 1e-9).length, 2, 'sem terceira amostra em 0.35');
+  const drive = (value) => [C('K', 'constant', {y: 'k'}, {value}), C('DZ', 'deadzone', {u: 'k', y: 'vf'}, {start: 0, end: 0}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})];
+  for (const v of [[vf0, 123], [vf0, 1000]]) assert.ok((await run([...REGION, ...drive(v)], {tStop: 0.05})).diagnostics.some((d) => d.code === 'rms-control-vector' && d.component === 'VC'), JSON.stringify(v));
+  assert.ok((await run([...REGION, ...drive(vf0)], {tStop: 0.05})).ok, 'escalar continua válido');
+  const file = (type, ports) => run([...REGION, C('K', 'constant', {y: 'k'}, {value: vf0}), C('DZ', 'deadzone', {u: 'k', y: 'vf'}, {start: 0, end: 0}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1}), C('FX', type, ports, {})], {tStop: 0.05});
+  assert.ok((await file('to_file', {u: 'vf'})).diagnostics.some((d) => d.code === 'rms-control-unsupported' && d.component === 'FX'), 'escrita');
+  assert.ok((await file('from_file', {y: 'fy'})).diagnostics.some((d) => d.code === 'rms-control-unsupported' && d.component === 'FX'), 'leitura');
+});

@@ -11,7 +11,7 @@ import { validateModel, compileModel, MODEL_FORMAT } from './model.js';
 import { BLOCKS, sigLength } from './blocks.js';
 
 /** Blocos que nunca rodam aqui: não são só sinais do controle (PWM e tempo de comutação, arquivos, scripts e código C pedem o motor completo). */
-export const ENGINE_DENY = Object.freeze(new Set(['pwm', 'deadtime', 'to_file', 'script', 'nlss', 'simple_c', 'probe', 'scope', 'blackbox']));
+export const ENGINE_DENY = Object.freeze(new Set(['pwm', 'deadtime', 'gatedelay', 'carrier', 'acgen', 'to_file', 'from_file', 'script', 'nlss', 'simple_c', 'cpl_ac3_core', 'cpl_ac1_core', 'probe', 'scope', 'blackbox']));
 /** Bloco de sinal do FastSim que o motor deste módulo executa. */
 export const isEngineBlock = (type) => !!BLOCKS[type] && !ENGINE_DENY.has(type);
 
@@ -20,7 +20,7 @@ export const isEngineBlock = (type) => !!BLOCKS[type] && !ENGINE_DENY.has(type);
  * @param {{id:string,out:string}[]} sensors sensores: a rede `out` recebe o valor medido
  * @param {{id:string,inp:string}[]} actuators atuadores: a rede `inp` é o comando
  * @param {number} dt passo do motor (o da RMS)
- * @returns {{runner: {tick:(t:number,k:number,values:number[])=>number[]}|null, errors:string[]}}
+ * @returns {{runner: {tick:(t:number,k:number,values:number[])=>number[]}|null, errors:string[], vector?:string[]}} `vector`: atuadores cujo sinal não é um real escalar
  */
 export function createBlockRunner(blocks, sensors, actuators, dt) {
   const parts = [...blocks.map((b) => ({ id: b.id, type: b.type, params: b.params, ports: b.ports })),
@@ -30,6 +30,8 @@ export function createBlockRunner(blocks, sensors, actuators, dt) {
   if (!chk.ok) return { runner: null, errors: chk.errors };
   let plan;
   try { plan = compileModel(chk.flat, {}); } catch (e) { return { runner: null, errors: [String(e.message ?? e)] }; }
+  const wide = actuators.filter((a) => { const sg = plan.signals[plan.blocks.find((b) => b.id === '__a_' + a.id).inSig[0]]; return sg.width !== 1 || (sg.dtype ?? 'real') !== 'real'; }).map((a) => a.id);
+  if (wide.length) return { runner: null, errors: ['sinal do atuador não é um real escalar: ' + wide.join(', ')], vector: wide };
   const sigs = plan.signals.map((s) => new Float64Array(sigLength(s.width, s.dtype)));
   const c = { t: 0, k: 0, dt, prevDt: dt, variable: false, dry: false };
   const inst = [];

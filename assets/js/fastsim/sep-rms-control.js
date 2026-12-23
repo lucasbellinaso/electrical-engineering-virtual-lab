@@ -109,7 +109,8 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
     else if (!(dt > 0)) say('rms-control-engine', { reason: 'step' });
     else if (!failed()) {
       const made = createBlockRunner(engBlocks, sensorE.map((q) => ({ id: q.id, out: q.out })), actuatorE.map((q) => ({ id: q.id, inp: q.inp[0] })), dt);
-      if (!made.runner) say('rms-control-engine', { reason: made.errors.join('; ') });
+      if (made.vector?.length) for (const id of made.vector) say('rms-control-vector', { component: id });
+      else if (!made.runner) say('rms-control-engine', { reason: made.errors.join('; ') });
       else {
         const hold = { efd: {}, pm: {} }, ids = [...new Set([...sensorE, ...actuatorE].map((q) => q.machine))];
         const values = (meas) => sensorE.map((q) => { const v = machines.get(q.machine), m = meas[q.machine]; return q.kind === 'voltage' ? m.vt * v.Vphase : v.wm * (1 + m.speed); });
