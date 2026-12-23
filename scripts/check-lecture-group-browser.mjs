@@ -1,6 +1,6 @@
 // Selection of several objects and groups in EEVL Lecture: pointer, keyboard, menus, panel, file and touch.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchPage } from './lib/browser-page.mjs';
@@ -309,6 +309,44 @@ try {
   assert.equal(await selected(), `${table} seta-1`);
   assert.deepEqual(await ev('window.violations'), []);
   console.log('OK: grupo salvo e reaberto, sem violação da CSP.');
+
+  // An object already called "titulo", copied together with the title: the copy of the title has an id of its own.
+  await open();
+  await shape({ x: 57, y: 162, width: 100, height: 60 });
+  // A download of the same name gets a number: the new file is the one that was not there.
+  const had = new Set(await readdir(folder));
+  await click('#save-lesson');
+  let saved = '';
+  await page.wait(async () => {
+    const found = (await readdir(folder)).find(name => !had.has(name) && name.endsWith('.html'));
+    return (saved = found ? await readFile(join(folder, found), 'utf8') : '').includes('</html>');
+  }, 'Arquivo');
+  assert.ok(saved.includes('id="forma-1"'));
+  const named = join(folder, 'titulo.html');
+  await writeFile(named, saved.replaceAll('id="forma-1"', 'id="titulo"').replace(' hidden></h2>', '>Assunto</h2>'));
+  await open();
+  const input = await page.cdp('DOM.getDocument').then(({ root: top }) => page.cdp('DOM.querySelector', { nodeId: top.nodeId, selector: '#lesson-file' }));
+  await page.cdp('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [named] });
+  await page.wait(() => ev(`!!document.querySelector('${at('titulo')}')`), 'Aula com o objeto "titulo"');
+  const count = () => ev("document.querySelectorAll('#blocks .stage-object:not(.object-ghost, [data-placeholder], [data-object=\\\"@title\\\"])').length");
+  const own = await count();
+  await ev("document.querySelector('#workspace').focus()");
+  await press('a', CTRL);
+  await press('d', CTRL);
+  assert.equal(await count(), own * 2 + 1, 'Duplicar o título com o objeto "titulo"');
+  await undo();
+  await press('a', CTRL);
+  await press('c', CTRL, ['copy']);
+  await press('v', CTRL, ['paste']);
+  assert.equal(await count(), own * 2 + 1, 'Copiar e colar');
+  await undo();
+  await press('a', CTRL);
+  await press('x', CTRL, ['cut']);
+  await press('v', CTRL, ['paste']);
+  assert.equal(await count(), own + 1, 'Recortar e colar');
+  await undo(); await undo();
+  assert.equal(await count(), own);
+  console.log('OK: duplicar, copiar, recortar e colar o título junto com um objeto "titulo".');
 
   // Touch: the first touch chooses, the next drags, and the menu adds more objects.
   await board();

@@ -1297,7 +1297,8 @@ function copyOf() {
   const { x, y, ...rest } = canvas.layoutOf(TITLE);
   // Beside the title, and not exactly over it. With others, all of them are put beside.
   const step = objects.some(({ layout }) => layout) ? 0 : 16;
-  return [...objects, { id: 'titulo', content: lectureTextBox([{ tag: 'h3', attrs: {}, children: [slide.title] }]), layout: { ...rest, x: x + step, y: y + step } }];
+  // Its id is one of no object of the lesson, so that the copies of the two never share one.
+  return [...objects, { id: nextLectureId(lesson, 'titulo'), content: lectureTextBox([{ tag: 'h3', attrs: {}, children: [slide.title] }]), layout: { ...rest, x: x + step, y: y + step } }];
 }
 
 function addCopies(sources, after = null, foreign = false) {
