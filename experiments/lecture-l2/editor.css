@@ -123,6 +123,8 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .thumb { display: block; background: var(--lecture-background); border: 1px solid var(--line); border-radius: .2rem; }
 .slide-caption { display: block; margin-top: .32rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reorder { justify-content: flex-start; }
+.reorder { gap: .25rem; }
+.reorder button { flex: 1 1 0; min-width: 0; padding-inline: 0; }
 #slide-grid { width: min(52rem, calc(100% - 2rem)); max-height: 84vh; padding: 1.15rem; border: 1px solid #8ca6c2; border-radius: .7rem; color: #1e2c40; }
 #slide-grid::backdrop { background: #102a4988; }
 .grid-bar { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }

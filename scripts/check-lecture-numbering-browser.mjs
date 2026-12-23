@@ -154,6 +154,7 @@ try {
 
   // Without the target: ??, a notice, and the way back.
   await slide(2);
+  await ev('window.confirm = () => true');
   await click('#delete-slide');
   assert.match(await status(), /sem alvo/, 'A exclusão avisa');
   await page.sleep(50);
@@ -307,7 +308,7 @@ try {
 
   // Presentation: the references go to their target.
   await slide(4);
-  await press('F5');
+  await press('F5', 8);
   const inside = code => ev(`(d => ${code})(document.querySelector('#presentation iframe').contentDocument)`);
   const position = () => inside("d.querySelector('.lecture-position').textContent");
   await page.wait(() => ev("!!document.querySelector('#presentation iframe')?.contentDocument.querySelector('.lecture-bar')"), 'Apresentação');
