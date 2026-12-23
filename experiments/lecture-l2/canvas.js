@@ -4,6 +4,7 @@ import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../
 import { isLectureReference } from '../../assets/js/lecture/numbering.js';
 import { isLectureNote } from '../../assets/js/lecture/notes.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
+import { isLectureApp } from '../../assets/js/lecture/app.js';
 import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
@@ -16,7 +17,7 @@ import { clientToWorld, snap } from '../../assets/js/editor/view/geometry.js?v=1
 
 /** The title is not an object of the lesson, but on the stage it is selected, moved and resized as one. No id has this form. */
 export const TITLE = '@title';
-const OFFER_ICONS = { text: 'text', list: 'list-ul', equation: 'sigma', code: 'code', image: 'image' };
+const OFFER_ICONS = { text: 'text', list: 'list-ul', equation: 'sigma', code: 'code', image: 'image', app: 'app' };
 
 const stageStyle = new CSSStyleSheet();
 stageStyle.replaceSync(LECTURE_STAGE_RULES);
@@ -62,6 +63,10 @@ export function contentView(node, label, path = []) {
   }
   if (isLectureShape(node)) for (const [name, value] of Object.entries(node.attrs)) element.setAttribute(name, value);
   for (const name of ['data-role', ...LECTURE_STYLE_ATTRIBUTES]) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
+  if (isLectureApp(node)) {
+    element.dataset.app = node.attrs['data-app'];
+    element.dataset.hint = label('app-hint');
+  }
   if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];
   if (node.attrs['data-number']) element.dataset.number = node.attrs['data-number'];
   if (node.tag === 'th' && node.attrs.scope) element.scope = node.attrs.scope;

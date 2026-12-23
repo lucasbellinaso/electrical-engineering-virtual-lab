@@ -1,0 +1,41 @@
+# Controladores desenhados fora da região (dinâmica RMS)
+
+Blocos de controle desenhados **fora** da região RMS leem medidas das máquinas e as comandam. Em `assets/js/fastsim/sep-rms-control.js`
+eles viram **um controlador de sistema** do motor [RMS](SEP-RMS.md) (`type:'system'`), cujos estados entram no vetor integrado:
+rede, máquinas e controle são resolvidos **juntos**, tanto no Tustin implícito (Newton) quanto no ode45. Contexto: [SEP-RMS-CANVAS.md](SEP-RMS-CANVAS.md).
+
+## O que se desenha
+| Papel | Componente | Significado na RMS |
+|---|---|---|
+| Sensor de tensão | `voltmeter`, `p` na fase a da barra da máquina, `n` na terra | tensão de fase RMS da barra (V) |
+| Sensor de velocidade | `speed_sensor`, `p` no eixo (`shaft`) da máquina | velocidade mecânica (rad/s) |
+| Atuador de campo | `vcontrolled` (símbolo de pino) em `f`, `fn` da máquina | tensão de campo Vf = ganho × u (V) |
+| Atuador de eixo | `shaft_torque` no eixo | torque T = ganho × u (N·m), que acelera o eixo |
+| Blocos | `constant`, `step`, `gain`, `sum`, `saturation`, `integrator` (sem limites), `tf` (sem polo na origem) | os mesmos do FastSim, em tempo contínuo |
+
+Conversões (máquina `wfsm`): a fem E′ = ω·Maf·If/√2 com If = Vf/Rf em regime, e T′do = Lf/Rf, logo Efd = ω·Maf·Vf/(Rf·√2) (em pu da tensão de fase-base);
+a potência mecânica é Pm = T·ω/Sbase, com ω a velocidade mecânica instantânea.
+
+## Partida em regime
+Os estados são inicializados no regime: a saída de cada integrador é a que faz o atuador entregar o que o fluxo de potência exige (Vf₀ e T₀), as `tf`
+ficam no ganho CC e as entradas dos integradores têm de ser nulas (referência igual à medida). Se o desenho não permite isso, a simulação não
+roda e o diagnóstico traz os valores (`rms-control-init-command`: o que o atuador entrega e o que é exigido; `rms-control-reference`).
+Cada atuador precisa de um integrador, ou nenhum (então a constante do desenho tem de dar o valor exigido).
+
+Cada máquina aceita um só atuador de campo e um só de torque (`rms-control-two-actuators`): dois na mesma máquina dariam resultado dependente da ordem.
+Constantes e degraus são escalares finitos (`rms-control-vector` para vetores). O degrau é uma descontinuidade: o motor para no instante `t0` (dois lados
+na saída) e integra até a esquerda dele com o comando antigo, então o Tustin não antecipa o efeito do degrau.
+Com várias regiões RMS no modelo, cada região lê só os grupos de sinal cujos sensores e atuadores tocam as suas máquinas.
+
+## Recusas, com o motivo
+Fora da região só entram sensores, atuadores e os blocos acima. Qualquer outro componente é recusado: circuito elétrico (vai para dentro da
+região), PWM e formas de onda (não existem em fasores) e blocos sem modelo ainda (`rms-control-unsupported`, com o tipo). Também são recusados sensor
+fora de uma máquina da RMS, tensão de linha, integrador com limites, sinais vetoriais, laço algébrico sem integrador nem `tf`, polo na origem.
+O que a rede da região já recusa (por exemplo, elétrico ligado à região e fora dela, `flow-boundary`) segue como antes.
+
+## Verificação e limites
+`node --test tests/sep-rms-control.test.mjs`: AVR proporcional e com integrador, regulador de velocidade com atraso de turbina em `tf`, Tustin × ode45,
+partida sem transitório, recusas; `scripts/check-sep-rms-browser.mjs` desenha o AVR fora da região e roda no navegador com os dois métodos.
+Limites: sem os demais blocos do FastSim (para esses, uma etapa seguinte pode rodar o motor de blocos no passo da RMS, com acoplamento amostrado);
+sem PSS dedicado (um PSS é um filtro `tf` sobre a velocidade somado à referência do AVR, e já cabe nos blocos acima); sem limitadores com anti-windup;
+só a máquina `wfsm`.

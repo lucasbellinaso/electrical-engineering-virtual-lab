@@ -1,0 +1,37 @@
+# Dinâmica RMS de uma Região SEP desenhada (adaptador e interface)
+
+`assets/js/fastsim/sep-rms.js` (`solveRegionRms(comps, region, options)`) liga o desenho ao motor [RMS](SEP-RMS.md).
+A interface está na seção "No editor". O Worker responde à mensagem `rms` (`{model, params, regions, options}` →
+`{type:'rmsResult', results}`), como a mensagem `flow` faz com o [fluxo](SEP-FLOW-CANVAS.md). A análise `rms-dynamics`
+está em `AVAILABLE_ANALYSES`.
+
+## O que o adaptador faz
+1. Monta a rede da região (`regionFlowNetwork`, sequência positiva) e resolve o **fluxo de partida** (`solveRegionFlow`).
+2. Cada máquina síncrona de campo externo (`wfsm`) vira uma máquina RMS numa barra PV, com a potência e a tensão do fluxo.
+   Em pu do sistema: x = ωL′d/Zb com L′d = Ld − 1,5·Maf²/Lf (a mesma do curto-circuito); H = ½·J·(ω/p)²/Sbase;
+   D = B·(ω/p)²/Sbase; T′do = Lf/Rf. Só o J e o B da própria máquina entram; inércia desenhada no eixo ainda não.
+   Rs, saliência (Lq ≠ L′d) e saturação não entram no modelo dinâmico.
+3. Cargas de potência constante viram uma injeção PQ por barra (a RMS as converte em admitância no ponto de operação).
+   Carga ZIP, `law` e carga na barra da máquina são recusadas (`rms-load-model`, `rms-load-on-machine-bus`).
+4. Faltas `fault` com `control = time` e tipo `abc`/`abcg` são eventos: admitância 1/(Rf + jωLf) na barra de `t_on` a `t_off`
+   (`t_off` ≤ `t_on` = nunca limpa). Outro tipo, controle por sinal/vetor e duas faltas na mesma barra são recusados.
+5. Integra com `options.method`: `trapezoidal` (Tustin implícito, passo fixo `step`; **padrão**) ou `ode45` (`maxStep`, `relTol`, `absTol`).
+
+## Saída
+`{ok, diagnostics, method, time, sides, signals, stats}`. Em `signals`, alinhados a `time` (instantes de evento aparecem duas vezes,
+`sides` = `before`/`after`/`normal`): `<máquina>.delta` (rad), `.speed` (pu), `.f` (Hz), `.Pe` e `.Pm` (W), `.Vt` (V de linha),
+`.Efd`; `<barra>.V` (V de linha) e `.angle` (graus). Diagnósticos: `rms-method`, `rms-needs-positive`, `rms-machine-type`,
+`rms-parameter`, `rms-no-machine`, `rms-flow-failed`, `rms-failed`, além dos do fluxo.
+
+## Verificação e limites
+`node --test tests/sep-rms-region.test.mjs`: sem perturbação a RMS fica no ponto do fluxo; falta por tempo com eventos nos dois
+lados e concordância Tustin × ode45 apertado; recusas. Sem chaves de tempo (`tFlip`), controladores desenhados fora da região (AVR e regulador de
+velocidade por blocos de sinal) em `docs/SEP-RMS-CONTROL.md`, sem validação contra programa externo.
+
+## No editor (etapa B)
+A análise `rms-dynamics` (modo Fasorial RMS) está disponível. Propriedades da região: **Método de integração RMS**
+(`rms_method`: `trapezoidal` = Tustin implícito, padrão, ou `ode45`), **Passo** (`rms_step`, só no Tustin, padrão 5 ms) e **Duração**
+(`rms_t_stop`, padrão 5 s); entram em `region.rms` só quando diferem do padrão. **Simular** roda a RMS no Worker (mensagem `rms`) quando
+o circuito inteiro está em regiões RMS (terra, rótulos de rede e desenhos não contam) e mostra uma figura por grandeza: ângulo do rotor,
+frequência, potência (Pe e Pm) e tensão (`assets/js/fastsim/sep-rms-plots.js`). Fora das regiões só podem existir blocos de controle com sensores e atuadores ([SEP-RMS-CONTROL.md](SEP-RMS-CONTROL.md)); o restante é recusado com o motivo.
+Os campos de tempo do Transitório não são usados. Verificação no navegador: `scripts/check-sep-rms-browser.mjs`.

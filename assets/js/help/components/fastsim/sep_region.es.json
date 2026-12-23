@@ -29,6 +29,9 @@
       "flow_method": "Método del flujo de potencia: Newton-Raphson (cualquier red) o barrido radial (backward/forward sweep), solo para redes radiales y sin fuente PV. Los dos resuelven las mismas ecuaciones.",
       "flow_tolerance": "Tolerancia del barrido radial: mayor residuo por barra, en pu de la potencia base.",
       "flow_iterations": "Límite de iteraciones del barrido radial. Sin convergencia no se muestra ningún valor.",
+      "rms_method": "Método de integración de la dinámica RMS: Tustin implícito (paso fijo, también estable con control rápido) u ode45 (paso adaptativo).",
+      "rms_step": "Paso del método Tustin implícito, en segundos.",
+      "rms_t_stop": "Duración de la simulación RMS, en segundos.",
       "f_nom": {
         "text": "Frecuencia nominal de la región, en Hz. Dos regiones pueden ser de 50 y 60 Hz.",
         "example": "60"

@@ -11,10 +11,11 @@ const EDITING = '.inline-edit, .rich-layer, .rich-bar';
 export function createMenus({ workspace, slideList, sheet, rulers, label, actions }) {
   const item = (id, onSelect, options = {}) => ({ id, label: label(`menu-${id}`), onSelect, ...options });
 
-  function objectItems({ object, cell, text, reference, numbered, croppable, orders, automatic, full, empty, list }) {
+  function objectItems({ object, cell, text, app, reference, numbered, croppable, orders, automatic, full, empty, list }) {
     const table = object.content.tag === 'table' && cell;
     return [
       text && item('edit', actions.editText, { hint: 'Enter' }),
+      app && { id: 'change-app', label: label('app-change'), onSelect: actions.changeApp, hint: 'Enter' },
       reference && item('reference', actions.reference),
       numbered !== undefined && item('number-equation', actions.numberEquation, { checked: numbered }),
       item('cut', actions.cut, { hint: 'Ctrl+X' }),
@@ -59,7 +60,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
   const slideItems = ({ full, single, generated }) => [
     item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
     SEPARATOR,
-    ...['text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'shape', 'arrow'].map(kind => item(kind, () => actions.insert(kind))),
+    ...['text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'shape', 'arrow', 'app'].map(kind => item(kind, () => actions.insert(kind))),
     SEPARATOR,
     ...newItems(),
     slideCopy(generated),

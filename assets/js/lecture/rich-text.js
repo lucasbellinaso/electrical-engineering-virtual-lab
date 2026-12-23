@@ -442,14 +442,20 @@ export function closeTypedLiteral(state) {
   const { units } = state.lines[line];
   let from = offset;
   while (from > 0 && !units[from - 1].node && !units[from - 1].raw) from--;
-  const text = units.slice(from, offset).map(unit => unit.text).join('');
-  for (let at = 0; at < text.length; at++) {
-    // Nor does a dollar that was typed as \$.
-    if (!/[$`]/.test(text[at]) || units[from + at].literal || /[\p{L}\p{N}$`\\]/u.test(text[at - 1] ?? '')) continue;
-    const found = lectureLiteral(text, at);
+  const typed = units.slice(from, offset);
+  const plain = typed.map(unit => unit.text).join('');
+  // A dollar that was typed as \$ is still \$ for an equation: it neither opens nor closes one, and its LaTeX keeps it.
+  const escaped = typed.map(unit => unit.literal && unit.text === '$' ? '\\$' : unit.text);
+  const math = escaped.join('');
+  let inMath = 0;
+  for (let at = 0, index = 0; index < typed.length; at += typed[index].text.length, inMath += escaped[index].length, index++) {
+    const code = plain[at] === '`';
+    if (!/[$`]/.test(typed[index].text) || typed[index].literal || /[\p{L}\p{N}$`\\]/u.test(plain[at - 1] ?? '')) continue;
+    const text = code ? plain : math;
+    const found = lectureLiteral(text, code ? at : inMath);
     if (found?.end !== text.length) continue;
-    const start = { line, offset: from + at };
-    return insertRichUnits({ ...state, start }, [{ node: found.node, marks: units[from + at].marks }]);
+    const start = { line, offset: from + index };
+    return insertRichUnits({ ...state, start }, [{ node: found.node, marks: typed[index].marks }]);
   }
   return null;
 }

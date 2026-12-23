@@ -43,6 +43,13 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content :is(caption, figcaption) { color: var(--lecture-muted); }
 .object-content img { display: block; max-width: 100%; height: auto; max-height: 440px; }
 .stage-object[data-positioned] > .object-content > img { width: 100%; height: 100%; max-height: none; object-fit: contain; }
+.object-content [data-app] { position: relative; box-sizing: border-box; height: 380px; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 16px; text-align: center; background: var(--lecture-surface); border: 1px solid var(--lecture-line); border-radius: 6px; overflow: hidden; }
+.stage-object[data-positioned] > .object-content > [data-app] { height: 100%; }
+.object-content [data-app] > :is(a, [data-link]) { font-size: 1.15em; font-weight: 600; }
+.object-content .app-status { color: var(--lecture-muted); font-size: .85em; }
+.object-content .app-status button { font: inherit; padding: 4px 12px; border: 1px solid var(--lecture-accent); border-radius: 6px; color: var(--lecture-accent); background: var(--lecture-background); cursor: pointer; }
+.object-content .app-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+.object-content [data-app]:not([data-app-state="open"]) > .app-frame { visibility: hidden; }
 .crop-frame { display: block; position: relative; overflow: hidden; aspect-ratio: var(--crop-ratio, 1); width: min(100%, var(--crop-width, 100%), calc(440px * var(--crop-ratio, 1))); }
 .crop-frame > img { position: absolute; display: block; max-width: none !important; max-height: none !important; }
 .stage-object[data-positioned] > .object-content:has(> .crop-frame) { container-type: size; display: grid; place-items: center; overflow: hidden; }

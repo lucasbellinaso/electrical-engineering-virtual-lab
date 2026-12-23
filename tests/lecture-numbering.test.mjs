@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { LectureFormatError, serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
 import { nextLectureId } from '../assets/js/lecture/editor-state.js';
 import { lectureIds, lectureNumbers, lectureReference, lectureSlideNumber } from '../assets/js/lecture/numbering.js';
+import { isLecturePlaceholder } from '../assets/js/lecture/layouts.js';
 import {
   addLectureSection, isReferencesSlide, moveLectureSection, removeLectureSlide, repairLectureEquations, setLectureNumbering, syncLectureReferences,
 } from '../assets/js/lecture/numbering-edit.js';
@@ -232,4 +233,24 @@ test('Referências: slides gerados, paginados e retirados', () => {
   children.splice(-5);
   syncLectureReferences(model);
   assert.equal(model.slides.length, 3);
+});
+
+test('uma referência sozinha é conteúdo da área, e a citação só na nota não numera', () => {
+  const box = (...children) => ({ tag: 'div', attrs: { 'data-role': 'text' }, children: [{ tag: 'p', attrs: {}, children }] });
+  for (const target of ['eq-1', 'sumiu']) {
+    assert.equal(isLecturePlaceholder({ area: 'content', content: box(lectureReference(target)) }), false);
+  }
+  const source = (id, title) => ({ id, title });
+  const note = (...children) => ({ tag: 'aside', attrs: { 'data-role': 'speaker-note' }, children: [{ tag: 'p', attrs: {}, children }] });
+  const numbers = lectureNumbers({
+    sources: [source('nota', 'Só na nota'), source('duas', 'Nas duas')],
+    slides: [{ id: 'um', title: 'Um', objects: [
+      { id: 'n', content: note(lectureReference('nota'), lectureReference('duas')) },
+      { id: 't', content: box(lectureReference('duas')) },
+    ] }],
+  });
+  assert.deepEqual(numbers.cited.map(({ id }) => id), ['duas']);
+  assert.equal(numbers.targets.get('duas').text, '[1]');
+  assert.equal(numbers.targets.get('nota').text, '[ ]');
+  assert.deepEqual(numbers.broken, []);
 });
