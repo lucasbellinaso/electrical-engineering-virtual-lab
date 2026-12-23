@@ -3766,6 +3766,8 @@
         "experiments/fast-sim/examples/nlss-van-der-pol/index.html",
         "experiments/fast-sim/examples/pendulum-observer.evlm",
         "experiments/fast-sim/examples/pendulum-observer/index.html",
+        "experiments/fast-sim/examples/pv-boost-mrac.evlm",
+        "experiments/fast-sim/examples/pv-boost-mrac/index.html",
         "experiments/fast-sim/examples/pv-generator.evlm",
         "experiments/fast-sim/examples/pv-generator/index.html",
         "experiments/fast-sim/examples/rectifier-12-pulse-scr.json",

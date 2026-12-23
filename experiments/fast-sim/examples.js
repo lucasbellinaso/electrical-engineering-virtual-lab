@@ -13,6 +13,7 @@ export const EXAMPLES = Object.freeze([
   {id: 'nlss-dc-motor-coulomb', path: 'examples/nlss-dc-motor-coulomb.evlm', format: 'text'},
   {id: 'rl-pi', path: 'examples/rl-pi.evlm', format: 'text'},   // .evlm model (docs/FAST-SIM-TEXT.md), read client-side
   {id: 'pv-generator', path: 'examples/pv-generator.evlm', format: 'text'},   // photovoltaic generator with irradiance and temperature inputs (De Soto model of the photovoltaic app) under a step in irradiance
+  {id: 'pv-boost-mrac', path: 'examples/pv-boost-mrac.evlm', format: 'text'},   // companion of a published paper: PV boost with adaptive (MRAC) and PI voltage control, controller in C, citation on the canvas
   {id: 'synchronous-generators', path: 'examples/synchronous-generators.evlm', format: 'text'},   // three wound-field synchronous machines in parallel: torque sources as prime movers, governor, AVR, AGC and central voltage control; unbalanced load and induction motor
 ]);
 export const EXAMPLE_MAX_BYTES = 4 * 1024 * 1024;

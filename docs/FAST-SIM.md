@@ -1043,6 +1043,29 @@ fases; T = torque eletromagnético médio; P = soma da perda média dos 6 IGBTs)
 `experiments/fast-sim/examples/buck-submodel.json` (gerado por `scripts/build-fastsim-examples.mjs`, verificado por `tests/fastsim-submodel.test.mjs`): fonte de
 
 
+**Exemplo `pv-boost-mrac.evlm` (modelo que acompanha um artigo).** Dois conversores boost fotovoltaicos iguais, com 2 µF na entrada, um com o controle adaptativo (MRAC) do artigo e outro com um PI de
+ganhos fixos: A. C. Lima, C. Schardong, L. V. Bellinaso, R. V. Tambara e L. Michels, *IEEE Open Journal of Industry Applications*, vol. 7, pp. 547-562, 2026, [10.1109/OJIA.2026.3687471](https://doi.org/10.1109/OJIA.2026.3687471)
+(CC BY 4.0). O título, os autores, a citação e o resumo estão no Canvas, e a citação vai no botão **Citar** (`references`). O circuito é desenhado; o controlador é um bloco Simple C dentro do submodelo `dsp`, com a malha de
+corrente a 40 kHz e a de tensão a 10 kHz no mesmo código. O parâmetro `test` escolhe um dos oito ensaios da Tabela 5.
+
+Do artigo: Tabelas 2, 4 e 6 e equações (11) a (17). **Não estão no artigo e foram escolhidos aqui:** ganhos do PI de tensão (critério do artigo: cruzamento em 400 Hz a 1000 W/m²), amplitude, frequência e tempo da perturbação,
+ganhos adaptativos iniciais, tempo da variação de irradiância e a pausa da adaptação com a referência de corrente saturada. As equações (14) e (15) usam aqui o sinal negativo do ganho da planta dentro de γ, como o apêndice do artigo prevê.
+
+| MRAC | Artigo, simulação (Tabela 5) | Esta simulação |
+|---|---|---|
+| 50 → 1000 W/m² | 6,55 ms; 24 % | 6,9 ms; 26 % |
+| 1000 → 50 W/m² | 7 ms; −29,8 % | 10,3 ms; −60 % |
+| 500 → 1000 W/m² | 5,4 ms; 5,97 % | 5,3 ms; 9 % |
+| 1000 → 500 W/m² | 6,7 ms; −22,33 % | 5,3 ms; −24 % |
+| 67 → 87 V | 6,9 ms; 0 % | 6,8 ms; 0 % |
+| 87 → 67 V | 7 ms; 0 % | 6,0 ms; 1,3 % |
+| 67 → 73,5 V | 7 ms; 0 % | 3,4 ms; 0 % |
+| 73,5 → 67 V | 6,5 ms; 0 % | 2,5 ms; 1,3 % |
+
+Tempo de acomodação em 5 % (o artigo não informa a faixa) e maior desvio, sobre a média de quatro períodos de chaveamento. A 50 W/m² o PI oscila sem parar e o MRAC não, como na Fig. 7 do artigo. A maior diferença é o afundamento
+em 1000 → 50 W/m², que depende da variação de irradiância e de valores não informados. O PI deste modelo é mais rápido que o do artigo nos outros ensaios, porque os ganhos não são os mesmos: a comparação entre os dois controladores **não reproduz
+os números do PI da Tabela 5**. Testes: `tests/fastsim-example-pv-boost.test.mjs`, com limites largos; eles conferem esta simulação e não validam o artigo.
+
 **Exemplo `synchronous-generators.evlm` (três geradores síncronos em paralelo; categoria "Cargas e Geradores").** Três máquinas `wfsm` de 15 kVA, 220 V de linha, 60 Hz, `p = 2`
 (`Ld = Lq = 8,56 mH` = 1 pu, `Rs = 0,1 Ω`, `Maf = 95,3 mH`, `Rf = 4 Ω`, `Lf = 3 H`, `J = 2,5 kg·m²`, H = 3 s) no barramento, cada uma no submodelo `gen_unit`. **Máquina primária: fonte de torque**
 (`shaft_torque`) alimentada pela saída de uma turbina de primeira ordem (`Tt = 0,4 s`, limite 0–1,1 pu) somada a um **distúrbio de torque** em degrau (unidade 2: −20 N·m em 14 s; unidade 3: +15 N·m em 18 s).
