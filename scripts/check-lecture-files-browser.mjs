@@ -29,7 +29,7 @@ try {
     await settle();
   };
   const press = async (key, modifiers = 0) => {
-    const code = { Escape: 27, Enter: 13, ArrowRight: 39, ArrowLeft: 37, ArrowDown: 40, z: 90 }[key];
+    const code = { Escape: 27, Enter: 13, ArrowRight: 39, ArrowLeft: 37, ArrowDown: 40, Delete: 46, z: 90 }[key];
     const text = key === 'Enter' ? '\r' : undefined;
     for (const type of [text ? 'keyDown' : 'rawKeyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key, code: key.length === 1 ? 'KeyZ' : key, windowsVirtualKeyCode: code, modifiers, ...(text && type === 'keyDown' ? { text } : {}) });
     await settle();
@@ -200,6 +200,20 @@ try {
   await drag(file('dados.csv'), place.x, place.y);
   await page.wait(() => ev("!!document.querySelector('#blocks table')"), 'Tabela na área');
   assert.equal(await ev("document.querySelector('#blocks [data-object]:has(table)').dataset.object"), area, 'A área livre recebe o arquivo');
+
+  // The column of the slides keeps its own commands after the tabs change.
+  await click('#tab-slides');
+  const slides = () => ev("document.querySelectorAll('#slide-list li').length");
+  const count = await slides();
+  await click('#add-after');
+  assert.equal(await slides(), count + 1, 'O botão + insere um slide');
+  await ev("document.querySelector('#slide-list [aria-current]').focus()");
+  await press('Delete');
+  assert.equal(await slides(), count, 'Delete exclui o slide da coluna');
+  await click('#tab-files');
+  await ev(`document.querySelector(${JSON.stringify(file('dados.csv'))}).focus()`);
+  await press('Delete');
+  assert.deepEqual([await slides(), await ev(`!!document.querySelector(${JSON.stringify(file('dados.csv'))})`)], [count, true], 'Delete em um arquivo não exclui slide nem arquivo');
 
   for (const [language, tab] of [['en', 'Files'], ['es', 'Archivos']]) {
     await ev(`(() => { const x = document.querySelector('#language'); x.value = '${language}'; x.dispatchEvent(new Event('change', { bubbles: true })); })()`);
