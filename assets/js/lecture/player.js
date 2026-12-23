@@ -207,11 +207,21 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const container = id => document.getElementById(id);
   const viewsOf = index => Object.keys(views).filter(id => slides[index].contains(container(id)));
 
+  /** A table has the height of its rows, which is only known on the page: the slide grows with it. */
+  function makeRoom({ sheet }) {
+    const blocks = sheet.querySelector('.blocks');
+    const ends = [...blocks.querySelectorAll('.stage-object[data-positioned] > .object-content > table')].map(({ parentNode: { parentNode: object } }) =>
+      extent({ y: object.offsetTop, width: object.offsetWidth, height: object.offsetHeight, rotation: parseFloat(object.style.rotate) || 0 }));
+    const bottom = Math.max(0, ...ends);
+    if (bottom > parseFloat(blocks.style.minHeight)) blocks.style.setProperty('min-height', `${bottom}px`);
+  }
+
   function fit() {
     const { section, frame, sheet, fixed } = stages[active];
     // Shapes point at places of the slide, and a rotated object needs its box: on a narrow screen it keeps its layout, and can be zoomed.
     const flow = window.innerWidth < NARROW && !fixed;
     root.toggleAttribute('data-lecture-flow', flow);
+    if (!flow) makeRoom(stages[active]);
     const place = value => {
       sheet.style.setProperty('transform', `scale(${value})`);
       frame.style.setProperty('width', `${WIDTH * value}px`);
@@ -376,9 +386,11 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     // One page per slide, down to half size. The measure needs all slides in the 960 px layout.
     const flow = root.hasAttribute('data-lecture-flow');
     root.removeAttribute('data-lecture-flow');
-    for (const { section, sheet } of stages) {
+    for (const stage of stages) {
+      const { section, sheet } = stage;
       const { hidden } = section;
       section.hidden = false;
+      makeRoom(stage);
       sheet.style.setProperty('--lecture-print', String(Math.max(.5, Math.min(1, (HEIGHT - 1) / sheet.offsetHeight))));
       section.hidden = hidden;
     }

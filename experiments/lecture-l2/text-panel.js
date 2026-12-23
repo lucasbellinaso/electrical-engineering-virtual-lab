@@ -83,7 +83,7 @@ export function createTextPanel({ label, cells, math, edit, editSources, endGrou
     });
   }
 
-  return { styleTools, bindMarks, panel: (panel, object, cellPath, find, alignment) => {
+  return { styleTools, bindMarks, panel: (panel, object, cellPath, find, alignment, several = false) => {
     const { content, generated } = object;
     const isTable = content.tag === 'table';
     const path = cellPath ?? [];
@@ -128,7 +128,8 @@ export function createTextPanel({ label, cells, math, edit, editSources, endGrou
       panel.append(makeElement('p', 'hint', label('generated-hint')), button);
       return;
     }
-    if (isTable && cellPath === null) return;
+    // Several cells have a format in common, and not a text.
+    if (isTable && (cellPath === null || several)) return;
     if (isLectureTextBox(content) && richLinesOf(content)) {
       // The type of all the lines. The buttons below change some of them.
       const field = makeElement('label');
