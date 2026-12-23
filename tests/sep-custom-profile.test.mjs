@@ -128,4 +128,7 @@ test('ligações: submodelo irmão chamado probe, curto entre duas fases e bloco
   const loop = {netlist: {components: [p('X', 'sub.laco', {}, {a: 'a', b: 'b', c: 'c'}), ...ports]}, external: {ports: [], symbol: {}}, sep};
   const r = checkSepProfile(loop, {laco: loop});
   assert.equal(r.ok, false, 'laço: não aprova');
+  // tipos aceitos e ligações do bloco que não se achatam: a recusa vem da prova (flatten-failed), não da checagem de tipos
+  const broken = {diagram: {components: [{id: 'R1', type: 'resistor3ph', params: {}}], wires: 'inválido'}, external: {ports: [], symbol: {}}, sep};
+  assert.deepEqual(checkSepProfile(broken, {}).issues.map((i) => i.reason), ['flatten-failed'], 'diagrama inválido com tipos aceitos');
 });

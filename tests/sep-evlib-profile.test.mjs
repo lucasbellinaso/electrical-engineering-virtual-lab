@@ -28,7 +28,11 @@ test('sem declaração o bloco não ganha linha de perfil, e uma versão com out
   const first = placeComponent({}, a), second = placeComponent(first.submodels, b);
   assert.notEqual(second.key, first.key, 'a mesma peça com outro perfil convive com a anterior');
 });
-test('o texto do circuito com o perfil de um submodelo imprime e relê o mesmo perfil', () => {
+test('o texto do circuito com o perfil de um submodelo imprime e relê o mesmo perfil', async () => {
+  const {evlmView} = await import('../assets/js/evlm/fastsim-view.js');
   const {text} = printEvlmModel(mk(SEP));
   assert.match(text, /sep_profile\(/);
+  const v = evlmView(text);
+  assert.deepEqual(v.model.submodels.cel.sep, SEP, 'o texto impresso, compilado de novo, devolve o mesmo perfil');
+  assert.equal(evlmView(printEvlmModel(mk(null)).text).model.submodels.cel.sep, undefined, 'sem declaração continua sem perfil');
 });
