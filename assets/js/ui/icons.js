@@ -18,6 +18,8 @@ export const ICON_PATHS = {
   ungroup: 'M3 3h5M3 3v5M21 3h-5M21 3v5M3 21h5M3 21v-5M21 21h-5M21 21v-5M6 7h5v5H6zM13 12h5v5h-5z',
   'layer-front': 'M4 9 12 4l8 5-8 5zM4 14l8 5 8-5M12 12V2m-3 3 3-3 3 3',
   'layer-back': 'M4 9 12 4l8 5-8 5zM4 14l8 5 8-5M12 14v8m-3-3 3 3 3-3',
+  'layer-forward': 'M4 16l8-4 8 4-8 4zM12 11V3m-3 3 3-3 3 3',
+  'layer-backward': 'M4 8l8-4 8 4-8 4zM12 13v8m-3-3 3 3 3-3',
   bold: 'M7 3h6a4 4 0 0 1 0 8H7zM7 11h7a5 5 0 0 1 0 10H7z',
   italic: 'M11 3h8M5 21h8M15 3 9 21',
   underline: 'M6 3v8a6 6 0 0 0 12 0V3M4 21h16',

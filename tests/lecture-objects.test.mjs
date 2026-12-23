@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { validateLecture } from '../assets/js/lecture/document.js';
-import { addLectureCopy, arrangeLectureObjects, centerLectureLayout, duplicateLectureSlide } from '../assets/js/lecture/objects.js';
+import { addLectureCopies, arrangeLectureObjects, centerLectureLayout, duplicateLectureSlide } from '../assets/js/lecture/objects.js';
 import { canEditLectureTable, editLectureTable } from '../assets/js/lecture/table.js';
 
+const addLectureCopy = (lesson, slide, source, ...rest) => addLectureCopies(lesson, slide, [source], ...rest)[0];
 const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
 const text = (...children) => node('div', [node('p', children)], { 'data-role': 'text' });
 const box = (x, y, layer = 0) => ({ x, y, width: 100, height: 50, layer });

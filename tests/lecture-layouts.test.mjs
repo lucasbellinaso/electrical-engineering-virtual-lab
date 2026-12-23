@@ -4,13 +4,14 @@ import test from 'node:test';
 import { serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
 import { createLectureEditor } from '../assets/js/lecture/editor-state.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUT_ORIGIN, LECTURE_LAYOUTS } from '../assets/js/lecture/layouts.js';
-import { addLectureCopy, duplicateLectureSlide } from '../assets/js/lecture/objects.js';
+import { addLectureCopies, duplicateLectureSlide } from '../assets/js/lecture/objects.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
 import {
   addLectureSlide, applyLectureLayout, lectureAreaLayout, newLecture, placeLectureTitle, removeLectureTitle, setLectureTitle,
 } from '../assets/js/lecture/slide-layout.js';
 import { LECTURE_THEME_FIELDS } from '../assets/js/lecture/theme.js';
 
+const addLectureCopy = (lesson, slide, source, ...rest) => addLectureCopies(lesson, slide, [source], ...rest)[0];
 const NAMES = Object.keys(LECTURE_LAYOUTS);
 const block = (tag, ...children) => ({ tag: 'div', attrs: { 'data-role': 'text' }, children: [{ tag, attrs: {}, children }] });
 const p = (...children) => block('p', ...children);

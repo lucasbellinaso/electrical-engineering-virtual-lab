@@ -123,6 +123,7 @@ class Compiler {
       ...(typeof p.group === 'string' && p.group ? { group: p.group } : {}), ...(typeof p.when === 'string' && p.when ? { when: p.when } : {}), ...(p.structural ? { structural: true } : {}), ...(p.open ? { open: true } : {}) }]));
     out.states = { ...m.states };
     if (m.scenarios) out.scenarios = structuredClone(m.scenarios);
+    if (m.tables) out.files = { ...m.tables };
     // checks are read after the run (evlm/checks.js); an argument written as an expression goes as its text, evaluated in the run's workspace
     // `at`: a net a check or a probe reads, as a pin on it (a drawn model has no net names; for a check the runner records that pin with a hidden probe)
     const pinOfNet = (name) => {
@@ -189,6 +190,7 @@ class Compiler {
     }
     // disabled=true: in the model, to be drawn and written, and out of the circuit that runs (toNetlist `live`)
     { const off = new Set(m.components.filter((c) => c.disabled).map((c) => idOfName.get(c.name))); for (const c of comps) if (off.has(c.id)) c.disabled = true; }
+    { const of = new Map(m.components.filter((c) => c.group).map((c) => [idOfName.get(c.name), c.group])); for (const c of comps) if (of.has(c.id)) c.group = of.get(c.id); }
     const portKinds = {};
     for (const p of m.ports) {
       let kind = PORT_KIND[p.kind];
@@ -307,7 +309,7 @@ function meaning(ir) {
       constants: mapValues(m.constants, (e) => dropAt(e, [])),
       ...(m.checks ? { checks: m.checks.map((x) => dropAt(x, [])) } : {}),
       ports: (m.ports ?? []).map((x) => dropAt(x, ['line'])),
-      components: (m.components ?? []).map((c) => dropAt(c, ['line'])),
+      components: (m.components ?? []).map((c) => { const { group, ...x } = dropAt(c, ['line']); void group; return x; }),
     };
   };
   const models = mapValues(ir.models, of), instances = ir.instances && { ...ir.instances, versions: mapValues(ir.instances.versions, (v) => ({ ...v, model: of(v.model) })) };

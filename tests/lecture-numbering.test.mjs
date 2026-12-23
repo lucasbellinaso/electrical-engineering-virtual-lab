@@ -7,11 +7,12 @@ import { isLecturePlaceholder } from '../assets/js/lecture/layouts.js';
 import {
   addLectureSection, isReferencesSlide, moveLectureSection, removeLectureSlide, repairLectureEquations, setLectureNumbering, syncLectureReferences,
 } from '../assets/js/lecture/numbering-edit.js';
-import { addLectureCopy, adoptLectureContent, duplicateLectureSlide } from '../assets/js/lecture/objects.js';
+import { addLectureCopies, adoptLectureContent, duplicateLectureSlide } from '../assets/js/lecture/objects.js';
 import { appendLectureReference, insertRichLines, insertRichReference, richLinesOf, richPlainText, setRichMath } from '../assets/js/lecture/rich-text.js';
 import { lectureSourceLink, lectureSourcesFromBibtex, lectureSourceText } from '../assets/js/lecture/sources.js';
 import { boxToMarkdown, linesToMarkdown, markdownToLines, setBoxMarkdown } from '../assets/js/lecture/text-box.js';
 
+const addLectureCopy = (lesson, slide, source, ...rest) => addLectureCopies(lesson, slide, [source], ...rest)[0];
 const node = (tag, children, attrs = {}) => ({ tag, attrs, children });
 const equation = (latex, id, shown = true) => node('code', [latex], { 'data-math': 'display', ...(id ? { id } : {}), ...(id && shown ? { 'data-number': '' } : {}) });
 const box = (...children) => node('div', [node('p', children)], { 'data-role': 'text' });

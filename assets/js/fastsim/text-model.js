@@ -1215,6 +1215,7 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
       }
     }
     if (pc && (dc.disabled === true) !== (pc.disabled === true)) { if (pc.disabled) dc.disabled = true; else delete dc.disabled; changed++; }
+    if (pc && (dc.group ?? '') !== (pc.group ?? '')) { if (pc.group) dc.group = pc.group; else delete dc.group; changed++; }
     const L = parsedModel.layout?.[dc.id];
     if (L) {
       if (dc.position.x !== L.x || dc.position.y !== L.y) { dc.position = { x: L.x, y: L.y }; changed++; }

@@ -4,6 +4,7 @@ import { isLectureApp, lectureAppProblem } from './app.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
 import { lectureFileProblem } from './files.js';
 import { LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
+import { lectureGroupProblem } from './group.js';
 import { LECTURE_GUIDE_AXES, lectureGuidesProblem, writeLectureGuide } from './guides.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
@@ -287,7 +288,7 @@ export function validateLecture(document) {
     requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
     for (const [at, object] of slide.objects.entries()) {
       const objectPath = `${path}.objects[${at}]`;
-      shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column', 'generated', 'file']);
+      shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column', 'generated', 'group', 'file']);
       addId(ids, object.id, `${objectPath}.id`);
       validateNode(object.content, BLOCKS, objectPath, { references, ids });
       requireValue(!Object.hasOwn(object, 'generated') || (object.generated === true && isPlainTextBox(object.content)), 'invalid-model', objectPath,
@@ -299,6 +300,8 @@ export function validateLecture(document) {
       if (Object.hasOwn(object, 'layout')) validateLayout(object.layout, `${objectPath}.layout`);
       requireValue(!object.layout?.rotation || !isLectureLine(object.content.attrs['data-shape']), 'invalid-layout', objectPath,
         'Uma linha ou seta não tem rotação: mude as suas pontas.');
+      const problem = Object.hasOwn(object, 'group') ? lectureGroupProblem(object) : null;
+      if (problem) throw new LectureFormatError('invalid-group', `${objectPath}.group`, problem);
     }
   }
   for (const { id, path } of references) requireValue(ids.has(id), 'broken-reference', path, `Referência não encontrada: #${id}.`);
@@ -325,6 +328,7 @@ function serializeNode(node, object, depth) {
   if (object?.area) extra['data-area'] = object.area;
   if (object?.file) Object.assign(extra, { 'data-file': object.file.path, 'data-file-from': object.file.from, 'data-file-hash': object.file.hash });
   if (object?.generated) extra['data-generated'] = 'references';
+  if (object?.group) extra['data-group'] = object.group;
   if (object?.column !== undefined) extra['data-column'] = String(object.column);
   const attributes = Object.entries(object ? { id: object.id, ...attrs, ...extra } : attrs)
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);

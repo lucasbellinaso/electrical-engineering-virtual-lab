@@ -9,6 +9,7 @@
  * and expressions stay as written.
  * @module evlm/fastsim-print
  */
+import { tableText } from '../fastsim/signal-file.js?v=1.1.183';
 import { parseEvlm } from './parser.js';
 import { formatEvlm, formatExpr } from './format.js';
 import { MODEL_LINES } from './language.js';
@@ -98,12 +99,15 @@ function readableNetlist(model, subs) {
   return nl.components.map((c) => ({ ...c, ports: Object.fromEntries(Object.entries(c.ports).map(([p, n]) => [p, nameOf(n)])) }));
 }
 /** Value of one component parameter as .evlm. */
+/** `file` of a from_file: a parameter that holds the name goes without quotes, as any other parameter; a file name has a point. */
+export const fileText = (value) => (IDENT.test(String(value)) && !RESERVED.has(String(value)) ? String(value) : quote(value));
 function paramText(type, name, value) {
   const spec = FASTSIM_MODEL_TYPES[type]?.params?.[name];
   if (name === 'Ts' && String(value).trim() === '-1') return 'inherit';   // the engine's -1 is the language's inherit
   if (typeof value === 'boolean') return String(value);
   if (spec?.type === 'enum') return IDENT.test(String(value)) && !RESERVED.has(String(value)) ? String(value) : quote(value);
   if (spec?.type === 'integer' || spec?.type === 'number') return literalText(value);
+  if (type === 'from_file' && name === 'file') return fileText(value);
   if (STRING_PARAMS.has(name)) return (name === 'fn' || name === 'to') && IDENT.test(String(value)) && !RESERVED.has(String(value)) ? String(value) : quote(value);
   return literalText(value);
 }
@@ -128,6 +132,7 @@ export function instanceLine(c, id, subs, fences) {
       args.push(`${k}=${literalText(v)}`);
     }
     if (c.disabled) args.push('disabled=true');
+    if (c.group && !Object.hasOwn(declared, 'group')) args.push(`group=${quote(c.group)}`);
     return `${id} = ${key}(${args.join(', ')})`;
   }
   const dflt = defaultsOf(c.type);
@@ -139,6 +144,7 @@ export function instanceLine(c, id, subs, fences) {
     args.push(`${name}=${paramText(c.type, k, v)}`);
   }
   if (c.disabled) args.push('disabled=true');
+  if (c.group) args.push(`group=${quote(c.group)}`);
   return `${id} = ${c.type}(${args.join(', ')})`;
 }
 /** A drawing or note of the diagram as one .evlm line. */
@@ -202,7 +208,7 @@ const fence = (f, pad) => {
 };
 
 /** One scenario: `scenario(label='Sombra', values={G: 50, ctrl: 'pi'}, tStop=0.2)`. */
-export const scenarioCall = (s) => `scenario(label=${quote(String(s.label ?? s.name).replace(/\s*\n\s*/g, ' '))}, values={${Object.entries(s.values ?? {}).map(([k, v]) => `${k}: ${literalText(v)}`).join(', ')}}${s.tStop !== undefined ? `, tStop=${num(s.tStop)}` : ''}${s.save ? ', save=true' : ''})`;
+export const scenarioCall = (s) => `scenario(label=${quote(String(s.label ?? s.name).replace(/\s*\n\s*/g, ' '))}, values={${Object.entries(s.values ?? {}).map(([k, v]) => `${k}: ${literalText(v)}`).join(', ')}}${s.tStop !== undefined ? `, tStop=${num(s.tStop)}` : ''}${s.disabled?.length ? `, disabled=[${s.disabled.map(quote).join(', ')}]` : ''}${s.save ? ', save=true' : ''})`;
 /** `eevl(version='1.0.0', date='2026-12-23')`, or '' when nothing was recorded. */
 export const testedCall = (t) => { const args = MODEL_LINES.tested.eevl.kw.filter((k) => typeof t?.[k] === 'string' && t[k]).map((k) => `${k}=${quote(t[k].replace(/\s*\n\s*/g, ' '))}`); return args.length ? `eevl(${args.join(', ')})` : ''; };
 const PROVENANCE_KEYS = MODEL_LINES.provenance.source.kw;
@@ -335,6 +341,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
     L.push(`${I(1)}end`);
   }
   for (const w of ['init', 'functions', 'post']) { const t = String(model.scripts?.[w] ?? ''); if (t.trim()) fences.push({ lang: 'evls', target: w, text: t }); }
+  if (isRoot) for (const [name, data] of Object.entries(model.files ?? {})) fences.push({ lang: 'csv', target: `file=${name}`, text: tableText(data) });
   for (const f of fences) { L.push(''); L.push(...fence(f, I(1))); }
   for (const [k, s] of Object.entries(isRoot ? subs : own)) { L.push(''); L.push(...modelLines(s, { key: k, isRoot: false, subs, notes, depth: depth + 1 })); }
   L.push(`${pad}end`);

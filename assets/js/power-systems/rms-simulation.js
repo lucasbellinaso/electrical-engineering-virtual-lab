@@ -79,14 +79,20 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   // Controllers may declare `breaks`: instants where their output jumps (a step block). They are integration breaks without a network change,
   // so the jump is not anticipated by the implicit rule or by the last stage of ode45 (the derivative at the end of the interval is the left limit).
   const breaks=controllers.flatMap(k=>Array.isArray(k?.breaks)?k.breaks:[]).filter(q=>Number.isFinite(q)&&q>0&&q<=tStop).map(time=>({type:'mark',time}));
-  const eventList=[...events,...breaks].map((e,k)=>{
+  // Sampled controllers (`dt` and `tick`): a tick at every multiple of dt, applied after the network events of the same instant. Silent: no extra samples.
+  const ticks=controllers.flatMap(k=>k?.type==='system'&&k.dt>0?Array.from({length:Math.floor(tStop/k.dt+1e-9)},(_,j)=>({type:'tick',time:Math.min(tStop,(j+1)*k.dt),src:k})):[]);
+  // A tick that falls within rounding of another event (j*dt against a typed 0.27 s, or tStop) takes that instant, so the network change is applied first and
+  // the pair is never split into two instants a rounding error apart.
+  const instants=[...events,...breaks].map(e=>e.time).filter(Number.isFinite).concat(tStop);
+  for(const q of ticks){const tol=1e-6*q.src.dt,hit=instants.find(x=>Math.abs(x-q.time)<=tol);if(hit!==undefined)q.time=hit;}
+  const eventList=[...events,...breaks,...ticks].map((e,k)=>{
     if(!Number.isFinite(e.time)||e.time<0||e.time>tStop)throw new RangeError('Invalid event time');
     if(e.type==='branch'){
       if(!branchIds.has(e.id)||typeof e.enabled!=='boolean')throw new RangeError('Invalid branch event');
     }else if(e.type==='mechanicalPower'){
       if(!machineIds.has(e.id)||!Number.isFinite(e.value))throw new RangeError('Invalid mechanical power event');
-    }else if(e.type==='mark'){
-      // integration break only
+    }else if(e.type==='mark'||e.type==='tick'){
+      // integration break only (a tick also samples its controller)
     }else if(e.type==='shunt'){
       if(!physical.has(e.id))throw new RangeError('Invalid shunt event bus');
       complex(e.value,'shunt event');
@@ -97,6 +103,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     if(e.type==='branch')branches.find(b=>b.id===e.id).enabled=e.enabled;
     else if(e.type==='mechanicalPower')M.find(m=>m.id===e.id).pm=e.value;
     else if(e.type==='mark'){}
+    else if(e.type==='tick'){const ctl=C.find(q=>q.src===e.src),ms=ctl.ms,gen=state(y).gen;e.src.tick(e.time,Object.fromEntries(ms.map(i=>[M[i].id,{...gen[i],pm:M[i].pm,efd:gen[i].emf,time:e.time}])));}
     else{
       extraShunts.set(e.id,complex(e.value,'shunt'));
       const b=buses.find(b=>b.id===e.id);
@@ -134,7 +141,7 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
       const measOf=(gen,t)=>Object.fromEntries(ms.map(i=>[M[i].id,{...gen[i],pm:M[i].pm,efd:gen[i].emf,time:t}]));
       const x0=k.init(measOf(gen0,0));
       if(!Array.isArray(x0)||!x0.every(Number.isFinite))throw new RangeError('System controller initialization failed: '+k.id);
-      const ctl={id:k.id,system:true,off:y0.length,n:x0.length,type:'system',ms};
+      const ctl={id:k.id,system:true,off:y0.length,n:x0.length,type:'system',ms,src:k};
       ctl.derive=(t,x,gen)=>{
         const o=k.derive(t,x,measOf(gen,t));
         if(!o||!Array.isArray(o.dx)||o.dx.length!==x.length||!o.dx.every(Number.isFinite))throw new RangeError('Invalid controller derivative: '+k.id);
@@ -255,12 +262,13 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
       machines:gen,branches:r.branches.filter(b=>branchIds.has(b.id))});
   };
   let t=0,y=y0,at=0;
-  record(t,y,eventList[0]?.time===0?'before':'normal');
+  const loudAt=(time)=>{for(let i=at;i<eventList.length&&eventList[i].time===time;i++)if(eventList[i].type!=='tick')return true;return false;};
+  record(t,y,loudAt(0)?'before':'normal');
   while(t<tStop||at<eventList.length){
     while(at<eventList.length&&eventList[at].time===t){
-      const start=at;
-      while(at<eventList.length&&eventList[at].time===t)apply(eventList[at++]);
-      if(at>start)record(t,y,'after');
+      let loud=false;
+      while(at<eventList.length&&eventList[at].time===t){const e=eventList[at++];apply(e);if(e.type!=='tick')loud=true;}
+      if(loud)record(t,y,'after');
     }
     if(t===tStop)break;
     const end=eventList[at]?.time??tStop;
@@ -268,14 +276,14 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     if(budget<1)throw new Error('RMS step budget exhausted');
     leftAt=end;
     if(method==='trapezoidal'){
-      y=trapezoid(t,end,y,(tt,yy,last)=>record(tt,yy,last&&eventList[at]?.time===end?'before':'normal'));
+      y=trapezoid(t,end,y,(tt,yy,last)=>record(tt,yy,last&&loudAt(end)?'before':'normal'));
       t=end;continue;
     }
     const r=ode45(rhs,[t,end],y,{MaxStep:maxStep,RelTol:relTol,AbsTol:absTol,Refine:1,MaxSteps:budget});
     Object.keys(stats).forEach(k=>stats[k]+=r.stats[k]);
     for(let j=1;j<r.t.length;j++){
       const last=j===r.t.length-1;
-      record(last?end:r.t[j],r.y[j],last&&eventList[at]?.time===end?'before':'normal');
+      record(last?end:r.t[j],r.y[j],last&&loudAt(end)?'before':'normal');
     }
     t=end;y=r.y.at(-1);
   }

@@ -74,7 +74,7 @@ try {
   await click('#add-shape'); await click('[data-choice="rectangle"]');
   // Without a fill, the inside of a shape is not part of it.
   await set('[data-field="fill"]', 'surface');
-  assert.deepEqual(await menuAt('[data-object="texto-1"] p'), ['edit', 'reference', 'cut', 'copy', 'paste-', 'duplicate', 'delete', 'ul', 'ol', 'front', 'forward', 'backward-', 'back-',
+  assert.deepEqual(await menuAt('[data-object="texto-1"] p'), ['edit', 'reference', 'cut', 'copy', 'paste-', 'duplicate', 'delete', 'group-', 'ungroup-', 'ul', 'ol', 'front', 'forward', 'backward-', 'back-',
     'center-x', 'center-y', 'automatic-', 'properties']);
   assert.equal(await selected(), 'texto-1');
   await page.shot('menu-objeto');
@@ -138,7 +138,7 @@ try {
   assert.equal(await field('x'), x);
   await ev(`(() => { const data = new DataTransfer(); data.setData('text/plain', 'Linha 1\\nLinha <b>2</b>'); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
   assert.equal(await ev("document.querySelector('[data-object^=\"texto-\"] [data-role]').innerHTML"), '<p>Linha 1</p><p>Linha &lt;b&gt;2&lt;/b&gt;</p>');
-  await ev(`(() => { const data = new DataTransfer(); data.setData('application/x-eevl-lecture-object', JSON.stringify({ id: 'x', content: { tag: 'script', attrs: {}, children: ['alert(1)'] } })); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
+  await ev(`(() => { const data = new DataTransfer(); data.setData('application/x-eevl-lecture-object', JSON.stringify({ objects: [{ id: 'x', content: { tag: 'script', attrs: {}, children: ['alert(1)'] } }] })); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
   assert.equal((await objects()).length, 2);
   assert.equal(await ev("document.querySelector('#status').dataset.error"), 'true');
   // An image of another program, with its own item in the menu.

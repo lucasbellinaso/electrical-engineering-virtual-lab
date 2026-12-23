@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isLectureSimulation, lectureCodeOfText, lectureFileBytes, lectureFileKind, lectureFileProblem, lectureTableOfText, refreshLectureContent } from '../assets/js/lecture/files.js';
 import { serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
-import { addLectureCopy } from '../assets/js/lecture/objects.js';
+import { addLectureCopies } from '../assets/js/lecture/objects.js';
 
 const hash = 'a'.repeat(64);
 const file = { from: 'folder', path: 'Aula 1/dados.csv', hash };
@@ -55,7 +55,7 @@ test('the link is checked, written and copied with its object', () => {
   assert.equal(lectureFileProblem({ from: 'fast-sim', path: 'planta.evlm', hash }), null);
   assert.throws(() => validateLecture(lesson({ id: 'x', content: { tag: 'blockquote', attrs: {}, children: [{ tag: 'p', attrs: {}, children: ['x'] }] }, file })), { code: 'invalid-file' });
   const model = lesson(object);
-  const id = addLectureCopy(model, 'slide-1', object);
+  const [id] = addLectureCopies(model, 'slide-1', [object]);
   assert.deepEqual(model.slides[0].objects.find(item => item.id === id).file, file);
 });
 

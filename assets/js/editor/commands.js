@@ -2,7 +2,7 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection, coincidentPortPairs, canDisable} from './document.js?v=1.1.183';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection, coincidentPortPairs, canDisable, isGroupName} from './document.js?v=1.1.183';
 import {SEP_REGION_TYPE} from './regions.js?v=1.1.183';
 import {seriesPlacement} from './series-insert.js?v=1.1.183';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.183';
@@ -407,7 +407,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
 
     // ----- commands -----
     /** addComponent({type, position, rotation?, mirror?, params?, id?}) -> id. Missing params get schema defaults. */
-    addComponent({type, position = {x: 0, y: 0}, rotation = 0, mirror = false, tilt = false, disabled = false, params = {}, id} = {}) {
+    addComponent({type, position = {x: 0, y: 0}, rotation = 0, mirror = false, tilt = false, disabled = false, group = '', params = {}, id} = {}) {
       return run(`adicionar ${type}`, (s) => {
         const d = registry.getType(type);
         if (s.domain !== null && d.domainId !== s.domain && !d.interface) fail('domain-mismatch', `Tipo ${type} é do domínio "${d.domainId}"; o documento é "${s.domain}".`);
@@ -419,6 +419,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         if (id !== undefined) {
           checkComponentId(id);
           if (s.components.some((c) => c.id === id)) fail('duplicate-id', `Id "${id}" já existe.`, {id});
+          if (s.components.some((c) => c.group === id)) fail('group-name', `"${id}" já é o nome de um grupo de componentes.`, {id});
           cid = id;
         } else {
           const n = nextId(s, 'component', d.prefix);
@@ -426,7 +427,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           counters = {...s.counters, component: {...s.counters.component, [d.prefix]: n.n}};
         }
         if (tilt && !TILTABLE.has(d.type)) fail('invalid-component', `tilt (45°) só vale para ${[...TILTABLE].join(', ')}.`);
-        const comp = {id: cid, type, domainId: d.domainId, position: pos, rotation, mirror, ...(tilt ? {tilt: true} : {}), ...(disabled === true && canDisable(d, {params: p}) ? {disabled: true} : {}), params: p};
+        const comp = {id: cid, type, domainId: d.domainId, position: pos, rotation, mirror, ...(tilt ? {tilt: true} : {}), ...(disabled === true && canDisable(d, {params: p}) ? {disabled: true} : {}), ...(group && isGroupName(group) && canDisable(d, {params: p}) ? {group} : {}), params: p};
         return {state: {...s, counters, components: [...s.components, comp]}, result: cid};
       });
     },
@@ -488,6 +489,16 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const next = mapComponents(s, set, (c) => { const {disabled, ...rest} = c; return on ? {...rest, disabled: true} : rest; });
         if (!on) validateState(next, registry);
         return {state: next, result: true};
+      });
+    },
+    /** setGroup(ids, name) -> boolean: puts the components in a group of components, or takes them out of theirs ('' as the name). What cannot be disabled is left as it is. */
+    setGroup(ids, name = '') {
+      if (name !== '' && !isGroupName(name)) fail('invalid-component', 'Nome de grupo inválido.');
+      return run('grupo de componentes', (s) => {
+        if (name !== '' && s.components.some((c) => c.id === name)) fail('group-name', `"${name}" já é o nome de um componente.`, {id: name});
+        const set = new Set([...idList(s, ids)].filter((id) => { const c = s.components.find((x) => x.id === id); return canDisable(registry.getType(c.type), c) && (c.group ?? '') !== name; }));
+        if (!set.size) return {state: s, result: false};
+        return {state: mapComponents(s, set, (c) => { const {group, ...rest} = c; void group; return name ? {...rest, group: name} : rest; }), result: true};
       });
     },
     /**
@@ -695,6 +706,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         if (newId === id) return {state: s, result: false};
         const clash = s.components.find((c) => c.id !== id && c.id.toLowerCase() === newId.toLowerCase());
         if (clash) fail('duplicate-id', `Id "${newId}" já existe${clash.id === newId ? '' : ` (como "${clash.id}", maiúsculas/minúsculas não distinguem)`}.`, {id: newId, existing: clash.id});
+        if (s.components.some((c) => c.group === newId)) fail('group-name', `"${newId}" já é o nome de um grupo de componentes.`, {id: newId});
         const d = registry.getType(c0.type), pkg = registry.getPackage(d.domainId);
         if (pkg.validateComponentName) {
           const r = pkg.validateComponentName(c0.type, newId);

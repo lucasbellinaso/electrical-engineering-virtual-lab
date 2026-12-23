@@ -43,9 +43,10 @@ export function createSavedRuns({limits = {}, now = () => Date.now(), onChange =
     /**
      * Saves a copy. Returns {run, dropped:[names]}; a run that alone exceeds maxBytes is refused ({run: null}). `origin` (a scenario): the earlier run of the
      * same origin gives its place, and its ★, to this one, only once this one is good to keep; runs the person saved have none and are never replaced.
+     * `reduced`: `data` is what snapshotRun gave, and is kept as it is: reducing it again would change the curves and lose the count of what was reduced.
      */
-    save(data, name, {origin = null} = {}) {
-      const rec = snapshotRun(data, lim.maxPoints);
+    save(data, name, {origin = null, reduced = false} = {}) {
+      const rec = reduced ? {...data} : snapshotRun(data, lim.maxPoints);
       rec.bytes = estimateBytes(rec.series) + (rec.figures ? estimateBytes(rec.figures) : 0);
       if (rec.bytes > lim.maxBytes) return {run: null, dropped: []};
       const id = ++counter;
