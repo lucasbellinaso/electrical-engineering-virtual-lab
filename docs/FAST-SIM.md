@@ -1344,15 +1344,16 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
 - **Um cenário guarda só o que varia.** Quando um parâmetro muda entre dois cenários, os anteriores passam a dizer o valor que tinham. Os outros parâmetros valem para todos; a aba avisa
   quando um deles mudou. **×** em «Valores que mudam» devolve um parâmetro ao modelo.
 - Se os valores atuais não estão em nenhum cenário, abrir outro pede confirmação.
-- **Simular todos** roda um a um, com o circuito, os scripts e as figuras de cada um, guarda os resultados nas execuções salvas e abre a aba Comparar. O cenário aberto é o último, então
-  o modelo termina como estava. Para no primeiro que não terminar. Só na análise no tempo, sem o modo contínuo.
+- **Simular todos** roda os cenários ao mesmo tempo, um Worker para cada, até o número de núcleos do computador (no máximo 8; menos quando o navegador informa pouca memória). Cada um tem o
+  seu circuito, scripts e figuras, e dá os mesmos resultados de quando roda sozinho. Os resultados vão para as execuções salvas, e a aba Comparar se abre. O modelo não muda, e o
+  resultado na tela é o do cenário aberto. Um que falha não para os outros; o motivo aparece em Saída. Pausar e Parar valem para todos. Só na análise no tempo, sem o modo contínuo; a simulação RMS de uma região SEP ainda não entra.
 - **Salvar resultados (CSV) ao simular** baixa `<modelo>-<cenário>.csv` com as sondas (ou, sem sondas, os sinais registrados).
 - **No script de saída**, `scenario` é o nome do cenário (texto vazio quando os valores não são de nenhum): `writematrix([t v], [scenario '.csv'])`. Os arquivos que o script escreve
   (`writematrix`, `writetable`, `csvwrite`, `dlmwrite`) são baixados ao fim da simulação. O navegador pode pedir permissão para baixar vários.
 - **Modelo protegido:** o leitor abre e simula os cenários do autor, também quando os parâmetros não têm `open=true`, e não os altera.
-- **Ainda não há:** trocar o arquivo de um bloco `from_file` por cenário, rodar cenários ao mesmo tempo, cenários na linha de comando e no EEVL Scripts.
+- **Ainda não há:** trocar o arquivo de um bloco `from_file` por cenário, cenários na linha de comando e no EEVL Scripts.
 
-Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. Testes: `tests/fastsim-scenarios.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.
+Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. `scenario-runs.js` cuida dos Workers. Testes: `tests/fastsim-scenarios.test.mjs`, `tests/fastsim-scenario-runs.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.
 
 ## Execuções salvas e aba Compare
 
