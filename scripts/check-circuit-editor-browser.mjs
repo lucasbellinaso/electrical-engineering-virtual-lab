@@ -466,10 +466,21 @@ try {
     assert.equal(await ev("document.querySelector('.eev-inspector').parentElement.matches('dialog.ce-insp-win')"), true);
     assert.equal(await ev("document.querySelector('.ce-insp-win').open"), false);
     assert.equal(await ev("document.getElementById('panel-inspector')"), null, 'no Inspector panel in the dock');
-    const r = await ev(`${H}.doc.getComponent('R1').position`);
-    await click(await client(r.x + 20, r.y + 10), {button: 'right', buttons: 2});
-    await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
-    await ev("document.querySelector('.eev-menu-item[data-action=params]').click();true");
+    /** One right click on R1 opens ITS menu, with `items` in it; otherwise the error tells what was under the pointer, what is selected and what the menu has. */
+    const menuOfR1 = async (...items) => {
+      await ev("new Promise((r)=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))");   // the steps before resize the canvas: its view follows in the next frame
+      const r = await ev(`${H}.doc.getComponent('R1').position`), p = await client(r.x + 20, r.y + 10);
+      await click(p, {button: 'right', buttons: 2});
+      await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
+      const seen = await ev(`({selection:${H}.view.getSelection(),items:[...document.querySelectorAll('.eev-menu-item')].map(b=>b.dataset.action),now:${H}.view.worldToClient(${r.x + 20},${r.y + 10}),tool:${H}.view.tool})`);
+      assert.deepEqual([seen.selection, items.filter((x) => !seen.items.includes(x))], [['c:R1'], []], `menu of R1, clicked at ${JSON.stringify(p)}: ${JSON.stringify(seen)}`);
+    };
+    const pick = (action) => ev(`document.querySelector('.eev-menu-item[data-action=${action}]').click();true`);
+    await menuOfR1('params', 'disable'); await pick('disable');   // out of the simulation and back: the properties open all the same
+    assert.equal(await ev(`${H}.doc.getComponent('R1').disabled`), true);
+    await menuOfR1('params', 'enable'); await pick('enable');
+    assert.equal(await ev(`${H}.doc.getComponent('R1').disabled === undefined`), true);
+    await menuOfR1('params', 'disable'); await pick('params');
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
     assert.equal(await ev("document.querySelector('.ce-insp-win').open"), true);
     assert.equal(await ev("document.activeElement.matches('.ce-insp-win input')"), true, 'parameter field focused');
