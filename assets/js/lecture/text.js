@@ -141,6 +141,137 @@ export function inlineToMarkdown(children) {
 
 const isInline = children => children.every(child => typeof child === 'string' || INLINE.has(child.tag));
 
+const isList = name => name === 'ul' || name === 'ol';
+export const LECTURE_LIST_LEVELS = 9;
+// "- item" (also * and •) or "1. item" (also "1)"). The level comes from the indentation.
+const ITEM = /^([ \t]*)(?:(?:([-*•])|(\d{1,3})[.)])(?: |$))?(.*)$/;
+const readItem = line => {
+  const [, indent, bullet, number, text] = ITEM.exec(line);
+  return { indent: indent.replace(/\t/g, '  ').length, type: bullet ? 'ul' : number ? 'ol' : null, text };
+};
+
+/** One line per item, indented by level. Returns null when the list cannot be written without loss. */
+function listToMarkdown(list, depth = 0) {
+  const lines = [];
+  for (const [index, item] of list.children.entries()) {
+    if (item.tag !== 'li') return null;
+    let split = item.children.findIndex(child => typeof child !== 'string' && isList(child.tag));
+    if (split === -1) split = item.children.length;
+    const text = inlineToMarkdown(item.children.slice(0, split));
+    const nested = item.children.slice(split);
+    if (text === null || text.includes('\n') || nested.some(child => !isList(child.tag))) return null;
+    lines.push(`${'  '.repeat(depth)}${list.tag === 'ol' ? `${index + 1}.` : '-'} ${text}`);
+    for (const child of nested) {
+      const inner = listToMarkdown(child, depth + 1);
+      if (inner === null) return null;
+      lines.push(inner);
+    }
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Builds the list written in `source`. `fallback` is the type of the lines without a marker.
+ * The first item decides the type of the list; inside an item, a change of marker starts another sublist.
+ */
+export function markdownToList(source, fallback = 'ul') {
+  let root = null;
+  const stack = [];
+  for (const line of source.split('\n')) {
+    const { indent, type, text } = readItem(line);
+    while (stack.length > 1 && indent < stack.at(-1).indent) stack.pop();
+    const item = node('li', markdownToInline(text));
+    if (!root) {
+      root = node(type ?? fallback, [item]);
+      stack.push({ indent, list: root, item });
+      continue;
+    }
+    let top = stack.at(-1);
+    if (indent > top.indent && stack.length < LECTURE_LIST_LEVELS) {
+      const list = node(type ?? top.list.tag, [item]);
+      top.item.children.push(list);
+      stack.push({ indent, list, item });
+      continue;
+    }
+    if (type && type !== top.list.tag && stack.length > 1) {
+      top.list = node(type, []);
+      stack.at(-2).item.children.push(top.list);
+    }
+    top.list.children.push(item);
+    top.item = item;
+  }
+  return root;
+}
+
+/** A list without its levels would not be the same: true when some item has a sublist. */
+export const isNestedLectureList = content => isList(content.tag)
+  && content.children.some(item => item.children.some(child => typeof child !== 'string' && isList(child.tag)));
+
+/**
+ * Editing of the lines of a list field. `action`: 'indent', 'outdent', 'ul', 'ol' or 'enter'.
+ * Returns the new { value, start, end }, or null when the default behavior of the key is the right one.
+ */
+export function editLectureListLines(value, start, end, action) {
+  const lines = value.split('\n');
+  const lineAt = position => value.slice(0, position).split('\n').length - 1;
+  const first = lineAt(start);
+  const last = Math.max(first, lineAt(end > start && value[end - 1] === '\n' ? end - 1 : end));
+  const parts = lines.map(line => {
+    const [, indent, marker = '', text] = /^([ \t]*)((?:[-*•]|\d{1,3}[.)])(?: |$))?(.*)$/.exec(line);
+    const width = indent.replace(/\t/g, '  ').length;
+    return { width, type: /\d/.test(marker) ? 'ol' : marker ? 'ul' : null, marker, text };
+  });
+  const offsetOf = index => lines.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0);
+  if (action === 'enter') {
+    const part = parts[first];
+    if (start !== end || start - offsetOf(first) < lines[first].length - part.text.length) return null;
+    if (!part.text) {
+      if (!part.width) return null;
+      return editLectureListLines(value, start, end, 'outdent');
+    }
+    const insert = `\n${' '.repeat(part.width)}${part.type === 'ol' ? '1. ' : part.type ? '- ' : ''}`;
+    const next = renumber(value.slice(0, start) + insert + value.slice(end));
+    const caret = next.split('\n').slice(0, first + 2).join('\n').length
+      - (value.slice(end, offsetOf(first) + lines[first].length).length);
+    return { value: next, start: caret, end: caret };
+  }
+  for (let index = first; index <= last; index++) {
+    const part = parts[index];
+    if (action === 'indent') {
+      // An item goes at most one level below the one above it.
+      const above = index ? parts[index - 1].width : -2;
+      part.width = Math.min(part.width + 2, above + 2, (LECTURE_LIST_LEVELS - 1) * 2);
+      part.width = Math.max(0, part.width);
+    } else if (action === 'outdent') part.width = Math.max(0, part.width - 2);
+    else {
+      part.type = action;
+      part.marker = action === 'ol' ? '1. ' : '- ';
+    }
+  }
+  const next = renumber(parts.map(({ width, type, text }) =>
+    `${' '.repeat(width)}${type === 'ol' ? '1. ' : type ? '- ' : ''}${text}`).join('\n'));
+  const result = next.split('\n');
+  const from = result.slice(0, first).reduce((sum, line) => sum + line.length + 1, 0);
+  const to = from + result.slice(first, last + 1).join('\n').length;
+  if (start !== end) return { value: next, start: from, end: to };
+  const caret = Math.max(from, to - (offsetOf(first) + lines[first].length - start));
+  return { value: next, start: caret, end: caret };
+}
+
+/** Numbers of the ordered items, counted per level. */
+function renumber(value) {
+  const counts = [];
+  return value.split('\n').map(line => {
+    const [, indent, marker, text] = /^([ \t]*)((?:[-*•]|\d{1,3}[.)])(?: |$))?(.*)$/.exec(line);
+    const width = indent.replace(/\t/g, '  ').length;
+    while (counts.length && counts.at(-1).width > width) counts.pop();
+    if (counts.at(-1)?.width !== width) counts.push({ width, number: 0 });
+    const level = counts.at(-1);
+    if (!marker || !/\d/.test(marker)) { level.number = 0; return line; }
+    return `${indent}${++level.number}. ${text}`;
+  }).join('\n');
+}
+
 /**
  * Editable fields of an object, in reading order: { path, kind, value }.
  * kind: 'inline' (Markdown), 'list' (one Markdown line per item), 'code' (literal) or 'segment' (one text node).
@@ -148,9 +279,9 @@ const isInline = children => children.every(child => typeof child === 'string' |
 export function lectureTextFields(content, path = []) {
   const { tag, children } = content;
   if (tag === 'pre') return [{ path: [...path, 0], kind: 'code', value: children[0].children.join('') }];
-  if (tag === 'ul' || tag === 'ol') {
-    const items = children.map(item => inlineToMarkdown(item.children));
-    if (items.every(item => item !== null && !item.includes('\n'))) return [{ path, kind: 'list', value: items.join('\n') }];
+  if (isList(tag)) {
+    const value = listToMarkdown(content);
+    if (value !== null) return [{ path, kind: 'list', value }];
   }
   if (INLINE_CONTAINERS.has(tag) && isInline(children)) {
     const value = inlineToMarkdown(children);
@@ -165,7 +296,12 @@ export function setLectureTextField(content, { path, kind }, value) {
   const at = steps => steps.reduce((part, index) => part.children[index], content);
   if (kind === 'segment') at(path.slice(0, -1)).children[path.at(-1)] = value;
   else if (kind === 'code') at(path).children = [value];
-  else if (kind === 'list') at(path).children = value.split('\n').map(line => node('li', markdownToInline(line)));
+  else if (kind === 'list') {
+    const target = at(path);
+    const { tag, children } = markdownToList(value, target.tag);
+    target.tag = tag;
+    target.children = children;
+  }
   else at(path).children = markdownToInline(value);
 }
 
@@ -174,7 +310,12 @@ export const LECTURE_TEXT_KINDS = Object.freeze(['p', 'h3', 'ul', 'ol']);
 /** Changes a paragraph, heading or list into another one. Returns null if some content would be lost. */
 export function convertLectureText(content, tag) {
   if (![content.tag, tag].every(name => LECTURE_TEXT_KINDS.includes(name))) return null;
-  const isList = name => name === 'ul' || name === 'ol';
+  // Between the two kinds of list, every level changes.
+  if (isList(content.tag) && isList(tag)) {
+    const retag = list => node(tag, list.children.map(item => node('li', item.children.map(child =>
+      typeof child !== 'string' && isList(child.tag) ? retag(child) : child))));
+    return retag(content);
+  }
   const items = isList(content.tag) ? content.children.map(item => item.children) : [content.children];
   if (!items.every(isInline)) return null;
   if (isList(content.tag) === isList(tag)) return node(tag, content.children);

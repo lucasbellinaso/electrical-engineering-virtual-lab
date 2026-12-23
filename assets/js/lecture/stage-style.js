@@ -13,6 +13,13 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content :is(p, pre, ul, ol, blockquote, figure, aside, h3) { margin: 0; }
 .object-content h3 { color: var(--lecture-heading); font-size: 1.17em; line-height: 1.2; }
 .object-content :is(ul, ol) { padding-inline-start: 1.4em; }
+.object-content ul { list-style-type: disc; }
+.object-content ul ul { list-style-type: circle; }
+.object-content ul ul ul { list-style-type: square; }
+.object-content ol { list-style-type: decimal; }
+.object-content ol ol { list-style-type: lower-alpha; }
+.object-content ol ol ol { list-style-type: lower-roman; }
+.object-content li > :is(ul, ol) { font-size: .92em; }
 .object-content pre { background: var(--lecture-surface); border: 1px solid var(--lecture-line); padding: 7px; white-space: pre-wrap; }
 .object-content code { font: .86em/1.35 ui-monospace, monospace; white-space: pre-wrap; }
 .object-content code[data-drawn] { font: inherit; font-size: 1.12em; white-space: normal; }

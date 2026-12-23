@@ -43,7 +43,7 @@ try {
   assert.equal(await ev("document.querySelector('#file-name').textContent + document.querySelector('#dirty-state').textContent"), 'aula.htmlSem alterações');
   const bar = await rect('.toolbar');
   assert.ok(bar.height <= 56, `Barra com ${bar.height} px`);
-  const tools = ['toggle-rail', 'new-lesson', 'open-lesson', 'save-lesson', 'undo', 'redo', 'add-text', 'add-equation', 'add-code', 'add-image',
+  const tools = ['toggle-rail', 'new-lesson', 'open-lesson', 'save-lesson', 'undo', 'redo', 'add-text', 'add-list', 'add-numbered', 'add-equation', 'add-code', 'add-image',
     'add-shape', 'add-arrow', 'theme', 'organize', 'more-menu', 'present', 'toggle-inspector'];
   for (const id of tools) assert.equal(await visible(`#${id}`), true, id);
   for (const language of ['en', 'es', 'pt-BR']) {
@@ -177,7 +177,7 @@ try {
     const box = await rect(`#${id}`);
     assert.ok(box.width >= 40 && box.height >= 44, `${id}: ${box.width} x ${box.height}`);
   }
-  for (const [menu, ids] of [['insert-menu', ['add-text', 'add-equation', 'add-code', 'add-image', 'add-shape', 'add-arrow']], ['more-menu', ['new-lesson', 'open-lesson', 'theme', 'organize', 'reference']]]) {
+  for (const [menu, ids] of [['insert-menu', ['add-text', 'add-list', 'add-numbered', 'add-equation', 'add-code', 'add-image', 'add-shape', 'add-arrow']], ['more-menu', ['new-lesson', 'open-lesson', 'theme', 'organize', 'reference']]]) {
     await click(`#${menu}`);
     assert.equal(await ev(`document.querySelector('#${menu}').getAttribute('aria-expanded')`), 'true');
     for (const id of ids) {

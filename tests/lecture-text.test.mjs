@@ -5,7 +5,8 @@ import { blankLecture } from '../assets/js/lecture/editor-state.js';
 import { lectureEquations } from '../assets/js/lecture/math.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
 import {
-  convertLectureText, inlineToMarkdown, lectureTextFields, markdownToInline, setLectureTextField,
+  convertLectureText, editLectureListLines, inlineToMarkdown, lectureTextFields, markdownToInline, markdownToList,
+  setLectureTextField,
 } from '../assets/js/lecture/text.js';
 
 const node = (tag, children, attrs = {}) => ({ tag, attrs, children });
@@ -69,11 +70,14 @@ test('Lecture L4: qualquer texto digitado gera uma aula válida e estável', () 
 test('Lecture L4: campos preservam o que não editam', () => {
   const list = node('ul', [node('li', ['um']), node('li', [node('strong', ['dois'])])]);
   const [field] = lectureTextFields(list);
-  assert.deepEqual(field, { path: [], kind: 'list', value: 'um\n**dois**' });
+  assert.deepEqual(field, { path: [], kind: 'list', value: '- um\n- **dois**' });
   setLectureTextField(list, field, 'um\n**dois**\n$x$');
   assert.deepEqual(list.children[2], node('li', [math('x')]));
   const nested = node('ul', [node('li', ['a', node('ul', [node('li', ['b'])])])]);
-  assert.deepEqual(lectureTextFields(nested).map(({ kind, value }) => [kind, value]), [['segment', 'a'], ['list', 'b']]);
+  assert.deepEqual(lectureTextFields(nested).map(({ kind, value }) => [kind, value]), [['list', '- a\n  - b']]);
+  // A paragraph inside an item does not fit in one line: the pieces are edited apart.
+  const blocks = node('ul', [node('li', [node('p', ['a'])]), node('li', ['b'])]);
+  assert.deepEqual(lectureTextFields(blocks).map(({ kind }) => kind), ['inline', 'inline']);
   const code = node('pre', [node('code', ['a\n  **b**\n'])]);
   assert.deepEqual(lectureTextFields(code), [{ path: [0], kind: 'code', value: 'a\n  **b**\n' }]);
   // Nodes outside of the subset are edited in pieces, without loss.
@@ -98,4 +102,50 @@ test('Lecture L4: desenhos ficam fora do conteúdo e não se repetem', () => {
   assert.equal(main(html), main(serializeLecture(data)));
   assert.match(html, /<\/main>\n<template data-eevl-lecture-math>\n<svg data-math="inline"\/>\n<\/template>\n<script/);
   assert.doesNotMatch(buildLecturePage(data), /<template/);
+});
+
+test('Lecture: listas com três níveis, marcadores e números, com ida e volta', () => {
+  for (const [source, tag] of [
+    ['- a\n  - b\n    - c\n- d', 'ul'],
+    ['1. a\n  1. b\n    1. c\n    2. d\n2. e', 'ol'],
+    ['1. a\n  - b\n    1. **c**\n  1. d\n2. $x$', 'ol'],
+    ['- - não é sublista\n- ', 'ul'],
+  ]) {
+    const list = markdownToList(source);
+    assert.equal(list.tag, tag);
+    validateLecture(lesson(list));
+    assert.equal(lectureTextFields(list)[0].value, source);
+  }
+  const deep = markdownToList('- a\n\t- b\n      1) c\n* d');
+  assert.equal(lectureTextFields(deep)[0].value, '- a\n  - b\n    1. c\n- d');
+  // Lines without a marker follow the list they are in.
+  assert.equal(lectureTextFields(markdownToList('um\n  dois', 'ol'))[0].value, '1. um\n  1. dois');
+  const html = serializeLecture(lesson(markdownToList('- a\n  - b\n    - c')));
+  assert.match(html, /<li>a<ul>[\s\S]*<li>b<ul>[\s\S]*<li>c<\/li>/);
+});
+
+test('Lecture: o marcador e o tipo mudam a lista inteira sem perder os níveis', () => {
+  const list = markdownToList('- a\n  - b');
+  const [field] = lectureTextFields(list);
+  setLectureTextField(list, field, '1. a\n  1. b');
+  assert.equal(list.tag, 'ol');
+  assert.equal(lectureTextFields(convertLectureText(list, 'ul'))[0].value, '- a\n  - b');
+  assert.equal(convertLectureText(list, 'p'), null);
+});
+
+test('Lecture: teclas de lista nas linhas selecionadas', () => {
+  const run = (value, at, action, end = at) => editLectureListLines(value, at, end, action);
+  assert.deepEqual(run('- a\n- b', 7, 'indent'), { value: '- a\n  - b', start: 9, end: 9 });
+  // Never more than one level below the item above.
+  assert.equal(run('- a\n  - b', 9, 'indent').value, '- a\n  - b');
+  assert.equal(run('- a', 3, 'indent').value, '- a');
+  assert.equal(run('- a\n  - b', 9, 'outdent').value, '- a\n- b');
+  assert.equal(run('- a\n- b', 0, 'ol', 7).value, '1. a\n2. b');
+  assert.deepEqual(run('1. a\n2. b', 4, 'enter'), { value: '1. a\n2. \n3. b', start: 8, end: 8 });
+  assert.equal(run('- a\n  - ', 8, 'enter').value, '- a\n- ');
+  // A line typed without marker keeps the level too.
+  assert.equal(run('a\n  b', 5, 'enter').value, 'a\n  b\n  ');
+  assert.equal(run('a\n  ', 4, 'enter').value, 'a\n');
+  assert.equal(run('texto', 5, 'enter').value, 'texto\n');
+  assert.equal(run('- a', 1, 'enter'), null);
 });

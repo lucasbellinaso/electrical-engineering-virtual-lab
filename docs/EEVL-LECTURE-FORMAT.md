@@ -40,6 +40,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 ## Objetos e marcação
 
 - **Texto e listas.** `p`, `h3`, `blockquote`, `ul` e `ol`. Use `strong`, `em`, `sub`, `sup`, `br`, `code` e `a` dentro de trechos de texto. O link aceita HTTP, HTTPS ou `#id` local.
+- **Níveis de lista.** A sublista fica dentro do `li` do item que a abre: `<li>Item<ul><li>Subitem</li></ul></li>`. Marcadores (`ul`) e números (`ol`) podem ser combinados. Os três primeiros níveis têm marcas próprias (•, ◦, ▪ e 1, a, i). No editor, cada linha é um item: `- ` é marcador, `1. ` é número, o recuo define o nível, Tab e Shift+Tab o alteram e Enter cria o próximo item (até 9 níveis).
 - **Código e equações.** Use `pre > code` para um bloco com quebras e recuos literais. `code[data-math="inline"]` ou `code[data-math="display"]` guarda LaTeX como texto. O editor desenha as equações ao salvar, conforme o [L4](EEVL-LECTURE-L4.md).
 - **Tabela.** Use `table`, `caption` opcional, `thead` opcional e `tbody`, com `tr`, `th` e `td`. `th` aceita `scope="row"` ou `scope="col"`.
 - **Imagem.** Use `img` ou `figure` com `img` e `figcaption`. Forneça `alt`, inclusive `alt=""` para imagem decorativa. `src` aceita caminho relativo dentro do projeto para PNG, APNG, JPEG, GIF, WebP ou SVG. PNG, JPEG, GIF, WebP e SVG também podem ser incorporados como dados Base64. Caminhos relativos usam barras `/`, sem parâmetros, fragmentos ou escapes percentuais. O recorte opcional usa os atributos `data-crop*` do [L4c](EEVL-LECTURE-L4C.md).

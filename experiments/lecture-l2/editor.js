@@ -579,6 +579,13 @@ get('delete-slide').addEventListener('click', () => {
   }
 });
 get('add-text').addEventListener('click', () => addObject('texto', { tag: 'p', attrs: {}, children: [label('added-text')] }));
+function addList(tag) {
+  addObject('lista', { tag, attrs: {}, children: [
+    { tag: 'li', attrs: {}, children: [label('added-item')] },
+  ] });
+}
+get('add-list').addEventListener('click', () => addList('ul'));
+get('add-numbered').addEventListener('click', () => addList('ol'));
 get('add-equation').addEventListener('click', () => addObject('equacao', { tag: 'p', attrs: {}, children: [
   { tag: 'code', attrs: { 'data-math': 'display' }, children: ['v(t) = V_0\\, e^{-t/\\tau}'] },
 ] }));

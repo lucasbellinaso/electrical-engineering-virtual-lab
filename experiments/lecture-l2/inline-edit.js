@@ -1,5 +1,6 @@
 import { lectureNodeAt } from '../../assets/js/lecture/editor-state.js';
 import { lectureTextFields, setLectureTextField } from '../../assets/js/lecture/text.js';
+import { createListKeys } from './list-keys.js';
 
 /**
  * Text field over the slide, opened by a double click or Enter. It writes the same Markdown of the side panel.
@@ -14,6 +15,7 @@ export function createInlineEdit({ sheet, label, edit, endGroup, find, onClose }
   let closing = false;
   // An equation is drawn after the text changes, and the object grows or shrinks then.
   let observed = null;
+  let listKeys = null;
   const observer = new ResizeObserver(() => { if (target) place(); });
 
   const elementOf = () => target.id === null ? sheet.querySelector('.sheet-title') : sheet.querySelector(target.cell
@@ -64,6 +66,8 @@ export function createInlineEdit({ sheet, label, edit, endGroup, find, onClose }
   field.addEventListener('keydown', event => {
     // The keys of the slide and of the editor do not apply while typing.
     event.stopPropagation();
+    // Here Esc closes the field, so Tab only changes the level of a list.
+    if (target.kind === 'list' && event.key !== 'Escape' && listKeys(event)) return;
     const enter = event.key === 'Enter' && (target.id === null || event.ctrlKey || event.metaKey);
     if (event.key === 'Escape' || enter) { event.preventDefault(); close(true); }
     else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); close(true); document.getElementById('save-lesson').click(); }
@@ -96,6 +100,7 @@ export function createInlineEdit({ sheet, label, edit, endGroup, find, onClose }
   };
 
   function show(value) {
+    listKeys = createListKeys(field);
     field.hidden = false;
     field.value = value;
     if (target.id === null) field.classList.remove('is-code');
