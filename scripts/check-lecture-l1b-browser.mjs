@@ -237,6 +237,12 @@ try {
       }).filter(Boolean);
     })`);
     assert.deepEqual(outer, []);
+    // An empty SVG title does not hide the mark after it: the importer refuses the unknown version.
+    const hidden = '<html><head><template><svg><title/></svg></template></head><body data-eevl-lecture-version="2"><h1>A</h1><h2>B</h2>';
+    assert.deepEqual(await ev(`Promise.all([import('/assets/js/lecture/html.js'), import('/assets/js/lecture/import.js')]).then(([html, { importLectureHtml }]) => {
+      const source = ${JSON.stringify(hidden)};
+      try { importLectureHtml(source, window); return [html.declaresLecture(source), 'converted']; } catch (error) { return [html.declaresLecture(source), error.code]; }
+    })`), [true, 'unsupported-version']);
     // And 20,000 broken pages made at random.
     const different = await ev(`import('/assets/js/lecture/html.js').then(({ readOuterTags }) => {
       let seed = 20261222;
@@ -280,7 +286,7 @@ try {
     ['proposta', claiming, /./],
     ['duas', `${themed}<main></main>`, /main/],
     // An empty SVG title does not hide the tags after it.
-    ['svg', '<html><head><template><svg><title/></svg></template></head><body data-eevl-lecture-version="2"><h1>A</h1><h2>B</h2>', /sem migração/],
+    ['svg', '<html><head><template><svg><title/></svg></template></head><body data-eevl-lecture-version="2"><h1>A</h1><h2>B</h2>', /main com data-eevl-lecture-version/],
     // The mark moved from the main to a tag that the fragment drops.
     ...['html', 'head', 'body'].map(tag => [tag, themed.replace(' data-eevl-lecture-version="1"', '').replace(new RegExp(`<${tag}(?=[ >])`), `<${tag} data-eevl-lecture-version="1"`), /main com data-eevl-lecture-version/]),
   ]) {
