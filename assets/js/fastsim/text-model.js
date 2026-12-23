@@ -36,9 +36,9 @@ const SIDES = { left: 'l', right: 'r', top: 't', bottom: 'b' };
 const SIDE_WORD = Object.fromEntries(Object.entries(SIDES).map(([w, s]) => [s, w]));
 /** Simulation settings that no longer exist (the period analyses are asked on each meter): files that still carry them open, and the text leaves them out. */
 const RETIRED_SIM_KEYS = ['analysisPeriod'];
-const SIM_KEYS = ['tStop', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant'];
+const SIM_KEYS = ['tStop', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant', 'steadyStart'];
 const SIM_STR = new Set(['integration', 'diodeLocalization', 'physicalCoupling']);
-const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation', 'autoEventQuant']);
+const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation', 'autoEventQuant', 'steadyStart']);
 /** Extra (structural or engine-only) parameters of types whose descriptors do not list them. */
 const EXTRA_PARAMS = { quantizer: ['dtype'] };
 const STRUCTURAL = ['signs', 'n', 'nin', 'nout'];

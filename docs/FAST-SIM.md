@@ -102,7 +102,8 @@ A coluna L do mecânico (mola, 1/k) é só a analogia: ainda não há componente
   simulation: { tStop: 0.5, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000,
                 decimation: 10, recordInterval: 0, maxSwitchIter: 8, cacheLimit: 4096,
                 switchingEvents: false, eventQuant: 1/64, eventCacheLimit: 8192,   // eventos: ver seção 9
-                physicalCoupling: 'explicit', autoEventQuant: false,
+                physicalCoupling: 'explicit', autoEventQuant: false, steadyStart: false,   // steadyStart: ver SEP-EMT-START.md
+               
                 autoDecimation: false },                                            // multitaxa automática: ver seção 9
   diagram: <documento eevl-editor-document v4 do editor> ,   // layout interno + componentes + fios (mesmos tipos da seção 4; contagens de portas são parâmetros)
   netlist: { components: [ {id, type, params, ports:{porta: 'nome-da-rede'}} ] },  // alternativa a `diagram` (ver abaixo)

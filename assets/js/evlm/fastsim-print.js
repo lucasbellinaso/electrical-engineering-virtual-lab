@@ -26,7 +26,7 @@ const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const RESERVED = new Set(['true', 'false', 'inf', 'pi', 'none', 'inherit', 'continuous', 'auto', 'end', 'model', 'for', 'variants', 'case']);
 /** Simulation settings in the order they are written. */
 export const SIM_KEYS = Object.freeze(['tStop', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit',
-  'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant']);
+  'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant', 'steadyStart']);
 const PORT_WORD = { e: 'electrical', m: 'mechanical', th: 'thermal', in: 'input', out: 'output' };
 const PORT_PIN = { e: 'p', m: 'p', th: 'p', in: 'y', out: 'u' };
 export const SIDE_WORD = { l: 'left', r: 'right', t: 'top', b: 'bottom' };

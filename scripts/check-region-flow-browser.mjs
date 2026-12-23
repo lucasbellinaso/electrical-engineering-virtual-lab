@@ -161,6 +161,13 @@ try {
   const generator = async () => (await rows('sep-flow-terminals')).find((r) => r[0].startsWith('GS1')); assert.match((await generator())[0], /^GS1 \(ângulo de carga −[\d.]+°\)/); assert.deepEqual((await rows('sep-flow-totals')).map((r) => r[0]), ['Fontes', 'Cargas e derivações', 'Máquinas', 'Perdas nos ramos']); await shot('flow-10-gerador');
   await ev(`${T}.stack.setParam('SEP1','analysis','short-circuit');true`); await run(); assert.equal(await state(), 'ok', await ev(`document.getElementById('sep-flow').textContent`)); assert.match((await labels()).find(([k]) => k === 'GS1.1')?.[1] ?? '', /^a: 0\.[\d]+ kA/); await shot('flow-11-gerador-curto');
   await ev(`document.getElementById('sep-flow').scrollIntoView();true`); await sleep(200); await shot('flow-12-gerador-painel');
+  // the same drawing in time from the steady state (docs/SEP-EMT-START.md): the option of the dialog, the reason when it cannot be applied, and the frequency when it is
+  await ev(`${T}.openModelText(${JSON.stringify(MODEL)}, 'partida.json');true`); await sleep(800); await type('tran');
+  assert.equal(await ev(`document.getElementById('sim-steadyStart').checked`), false); await ev(`document.getElementById('sim-steadyStart').click();true`); assert.equal(await ev(`${T}.model.simulation.steadyStart`), true);
+  assert.equal(await ev(`document.querySelector('label[for="sim-steadyStart"]')?.textContent.trim() ?? document.getElementById('sim-steadyStart').closest('label').textContent.trim()`), 'Partir do regime permanente');
+  const said = () => ev(`document.body.textContent.match(/(aviso: )?partida em regime[^\\n]{0,90}/g)?.at(-1) ?? ''`);
+  await run(); assert.match(await said(), /aviso: partida em regime não aplicada: a carga CP1 usa ângulo externo/);
+  await ev(`${T}.stack.setParam('CP1','angle','int');${T}.stack.setParam('CP1','Vn','13800');true`); await run(); assert.match(await said(), /^partida em regime permanente: 60 Hz/, await status()); await shot('flow-13-partida');
   assert.deepEqual(runtimeErrors, []);
   console.log('Region power flow in the browser: ok');
 } finally { await page.close(); }

@@ -1301,11 +1301,15 @@ export function createNetwork(spec) {
 
   return {
     domain, nx, nu, get ny() { return outputs.length; },
-    x0, switchIds, diodeIds, stateNames, inputNames,
+    x0, switchIds, diodeIds, stateNames, inputNames, 
+    /** Elementos lineares por partes no trecho inicial: `state`, índice em x (−1: resistor, sem estado), e os limites do trecho nele. */
+    initialSegments: segEls.map(({ el, tbl, sidx }, j) => { const k = segInit[j]; return { id: el.id, state: sidx, lo: k === 0 ? -Infinity : tbl.x[k], hi: k === tbl.slope.length - 1 ? Infinity : tbl.x[k + 1] }; }),
     get outputNames() { return outputs.map((o) => o.name); },
     outputIndex: (name) => outputIndex.get(name) ?? -1,
     nodeNames,
     addProbe, stepper,
+    /** Sonda a tensão de cada diodo, tiristor e IGBT/MOSFET, antes de `stepper()`: `[{id, out, vf, kind}]`, com `out` o índice da saída. */
+    probeDevices: () => dioList.map((d) => ({ id: d.id, vf: d.vf, kind: d.igbt ? 'igbt' : d.thy ? 'thyristor' : 'diode', out: addOutput({ name: `__steady_${d.id}`, kind: 'v', a: d.a, b: d.b }) })),
     /**
      * Escalas de tempo da topologia dada (padrão: todas as chaves e diodos desligados): autovalores λ de A por `eigvals` (core/eigen.js).
      * `tauMin = 1/max|λ|` (dinâmica mais rápida, inclui oscilação), `tauMax = 1/min|Re λ|` entre autovalores com |Re λ| > 1e-9·max|λ|

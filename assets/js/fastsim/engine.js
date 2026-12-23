@@ -15,6 +15,7 @@ import { recordingStride } from '../core/recording.js';
 import { createMultiStage } from './multistage.js';
 import { createPeriodAccumulator } from './period-analysis.js';
 import { igbtConductionLoss, switchingEnergy, thermalParams, THERMAL_BIN } from './devices.js';
+import { steadyStart } from './steady-start.js';
 
 /** Evaluate time sources through stateless paths only. Everything else, including
  * sampled controls, stays at the value already computed on the main clock. */
@@ -305,6 +306,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (const b of inst) if ((b.type === 'pwm' || b.type === 'deadtime') && b.state.td > 0) td = Math.min(td, b.state.td);
     eventQuant = 1 / ([64, 128, 256].find(n => 16 * dt <= n * td * (1 + 1e-12)) ?? 256);
   }
+  const devices = sim.steadyStart && E ? E.net.probeDevices() : [];   // antes de stepper(), que fixa as saídas
   const diodeLocalization = sim.switchingEvents ? (sim.diodeLocalization ?? 'fast') : 'off';
   const st = {};
   let xe, ue, ye, yePrev, sw, xm, um, ym, xt, ut, yt;
@@ -694,6 +696,13 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   evalSignals();
   c.dry = false;
   if (E) { fillElec(0); }
+  // partida em regime: o que ela não consegue calcular é dito, e a simulação parte das condições iniciais dos componentes
+  let steady = null;
+  if (sim.steadyStart) {
+    steady = steadyStart({ plan, sigs, inst, motors, sw, xe, xm, devices });
+    log(steady.applied ? `partida em regime permanente: ${Number(steady.frequency.toPrecision(6))} Hz` : `aviso: partida em regime não aplicada: ${steady.reason}`);
+    if (steady.applied && E) fillElec(0);
+  }
   if (M) { fillMech(); st.m.output(xm, um, ym); readSensors(M.sensors, ym); for (let k = 0; k < motors.length; k++) sigs[motors[k].m.wmSig][0] = ym[M.motors[k].wOut]; }
   if (T) { fillTherm(); st.t.output(xt, ut, yt); readSensors(T.sensors, yt); }
   if (predictive) {
@@ -944,6 +953,6 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   let topologies = 0, hits = 0, misses = 0;
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
-  return { t, signals: signalsOut, times, rates, stats: { minTs: minSamplingPeriod(plan.blocks.map((b) => ({ id: b.id, type: b.type, params: b.params }))), recordingDecimation: dec, mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
+  return { t, signals: signalsOut, times, rates, stats: { ...(steady ? { steadyStart: steady } : {}), minTs: minSamplingPeriod(plan.blocks.map((b) => ({ id: b.id, type: b.type, params: b.params }))), recordingDecimation: dec, mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
     diodeLocalization, eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents + sourceEvents, sourceEvents, recoverySplits: st.e?.stats().recoverySplits ?? 0, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
 }

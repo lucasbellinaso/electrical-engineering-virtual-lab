@@ -6,7 +6,7 @@ export const MODEL_FORMAT = 'eevl-fastsim-model';
 export const MODEL_VERSION = 1;
 export const MAX_FILE_BYTES = 24 * 1024 * 1024;
 export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, recordInterval: 0, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, diodeLocalization: 'fast', autoEventQuant: false, physicalCoupling: 'explicit', autoDecimation: false, eventQuant: 1 / 64, integration: 'tustin'});
+export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, recordInterval: 0, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, diodeLocalization: 'fast', autoEventQuant: false, physicalCoupling: 'explicit', autoDecimation: false, steadyStart: false, eventQuant: 1 / 64, integration: 'tustin'});
 /** Same nearest-step rule as simulateSteps. Discrete signals have separate clocks. */
 export function simulationTimes({dt, tStop, decimation, recordInterval = 0}) {
   const steps = Math.round(tStop / dt);
@@ -27,7 +27,7 @@ export const SIM_FIELDS = Object.freeze([
 /** Integration rules of the integrator blocks (setting `integration`): value, evaluations of the signal loop per step. */
 export const INTEGRATION_CHOICES = Object.freeze(['tustin', 'euler', 'predictive', 'heun', 'rk4', 'rosenbrock']);
 /** Boolean simulation switches (checkboxes). */
-export const SIM_FLAGS = Object.freeze(['switchingEvents', 'autoDecimation']);
+export const SIM_FLAGS = Object.freeze(['switchingEvents', 'steadyStart', 'autoDecimation']);
 
 export function newModel() {
   return {format: MODEL_FORMAT, version: MODEL_VERSION, name: 'model', title: {}, description: {}, constants: {}, parameters: {}, states: {},

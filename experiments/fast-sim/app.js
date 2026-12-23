@@ -1629,7 +1629,7 @@ async function runSimulation() {
       const text = String(msg.text ?? '');
       if (REC_LINE.test(text)) recs.push(text);
       const m1 = DISPLAY_CUT.test(text) ? /(\d+)\D+?(\d+)/.exec(text) : null;
-      if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text, /^aviso: sonda /.test(text) ? 'warn' : 'info');   // a probe that recorded nothing is said in Warnings
+      if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text, /^aviso: (sonda |partida em regime )/.test(text) ? 'warn' : 'info');   // a probe that recorded nothing and a steady-state start that was not applied are said in Warnings
     }
     else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names; }
     else if (msg.type === 'chunk') { if (liveRun) liveRun.push(msg); }
