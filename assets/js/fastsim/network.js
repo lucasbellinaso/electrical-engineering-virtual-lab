@@ -1251,6 +1251,27 @@ export function createNetwork(spec) {
         evalOut(lookup(), x, u, out);
         settleBoundary(u, out, offset, x);
       },
+      /**
+       * Saídas `outs` no fim de um passo inteiro a partir de `x` com as entradas `u`, sem avançar o estado e na topologia de `sw`, e a sua sensibilidade às entradas `ins`: `{y, G}`, com `G` por linhas (saída × entrada).
+       * Os vetores devolvidos são reutilizados. Um diodo que mude durante o passo não é previsto.
+       */
+      predict(x, u, sw, outs, ins) {
+        if (sw) loadSwitches(sw);
+        const t = lookup();
+        if (t.reach?.outs !== outs) {   // linhas C·Ad e C·Bd + D das saídas pedidas, guardadas com a topologia
+          const m = outs.length, cx = new Float64Array(m * nx), cu = new Float64Array(m * nb), G = new Float64Array(m * ins.length);
+          for (let i = 0; i < m; i++) {
+            const o = outs[i];
+            for (let q = 0; q < nb; q++) cu[i * nb + q] = t.D[o * nb + q];
+            for (let r = 0; r < nx; r++) { const g = t.C[o * nx + r]; if (!g) continue; for (let j = 0; j < nx; j++) cx[i * nx + j] += g * t.Ad[r * nx + j]; for (let q = 0; q < nb; q++) cu[i * nb + q] += g * t.Bd[r * nb + q]; }
+            for (let j = 0; j < ins.length; j++) G[i * ins.length + j] = cu[i * nb + ins[j]];
+          }
+          t.reach = { outs, cx, cu, G, y: new Float64Array(m) };
+        }
+        const { cx, cu, G, y } = t.reach;
+        for (let i = 0; i < y.length; i++) { let v = cu[i * nb + nu]; for (let q = 0; q < nu; q++) v += cu[i * nb + q] * u[q]; for (let j = 0; j < nx; j++) v += cx[i * nx + j] * x[j]; y[i] = v; }
+        return { y, G };
+      },
       /** Apenas observação ao fim do passo, sem alterar segmentos nem chaves. */
       project(x, u, out) { evalOut(lookup(), x, u, out); return out; },
       /** Saídas para (x,u) com a topologia atual (ou com `switchStates`, se dado). */
