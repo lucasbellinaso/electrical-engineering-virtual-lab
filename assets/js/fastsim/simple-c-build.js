@@ -3,14 +3,29 @@
 // worker compiler or, in Node, compileWithWcc). Same code, same stamp: the compiled module is taken from a cache, so a change of
 // numbers only (a gain, a period) never compiles again. The module is the same for every instance; each run instantiates it anew.
 import {simpleCSource, simpleCSignature, simpleCEntryPoints, simpleCDiagnostics, bytesToBase64} from './simple-c.js';
+import {subKeyOf} from './submodel.js';
 
 const cache = new Map();   // stamp -> base64 module
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-/** Every Simple C component of a model and of its submodels (the drawing and the netlist form alike). */
+/**
+ * Every Simple C component that can run (the drawing and the netlist form alike): the ones of the model and of the definitions its instances reach. A disabled
+ * component is out, and so is what only a disabled instance uses. A type is looked for as the engine does: in the submodels of the level, then in the outer ones.
+ */
 function* simpleCBlocks(model) {
   if (!isObj(model)) return;
-  for (const c of [...(model.diagram?.components ?? []), ...(model.netlist?.components ?? [])]) if (c?.type === 'simple_c' && isObj(c.params)) yield c;
-  for (const s of Object.values(model.submodels ?? {})) yield* simpleCBlocks(s);
+  const seen = new Map(), found = new Set(), todo = [[model, []]];   // seen: definition -> the scopes it was read in
+  while (todo.length) {
+    const [m, outer] = todo.pop(), own = isObj(m.submodels) && Object.keys(m.submodels).length ? m.submodels : null;
+    const libs = own ? [own, ...outer.filter((l) => l !== own)] : outer, before = seen.get(m) ?? [];
+    if (before.some((x) => x.length === libs.length && x.every((l, i) => l === libs[i]))) continue;
+    seen.set(m, [...before, libs]);
+    for (const c of [...(m.diagram?.components ?? []), ...(m.netlist?.components ?? [])]) {
+      if (!c || c.disabled === true) continue;
+      if (c.type === 'simple_c') { if (isObj(c.params) && !found.has(c)) { found.add(c); yield c; } continue; }
+      const key = subKeyOf(c.type) ?? c.type, def = libs.find((l) => Object.hasOwn(l, key))?.[key];
+      if (isObj(def)) todo.push([def, libs]);
+    }
+  }
 }
 /**
  * Fills `cWasm` and `cStamp` of each Simple C block whose code changed (in place). `compile({files, entryPoints, noMain})` answers

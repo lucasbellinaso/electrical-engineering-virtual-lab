@@ -359,7 +359,7 @@ const isElectricalPin = (type, pin, params) => { const d = registry.hasType(type
 /** Relatório de bases de uma região sobre a rede do documento atual (a netlist é refeita só quando o documento muda); null se a rede não pode ser montada. */
 function reportOf(region) {
   try {
-    if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry)};
+    if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})};
     return basesReport(region, netlistMemo.netlist, {lang, isElectrical: isElectricalPin});
   } catch (e) { console.warn('bases', e); return null; }
 }
@@ -370,7 +370,7 @@ function syncPuIssues() {
   let list = [];
   if (doc.state.components.some((c) => Object.values(c.params ?? {}).some((v) => typeof v === 'string' && /(pu|%)\s*$/i.test(v)))) {
     try {
-      if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry)};
+      if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})};
       list = puIssues(netlistMemo.netlist, puRegionsOf(doc.state.components), {lang, isElectrical: isElectricalPin});
     } catch (e) { console.warn('pu', e); }
   }
@@ -419,7 +419,7 @@ function syncSepBases(force = false) {
   if (!force && basesSig && basesSig.state === doc.state && basesSig.lang === lang && basesSig.id === r.id) return;
   basesSig = {state: doc.state, lang, id: r.id};
   const isElectrical = (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); };
-  const {report, conversions: conv, error} = basesView(r, () => toNetlist({diagram: doc.toJSON()}, registry), {lang, isElectrical});   // uma só compilação; se falha, o painel segue sem relatório
+  const {report, conversions: conv, error} = basesView(r, () => toNetlist({diagram: doc.toJSON()}, registry, {live: true}), {lang, isElectrical});   // uma só compilação; se falha, o painel segue sem relatório
   if (error) console.warn('bases', error);
   const body = $('#sep-bases-body'), focused = document.activeElement?.id;
   const siText = (v) => String(Number(v.toPrecision(10)));   // os parâmetros R, L e C do FastSim são texto (aceitam expressões)
@@ -2233,7 +2233,7 @@ async function boot() {
   translateStatic();
   baseLabelLayer = createBaseLabelLayer({svg: view.svg});
   regionFlow = createRegionFlow({svg: view.svg, doc, registry, tr, lang: () => lang, regions: () => (path.length ? [] : flowRegions()), reportOf, model: () => model,
-    netlist: () => { if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry)}; return netlistMemo.netlist; },
+    netlist: () => { if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})}; return netlistMemo.netlist; },
     setParam: (id, name, value) => { try { stack.setParam(id, name, value); } catch (e) { say(e.message); } }});
   probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: probeList, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
   view.svg.addEventListener('eev-tool', syncToolButtons);

@@ -440,7 +440,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const d_of = (t) => registry.getType(t);
   const paramsFor = (nc) => completeParams(registry, nc.type, nc.params);
   const comps = new Map();                     // id -> editor component (placement filled later)
-  for (const nc of real) comps.set(nc.id, {id: nc.id, type: nc.type, domainId: d_of(nc.type).domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, params: paramsFor(nc)});
+  for (const nc of real) comps.set(nc.id, {id: nc.id, type: nc.type, domainId: d_of(nc.type).domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, ...(nc.disabled === true ? {disabled: true} : {}), params: paramsFor(nc)});
   const portList = (c) => componentPorts(registry, c);
   const nets = new Map();                      // net name -> {name, pins:[{ref,comp,port,kind,domain}], reference, ground:[netlist ground comps]}
   const netOf = (name) => { if (!nets.has(name)) nets.set(name, {name, pins: [], reference: refNames.has(name), grounds: []}); return nets.get(name); };
@@ -525,7 +525,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const outJunctions = prev ? prev.junctions.filter((j) => keptJunctionIds.has(j.id)).map(clone) : [];
   for (const c of outComps) {   // kept components: keep their extra fields (display...), refresh params and placement
     const p = prevComp.get(c.id);
-    if (p && keptReal.has(c.id)) { const extra = {...clone(p), params: c.params, position: c.position, rotation: c.rotation, mirror: c.mirror}; Object.assign(c, extra); }
+    if (p && keptReal.has(c.id)) { const off = c.disabled, extra = {...clone(p), params: c.params, position: c.position, rotation: c.rotation, mirror: c.mirror}; Object.assign(c, extra); if (off) c.disabled = true; else delete c.disabled; }
   }
   const counters = {component: {...(prev?.counters.component ?? {})}, wire: prev?.counters.wire ?? 0, junction: prev?.counters.junction ?? 0};
   const usedIds = new Set([...outComps, ...keptHelperComps].map((c) => c.id));

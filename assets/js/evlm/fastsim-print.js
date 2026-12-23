@@ -127,6 +127,7 @@ export function instanceLine(c, id, subs, fences) {
       if (d !== undefined && sameValue(isObj(d) ? d.value : d, v)) continue;
       args.push(`${k}=${literalText(v)}`);
     }
+    if (c.disabled) args.push('disabled=true');
     return `${id} = ${key}(${args.join(', ')})`;
   }
   const dflt = defaultsOf(c.type);
@@ -137,6 +138,7 @@ export function instanceLine(c, id, subs, fences) {
     const name = PARAM_ALIAS[c.type]?.[k] && (pins.includes(k) || c.type === 'points') ? PARAM_ALIAS[c.type][k] : k;
     args.push(`${name}=${paramText(c.type, k, v)}`);
   }
+  if (c.disabled) args.push('disabled=true');
   return `${id} = ${c.type}(${args.join(', ')})`;
 }
 /** A drawing or note of the diagram as one .evlm line. */

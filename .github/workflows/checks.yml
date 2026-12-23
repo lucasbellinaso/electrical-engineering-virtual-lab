@@ -143,6 +143,9 @@ jobs:
       - name: Verify drawing the symbol of a FastSim block in the Canvas
         timeout-minutes: 4
         run: node scripts/check-fastsim-symbol-edit-browser.mjs
+      - name: Verify disabling components in FastSim and EEVL Spice
+        timeout-minutes: 4
+        run: node scripts/check-disabled-components-browser.mjs
       - name: Verify text and true/false parameters in the Model tab
         timeout-minutes: 4
         run: node scripts/check-fastsim-parameters-browser.mjs

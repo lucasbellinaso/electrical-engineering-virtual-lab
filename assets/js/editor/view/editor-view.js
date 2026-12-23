@@ -3,7 +3,7 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf, TILTABLE, tiltedPoint, componentPorts, endpointPosition} from '../document.js?v=1.1.183';
+import {EditorError, canDisable, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf, TILTABLE, tiltedPoint, componentPorts, endpointPosition} from '../document.js?v=1.1.183';
 import {renderCanvasNote} from './canvas-note.js?v=1.1.183';
 import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.183';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, openingBox, unionBox,
@@ -22,9 +22,11 @@ import {regionFrameHit} from '../regions.js?v=1.1.183';
 import {regionMessage} from '../region-messages.js?v=1.1.183';
 import {snapAnnotationAngle} from '../../annotations/geometry.js?v=1.1.183';
 import {strokeIcon} from '../../ui/icons.js?v=1.1.183';
+/** A disabled component is still in the drawing, much lighter than the ones in the circuit (also in an exported figure). */
+const DISABLED_OPACITY = 0.25;
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
-const MENU_ICONS = {copy: 'copy', duplicate: 'duplicate', paste: 'paste', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', 'artwork-group':'group', 'artwork-ungroup':'ungroup', 'artwork-back':'layer-back', 'artwork-front':'layer-front'};
+const MENU_ICONS = {disable: 'stop', enable: 'check', copy: 'copy', duplicate: 'duplicate', paste: 'paste', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', 'artwork-group':'group', 'artwork-ungroup':'ungroup', 'artwork-back':'layer-back', 'artwork-front':'layer-front'};
 
 const NS = 'http://www.w3.org/2000/svg';
 let uid = 0;
@@ -232,8 +234,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     };
     for (const {c, d, out, bbox, tilt} of comps) {
       const sel = selection.has(keyC(c.id));
-      const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (c.id === activeRegion ? ' eev-active' : '') + dropClass(c.id) + (hoverComp === c.id ? ' eev-hovered' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
-        'aria-label': t('aria.component', {id: c.id, type: d.label, value: out.valueText ?? ''}),
+      const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (c.id === activeRegion ? ' eev-active' : '') + dropClass(c.id) + (hoverComp === c.id ? ' eev-hovered' : '') + (c.disabled === true ? ' eev-disabled' : ''), ...(c.disabled === true ? {opacity: DISABLED_OPACITY} : {}), 'data-id': c.id, 'data-type': c.type, role: 'img',
+        'aria-label': t('aria.component', {id: c.id, type: d.label, value: out.valueText ?? ''}) + (c.disabled === true ? `, ${t('aria.disabled')}` : ''),
         transform: `matrix(${(tilt ? tilt.m : placementMatrix(c.rotation, c.mirror, c.position)).join(' ')})`});
       if (tilt) g.append(...tiltedParts(d, c, out.node, tilt, c.id)); else g.append(out.node);
       const artwork = isArtwork(d), behind = artwork && (c.params.behind || d.region === true);   // a Região SEP fica sempre atrás dos componentes
@@ -325,6 +327,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         gLabels.append(lab);
       });
     }
+    const off = new Set(comps.filter(({c}) => c.disabled === true).map(({c}) => c.id));
+    if (off.size) for (const l of gLabels.children) if (off.has(l.dataset.owner)) l.setAttribute('opacity', DISABLED_OPACITY);
     scene.labels = obstacles.rects.filter((r) => r.label);
     const netOfWire = new Map();
     for (const n of doc.nets()) for (const id of n.wires) netOfWire.set(id, n.id);
@@ -778,6 +782,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   function doRotate() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.rotate(ids, 90)); }
   function doMirror() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.mirror(ids)); }
+  /** The selected components that are out of the simulation (`off`), or the ones in it that can be taken out. */
+  const togglable = (off) => selectedComponents().filter((id) => { const c = doc.getComponent(id); return c && (c.disabled === true) === off && canDisable(registry.getType(c.type), c); });
+  function doDisable(off) { const ids = togglable(!off); if (ids.length && attempt(() => stack.setDisabled(ids, off))) say(t(off ? 'status.disabled' : 'status.enabled', {count: ids.length})); }
   const tiltableIds = () => selectedComponents().filter((id) => TILTABLE.has(doc.getComponent(id)?.type));
   function doRotate45() { const ids = tiltableIds(); if (ids.length) attempt(() => stack.rotate45(ids)); }
   function doFlipVertical() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.flipVertical(ids)); }
@@ -812,7 +819,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     };
     const cw = []; for (const w of wires) { const from = ep(w.from), to = ep(w.to); if (from && to) cw.push({from, to, vertices: (w.vertices ?? []).map((v) => ({...v}))}); }
     clip = {
-      comps: st.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, params: structuredClone(c.params)})),
+      comps: st.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, disabled: c.disabled === true, params: structuredClone(c.params)})),
       junctions: st.junctions.filter((j) => juncIds.has(j.id)).map((j) => ({id: j.id, position: {...j.position}})),
       wires: cw,
     };
@@ -831,7 +838,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       for (const c of clip.comps) {
         const params = structuredClone(c.params);
         if (params.groupId) { if (!groups.has(params.groupId)) groups.set(params.groupId, newGroupId()); params.groupId = groups.get(params.groupId); }
-        map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, params}));
+        map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, disabled: c.disabled === true, params}));
       }
       for (const j of clip.junctions ?? []) jmap.set(j.id, s.addJunction({position: {x: j.position.x + d, y: j.position.y + d}}));
       const ep = (e) => e.componentId !== undefined ? {componentId: map.get(e.componentId), portId: e.portId} : e.junctionId !== undefined ? {junctionId: jmap.get(e.junctionId)} : {point: {x: e.point.x + d, y: e.point.y + d}};
@@ -963,6 +970,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'rotate-45': if (tool === 'insert') rotateGhost45(); else doRotate45(); break;
       case 'mirror': doMirror(); break;
       case 'flip-vertical': doFlipVertical(); break;
+      case 'disable': doDisable(true); break;
+      case 'enable': doDisable(false); break;
       case 'delete': case 'delete-wire': doDelete(); break;
       case 'copy': doCopy(); break;
       case 'duplicate': doDuplicate(); break;
@@ -998,7 +1007,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const cs = selectedComponents(), ws = selectedWires();
     const kind = cs.length ? 'component' : ws.length ? 'wire' : 'canvas';
     const hasParams = cs.length === 1 && Object.keys(registry.getType(doc.getComponent(cs[0]).type).params).length > 0;
-    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, tiltable: tiltableIds().length > 0, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: clipHas(), showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
+    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, enabled: togglable(false).length, disabled: togglable(true).length, tiltable: tiltableIds().length > 0, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: clipHas(), showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
     if (cs.length === 1 && isNote(cs[0])) items.push({id: 'artwork-font', labelKey: 'menu.font', enabled: true});
     const artwork = cs.filter((id) => isArtwork(registry.getType(doc.getComponent(id).type)));
     if (artwork.length > 1 && artwork.length === cs.length && !ws.length) items.push({id:'artwork-group',labelKey:'menu.artworkGroup',enabled:true,separatorBefore:true});
