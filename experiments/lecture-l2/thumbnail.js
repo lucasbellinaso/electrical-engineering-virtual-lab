@@ -1,0 +1,88 @@
+import { cropLectureImage } from '../../assets/js/lecture/crop.js';
+import { placeLectureMath } from '../../assets/js/lecture/math.js';
+import { isLectureShape, paintLectureShape } from '../../assets/js/lecture/shape.js';
+import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
+import { contentView, makeElement } from './canvas.js';
+
+// Inside a shadow root: the miniature repeats the slide without repeating its ids and selectors in the page.
+const style = new CSSStyleSheet();
+style.replaceSync(`${LECTURE_STAGE_RULES}
+:host { display: block; position: relative; overflow: hidden; aspect-ratio: 16 / 9; }
+.sheet { position: absolute; left: 0; top: 0; height: 540px; overflow: hidden; pointer-events: none; }
+.stage-object * { pointer-events: none !important; }`);
+
+/** Miniature of a slide with its real content, scaled to the width of the host. */
+export function createThumbnails({ label, math }) {
+  const cache = new Map();
+  const observer = new ResizeObserver(entries => {
+    for (const { target } of entries) {
+      const width = target.clientWidth;
+      if (width) target.shadowRoot.querySelector('.sheet').style.transform = `scale(${width / 960})`;
+    }
+  });
+
+  function place(element, layout) {
+    element.dataset.positioned = '';
+    element.style.left = `${layout.x}px`;
+    element.style.top = `${layout.y}px`;
+    element.style.width = `${layout.width}px`;
+    element.style.height = `${layout.height}px`;
+    element.style.zIndex = String(layout.layer);
+  }
+
+  function build(slide) {
+    const host = makeElement('span', 'thumb');
+    const root = host.attachShadow({ mode: 'open' });
+    root.adoptedStyleSheets = [style];
+    const sheet = makeElement('div', 'sheet');
+    const blocks = makeElement('div', 'blocks');
+    sheet.append(makeElement('div', 'sheet-title', slide.title), blocks);
+    root.append(sheet);
+    for (const { content, layout } of slide.objects) {
+      const element = makeElement('div', 'stage-object');
+      const body = makeElement('div', 'object-content');
+      body.append(contentView(content, label));
+      element.append(body);
+      const shape = isLectureShape(content);
+      if (shape) element.dataset.free = '';
+      const slot = shape ? element : makeElement('div', 'object-slot');
+      if (content.tag === 'aside') slot.dataset.note = '';
+      if (!shape) {
+        // The natural space stays in the flow, as on the slide.
+        if (layout) {
+          const ghost = makeElement('div', 'stage-object object-ghost');
+          ghost.append(body.cloneNode(true));
+          slot.append(ghost);
+        }
+        slot.append(element);
+      }
+      blocks.append(slot);
+      if (!layout) continue;
+      place(element, layout);
+      if (shape) paintLectureShape(body.firstElementChild, layout.width, layout.height);
+    }
+    for (const image of root.querySelectorAll('img[data-crop]')) cropLectureImage(image);
+    for (const element of root.querySelectorAll('code[data-math]')) {
+      const equation = { latex: element.textContent, mode: element.dataset.math };
+      if (!equation.latex.trim()) continue;
+      const show = result => { if (result.svg) placeLectureMath(element, result); };
+      const ready = math.get(equation.latex, equation.mode);
+      if (ready) show(ready);
+      else void math.request(equation).then(show);
+    }
+    observer.observe(host);
+    return host;
+  }
+
+  /** The same miniature is kept while the slide and its theme do not change. */
+  return function thumbnail(slide, theme, place = 'list') {
+    const key = JSON.stringify([slide.title, slide.objects, theme, document.documentElement.lang]);
+    const id = `${place}:${slide.id}`;
+    let entry = cache.get(id);
+    if (entry?.key !== key) {
+      if (entry) observer.unobserve(entry.host);
+      cache.set(id, entry = { key, host: build(slide) });
+    }
+    return entry.host;
+  };
+}

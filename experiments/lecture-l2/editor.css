@@ -60,12 +60,20 @@ button:hover:not(:disabled) { background: #e9f2fc; border-color: #7494b6; }
 .tool-menu > [aria-expanded="true"] > .tool-name { opacity: 0 !important; }
 
 .editor { display: flex; min-height: 0; }
-.rail { flex: 0 0 12.5rem; }
+.rail { flex: 0 0 var(--rail-width, 12.5rem); }
 .inspector { flex: 0 0 17rem; }
 .workspace { flex: 1 1 0; }
 .rail, .inspector { overflow: auto; }
 .rail, .inspector { padding: 1rem; background: #fbfcfe; min-width: 0; }
-.rail { border-right: 1px solid var(--line); }
+.split-rail { flex: 0 0 7px; cursor: col-resize; touch-action: none; border-inline: 1px solid var(--line); border-inline-end-color: transparent; background: #fbfcfe; }
+.split-rail:hover, .split-rail:focus-visible, .split-rail.is-drag { background: #2380d5; }
+.rail[hidden] + .split-rail { display: none; }
+.editor.is-dragging { cursor: col-resize; user-select: none; }
+#slide-list li { position: relative; }
+#slide-list .slide-choice { user-select: none; -webkit-touch-callout: none; }
+#slide-list li[data-dragging] { opacity: .45; }
+#slide-list li[data-drop]::before { content: ""; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: #2380d5; top: -6px; }
+#slide-list li[data-drop="after"]::before { top: auto; bottom: -6px; }
 .inspector { border-left: 1px solid var(--line); }
 .panel-title, .reorder { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
 h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
@@ -75,11 +83,7 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 #slide-list li { min-width: 0; }
 .slide-choice { display: block; width: 100%; text-align: start; padding: .4rem; font-size: .8rem; }
 .slide-choice[aria-current="true"] { border-color: #2b65a7; background: #e9f2fe; color: #174981; }
-.thumb { display: grid; align-content: start; gap: .22rem; aspect-ratio: 16 / 9; padding: .52rem; background: var(--lecture-background); border: 1px solid var(--line); border-radius: .2rem; overflow: hidden; }
-.thumb-title { display: block; color: var(--lecture-heading); font-family: var(--lecture-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .58rem; }
-.thumb-block { height: .15rem; background: var(--lecture-line); border-radius: .15rem; width: 80%; }
-.thumb-block:nth-child(even) { width: 67%; }
-.thumb-block[data-tag="table"], .thumb-block[data-tag="img"] { height: .75rem; background: var(--lecture-surface); border: 1px solid var(--lecture-line); width: 90%; }
+.thumb { display: block; background: var(--lecture-background); border: 1px solid var(--line); border-radius: .2rem; }
 .slide-caption { display: block; margin-top: .32rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reorder { justify-content: flex-start; }
 #slide-grid { width: min(52rem, calc(100% - 2rem)); max-height: 84vh; padding: 1.15rem; border: 1px solid #8ca6c2; border-radius: .7rem; color: #1e2c40; }
@@ -110,9 +114,6 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .stage-object[data-free][data-selected]:has(> [data-start]) { border-color: transparent; }
 .thumb-block[data-tag="div"] { height: .45rem; width: 25%; background: none; border: 1px solid var(--lecture-accent); }
 
-.thumb-block[data-picture] { height: 1.7rem; container-type: size; background: none; border: 0; }
-.thumb-block[data-picture] > img { display: block; max-width: 100%; height: 100%; object-fit: contain; }
-.thumb-block[data-picture] > .crop-frame { width: min(100cqw, calc(100cqh * var(--crop-ratio, 1))); }
 #import-dialog { width: min(44rem, calc(100% - 2rem)); max-height: 90vh; padding: 1.15rem; border: 1px solid #8ca6c2; border-radius: .7rem; color: #1e2c40; }
 #import-dialog::backdrop { background: #102a4988; }
 #import-report { max-height: 56vh; overflow: auto; margin-bottom: 1rem; }
@@ -163,7 +164,7 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
 .presentation > iframe { display: block; width: 100%; height: 100%; border: 0; }
 
 @media (max-width: 1150px) {
-  .rail { flex-basis: 9.5rem; }
+  .rail { flex-basis: var(--rail-width, 9.5rem); }
   .inspector { flex-basis: 15rem; }
 }
 /* Same width as the compact layout of the EEVL editors. */
@@ -181,6 +182,9 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
   .tool-items .tool-name { position: static; translate: none; opacity: 1 !important; padding: 0; background: none; color: inherit; font-size: .92rem; }
   .tool-menu { display: block; }
   .editor { flex-direction: column; }
+  .split-rail { display: none; }
+  #slide-list li[data-drop]::before { top: 0; bottom: 0; left: -6px; right: auto; width: 3px; height: auto; }
+  #slide-list li[data-drop="after"]::before { left: auto; right: -6px; }
   .rail, .inspector { flex: 0 1 auto; border-inline: 0; padding: .6rem; }
   .rail { border-bottom: 1px solid var(--line); }
   .inspector { max-height: 52%; border-top: 1px solid var(--line); }

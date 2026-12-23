@@ -20,7 +20,7 @@ export function paintTheme(element, theme) {
   for (const [name, value] of Object.entries(lectureThemeProperties(theme))) element.style.setProperty(name, value);
 }
 
-function contentView(node, label, path = []) {
+export function contentView(node, label, path = []) {
   if (typeof node === 'string') return document.createTextNode(node);
   if (node.tag === 'img' && !node.attrs.src.startsWith('data:')) {
     const placeholder = makeElement('span', '', node.attrs.alt || label('linked-image'));

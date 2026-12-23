@@ -22,7 +22,11 @@ try {
   };
   const click = selector => ev(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const set = (selector, value, type = 'change') => ev(`(() => { const x = document.querySelector(${JSON.stringify(selector)}); x.value = ${JSON.stringify(value)}; x.dispatchEvent(new Event(${JSON.stringify(type)}, { bubbles: true })); })()`);
-  const rect = selector => ev(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
+  // The miniatures draw the slide inside a shadow root.
+  const thumbCrop = '.thumb >>> .crop-frame';
+  const find = selector => selector === thumbCrop ? "[...document.querySelectorAll('#slide-list .thumb')].map(x => x.shadowRoot.querySelector('.crop-frame')).find(Boolean)"
+    : `document.querySelector(${JSON.stringify(selector)})`;
+  const rect = selector => ev(`(() => { const r = ${find(selector)}.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
   // In slide units, read in one step: the scale of the stage changes with the scrollbar of the page.
   const onSlide = selector => ev(`(() => {
     const [box, sheet] = [${JSON.stringify(selector)}, '#sheet, section:not([hidden]) .sheet'].map(x => document.querySelector(x).getBoundingClientRect());
@@ -84,7 +88,7 @@ try {
   await page.wait(() => ev(`document.querySelector('${frame}')?.style.getPropertyValue('--crop-ratio') === '2'`), 'Recorte aplicado');
   assert.deepEqual(await rect(frame).then(({ width, height }) => Math.round(width / height * 100)), 200);
   await same(frame, [[.03, .05, 'green'], [.97, .05, 'green'], [.03, .95, 'green'], [.97, .95, 'green']], 'Quadrante recortado');
-  await same('#slide-list .crop-frame', [[.1, .1, 'green'], [.9, .9, 'green']], 'Miniatura');
+  await same(thumbCrop, [[.1, .1, 'green'], [.9, .9, 'green']], 'Miniatura');
   assert.equal(await ev("document.querySelector('[data-object=\"imagem-1\"] img').src"), original);
 
   // Adjusted later: the area moves to the center, by keyboard.

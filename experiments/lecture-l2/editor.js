@@ -3,7 +3,7 @@ import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
 import { createLectureMath } from '../../assets/js/lecture/math.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import {
-  cropLectureImage, flattenLectureCrop, LECTURE_CROP_ATTRIBUTES, lectureRecropLayout, readLectureCrop,
+  flattenLectureCrop, LECTURE_CROP_ATTRIBUTES, lectureRecropLayout, readLectureCrop,
 } from '../../assets/js/lecture/crop.js';
 import { isLectureShape } from '../../assets/js/lecture/shape.js';
 import { cleanLectureSvg } from '../../assets/js/lecture/svg.js';
@@ -19,6 +19,9 @@ import { createToolbar } from './toolbar.js';
 import { createImportDialog } from './import-dialog.js';
 import { importLectureHtml } from '../../assets/js/lecture/import.js';
 import { createPresentation } from './presentation.js';
+import { createThumbnails } from './thumbnail.js';
+import { bindSlideSort } from './slide-sort.js';
+import { bindSplitter } from '../../assets/js/ui/panel-layout.js?v=1.1.138';
 import { prepareOfflineMath } from './offline-math.js';
 import { messages } from './messages.js';
 
@@ -50,6 +53,7 @@ const textPanel = createTextPanel({ label, math, edit: (...change) => edit(...ch
 const shapePanel = createShapePanel({ label, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive, say });
 const cropDialog = createCropDialog({ label });
 const importDialog = createImportDialog({ label });
+const thumbnails = createThumbnails({ label, math });
 const canvas = createLectureCanvas({
   workspace: get('workspace'), frame: get('sheet-frame'), sheet: get('sheet'),
   blocks: get('blocks'), title: get('current-title'), label, math,
@@ -216,25 +220,10 @@ function slideItem(slide, index, grid = false) {
   button.type = 'button';
   button.dataset.slide = slide.id;
   if (slide.id === slideId) button.setAttribute('aria-current', 'true');
-  const thumb = makeElement('span', 'thumb');
-  paintTheme(thumb, themes.resolve(slide));
+  const theme = themes.resolve(slide);
+  const thumb = thumbnails(slide, theme, grid ? 'grid' : 'list');
+  paintTheme(thumb, theme);
   thumb.setAttribute('aria-hidden', 'true');
-  thumb.append(makeElement('span', 'thumb-title', slide.title));
-  for (const object of slide.objects.slice(0, 5)) {
-    const mark = makeElement('span', 'thumb-block');
-    mark.dataset.tag = object.content.tag;
-    const picture = pictureOf(object.content);
-    if (picture?.attrs.src.startsWith('data:')) {
-      const image = makeElement('img');
-      image.src = picture.attrs.src;
-      image.alt = '';
-      mark.dataset.picture = '';
-      mark.append(image);
-      for (const name of LECTURE_CROP_ATTRIBUTES) if (picture.attrs[name]) image.setAttribute(name, picture.attrs[name]);
-      if (picture.attrs['data-crop']) cropLectureImage(image);
-    }
-    thumb.append(mark);
-  }
   button.append(thumb, makeElement('span', 'slide-caption', `${index + 1} · ${slide.title}`));
   button.title = slide.title;
   button.addEventListener('click', () => {
@@ -268,7 +257,10 @@ function slideItem(slide, index, grid = false) {
 }
 
 function renderSlides() {
-  get('slide-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index)));
+  const list = get('slide-list');
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.slide : null;
+  list.replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index)));
+  if (focused) list.querySelector(`[data-slide="${focused}"]`)?.focus();
   if (get('slide-grid').open) get('grid-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index, true)));
 }
 
@@ -501,6 +493,39 @@ function reorder(offset, id = slideId) {
   if (index + offset < 0 || index + offset >= lesson.slides.length) return;
   edit(draft => { [draft.slides[index], draft.slides[index + offset]] = [draft.slides[index + offset], draft.slides[index]]; });
 }
+
+function moveSlide(id, index) {
+  edit(draft => {
+    const from = draft.slides.findIndex(slide => slide.id === id);
+    draft.slides.splice(index, 0, ...draft.slides.splice(from, 1));
+  });
+}
+bindSlideSort(get('slide-list'), { onMove: moveSlide });
+get('slide-list').addEventListener('keydown', event => {
+  const { slide } = event.target.dataset;
+  const offset = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+  if (!slide || !offset || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+  event.preventDefault();
+  reorder(offset, slide);
+});
+
+// The column of the slides is resized by its edge, and the miniatures follow.
+const RAIL = { min: 130, def: 200, max: 440 };
+const editorBox = document.querySelector('.editor');
+const railBounds = () => ({ min: RAIL.min, max: Math.max(RAIL.min, Math.min(RAIL.max, editorBox.clientWidth - 420)) });
+let railWidth = Number(storage.get('eevl-lecture-rail')) || null;
+function setRail(width) {
+  railWidth = width;
+  if (width) editorBox.style.setProperty('--rail-width', `${Math.round(width)}px`);
+  else editorBox.style.removeProperty('--rail-width');
+}
+setRail(railWidth);
+bindSplitter({
+  el: get('split-rail'), axis: 'x', sign: 1, container: editorBox, getBounds: railBounds,
+  getSize: () => get('rail').offsetWidth || railWidth || RAIL.def,
+  setSize(width, final) { setRail(width); if (final) storage.set('eevl-lecture-rail', String(Math.round(width))); },
+  reset() { setRail(null); storage.set('eevl-lecture-rail', ''); },
+});
 
 function translate() {
   document.documentElement.lang = language;

@@ -73,6 +73,7 @@ export const messages = {
   'kind-ul': ['Lista com marcadores', 'Bulleted list', 'Lista con viñetas'],
   'kind-ol': ['Lista numerada', 'Numbered list', 'Lista numerada'],
   'items': ['Itens, um por linha', 'Items, one per line', 'Elementos, uno por línea'],
+  'resize-rail': ['Largura da coluna de slides', 'Width of the slide column', 'Ancho de la columna de diapositivas'],
   'add-list': ['Lista com marcadores', 'Bulleted list', 'Lista con viñetas'],
   'add-numbered': ['Lista numerada', 'Numbered list', 'Lista numerada'],
   'added-item': ['Item', 'Item', 'Elemento'],
