@@ -141,6 +141,11 @@ export function createModelPanel({host, tr, onChange = () => {}, getLock = () =>
     rows.states = Object.entries(model.states ?? {}).map(([name, expr]) => ({...blank(), name, expr: String(expr)}));
     renderAll();
   }
+  /** Values of rows of the parameters table ({name: value}), as if typed; names that are not there are left out. */
+  function setValues(values) {
+    for (const row of rows.parameters) if (Object.hasOwn(values, row.name)) row.value = formatValue(values[row.name]);
+    render('parameters');
+  }
   const hasErrors = () => SECTIONS.some((s) => rows[s.id].some((r) => Object.keys(rowErrors(s.id, r, rows[s.id])).length));
   /** Current model fields: {name, title, description, constants, parameters, states}; invalid rows are left out. */
   function getTables(original = {}) {
@@ -165,5 +170,5 @@ export function createModelPanel({host, tr, onChange = () => {}, getLock = () =>
     input.scrollIntoView({block: 'center'}); input.focus(); input.select?.();
     return true;
   }
-  return {setModel, getTables, hasErrors, refreshLabels, focusRow};
+  return {setModel, setValues, getTables, hasErrors, refreshLabels, focusRow};
 }

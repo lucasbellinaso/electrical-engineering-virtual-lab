@@ -60,6 +60,9 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content [data-shape] > svg { position: absolute; left: -2px; top: -2px; overflow: visible; }
 .object-content [data-shape] > svg > [data-hit] { fill: none; stroke: none; }
 .object-content .shape-label { position: relative; min-width: 0; pointer-events: auto; }
+.object-content [data-shape] > div.shape-label { max-width: 100%; }
+.object-content [data-shape] > div.shape-label :is(ul, ol) { text-align: left; }
+.object-content [data-shape] > div.shape-label h3 { color: inherit; }
 .object-content :is([data-shape="line"], [data-shape="arrow"]) > .shape-label { background: var(--lecture-background); padding: 0 6px; }
 .object-content :is(a, [data-link]) { color: var(--lecture-accent); text-decoration: underline; }
 .object-content [data-ref] { color: var(--lecture-accent); text-decoration: none; white-space: nowrap; }

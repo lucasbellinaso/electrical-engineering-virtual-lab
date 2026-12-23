@@ -158,6 +158,8 @@ export const messages = {
   'app-add-link': ['Adicionar link', 'Add link', 'Agregar enlace'],
   'app-address-error': ['Use um endereço que comece com https:// ou http://.', 'Use an address starting with https:// or http://.', 'Use una dirección que empiece con https:// o http://.'],
   'app-hint': ['Funciona ao apresentar, com internet', 'Works when presenting, with internet', 'Funciona al presentar, con internet'],
+  'app-compact': ['Modo compacto, no idioma da aula', 'Compact view, in the language of the lesson', 'Modo compacto, en el idioma de la clase'],
+  'app-compact-none': ['Este aplicativo não tem modo compacto e abre com a página inteira.', 'This application has no compact view and opens with the whole page.', 'Esta aplicación no tiene modo compacto y abre con la página completa.'],
   'app-change': ['Trocar aplicativo', 'Change application', 'Cambiar aplicación'],
   'app-unknown': ['Este aplicativo não está no catálogo do EEVL ou o endereço não corresponde a ele. Escolha outro.', 'This application is not in the EEVL catalog, or the address does not match it. Choose another one.', 'Esta aplicación no está en el catálogo de EEVL o la dirección no le corresponde. Elija otra.'],
   'error-apps': ['Não foi possível carregar o catálogo de aplicativos.', 'Could not load the catalog of applications.', 'No se pudo cargar el catálogo de aplicaciones.'],

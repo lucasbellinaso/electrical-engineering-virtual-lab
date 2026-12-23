@@ -1,3 +1,4 @@
+import {lessonView} from './lesson-view.js';
 const root = new URL('../../', import.meta.url);
 export const SUPPORTED_LANGUAGES = Object.freeze(['pt-BR', 'en', 'es']);
 export const storage = {
@@ -9,7 +10,8 @@ export function resolveLanguage(saved, browserLanguage = 'en') {
   const primary = String(browserLanguage).toLowerCase().split(/[-_]/)[0];
   return primary === 'pt' ? 'pt-BR' : primary === 'es' ? 'es' : 'en';
 }
-export let language = resolveLanguage(storage.get('eevl-language'), navigator.language);
+// Inside a slide, the language is that of the lesson, and the choice of the reader for the site stays as it was.
+export let language = lessonView?.lang ? resolveLanguage(null, lessonView.lang) : resolveLanguage(storage.get('eevl-language'), navigator.language);
 let messages = {}, english = {}, englishPromise, requestVersion = 0;
 export const languageLabel = code => ({'pt-BR': 'PT-BR', en: 'EN', es: 'ES'}[code] ?? code);
 export function formatNumber(value, options = {}) { return new Intl.NumberFormat('en', {useGrouping: false, ...options}).format(value); }
@@ -53,7 +55,8 @@ export async function setLanguage(next) {
   // A slow earlier request cannot replace a more recent selection.
   if (version !== requestVersion) return;
   english = fallback; messages = translated; language = selected;
-  storage.set('eevl-language', selected); document.documentElement.lang = language; translate();
+  if (!lessonView) storage.set('eevl-language', selected);
+  document.documentElement.lang = language; translate();
   const picker = document.querySelector('#language'); if (picker) picker.value = language;
   document.dispatchEvent(new CustomEvent('languagechange'));
 }

@@ -97,7 +97,14 @@
     "errPROBABILITY_INVALID": "Todas as probabilidades devem ser números positivos.",
     "errLENGTH_RANGE": "O comprimento $N$ deve ser um inteiro entre 10 e 5000.",
     "errSEED_RANGE": "A semente deve ser um inteiro entre 1 e 2147483647.",
-    "errGeneric": "Não foi possível executar o experimento com esses parâmetros."
+    "errGeneric": "Não foi possível executar o experimento com esses parâmetros.",
+    "part-source": "Fonte e taxas",
+    "part-size": "Tamanho",
+    "part-tree": "Árvore",
+    "part-table": "Tabela",
+    "part-stream": "Fluxo de bits",
+    "part-interval": "Intervalo",
+    "part-equations": "Equações"
   },
   "en": {
     "eyebrow": "EEVL / DIGITAL COMMUNICATIONS / v1.0.0",
@@ -197,7 +204,14 @@
     "errPROBABILITY_INVALID": "All probabilities must be positive numbers.",
     "errLENGTH_RANGE": "The length $N$ must be an integer between 10 and 5000.",
     "errSEED_RANGE": "The seed must be an integer between 1 and 2147483647.",
-    "errGeneric": "The experiment could not run with these parameters."
+    "errGeneric": "The experiment could not run with these parameters.",
+    "part-source": "Source and rates",
+    "part-size": "Size",
+    "part-tree": "Tree",
+    "part-table": "Table",
+    "part-stream": "Bit stream",
+    "part-interval": "Interval",
+    "part-equations": "Equations"
   },
   "es": {
     "eyebrow": "EEVL / COMUNICACIONES DIGITALES / v1.0.0",
@@ -297,6 +311,13 @@
     "errPROBABILITY_INVALID": "Todas las probabilidades deben ser números positivos.",
     "errLENGTH_RANGE": "La longitud $N$ debe ser un entero entre 10 y 5000.",
     "errSEED_RANGE": "La semilla debe ser un entero entre 1 y 2147483647.",
-    "errGeneric": "No fue posible ejecutar el experimento con estos parámetros."
+    "errGeneric": "No fue posible ejecutar el experimento con estos parámetros.",
+    "part-source": "Fuente y tasas",
+    "part-size": "Tamaño",
+    "part-tree": "Árbol",
+    "part-table": "Tabla",
+    "part-stream": "Flujo de bits",
+    "part-interval": "Intervalo",
+    "part-equations": "Ecuaciones"
   }
 }

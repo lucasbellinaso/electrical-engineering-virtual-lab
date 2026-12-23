@@ -1,12 +1,12 @@
 /* VERSION is stamped automatically from the content of every cached resource (scripts/update-sw-version.mjs, run by the Stamp service worker version workflow on push to main): do not edit it by hand. Paths are scope-relative. */
-const VERSION='eevl-bd0027fffad3';
+const VERSION='eevl-91a6f3e699af';
 const SHELL=VERSION+'-shell', VISITED=VERSION+'-visited';
 // Immutable, independently versioned compiler assets survive ordinary site upgrades.
 const C_COMPILER_CACHE='eevl-c-compiler-v1';
 const root=new URL('./',self.location.href);
 const urls=[
  './','index.html','about.html','contribute.html','manifest.json',
- 'assets/css/main.css','assets/js/app.js','assets/js/catalog.js','assets/js/offline.js','assets/js/common.js','assets/js/i18n.js','assets/js/document.js','assets/js/simulator-authors.js','assets/js/lab.js','assets/js/legacy-i18n.js',
+ 'assets/css/main.css','assets/js/app.js','assets/js/catalog.js','assets/js/offline.js','assets/js/common.js','assets/js/i18n.js','assets/js/lesson-view.js','assets/css/lesson-view.css','assets/js/document.js','assets/js/simulator-authors.js','assets/js/lab.js','assets/js/legacy-i18n.js',
  'assets/js/legacy-runtime.js','assets/js/legacy-locales/siso.js','assets/js/legacy-locales/power.js','assets/js/legacy-locales/opamp-pid.js','assets/js/legacy-locales/fet-lab.js','assets/js/legacy-locales/bjt-amp.js','assets/js/legacy-locales/bjt-lab.js','assets/js/legacy-locales/fet-amp.js',
  'data/config.json','data/categories.json','data/simulators.json','data/people.json','data/citation.json','data/offline-manifest.json','locales/en.json','locales/pt-BR.json','locales/es.json',
  'assets/branding/logo-icon.svg','assets/branding/favicon.svg','assets/icons/icon-192.png','assets/icons/icon-512.png','assets/images/minimum-search.svg','assets/images/photovoltaic.svg','assets/images/dft-spectrum.svg','assets/images/transmission-line.svg','assets/images/digital-modulation.svg','assets/images/adc-sampling-quantization.svg',

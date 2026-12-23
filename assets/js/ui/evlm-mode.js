@@ -5,7 +5,7 @@
 // Pure module: the inner modes are passed in (from the vendored CodeMirror: `octave`, `cLanguage`), so Node tests can drive it.
 
 /** Words that open or close a block, and the reserved names of the model-level lines (title = text(...), simulation = transient(...)). */
-export const EVLM_SECTIONS = Object.freeze(['evlm', 'model', 'end', 'ports', 'constants', 'parameters', 'states', 'probes', 'netlist', 'layout', 'wires',
+export const EVLM_SECTIONS = Object.freeze(['evlm', 'model', 'end', 'ports', 'constants', 'parameters', 'states', 'scenarios', 'probes', 'netlist', 'layout', 'wires',
   'drawings', 'external', 'checks', 'requirements', 'files', 'variant', 'variants', 'case', 'for', 'equations', 'events', 'initial',
   'statemachine', 'domain', 'state', 'entry', 'exit', 'during', 'title', 'description', 'simulation', 'analysis', 'init', 'functions', 'post']);
 /** Literal and reserved words (inherit, continuous, auto, none replace magic numbers; gnd is the reference net). Every other construct is a call (`name = kind(arg, key=value)`): the kind is styled by the `name(` rule and the name of a

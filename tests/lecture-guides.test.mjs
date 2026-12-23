@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
 import { createLectureEditor } from '../assets/js/lecture/editor-state.js';
 import {
-  clearLectureGuides, freeLectureGuide, lectureGuidesOf, lectureRulerMarks, placeLectureGuide, readLectureGuides, removeLectureGuide,
+  clearLectureGuides, freeLectureGuide, lectureGuidesOf, lectureRulerMarks, placeLectureGuide, readLectureGuides, removeLectureGuide, writeLectureGuide,
 } from '../assets/js/lecture/guides.js';
 import { joinLectureNotes, lectureNote, readLectureNote, writeLectureNote } from '../assets/js/lecture/notes.js';
 import { duplicateLectureSlide } from '../assets/js/lecture/objects.js';
@@ -162,4 +162,16 @@ test('Guias e anotações não têm regra nem elemento na página do aluno', () 
   writeLectureNote(data, 'slide-1', 'Segredo');
   const page = buildLecturePage(data);
   assert.equal(page.replace(' data-guides-x="480"', '').replace(/\n *<aside[\s\S]*?<\/aside>/, ''), plain);
+});
+
+test('Guias: posição muito pequena é gravada em decimal e a aula volta a abrir', () => {
+  assert.equal(writeLectureGuide(1e-7), '0.0000001');
+  assert.equal(writeLectureGuide(1.5e-7), '0.00000015');
+  assert.equal(writeLectureGuide(120.5), '120.5');
+  assert.equal(writeLectureGuide(480), '480');
+  const data = lesson({ id: 'texto', content: box('Texto') });
+  data.guides = { x: [1e-7, 120.5] };
+  const written = serializeLecture(data);
+  assert.match(written, / data-guides-x="0\.0000001 120\.5"/);
+  assert.deepEqual(readLectureGuides('0.0000001 120.5', 'x'), [1e-7, 120.5]);
 });

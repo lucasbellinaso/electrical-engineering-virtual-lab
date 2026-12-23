@@ -310,8 +310,10 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
       if (!sign && item?.kind !== 'code') {
         const at = richLinesOf(node) || fields.length !== 1 ? base : item.path;
         const text = lectureNodeAt(object.content, at);
-        const lines = richLinesOf(text);
+        let lines = richLinesOf(text);
         if (!lines) return false;
+        // The text of a shape is a text box: it takes paragraphs, lists and alignment. A single plain paragraph is saved as plain text.
+        if (text.attrs['data-shape'] && !lines[0].type) lines = lines.map(line => ({ ...line, type: 'p' }));
         openRich(object.id, cell, at.slice(base.length), lines, readLectureStyle(text));
         return true;
       }

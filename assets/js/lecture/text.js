@@ -281,4 +281,7 @@ export const LECTURE_LIST_LEVELS = 9;
 export const LECTURE_TEXT_BLOCKS = Object.freeze(['p', 'h3', 'ul', 'ol']);
 export const lectureTextBox = blocks => node('div', blocks, { 'data-role': 'text' });
 export const isPlainTextBox = content => content.tag === 'div' && content.attrs['data-role'] === 'text';
+/** A shape whose text is made of blocks (paragraphs, lists), like a text box. A shape with plain text keeps the text as its own children. */
+export const isLectureShapeBlocks = content => typeof content === 'object' && Object.hasOwn(content.attrs ?? {}, 'data-shape')
+  && content.children.some(child => typeof child === 'object' && LECTURE_TEXT_BLOCKS.includes(child.tag));
 export const isLectureTextBox = content => isPlainTextBox(content) || content.tag === 'blockquote' || content.tag === 'aside';

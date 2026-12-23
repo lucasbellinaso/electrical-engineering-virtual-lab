@@ -35,8 +35,8 @@ self.onmessage = async (ev) => {
     try {
       await ensureKernels(msg.engine);
       const lines = [];
-      const r = await runScriptRole(msg.model, msg.role === 'post' ? 'post' : 'init', msg.params ?? {}, { onLog: (text) => lines.push(String(text)), result: msg.result ?? null });
-      self.postMessage({ type: 'scriptResult', role: msg.role, output: lines, figures: r.figures, workspace: workspaceRows({ initVars: r.initVars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) });
+      const r = await runScriptRole(msg.model, msg.role === 'post' ? 'post' : 'init', msg.params ?? {}, { onLog: (text) => lines.push(String(text)), result: msg.result ?? null, scenario: msg.scenario ?? '' });
+      self.postMessage({ type: 'scriptResult', role: msg.role, output: lines, figures: r.figures, files: r.files, workspace: workspaceRows({ initVars: r.initVars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) });
     } catch (e) { self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) }); }
     return;
   }
@@ -83,6 +83,7 @@ self.onmessage = async (ev) => {
       self.postMessage({ type: 'chunk', t: c.t, signals: c.signals, times: c.times ?? {}, final: c.final }, tr);
     };
     const r = await runModel(msg.model, msg.params ?? {}, {
+      scenario: msg.scenario ?? '',
       ...(live ? { onChunk: sendChunk, chunkSignals: pickNames, chunkMs: live.chunkMs ?? 100 } : {}),
       continuous: !!msg.continuous, yieldMs: 30,
       onYield: async ({t}) => {   // lets pause / resume messages in; `realtime` paces the simulated time to the wall clock
@@ -99,7 +100,7 @@ self.onmessage = async (ev) => {
     add(r.t);
     for (const v of Object.values(r.signals)) { if (Array.isArray(v)) v.forEach(add); else add(v); }
     for (const v of Object.values(r.times ?? {})) add(v);
-    self.postMessage({ type: 'result', t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: r.figures, stats: r.stats, output: r.output, sigInfo: r.sigInfo, checks: r.checks, workspace: workspaceRows({ initVars: r.initVars ?? r.vars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) }, [...seen]);
+    self.postMessage({ type: 'result', t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: r.figures, stats: r.stats, output: r.output, sigInfo: r.sigInfo, checks: r.checks, files: r.files, workspace: workspaceRows({ initVars: r.initVars ?? r.vars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) }, [...seen]);
   } catch (e) {
     self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) });
   }

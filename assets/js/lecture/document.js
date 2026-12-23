@@ -3,12 +3,12 @@ import { validateFilePath } from '../virtual-files.js';
 import { isLectureApp, lectureAppProblem } from './app.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
 import { LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
-import { LECTURE_GUIDE_AXES, lectureGuidesProblem } from './guides.js';
+import { LECTURE_GUIDE_AXES, lectureGuidesProblem, writeLectureGuide } from './guides.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
 import { isLectureReference, LECTURE_NUMBERING, lectureNumbers, resolveLectureNode } from './numbering.js';
 import { isLectureAddress, LECTURE_SOURCE_FIELDS } from './sources.js';
-import { isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
+import { isLectureShapeBlocks, isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
 import { LECTURE_NO_IMAGE, LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
 
 export const LECTURE_VERSION = 1;
@@ -27,7 +27,7 @@ const CHILDREN = {
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
 const ATTRIBUTES = {
-  a: ['href', 'data-ref'], aside: ['data-role'], code: ['data-math', 'data-number', 'id'], div: ['aria-label', 'data-role', 'data-app', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], th: ['scope'],
+  a: ['href', 'data-ref'], aside: ['data-role'], code: ['data-math', 'data-number', 'id'], div: ['aria-label', 'data-role', 'data-app', 'data-app-view', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], th: ['scope'],
 };
 const NO_TEXT = new Set(['aside', 'blockquote', 'br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
 const VOID = new Set(['br', 'img']);
@@ -141,6 +141,8 @@ function validateNode(node, allowed, path, context, depth = 0, inLink = false) {
   if (tag === 'pre') requireValue(children.length === 1 && children[0]?.tag === 'code', 'invalid-code', path,
     'Um bloco pre contém exatamente um elemento code.');
   const box = isLectureTextBox(node);
+  const blocks = box || isLectureShapeBlocks(node);
+  requireValue(!isLectureShapeBlocks(node) || children.every(child => typeof child === 'object'), 'invalid-text', path, 'Uma forma com blocos de texto não mistura blocos e texto solto.');
   requireValue(!box || children.length > 0, 'invalid-text', path, 'Uma caixa de texto tem ao menos um bloco.');
   for (const [index, child] of children.entries()) {
     const childPath = `${path}.children[${index}]`;
@@ -149,7 +151,7 @@ function validateNode(node, allowed, path, context, depth = 0, inLink = false) {
       text(child, childPath);
       continue;
     }
-    validateNode(child, box ? LECTURE_TEXT_BLOCKS : CHILDREN[tag], childPath, context, depth + 1, inLink || tag === 'a');
+    validateNode(child, blocks ? LECTURE_TEXT_BLOCKS : CHILDREN[tag], childPath, context, depth + 1, inLink || tag === 'a');
   }
 }
 
@@ -333,7 +335,7 @@ export function serializeLecture(document) {
   const metadata = ['author', 'license'].filter(key => Object.hasOwn(document, key))
     .map(key => ` data-${key}="${normalizedText(document[key])}"`)
     .concat(Object.keys(LECTURE_NUMBERING).filter(key => numbering[key]).map(key => ` data-number-${key}="${numbering[key]}"`))
-    .concat(LECTURE_GUIDE_AXES.filter(axis => guides[axis]).map(axis => ` data-guides-${axis}="${guides[axis].join(' ')}"`)).join('');
+    .concat(LECTURE_GUIDE_AXES.filter(axis => guides[axis]).map(axis => ` data-guides-${axis}="${guides[axis].map(writeLectureGuide).join(' ')}"`)).join('');
   const sectionOf = ({ section }) => section ? ` data-section="${section.id}" data-section-title="${normalizedText(section.title)}"` : '';
   const body = slides.map(slide => [
     `  <section${slide.layout ? ` data-layout="${slide.layout}"` : ''}${sectionOf(slide)} id="${slide.id}"${themeAttributes(slide.theme)}>`, `    ${serializeTitle(slide)}`,

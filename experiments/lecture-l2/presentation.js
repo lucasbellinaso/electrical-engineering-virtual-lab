@@ -1,4 +1,4 @@
-import { EEVL_SITE, mountLectureApp } from '../../assets/js/lecture/app.js';
+import { EEVL_SITE, LECTURE_COMPACT_APPS, mountLectureApp } from '../../assets/js/lecture/app.js';
 import { cropLectureImage } from '../../assets/js/lecture/crop.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { lecturePlayer } from '../../assets/js/lecture/player.js';
@@ -46,7 +46,7 @@ export function createPresentation({ label, onClose }) {
       page.documentElement.lang = model.lang;
       page.title = model.title;
       page.body.replaceChildren(...[...source.body.children].filter(element => element.localName !== 'script').map(element => page.importNode(element, true)));
-      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, site));
+      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, site, LECTURE_COMPACT_APPS));
       player.show(index);
 
       const back = page.createElement('button');

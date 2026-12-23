@@ -57,6 +57,15 @@ export function freeLectureGuide(lesson, axis) {
   return center;
 }
 
+/** One position as the file reads it: always decimal, never in exponent form ("1e-7" becomes "0.0000001"). */
+export function writeLectureGuide(at) {
+  const text = String(at);
+  const match = /^-?(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(text);
+  if (!match) return text;
+  const decimals = (match[2]?.length ?? 0) - Number(match[3]);
+  return at.toFixed(Math.min(100, Math.max(0, decimals)));
+}
+
 /** Positions written in the file, separated by spaces: "120 480". Returns null when one of them is not a position. */
 export function readLectureGuides(text, axis) {
   const parts = text.trim().split(/\s+/);

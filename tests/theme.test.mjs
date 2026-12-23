@@ -7,7 +7,7 @@ function page({saved='auto',dark=false,blocked=false}={}){
  const events={},changes={},root={dataset:{}},system={matches:dark,addEventListener(type,fn){changes[type]=fn;}};
  let stored=saved;
  const picker={value:'',addEventListener(type,fn){events['picker:'+type]=fn;}};
- const context={URL,matchMedia:()=>system,document:{documentElement:root,querySelector:()=>picker},window:{addEventListener(type,fn){events[type]=fn;}},storage:{get(){return blocked?null:stored;},set(key,value){if(!blocked)stored=value;}}};
+ const context={lessonView:null,URL,matchMedia:()=>system,document:{documentElement:root,querySelector:()=>picker},window:{addEventListener(type,fn){events[type]=fn;}},storage:{get(){return blocked?null:stored;},set(key,value){if(!blocked)stored=value;}}};
  runInNewContext(source+'\nsetupTheme();',context);
  return {root,picker,get saved(){return stored;},choose(value){picker.value=value;events['picker:change']({target:picker});},system(dark){system.matches=dark;changes.change();},otherTab(value){stored=value;events.storage({key:'eevl-theme'});}};
 }
