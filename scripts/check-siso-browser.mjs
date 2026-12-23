@@ -279,6 +279,22 @@ try {
     assert(r.txt === 'Salvar', `texto: ${r.txt}`);
   });
 
+  // A tradução já se repetiu a cada quadro, com um núcleo do processador ocupado na página parada.
+  await check('página parada não refaz a tradução, nos três idiomas', async () => {
+    for (const lang of ['en', 'es', 'pt-BR']) {
+      await app.ev(`(() => { const x = document.querySelector('#language'); x.value = '${lang}'; x.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await sleep(1500);
+      const changes = await app.ev(`new Promise(done => {
+        let count = 0;
+        const observer = new MutationObserver(list => { count += list.length; });
+        observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
+        setTimeout(() => { observer.disconnect(); done(count); }, 1000);
+      })`);
+      assert(await app.ev('document.documentElement.lang') === lang, `idioma ${lang}`);
+      assert(changes === 0, `${lang}: ${changes} alterações em 1 s`);
+    }
+  });
+
   await check('sem erros no console', async () => { assert(!app.errors.length && !missing.length, [...app.errors, ...missing].join('\n')); });
   ref.close(); app.close();
 } finally {
