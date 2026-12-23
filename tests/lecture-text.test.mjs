@@ -164,3 +164,21 @@ test('Lecture: trocar o tipo num item do primeiro nível troca a lista, sem mexe
     assert.match(html, new RegExp(`<${action} id="texto">`));
   }
 });
+
+test('Lecture: item promovido ao primeiro nível adota o marcador da lista', () => {
+  for (const [from, at, action, expected, tag] of [
+    ['- A\n  1. B', 10, 'outdent', '- A\n- B', 'ul'],
+    ['1. A\n  - B', 10, 'outdent', '1. A\n2. B', 'ol'],
+    ['- A\n  1. ', 9, 'enter', '- A\n- ', 'ul'],
+    ['1. A\n  - ', 9, 'enter', '1. A\n2. ', 'ol'],
+  ]) {
+    const { value, start } = editLectureListLines(from, at, at, action);
+    assert.equal(value, expected);
+    assert.equal(start, expected.length);
+    const list = markdownToList(value);
+    assert.equal(list.tag, tag);
+    assert.equal(list.children.length, 2);
+    if (action === 'outdent') assert.equal(lectureTextFields(list)[0].value, expected);
+    assert.match(serializeLecture(lesson(list)), new RegExp(`<${tag} id="texto">`));
+  }
+});
