@@ -12,7 +12,7 @@ a comparação de ferramentas, os experimentos e suas limitações.
 
 A diretriz arquitetural geral está em
 [ARCHITECTURE.md](../ARCHITECTURE.md#composição-e-incorporação-de-aplicativos); o resumo do
-produto, em [ROADMAP.md](../ROADMAP.md#eevl-lecture-planejado-sem-implementação).
+produto, em [ROADMAP.md](../ROADMAP.md#eevl-lecture-experimental-editor-em-desenvolvimento).
 
 ## 0. Como ler este documento
 
@@ -70,6 +70,18 @@ de Arquivos Distribuídos e Circuito RC, com salvamento e reabertura do HTML.
 
 Os [temas do L2b](EEVL-LECTURE-L2B.md) usam atributos na marcação da aula e do slide, com padrões
 pessoais e do professor no navegador.
+
+O [motor de apresentação do L3](EEVL-LECTURE-L3.md) vai incorporado ao HTML salvo e atende aos
+critérios da seção 6.4 com sessões simuladas, em Chrome.
+
+O [L4](EEVL-LECTURE-L4.md) traz texto formatado, equações, links, formas, setas e imagens SVG. O
+[L4c](EEVL-LECTURE-L4C.md) acrescenta o recorte não destrutivo de imagens.
+
+A [interface do editor](EEVL-LECTURE-UI.md) segue a barra de ícones dos demais aplicativos e permite
+apresentar e editar no próprio slide.
+
+A [primeira parte do L1b](EEVL-LECTURE-L1B.md) converte HTML de fora da convenção, com relatório. Os
+blocos opacos dependem da decisão 17 da seção 12.1.
 
 ## 4. Inventário da infraestrutura existente do EEVL
 
@@ -441,7 +453,8 @@ Meta: criar aulas como no PowerPoint, sem programar. Primeira versão simples
 |---|---|
 | Miniaturas, reordenar, criar/duplicar/excluir slides | **Nova** (lista de slides sobre o documento) |
 | Temas (padrão do usuário e do professor) | **Novo**, na primeira versão; ver 9.1.4. Aproveitam tokens de tema e a identidade azul do EEVL |
-| Slides mestres e modelos (layouts) | **Nova**; **pós-MVP** |
+| Layouts de slides | **Implementados** seis layouts básicos ([Layouts](EEVL-LECTURE-LAYOUTS.md)) |
+| Slides mestres e layouts do usuário | **Nova**; **pós-MVP** |
 | Posicionar livremente, redimensionar, girar | **Extração** de geometria e gestos do editor existente |
 | Alinhar, distribuir, agrupar, camadas, guias e encaixe | **Nova** (encaixe/grade parcialmente existente em `geometry.js`) |
 | Texto formatado, Markdown, LaTeX | **Novo** (rich text); LaTeX **reutilizável** (KaTeX/latex-svg) para exibir |
@@ -645,7 +658,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 1. **Decidido em 21/12/2026** — motor próprio (B). L0 avalia os limites de reuso do Canvas e L3 valida o motor conforme 6.4.
 2. O **idioma do conteúdo** de uma aula (um idioma por aula? traduções por slide?) e o das ferramentas.
 3. **Formato decidido em 21/12/2026:** arquivo `.html` único (7.5). Definir em L1 a sintaxe dos objetos e as regras de migração.
-4. **Slides mestres e modelos (layouts):** manter fora do MVP, como proposto (9.1.5), já que os **temas** entram na primeira versão (item 11)?
+4. **Slides mestres e layouts do usuário** (os seis layouts básicos [já existem](EEVL-LECTURE-LAYOUTS.md)): manter fora do MVP, como proposto (9.1.5), já que os **temas** entram na primeira versão (item 11)?
 5. Prioridade do **Canvas infinito** (posterior ao modelo de slides?).
 6. Se o Lecture ficará na **plataforma principal** ou terá catálogo próprio (a PR atual não altera o catálogo).
 7. Política para **vídeos** (vinculados, tamanho máximo) e para **recursos de terceiros** em aulas distribuídas.

@@ -10,6 +10,10 @@ o modelo é validado com esses valores, então `{N: 3.5}`, `{N: 20}` acima de `m
   models: { <nome>: modelo, ... } }      % o principal e cada submodelo
 ```
 
+`instances`, só quando alguma instância muda a montagem do submodelo dela: `{versions: {'conv#1': {of: 'conv', values: {tipo: 'b'}, model}}, use: {<modelo ou versão>: {X1: 'conv#1'}}}`.
+`models` guarda uma definição por submodelo, com os valores padrão, que é o que o texto diz e o editor desenha. Instâncias com os mesmos valores usam a mesma versão, até 64 por submodelo.
+`derived: true` numa constante diz que ela lê um parâmetro, direta ou indiretamente.
+
 Cada modelo:
 
 | Campo | Conteúdo |
@@ -27,7 +31,7 @@ Cada modelo:
 | `references` | só quando o modelo pede uma citação: os textos de `references = works(...)`; sem efeito na simulação |
 | `provenance` | só num modelo copiado de uma biblioteca: os textos de `provenance = source(...)` ([EVLIB.md](../EVLIB.md)); sem efeito na simulação |
 | `sourceName` | só num submodelo cujo nome se repete em outro modelo do arquivo: o nome escrito no texto. A chave em `models` é própria (`boost_celula`) e as instâncias já apontam para ela |
-| `wires`, `drawings` | o desenho: `{name, type: 'wire', from, to, via: [[x, y], ...]}` (pontas `{component, pin}`, `{junction}` ou `{point}`), `junction` e `net_label` com `x`, `y`; desenhos com seus argumentos e `points` como `[[x, y], ...]`; `sep_region` com os argumentos da região, `members` como lista de nomes e, se declaradas, `phases`, `anchor`, `bases` e `base_decisions` (listas de textos `'Componente.pino=tensão'`) |
+| `wires`, `drawings` | o desenho: `{name, type: 'wire', from, to, via: [[x, y], ...]}` (pontas `{component, pin}`, `{junction}` ou `{point}`), `junction` e `net_label` com `x`, `y`; `mux`, `demux` e `busbar` (blocos só do desenho) com `x`, `y` e os seus parâmetros; desenhos com seus argumentos e `points` como `[[x, y], ...]`; `sep_region` com os argumentos da região, `members` como lista de nomes e, se declaradas, `phases`, `anchor`, `bases` e `base_decisions` (listas de textos `'Componente.pino=tensão'`) |
 
 - **`for`:** desenrolado com o valor dos parâmetros estruturais. `S(k)` vira `S(1)`, `S(2)`... com `array: 'S'`; a rede `sw(k)` vira `sw(1)`...
 - **`origin` de um componente:** `catalog` (do catálogo), `submodel` (modelo do arquivo), `library` (de uma `library(...)`, ainda só a

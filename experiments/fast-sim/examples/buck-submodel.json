@@ -17,27 +17,32 @@
     "Vdc": {
       "value": 48,
       "unit": "V",
-      "description": "Input voltage"
+      "description": "Input voltage",
+      "open": true
     },
     "Vref": {
       "value": 12,
       "unit": "V",
-      "description": "Output voltage reference"
+      "description": "Output voltage reference",
+      "open": true
     },
     "fsw": {
       "value": 20000,
       "unit": "Hz",
-      "description": "Switching (carrier) frequency; the PI samples at 1/fsw"
+      "description": "Switching (carrier) frequency; the PI samples at 1/fsw",
+      "open": true
     },
     "Kp": {
       "value": 0.01,
       "unit": "1/V",
-      "description": "PI proportional gain (duty per volt)"
+      "description": "PI proportional gain (duty per volt)",
+      "open": true
     },
     "Ki": {
       "value": 20,
       "unit": "1/(V s)",
-      "description": "PI integral gain"
+      "description": "PI integral gain",
+      "open": true
     }
   },
   "states": {},
@@ -818,7 +823,14 @@
               "tdOff": "0",
               "symbolStyle": "pin",
               "signal": "",
-              "poles": "1"
+              "contact0": "closed",
+              "tFlip": "-1",
+              "tBack": "-1",
+              "poles": "1",
+              "poleControl": "common",
+              "opening": "immediate",
+              "flowState": "auto",
+              "view": "conv"
             }
           },
           {

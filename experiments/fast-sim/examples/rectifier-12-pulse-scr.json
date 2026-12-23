@@ -9,12 +9,14 @@
   "Vmin": {
    "value": 400,
    "unit": "V",
-   "description": "Low reference"
+   "description": "Low reference",
+   "open": true
   },
   "Vmax": {
    "value": 800,
    "unit": "V",
-   "description": "High reference"
+   "description": "High reference",
+   "open": true
   }
  },
  "states": {},

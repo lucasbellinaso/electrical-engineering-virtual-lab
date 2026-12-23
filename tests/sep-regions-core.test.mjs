@@ -25,9 +25,9 @@ test('two regions may hold 50 and 60 Hz and different base powers independently'
   const a = mk('A', 0, 0, {fNom: 50, Sbase: 50e6}), b = mk('B', 500, 0, {fNom: 60, Sbase: 100e6});
   assert.equal(a.fNom, 50); assert.equal(b.Sbase, 100e6);
 });
-test('settings: positive-sequence fault and ABC power flow are blocked; unavailable analyses warn', () => {
+test('settings: positive-sequence fault is blocked, ABC and 012 power flow are accepted; unavailable analyses warn', () => {
   assert.ok(R.checkRegionSettings({...mk('A', 0, 0), analysis: 'short-circuit', representation: 'positive'}).some((d) => d.code === 'region-fault-needs-abc-012'));
-  assert.ok(R.checkRegionSettings({...mk('A', 0, 0), analysis: 'power-flow', representation: 'abc'}).some((d) => d.code === 'region-flow-representation'));
+  for (const representation of ['abc', '012']) assert.deepEqual(R.checkRegionSettings({...mk('A', 0, 0), analysis: 'power-flow', representation}), []);
   assert.deepEqual(R.checkRegionSettings(mk('A', 0, 0)), []);
   assert.equal(R.checkRegionSettings({...mk('A', 0, 0), analysis: 'steady-state'})[0].code, 'analysis-unavailable');
 });
@@ -96,26 +96,27 @@ test('active region follows the last interaction; hover and library do not chang
 });
 test('library: region-only items stay visible and disabled outside with reason; future items never insertable; no nesting', () => {
   const outside = R.sepLibrary(null), flat = (l) => l.flatMap((g) => g.items);
-  const bus = flat(outside).find((i) => i.id === 'bus'); assert.deepEqual([bus.enabled, bus.reason], [false, 'not-implemented']);
+  const bus = flat(outside).find((i) => i.id === 'bus'); assert.deepEqual([bus.enabled, bus.reason], [false, 'needs-region']);
   assert.equal(flat(outside).find((i) => i.id === 'sep_region').enabled, true);
   const inside = R.sepLibrary(mk('A', 0, 0));
   assert.equal(flat(inside).find((i) => i.id === 'sep_region').enabled, false);
   assert.equal(flat(inside).find((i) => i.id === 'sep_region').reason, 'no-nesting');
   for (const id of ['voltage_regulator', 'recloser', 'relay']) assert.deepEqual([flat(outside).find((i) => i.id === id).enabled, flat(outside).find((i) => i.id === id).reason], [false, 'not-implemented'], id);
   // os itens compartilhados saíram da biblioteca visual, mas a compatibilidade deles continua a mesma
-  assert.equal(R.compatibility('switch', mk('A', 0, 0)).reason, 'analysis-incompatible');   // switch is not valid for power flow
+  assert.equal(R.compatibility('switch_spdt', mk('A', 0, 0)).reason, 'analysis-incompatible');   // the changeover contact has no power flow model
   assert.equal(R.compatibility('switch', null).ok, true);
   assert.deepEqual(outside.map((g) => g.group), ['region', 'buses', 'lines', 'transformers', 'switching', 'measurement'], 'só grupos com itens exclusivos');
 });
-test('library: every item is exclusive to the region, so no component appears twice in the palette (zero duplicates)', () => {
+test('library: every item is exclusive to the region (or a boundary item such as Conversores), so no component appears twice in the palette (zero duplicates)', () => {
   const known = new Set(FASTSIM_CATEGORIES.flatMap((c) => c.types));
   const lib = R.sepLibrary(null).flatMap((g) => g.items);
   for (const it of lib) {
     const compat = R.SEP_COMPAT.find((c) => c.id === it.id);
-    assert.equal(compat.scope, 'region', `${it.id} is shared: it belongs to its original category`);
-    if (it.ref && it.ref !== R.SEP_REGION_TYPE) assert.ok(!known.has(it.ref), `${it.ref} already exists in another category`);
+    assert.ok(['region', 'boundary'].includes(compat.scope), `${it.id} is shared: it belongs to its original category`);
+    // unica exceção declarada: o item com `preset` (Transformador de SEP) é a forma de SEP de um tipo compartilhado, só na categoria SEP e só dentro de uma região
+    if (it.ref && it.ref !== R.SEP_REGION_TYPE && !compat.preset && it.id !== 'converters') assert.ok(!known.has(it.ref), `${it.ref} already exists in another category`);
   }
-  assert.deepEqual(R.SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids).sort(), R.SEP_COMPAT.filter((i) => i.scope === 'region').map((i) => i.id).sort());
+  assert.deepEqual(R.SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids).sort(), R.SEP_COMPAT.filter((i) => i.scope !== 'shared').map((i) => i.id).sort());
   for (const shared of ['vsine', 'induction_motor', 'pmsm', 'transformer3ph', 'resistor', 'inductor', 'capacitor', 'cpl', 'switch', 'voltmeter', 'ammeter', 'power_meter']) {
     assert.ok(!lib.some((i) => i.id === shared), shared);
     assert.ok(R.SEP_COMPAT.some((i) => i.id === shared), `${shared} keeps its compatibility entry`);
@@ -126,20 +127,26 @@ test('catalog entries are references to existing FastSim types, never duplicate 
   const known = new Set(FASTSIM_CATEGORIES.flatMap((c) => c.types));
   const ids = R.SEP_CATALOG.map((i) => i.id);
   assert.equal(new Set(ids).size, ids.length);
-  for (const i of R.SEP_CATALOG) if (i.ref && i.ref !== R.SEP_REGION_TYPE) assert.ok(known.has(i.ref), `${i.ref} is not a FastSim type`);
+  for (const i of R.SEP_CATALOG) if (i.ref && i.ref !== R.SEP_REGION_TYPE) {
+    assert.ok(i.ref in fastsimDomain.types, `${i.ref} is not a FastSim type`);
+    assert.equal(known.has(i.ref), i.scope !== 'region' || !!i.preset, `${i.ref}: um item exclusivo só aparece na categoria SEP, um compartilhado só na original (o item com preset é a forma de SEP de um tipo compartilhado)`);
+  }
 });
 test('constant-power load is ONE component with a type selector: every variant resolves to the same item', () => {
   const it = R.catalogItemForType('cpl_dc');
-  assert.deepEqual(it.loadModels, ['constant-power']);
+  assert.deepEqual(it.loadModels, ['constant-power', 'zip']);
+  assert.deepEqual(it.variantLoadModels, {cpl_dc: ['constant-power']}, 'a carga CC não tem ZIP');
   for (const t of ['cpl_dc', 'cpl_ac1', 'cpl_ac3']) assert.equal(R.catalogItemForType(t), it, t);
   assert.deepEqual(R.itemTypes(it), ['cpl_dc', 'cpl_ac1', 'cpl_ac3']);
 });
 test('regression: variants cpl_ac1 and cpl_ac3 get their own compatibility and the contextual symbol', () => {
   const flow = mk('A', 0, 0), emt = mk('B', 0, 0, {mode: 'emt', analysis: 'transient', representation: 'abc'});
   assert.equal(R.compatibility('cpl_dc', flow).reason, 'analysis-incompatible');   // a DC load does not take part in AC power flow
-  for (const t of ['cpl_ac1', 'cpl_ac3']) { assert.equal(R.compatibility(t, flow).ok, true, t); assert.equal(R.contextualSymbol(t, flow).key, 'load', t); }
+  assert.equal(R.compatibility('cpl_ac1', flow).reason, 'analysis-incompatible');   // the single-phase load has no flow model
+  for (const t of ['cpl_ac1', 'cpl_ac3']) { assert.equal(R.compatibility(t, emt).ok, true, t); assert.equal(R.contextualSymbol(t, flow).key, 'load', t); }
+  assert.equal(R.compatibility('cpl_ac3', flow).ok, true);
   assert.equal(R.compatibility('cpl_dc', emt).ok, true);
-  assert.deepEqual(R.compatibleVariants('cpl_dc', flow), ['cpl_ac1', 'cpl_ac3']);
+  assert.deepEqual(R.compatibleVariants('cpl_dc', flow), ['cpl_ac3']);
   assert.equal(R.checkTransfer([{id: 'C3', type: 'cpl_ac3'}, {id: 'C0', type: 'cpl_dc'}], flow).issues.map((i) => i.component).join(), 'C0');
 });
 test('catalog covers every type of each FastSim variant family it references', () => {
@@ -183,7 +190,7 @@ test('regression: null, zero, negative and non-finite fNom and Sbase are diagnos
 });
 test('transfer check explains the incompatibility and contextual symbol keeps identity', () => {
   const flow = mk('A', 0, 0);
-  const t = R.checkTransfer([{id: 'S1', type: 'switch'}, {id: 'R1', type: 'resistor'}], flow);
+  const t = R.checkTransfer([{id: 'S1', type: 'switch_spdt'}, {id: 'R1', type: 'resistor'}], flow);
   assert.equal(t.ok, false); assert.deepEqual(t.issues.map((i) => [i.component, i.code]), [['S1', 'analysis-incompatible']]);
   assert.equal(R.checkTransfer([{id: 'S1', type: 'switch'}], null).ok, true);
   assert.deepEqual(R.contextualSymbol('transformer3ph', flow), {context: 'unifilar', key: 'transformer'});
@@ -194,4 +201,12 @@ test('input regions are never mutated', () => {
   const a = mk('A', 0, 0, {members: ['R1']}), snap = structuredClone(a);
   R.moveRegion(a, 10, 10); R.resizeRegion(a, 'se', 10, 10); R.changeMode(a, {mode: 'emt'}); R.assignMembers([a], ['R2'], 'A'); R.assignMembers([a], ['R1'], 'zz'); R.pruneMembers([a], []);
   assert.deepEqual(a, snap);
+});
+
+test('Transformador de SEP: item da categoria SEP com o mesmo tipo transformer3ph e preset de placa; só habilitado dentro de uma região', () => {
+  const find = (lib) => lib.flatMap((g) => g.items).find((i) => i.id === 'sep_transformer');
+  const out = find(R.sepLibrary(null)), inn = find(R.sepLibrary({id: 'SEP1', mode: 'emt', analysis: 'transient', representation: 'single'}));
+  assert.equal(out.ref, 'transformer3ph'); assert.equal(out.enabled, false); assert.equal(out.reason, 'needs-region');
+  assert.deepEqual(inn.preset, {inputMode: 'plate'}); assert.equal(inn.enabled, true);
+  assert.equal(R.catalogItemForType('transformer3ph').id, 'transformer3ph', 'o tipo continua resolvendo para o item compartilhado');
 });

@@ -18,57 +18,68 @@
     "Vin": {
       "value": 400,
       "unit": "V",
-      "description": "DC input"
+      "description": "DC input",
+      "open": true
     },
     "Vbat": {
       "value": 380,
       "unit": "V",
-      "description": "Battery EMF"
+      "description": "Battery EMF",
+      "open": true
     },
     "fsw": {
       "value": 50000,
       "unit": "Hz",
-      "description": "Switching and PI frequency"
+      "description": "Switching and PI frequency",
+      "open": true
     },
     "Icmd": {
       "value": 15,
       "unit": "A",
-      "description": "Final charging current"
+      "description": "Final charging current",
+      "open": true
     },
     "Tramp": {
       "value": 0.002,
       "unit": "s",
-      "description": "Ramp duration"
+      "description": "Ramp duration",
+      "open": true
     },
     "Coss": {
       "value": 1e-9,
       "unit": "F",
-      "description": "External capacitor per MOSFET"
+      "description": "External capacitor per MOSFET",
+      "open": true
     },
     "td": {
       "value": 2e-7,
       "unit": "s",
-      "description": "Dead time"
+      "description": "Dead time",
+      "open": true
     },
     "PhiZero": {
       "value": -0.025,
       "unit": "rad",
-      "description": "Light-load phase bias at start"
+      "description": "Light-load phase bias at start",
+      "open": true
     },
     "PhiNom": {
       "value": 15,
       "unit": "deg",
-      "description": "Feedforward angle at 15 A"
+      "description": "Feedforward angle at 15 A",
+      "open": true
     },
     "Kp": {
       "value": 0.01,
       "unit": "rad/A",
-      "description": "PI proportional gain"
+      "description": "PI proportional gain",
+      "open": true
     },
     "Ki": {
       "value": 150,
       "unit": "rad/(A s)",
-      "description": "PI integral gain"
+      "description": "PI integral gain",
+      "open": true
     }
   },
   "scripts": {

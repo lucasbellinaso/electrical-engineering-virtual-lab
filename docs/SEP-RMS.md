@@ -39,8 +39,19 @@ potências/correntes de ramos ativos, δ, Δω, f_rotor, Pe, Pm, |E| e corrente 
 Instantes de evento têm amostras antes e depois (distintas mesmo com tempo igual); não interpolar através deles.
 Passos aceitos adaptativos são gravados, não uma grade uniforme. maxSteps limita o total de tentativas do integrador.
 
+## Método trapezoidal implícito (Tustin)
+`method:'trapezoidal'` (padrão `'ode45'`, inalterado) integra com passo fixo `step` (s, padrão 0,005):
+y₁ = y₀ + (h/2)[f(y₀)+f(y₁)], resolvido por Newton (`newtonTol`=1e-10 em norma ∞ da correção, `maxNewton`=20)
+com Jacobiano por diferenças finitas da derivada já com a rede eliminada; a álgebra da rede é resolvida
+a cada avaliação, de modo que δ, Δω e tensões ficam consistentes no fim do passo. Ordem 2, A-estável,
+sem amortecimento numérico artificial. O passo de cada trecho é ajustado para terminar exatamente no
+próximo evento (amostras antes/depois como no ode45). `stats.newtonIterations` conta as iterações.
+Limitação: Jacobiano numérico denso e sem controle de erro/passo adaptativo; é o ponto de partida para
+estados dinâmicos adicionais (AVR, governador) e redes maiores.
+
 ## Validação e limites
-`node --test tests/sep-rms.test.mjs`: equilíbrio sem perturbação, abertura de linha com aceleração de rotor
+`node --test tests/sep-rms.test.mjs`: o trapezoidal é comparado ao ode45 de tolerância apertada
+(erro de δ < 1e-4 com h=1 ms; razão ≥ 8 ao quadruplicar o passo, ordem 2). Equilíbrio sem perturbação, abertura de linha com aceleração de rotor
 isolado analítica, eventos no instante exato, convergência por refinamento de passo, carga Z inicializada e erros.
 Refinamento compara δ (1e-6 rad) e Δω (1e-7 pu); casos analíticos usam 1e-8.
 Sem AVR, governador, dinâmica de fluxo, motores, modelos GD, saturação, PLL, controle por blocos

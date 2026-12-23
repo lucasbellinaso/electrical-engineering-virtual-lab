@@ -3,6 +3,7 @@
 // trifásico são trocados por UMA porta agrupada identificada (`b.e#ABC`) e o neutro vira um pino elétrico próprio. O mapa de compilação abaixo diz a qual pino físico
 // cada condutor da porta agrupada corresponde: a compilação achata a porta nos MESMOS pinos do convencional, então a netlist (e a resposta física) não muda.
 import {bundleDomain} from './conductors.js?v=1.1.183';
+import {lineGroundPin} from './line-parameters.js?v=1.1.183';
 
 export const VIEWS = Object.freeze(['conv', 'uni']);
 export const viewOf = (params) => (params?.view === 'uni' ? 'uni' : 'conv');
@@ -17,7 +18,7 @@ const SIDES = [
 const neutralOf = (id, ...pins) => ({id, pin: pins[0], pins});
 const PROFILES = {
   transformer3ph: {
-    uni: (params = {}) => SIDES.filter((s) => !s.when || s.when(params)).map((s) => ({group: s.group, set: 'ABC', pins: s.pins, neutral: params[s.conn] === 'D' ? null : neutralOf(s.neutral, s.neutralPin)})),
+    uni: (params = {}) => SIDES.filter((s) => !s.when || s.when(params)).map((s) => ({group: s.group, set: 'ABC', pins: s.pins, neutral: params[s.conn] === 'D' || (params['grounding' + s.conn.slice(-1)] ?? 'pin') !== 'pin' ? null : neutralOf(s.neutral, s.neutralPin)})),   // só o neutro `pin` é uma porta: aterrado (`solid`) e isolado (`open`) não têm
   },
   // fontes trifásicas: três fontes independentes (a/an, b/bn, c/cn). No perfil `uni` são uma fonte em Y: porta `S` (ABC) e `Sn`, o neutro comum que liga os três retornos.
   vsine3p: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'an', 'bn', 'cn')}]},
@@ -26,7 +27,7 @@ const PROFILES = {
   induction_motor: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
   pmsm: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
   wfsm: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
-  cpl_ac3: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},   // carga/gerador de potência constante a três fios: terminais a, b, c, sem neutro
+  cpl_ac3: {uni: (p) => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: p?.conn === 'Y' ? neutralOf('Sn', 'n') : null}]},   // carga/gerador de potência constante: a, b, c; em estrela (conn = Y, Etapa Z2) também o neutro `n`, pino escalar `Sn` no perfil uni
 };
 
 // Banco trifásico R/L/C em derivação ou série (Etapa C4): `a b c` (+ `n` na ligação Yg) em derivação; `a b c` e `a2 b2 c2` em série. No perfil `uni`: porta `P` (e `Q` em série) e o neutro `N` (Yg).
@@ -34,8 +35,17 @@ const shuntProfile = (params = {}) => (String(params.role) === 'series'
   ? [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}, {group: 'Q', set: 'ABC', pins: ['a2', 'b2', 'c2'], neutral: null}]
   : [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: params.connection === 'Yg' ? neutralOf('N', 'n') : null}]);
 for (const t of ['capacitor3ph', 'inductor3ph', 'resistor3ph']) PROFILES[t] = {uni: shuntProfile};
-// rede equivalente (Etapa C5): terminais a, b, c e o neutro/terra de referência n; no perfil `uni`, a porta `S` e o pino elétrico `Sn`.
-PROFILES.equivalent_grid = {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'n')}]};
+/** O retorno `n` da rede equivalente e da falta é um pino? Com `grounding` = solid ele é ligado à terra por dentro, sem pino; `pin` é o padrão, também dos desenhos antigos. A mesma regra vale no editor e nos motores. */
+export const returnPin = (params = {}) => String(params?.grounding ?? 'pin') !== 'solid';
+// rede equivalente (Etapa C5): terminais a, b, c e o neutro/terra de referência n; no perfil `uni`, a porta `S` e o pino elétrico `Sn` (só com `grounding` = pin).
+PROFILES.equivalent_grid = {uni: (p) => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: returnPin(p) ? neutralOf('Sn', 'n') : null}]};
+// falta (Etapa C5): mesmos terminais da rede equivalente (a, b, c e a terra de referência n); no perfil `uni`, a porta `F` e o pino `Fn`.
+PROFILES.fault = {uni: (p) => [{group: 'F', set: 'ABC', pins: ['a', 'b', 'c'], neutral: returnPin(p) ? neutralOf('Fn', 'n') : null}]};
+// linha (Etapa C5): emissor a, b, c e receptor a2, b2, c2; no perfil `uni`, as portas `P` e `Q` (como no banco em série). O pino `g` (retorno das capacitâncias, só no modelo π com `grounding` = pin) é o `G`.
+PROFILES.line = {uni: (params = {}) => [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: lineGroundPin(params) ? neutralOf('G', 'g') : null}, {group: 'Q', set: 'ABC', pins: ['a2', 'b2', 'c2'], neutral: null}]};
+
+// chave NA / NF: com três polos, as portas `P` (p, p2, p3) e `Q` (n, n2, n3); com quatro, o polo de neutro fica nos pinos `Pn` (p4) e `Qn` (n4). Com um ou dois polos não há perfil: os pinos são os convencionais.
+for (const t of ['switch', 'switch_nc']) PROFILES[t] = {uni: (params = {}) => (Number(params.poles ?? 1) < 3 ? [] : [['P', 'p'], ['Q', 'n']].map(([group, x]) => ({group, set: 'ABC', pins: [x, `${x}2`, `${x}3`], neutral: String(params.poles) === '4' ? neutralOf(`${group}n`, `${x}4`) : null})))};
 
 /** O tipo tem perfil unifilar? */
 export const hasUniProfile = (type) => Boolean(PROFILES[type]?.uni);
@@ -47,6 +57,45 @@ export const uniSides = (type, params) => PROFILES[type]?.uni?.(params ?? {}) ??
 export function groupsOf(type, params) {
   if (viewOf(params) !== 'uni') return [];
   return PROFILES[type]?.uni?.(params ?? {}) ?? [];
+}
+
+/**
+ * Pinos físicos de um componente do perfil `uni` escrito por nomes de rede (EVLM, Etapa U5): a porta de grupo `S=bus` vira um pino por condutor, `a=bus.A, b=bus.B, c=bus.C` (a rede
+ * do condutor A de `bus` chama-se `bus.A`, a mesma que um pino convencional escreve como `bus.A`), e a porta de neutro vira o(s) seu(s) pino(s) físico(s). `ports` = {pino: rede};
+ * devolve {ports, params}: as portas físicas (sem `view`, que só escolhe os pinos) e os parâmetros sem `view`. Sem perfil ativo devolve os mesmos pinos.
+ */
+export function expandGroupPins(type, params, ports) {
+  const {view, ...rest} = params ?? {};
+  void view;
+  const sides = groupsOf(type, params);
+  if (!sides.length) return {ports: {...ports}, params: rest};
+  const out = {...ports};
+  for (const s of sides) {
+    if (s.neutral && out[s.neutral.id] !== undefined) { for (const pin of s.neutral.pins) out[pin] = out[s.neutral.id]; delete out[s.neutral.id]; }
+    const net = out[s.group];
+    if (net === undefined) continue;
+    delete out[s.group];
+    [...s.set].forEach((cond, i) => { out[s.pins[i]] = `${net}.${cond}`; });
+  }
+  return {ports: out, params: rest};
+}
+
+/**
+ * Mensagens do motor (`X.a: porta não conectada; X.b: …`) com os nomes das portas DESENHADAS: num componente do perfil `uni`, os pinos físicos de um lado viram a porta agrupada (`X.S`), uma vez só, e o
+ * retorno a porta de neutro. `find(id)`: o componente do desenho (`{type, params}`) ou null. Os demais trechos não mudam.
+ */
+export function drawnPinMessage(text, find) {
+  const seen = new Set(), named = (id, pin) => {
+    const c = find(id), side = c ? groupsOf(c.type, c.params).find((s) => s.pins.includes(pin) || s.neutral?.pins.includes(pin)) : null;
+    return side ? `${id}.${side.pins.includes(pin) ? side.group : side.neutral.id}` : null;
+  };
+  return String(text).split('; ').flatMap((part) => {
+    const m = /^(.*?)([^\s.:]+)\.(\w+)(: porta não conectada.*)$/s.exec(part), name = m && named(m[2], m[3]);
+    if (!name) return [part];
+    if (seen.has(name)) return [];
+    seen.add(name);
+    return [`${m[1]}${name}${m[4]}`];
+  }).join('; ');
 }
 
 /** Domínio da porta agrupada de um lado: 'b.e#ABC'. */

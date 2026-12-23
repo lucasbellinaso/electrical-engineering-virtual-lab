@@ -59,7 +59,64 @@
   "equations": [],
   "variations": {},
   "common": {
-    "params": {},
+    "params": {
+      "loadModel": {
+        "text": "Modelo da carga: `constant-power` (potência constante, o padrão) ou `zip` (composição de impedância, corrente e potência constantes da tensão: $P=P_0(z_p v^2+i_p v+p_p)$, $Q=Q_0(z_q v^2+i_q v+p_q)$, $v=V/V_0$).",
+        "example": "constant-power"
+      },
+      "V0": {
+        "text": "Tensão de referência $V_0$ do modelo ZIP, em volts de **pico de fase**: em $v=1$ a carga absorve $P_0$ e $Q_0$.",
+        "example": "311"
+      },
+      "zp": {
+        "text": "Fração de **impedância constante** da potência ativa ($v^2$), de 0 a 1; `zp + ip` $\\le 1$ e o resto é potência constante.",
+        "example": "0.3"
+      },
+      "ip": {
+        "text": "Fração de **corrente constante** da potência ativa ($v$), de 0 a 1.",
+        "example": "0.4"
+      },
+      "zq": {
+        "text": "Fração de impedância constante da potência reativa ($v^2$), independente da ativa.",
+        "example": "0.5"
+      },
+      "iq": {
+        "text": "Fração de corrente constante da potência reativa ($v$).",
+        "example": "0"
+      },
+      "conn": {
+        "text": "Ligação da carga trifásica: `delta` (triângulo, sem neutro, o padrão) ou `Y` (três cargas monofásicas entre cada fase e o pino `n`, neutro; sem controles externos de P, Q e FP).",
+        "example": "Y"
+      },
+      "perphase": {
+        "text": "Dá a cada uma das três cargas o seu $P$ e o seu $Q$ (cargas desequilibradas), sem controles externos de P, Q e FP. Em `Y` as cargas ficam entre cada fase e o neutro; em `delta`, entre as fases ab, bc e ca. Desligado, valem $P$ e $Q$ totais: em `Y` dividem-se por 3; em `delta` vale o modelo trifásico equilibrado.",
+        "example": "false"
+      },
+      "Pa": {
+        "text": "Potência ativa da carga da fase a (em `Y`) ou entre as fases ab (em `delta`), em W, magnitude; com `perphase`.",
+        "example": "1000"
+      },
+      "Qa": {
+        "text": "Potência reativa da carga da fase a (em `Y`) ou entre as fases ab (em `delta`), em var, magnitude (o sentido vem de `qdir`); com `perphase`.",
+        "example": "300"
+      },
+      "Pb": {
+        "text": "Potência ativa da carga da fase b (em `Y`) ou entre as fases bc (em `delta`), em W, magnitude; com `perphase`.",
+        "example": "1000"
+      },
+      "Qb": {
+        "text": "Potência reativa da carga da fase b (em `Y`) ou entre as fases bc (em `delta`), em var, magnitude (o sentido vem de `qdir`); com `perphase`.",
+        "example": "300"
+      },
+      "Pc": {
+        "text": "Potência ativa da carga da fase c (em `Y`) ou entre as fases ca (em `delta`), em W, magnitude; com `perphase`.",
+        "example": "1000"
+      },
+      "Qc": {
+        "text": "Potência reativa da carga da fase c (em `Y`) ou entre as fases ca (em `delta`), em var, magnitude (o sentido vem de `qdir`); com `perphase`.",
+        "example": "300"
+      }
+    },
     "notes": [
       "Mesmos parâmetros do `cpl_ac3` (o campo `Slim` vale 0 quando não há limite)."
     ]

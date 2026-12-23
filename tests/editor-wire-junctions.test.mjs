@@ -89,6 +89,7 @@ test('auto-layout bends: regression ceiling over the Spice and FastSim examples 
     else if (c.name === 'rectifier-12-pulse-scr.json') assert.ok(count <= 40, 'SCR bridge bends ' + count);
     else if (c.name === 'synchronous-generators.evlm') assert.ok(count <= 65, 'synchronous generators bends ' + count);   // 110 blocks and three submodel instances; auto-layout of the bare netlist (the unit symbol has the electrical pins on the right; 65 with the straight shafts, 59 before them)
     else if (c.name === 'pv-generator.evlm') assert.ok(count <= 9, 'PV generator bends ' + count);   // 14 elements with probes and a power product; auto-layout of the bare netlist
+    else if (c.name === 'pv-boost-mrac.evlm') assert.ok(count <= 24, 'PV boost bends ' + count);   // two converters with their sources; auto-layout of the bare netlist (the stored drawing is hand arranged)
     else fast += count; // Keep the original examples' combined ceiling unchanged.
   }
   console.log('  [bends]', JSON.stringify({ spice, fast }));

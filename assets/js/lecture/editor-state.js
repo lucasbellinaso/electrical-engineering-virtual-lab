@@ -5,7 +5,7 @@ export function blankLecture(lang, title, slideTitle) {
 }
 
 export function nextLectureId(lesson, prefix) {
-  const used = new Set(lesson.slides.flatMap(slide => [slide.id, ...slide.objects.map(object => object.id)]));
+  const used = new Set([...(lesson.images ?? []), ...lesson.slides.flatMap(slide => [slide, ...slide.objects])].map(({ id }) => id));
   let number = 1;
   while (used.has(`${prefix}-${number}`)) number++;
   return `${prefix}-${number}`;
@@ -44,11 +44,11 @@ export function createLectureEditor(initial, limit = 40) {
       current = next;
       return true;
     },
-    open(model) {
+    open(model, { unsaved = false } = {}) {
       current = snapshot(model);
       undo.length = 0;
       redo.length = 0;
-      saved = current.revision;
+      saved = unsaved ? null : current.revision;
       lastGroup = null;
     },
     endGroup() { lastGroup = null; },

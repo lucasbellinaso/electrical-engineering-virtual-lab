@@ -92,6 +92,53 @@ try {
   assert.equal((await convRows())[0].status, 'consistent');
   await ev(`document.querySelector('#sep-bases-body .fs-conv-table button[aria-label^="Remover"]').click();true`); await sleep(200);
   assert.equal(await param('conversions'), '[]'); assert.ok(Math.abs(Number(await compParam('L1', 'R')) - 26.45) < 1e-6, 'removing the record keeps the SI parameter');
+  // 5c. B5: pu or % typed in the field through the real inspector: accepted inside a region with a base, refused outside (also with another region elsewhere),
+  // flagged at once when the member leaves or the region is deleted, and the run stops without reading the number as SI
+  const editField = async (id, name, value) => {
+    await ev(`${T}.view.inspector.show(${JSON.stringify(id)});true`); await sleep(250);
+    await ev(`(()=>{const i=document.querySelector('.ce-insp-win input[data-param=${JSON.stringify(name)}]');i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));[...document.querySelectorAll('.ce-insp-win button')].find((b)=>/^Aplicar$|^Apply$/.test(b.textContent.trim()))?.click();})()`); await sleep(300);
+    const text = (await ev(`document.querySelector('.ce-insp-win')?.innerText ?? ''`)) + ' ' + (await ev(`[...document.querySelectorAll('[id^=eev-status]')].map((e)=>e.textContent).join(' ')`));
+    await ev(`[...document.querySelectorAll('.ce-insp-win button')].find((b)=>/^Fechar$|^Close$/.test(b.textContent.trim()))?.click();true`); await sleep(100);
+    return text;
+  };
+  const issuesBox = () => ev(`(()=>{const b=document.getElementById('pu-issues');return {hidden:b.hidden,text:b.textContent}})()`);
+  await editField('L1', 'R', '0.05pu');
+  assert.equal(await compParam('L1', 'R'), '0.05pu', 'inside the region the field takes pu');
+  assert.equal((await issuesBox()).hidden, true, 'no warning while the value is valid');
+  await ev(`${T}.runSimulation();true`); await sleep(1500);
+  assert.doesNotMatch(await ev(`document.getElementById('run-status').textContent`), /não é uma expressão|precisa de uma Região|precisa da base/, 'a valid pu value reaches the engine (the circuit of this test may still be singular)');
+  assert.match(await ev(`document.getElementById('sep-bases-body').textContent`), /Conversões para pu/, 'the panel still renders with a pu field');
+  // a resistor outside every region, with another region elsewhere in the drawing
+  const rx = await ev(`${T}.stack.addComponent({type:'resistor', position:{x:1500,y:1100}})`);
+  const sep2 = await ev(`${T}.stack.addComponent({type:'sep_region', position:{x:1300,y:900}, params:{members:'[]'}})`); await sleep(200);
+  const refused = await editField(rx, 'R', '0.05pu');
+  assert.notEqual(await compParam(rx, 'R'), '0.05pu', 'outside a region the field refuses pu');
+  const where = refused; assert.match(where, /precisa de uma Região SEP/, 'the refusal says why');
+  assert.equal(await compParam(rx, 'R') !== undefined, true);
+  await editField(rx, 'R', '12'); assert.equal(await compParam(rx, 'R'), '12', 'physical values and expressions stay free outside a region');
+  await editField(rx, 'R', '2*6'); assert.equal(await compParam(rx, 'R'), '2*6');
+  await ev(`${T}.stack.removeComponent([${JSON.stringify(rx)}, ${JSON.stringify(sep2)}]);${T}.view.setActiveRegion('SEP1');true`); await sleep(250);
+  await open();
+  // the member leaves the region: flagged at once, and Simulate stops
+  const members = JSON.parse(await param('members'));
+  await ev(`${T}.stack.setParam('SEP1','members',${JSON.stringify(JSON.stringify(members.filter((m) => m !== 'L1')))});true`); await sleep(300);
+  let box = await issuesBox();
+  assert.equal(box.hidden, false, 'the incompatible value is flagged at once'); assert.match(box.text, /L1\.R/);
+  assert.equal(await compParam('L1', 'R'), '0.05pu', 'the text is never rewritten as SI');
+  await ev(`${T}.runSimulation();true`);
+  // waits for the run to answer: a busy machine can take longer than a fixed pause
+  let stopped = '';
+  for (let i = 0; i < 50; i++) { await sleep(200); stopped = await ev(`document.getElementById('run-status').textContent`); if (i >= 3 && !/^Iniciando/.test(stopped)) break; }
+  assert.match(stopped, /precisa de uma Região SEP/, 'Simulate stops with the reason, not reading the number as SI: ' + stopped.slice(0, 300));
+  await ev(`${T}.stack.undo();true`); await sleep(300);
+  assert.equal((await issuesBox()).hidden, true, 'back in the region: the warning goes away');
+  // the region is deleted
+  await ev(`${T}.stack.removeComponent(['SEP1']);true`); await sleep(300);
+  assert.equal((await issuesBox()).hidden, false, 'deleting the region flags the pu value');
+  await ev(`${T}.stack.undo();true`); await sleep(300);
+  assert.equal((await issuesBox()).hidden, true);
+  await ev(`${T}.stack.setParam('L1','R','1');${T}.view.setActiveRegion('SEP1');true`); await sleep(250);
+  await open();
   // 6. an error is shown as text, with the bus names
   await pick('#sep-bases-body select[id$="-anchor"]', '');
   await ev(`${T}.stack.setParam('SEP1','anchor','X.p');true`); await sleep(150);

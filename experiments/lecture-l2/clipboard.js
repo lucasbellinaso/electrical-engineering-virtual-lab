@@ -1,0 +1,57 @@
+const TYPE = 'application/x-eevl-lecture-object';
+const FIELD = 'input, textarea, select, [contenteditable]';
+
+/**
+ * Clipboard of the objects. Ctrl+C, X and V arrive as events of the browser, so an object also passes to another tab with the editor,
+ * and an image or a text copied in another program can be pasted. The menu has no access to that content: it pastes the last object.
+ * What is pasted is only data, checked by the format before it enters the lesson.
+ */
+export function createObjectClipboard({ selected, textOf, busy, onStage, remove, paste, pasteText, pasteImage }) {
+  let kept = null;
+  let intended = false;
+
+  function write(event) {
+    const object = selected();
+    const typed = document.activeElement?.closest(FIELD) || !(getSelection()?.isCollapsed ?? true);
+    if (!object || busy() || !intended && (typed || !onStage())) return null;
+    kept = structuredClone(object);
+    event.clipboardData.setData(TYPE, JSON.stringify(object));
+    event.clipboardData.setData('text/plain', textOf(object.id));
+    event.preventDefault();
+    return object;
+  }
+  document.addEventListener('copy', write);
+  document.addEventListener('cut', event => {
+    const object = write(event);
+    if (object) remove(object.id);
+  });
+  document.addEventListener('paste', event => {
+    // The keys act on the slide only; the menu has its own command.
+    if (busy() || !onStage() || document.activeElement?.closest(FIELD)) return;
+    const data = event.clipboardData;
+    const own = data.getData(TYPE);
+    const image = [...data.files].find(({ type }) => type.startsWith('image/'));
+    const text = data.getData('text/plain').replaceAll('\0', '');
+    if (own) {
+      let object;
+      try { object = JSON.parse(own); } catch { return; }
+      paste(object);
+    } else if (image) pasteImage(image);
+    else if (text.trim()) pasteText(text.trim());
+    else return;
+    event.preventDefault();
+  });
+
+  return {
+    get full() { return !!kept; },
+    copy() {
+      const object = selected();
+      if (!object) return;
+      kept = structuredClone(object);
+      // Also for the other programs, when the browser allows it.
+      intended = true;
+      try { document.execCommand('copy'); } finally { intended = false; }
+    },
+    paste() { if (kept) paste(structuredClone(kept)); },
+  };
+}

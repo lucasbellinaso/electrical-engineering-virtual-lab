@@ -6,9 +6,9 @@ O [editor experimental](../experiments/lecture-l2/index.html) abre e salva a [co
 
 - Criar, selecionar, ordenar e remover slides pela lista de miniaturas. O organizador em grade permite percorrer e reordenar as miniaturas.
 - Adicionar texto e incorporar imagens PNG, JPEG, GIF ou WebP. Editar textos, títulos, texto alternativo e conteúdo textual de uma célula existente no inspetor.
-- Selecionar, mover e redimensionar objetos por alças ou pelos campos do inspetor. No palco, as setas movem o objeto em uma unidade. Shift amplia o passo e, com foco na alça de tamanho, as setas redimensionam.
+- Selecionar, mover, redimensionar e girar objetos no slide ou pelos campos do inspetor, com os [gestos da interface](EEVL-LECTURE-UI.md#mover-redimensionar-e-girar). As setas movem o objeto em uma unidade, e Shift amplia o passo.
 - Salvar e reabrir o HTML. Quando o navegador oferece acesso de escrita ao arquivo selecionado pelo editor, Salvar grava nesse arquivo. No modo portátil ou em navegadores sem esse acesso, Salvar gera um download.
-- A geometria é mantida na marcação do documento. A leitura direta do HTML salvo segue a ordem semântica do conteúdo. A aplicação da geometria à apresentação é trabalho do L3.
+- A geometria é mantida na marcação do documento. O [motor do L3](EEVL-LECTURE-L3.md) aplica essa geometria ao abrir o HTML salvo.
 
 O caso principal vem da [aula de Sistemas de Arquivos Distribuídos](../experiments/lecture-l1/sistemas-arquivos.html). O segundo caso, [resposta de um circuito RC](../experiments/lecture-l2/resposta-rc.html), verifica a conservação simultânea de imagem incorporada e LaTeX. A curva usa a expressão fechada normalizada de carga para um capacitor inicialmente descarregado, com a abscissa medida em constantes de tempo.
 
@@ -30,4 +30,4 @@ node scripts/build-lecture-l2-offline.mjs lecture-editor.bundle.js eevl-lecture-
 
 ## Limites da etapa
 
-Imagens vinculadas permanecem no arquivo e aparecem como marcadores no inspetor visual. A edição de tabelas cobre o texto das células existentes, com a estrutura preservada. LaTeX continua sendo texto editável. Importação de HTML livre, renderização de equações, edição estrutural de tabelas e apresentação do palco seguem as demais etapas.
+Imagens vinculadas permanecem no arquivo e aparecem como marcadores no inspetor visual. A edição de tabelas cobre o texto das células existentes, com a estrutura preservada. O [L4](EEVL-LECTURE-L4.md) acrescenta texto formatado e equações desenhadas. Importação de HTML livre, edição estrutural de tabelas e apresentação do palco seguem as demais etapas.

@@ -1,7 +1,7 @@
 import { storage } from '../../assets/js/i18n.js';
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
 import {
-  combineLectureThemes, LECTURE_DEFAULT_THEME, LECTURE_THEME_COLORS, LECTURE_THEME_FONTS, LECTURE_THEME_RANGES, LECTURE_THEMES,
+  combineLectureThemes, LECTURE_DEFAULT_THEME, LECTURE_NO_IMAGE, LECTURE_THEME_COLORS, LECTURE_THEME_FONTS, LECTURE_THEME_RANGES, LECTURE_THEMES,
   lectureThemeContrastIssues, parseLectureTheme, resolveLectureTheme, serializeLectureTheme,
 } from '../../assets/js/lecture/theme.js';
 import { makeElement } from './canvas.js';
@@ -29,6 +29,12 @@ export function createThemePanel({ label, say, edit, endGroup, refresh, lesson, 
     person ? { base: person } : null, course?.theme,
   ];
   const resolve = item => resolveLectureTheme([...defaults(), lesson().theme, item?.theme]);
+  /** A new base theme changes the colors. The background image is chosen apart and stays. */
+  const keptImage = draft => {
+    const own = target(draft).theme;
+    const image = own?.image ?? (onSlide() && !own?.base ? draft.theme?.image : undefined);
+    return image && image !== LECTURE_NO_IMAGE ? { image } : {};
+  };
   const target = draft => onSlide() ? slide(draft) : draft;
 
   function store(key, value) {
@@ -129,7 +135,9 @@ export function createThemePanel({ label, say, edit, endGroup, refresh, lesson, 
   get('theme-base').addEventListener('change', event => {
     const { value } = event.target;
     edit(draft => {
-      if (value) target(draft).theme = { base: value };
+      const image = keptImage(draft);
+      if (value) target(draft).theme = { base: value, ...image };
+      else if (!onSlide() && image.image) draft.theme = image;
       else delete target(draft).theme;
     });
   });
@@ -162,6 +170,7 @@ export function createThemePanel({ label, say, edit, endGroup, refresh, lesson, 
   return {
     render,
     resolve,
+    defaults,
     show,
     start: model => course ? { ...model, theme: { ...course.theme } } : model,
   };

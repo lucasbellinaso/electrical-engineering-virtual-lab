@@ -43,31 +43,77 @@ try {
 
   // 1. no active region at the start: conventional library (cpl_dc enabled), SEP items show their reasons
   assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false);
   assert.match(await ev(`document.getElementById('sep-context').textContent`), /convencional/);
   assert.equal(await ev(`!!document.querySelector('.fs-cat[data-cat="sep"] .fs-sub')`), true, 'SEP groups');
-  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').disabled`), false);
+  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').getAttribute('aria-disabled')==='true'`), false);
   assert.equal(await ev(`document.querySelectorAll('.eev-comp[data-type="resistor"] [data-unifilar]').length`), 0);
 
   // 2. clicking a member component makes its region active: the library updates by itself (no global selector)
   await click(120 + 10, 200 + 10);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), 'SEP1');
   assert.match(await ev(`document.getElementById('sep-context').textContent`), /região SEP1/);
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), true, 'cpl_dc is transient only');
-  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').disabled`), true, 'no nesting');
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="diode"]').getAttribute('aria-disabled')==='true'`), true, 'diode (família sem variante válida em fluxo de potência) fica indisponível');
+  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').getAttribute('aria-disabled')==='true'`), true, 'no nesting');
+  for (const t of ['mosfet', 'diode', 'igbt', 'thyristor']) assert.equal(await ev(`document.querySelector('.ce-pal[data-type="${t}"]').getAttribute('aria-disabled')==='true'`), true, `${t}: dispositivo de chaveamento só na região EMT`);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="switch"]').getAttribute('aria-disabled')==='true'`), false, 'chave habilitada na região de fluxo');
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="transformer3ph"]').getAttribute('aria-disabled')==='true'`), false, 'transformador habilitado na região de fluxo');
+  for (const t of ['transformer', 'opamp', 'vcontrolled', 'vdc', 'pwm']) assert.equal(await ev(`document.querySelector('.ce-pal[data-type="${t}"]').getAttribute('aria-disabled')==='true'`), true, `${t}: não é de SEP, cinza na região de fluxo`);
+  for (const t of ['resistor', 'vsine', 'voltmeter', 'induction_motor']) assert.equal(await ev(`document.querySelector('.ce-pal[data-type="${t}"]').getAttribute('aria-disabled')==='true'`), false, `${t}: de SEP, habilitado`);
+  assert.ok(await ev(`document.querySelector('.ce-pal[data-type="transformer3ph"] svg').viewBox.baseVal.height < 140`), 'a miniatura do transformador trifásico usa o símbolo unifilar da região (compacto), e não o convencional de seis pinos (altura 172)');
+  // a classificação e a miniatura valem também depois de reconstruir a paleta sem mudar a região (troca de idioma)
+  for (const lang of ['en', 'es', 'pt-BR']) {
+    await ev(`(()=>{const s=document.querySelector('#language');s.value=${JSON.stringify(lang)};s.dispatchEvent(new Event('change'));return true})()`); await sleep(250);
+    for (const t of ['opamp', 'vdc', 'pwm', 'transformer']) {
+      assert.deepEqual(await ev(`(()=>{const b=document.querySelector('.ce-pal[data-type="${t}"]');return [b.getAttribute('aria-disabled'), b.dataset.reasonText.length>10]})()`), ['true', true], `${t} segue cinza com o motivo (${lang})`);
+    }
+    assert.ok(await ev(`document.querySelector('.ce-pal[data-type="transformer3ph"] svg').viewBox.baseVal.height < 140`), `miniatura unifilar do transformador trifásico (${lang})`);
+  }
+  assert.equal(await ev(`${T}.doc.getComponent('SEP1').params.drawing`), 'uni', 'Desenho padrão da região: unifilar');
   assert.equal(await ev(`document.querySelectorAll('.ce-pal[data-type="vsine"]').length`), 1, 'sem duplicatas: a fonte aparece só na categoria original');
-  assert.equal(await ev(`document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-type]:not([data-type=""]):not([data-type="sep_region"])').length`), 0, 'a categoria SEP lista só a região (os demais são futuros, sem tipo)');
-  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').title`)).length > 5, 'reason as title');
+  assert.deepEqual(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-type]:not([data-type=""]):not([data-type="sep_region"])')].map((b)=>b.dataset.type)`), ['busbar', 'mux', 'equivalent_grid', 'line', 'transformer3ph', 'fault'], 'a categoria SEP lista só a região e os itens exclusivos (os demais são futuros, sem tipo)');
+  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="diode"]').title`)).length > 5, 'reason as title');
+  // o botão da família cpl_dc segue habilitado: a variante trifásica vale no fluxo de potência; a miniatura e a ferramenta a usam
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false, 'família com variante compatível');
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').dataset.armType`), 'cpl_ac3');
+  await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').click();true`);
+  assert.equal(await ev(`${T}.view.getTool()`), 'insert');
+  await click(300, 300);
+  const placed = await ev(`${T}.doc.state.components.filter(c=>/^cpl_ac/.test(c.type)).map(c=>c.type)`);
+  assert.deepEqual(placed, ['cpl_ac3'], 'inseriu a variante trifásica dentro da região');
+  // fluxo de potência em ABC: a variante trifásica também é inserida na região
+  await ev(`${T}.stack.setParam('SEP1','representation','abc');true`); await sleep(100);
+  await ev(`${T}.view.setTool('insert',{type:'cpl_ac3',keep:false});true`); await click(420, 150);
+  assert.deepEqual(await ev(`${T}.doc.state.components.filter(c=>/^cpl_ac/.test(c.type)).map(c=>c.type).sort()`), ['cpl_ac3', 'cpl_ac3'], 'cpl_ac3 inserido em fluxo de potência ABC');
+  assert.ok((await members('SEP1')).length >= 4, 'a carga trifásica é membro da região');
+  await ev(`${T}.stack.setParam('SEP1','representation','positive');true`); await sleep(100);
+  await ev(`${T}.view.setTool('select');true`);
   // the member is drawn with the unifilar symbol, the non-member is not
   assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="source"]').length`), 1);
-  assert.equal(await ev(`!!document.querySelector('.ce-pal[data-type="vsine"] svg [data-unifilar]')`), true, 'miniatura da biblioteca com o símbolo do contexto');
+  assert.equal(await ev(`!!document.querySelector('.ce-pal[data-type="vsine"] svg [data-sym="vsine3p"] [data-pin="S"]')`), true, 'miniatura da fonte com a variante trifásica e a porta agrupada do contexto');
+  // L2c: o item indisponível continua no lugar e focável (aria-disabled, não `disabled`), explica o motivo ao ser ativado e não arma a inserção
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="diode"]').disabled`), false, 'botão focável');
+  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="diode"]').getAttribute('aria-description')`)).length > 5, 'motivo para tecnologias assistivas');
+  const posBefore = await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type="diode"]').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`);
+  await ev(`document.querySelector('.ce-pal[data-type="diode"]').click();true`);
+  assert.equal(await ev(`${T}.view.getTool?.() ?? 'select'`), 'select', 'a inserção não foi armada');
+  assert.match(await ev(`document.getElementById('run-status').textContent`), /análise/);
+  // a mudança de representação da região ativa também atualiza a paleta (a chave de atualização inclui a representação)
+  await ev(`${T}.stack.setParam('SEP1','representation','abc');true`); await sleep(100);
+  assert.deepEqual(await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type="diode"]').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`), posBefore, 'posição do botão não muda com o contexto');
+  await ev(`${T}.stack.setParam('SEP1','representation','positive');true`); await sleep(100);
   await shot('sep-6-contexto-regiao');
+
+  // Conversores: uma só entrada na categoria SEP, igual dentro e fora da região (Agrupar/Separar, habilitado)
+  assert.equal(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal span')].filter((n)=>n.textContent==='Conversores').length`), 1, 'Conversores aparece uma só vez dentro da região');
+  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-sep-item]:has(span)')&&[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal')].find((n)=>n.textContent==='Conversores').getAttribute('aria-disabled')`), null, 'habilitado, mesmo lugar');
 
   // 3. clicking on the empty background outside every region restores the conventional context
   await click(600, 460);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false);
   assert.equal(await ev(`!!document.querySelector('.ce-pal[data-type="vsine"] svg [data-unifilar]')`), false, 'miniatura convencional fora da região');
+  assert.equal(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal span')].filter((n)=>n.textContent==='Conversores').length`), 1, 'Conversores aparece uma só vez fora da região');
   await shot('sep-7-contexto-convencional');
 
   // 4. hovering does not change the context (only a click does)
@@ -88,7 +134,7 @@ try {
   assert.equal(await ev(`!!document.querySelector('.eev-drop-ok')`), false, 'preview cleared');
 
   // 5b. Esc cancels the drag: the preview (highlight and destination symbol) is gone and the component stays where it was
-  await ev(`${T}.stack.addComponent({id:'OUT3',type:'vsine',position:{x:700,y:300}});true`); await sleep(100);
+  await ev(`${T}.stack.addComponent({id:'OUT3',type:'vsine3p',position:{x:700,y:300}});true`); await sleep(100);
   const o3 = await comp('OUT3');
   { const a = await toClient(o3.x + 20, o3.y + 20), b = await toClient(300, 300);
     await mouse('mouseMoved', a); await mouse('mousePressed', a);
@@ -139,10 +185,18 @@ try {
   assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar] .fs-uni-lead[data-uni-pin]').length > 0`), true);
   await shot('sep-9-simbolos-unifilares');
 
+  // L2b: com a ferramenta armada antes (ou fora da paleta), soltar um incompatível dentro da região é recusado e o documento não muda
+  const nBefore = (await ids('cpl_dc')).length, undoBefore = await ev(`${T}.doc.state.components.length`);
+  await ev(`${T}.view.setTool('insert',{type:'cpl_dc',keep:false});true`); await click(300, 300);
+  assert.equal((await ids('cpl_dc')).length, nBefore, 'cpl_dc não foi inserido na região de fluxo de potência');
+  assert.equal(await ev(`${T}.doc.state.components.length`), undoBefore);
+  assert.match(await ev(`document.getElementById('run-status').textContent`), /análise/);
+  await ev(`${T}.view.setTool('select');true`);
+
   // 8. removing the active region clears the context
   await ev(`${T}.stack.removeComponent(['SEP1']);true`); await sleep(100);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false);
 
   assert.deepEqual(runtimeErrors.filter((e) => !/favicon/i.test(String(e))), [], 'no console errors');
   console.log('SEP context browser check: ok');

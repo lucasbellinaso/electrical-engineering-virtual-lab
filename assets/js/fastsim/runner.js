@@ -6,7 +6,7 @@
 import { compileScript, loadModule, createScriptContext, runMain, bindFunction } from '../script/exec/function-module.js';
 import { lowerEquations } from './equation.js';
 import { makeMatrix } from '../script/runtime/value.js';
-import { injectSine, flattenModel, validateModel, compileModel, pendingExpressions, parseLiteral, isLiteral, EFFECTIVE_TS } from './model.js';
+import { injectSine, flattenModel, validateModel, compileModel, resolvedParams, pendingExpressions, parseLiteral, isLiteral, EFFECTIVE_TS } from './model.js';
 /** Blocks whose `args` are expressions of the init workspace, one per argument (simple_c: the values of its named parameters). */
 const ARG_BLOCKS = new Set(['script', 'nlss', 'simple_c']);
 import { simulate, simulateSteps } from './engine.js';
@@ -93,11 +93,28 @@ function makeHost(mod, arity) {
   return host;
 }
 
+/**
+ * The constants of a scope that read a parameter (`sc.derived`: name -> expression), as assignments in the order they need one another. The
+ * ones whose names are all known go `before` the init, with the parameter expressions they read; one that needs a variable of the init goes
+ * `after` it. Their old values leave `inputs`.
+ */
+function derivedLines(sc, inputs) {
+  for (const k of Object.keys(sc.derived)) delete inputs[k];
+  const own = Object.entries(sc.params).filter(([k]) => !(k in inputs)).map(([k, p]) => [k, String(p.raw)]);
+  const left = new Map([...own, ...Object.entries(sc.derived)]), known = new Set([...Object.keys(inputs), ...KNOWN_WORDS]), before = [];
+  const names = (e) => [...e.replace(/'(?:[^']|'')*'/g, '').matchAll(/(?<![\w.])[A-Za-z_]\w*(?!\w)(?!\s*\()/g)].map((m) => m[0]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [k, e] of left) if (names(e).every((n) => known.has(n))) { before.push(`${k} = ${e}; `); known.add(k); left.delete(k); grew = true; }
+  }
+  return { before: before.join(''), after: [...left].filter(([k]) => k in sc.derived).map(([k, e]) => `${k} = ${e};`) };
+}
+const KNOWN_WORDS = ['pi', 'inf', 'Inf', 'nan', 'NaN', 'eps', 'true', 'false'];
 /** Stage 1 of a run: init of every scope and the parameter / state expressions. Shared by runModel and runScriptRole. */
 async function initStage(flat, params, { loader, log }) {
   const pend = pendingExpressions(flat);
   const resolved = { params: {}, states: {} };
-  const rootScope = { tag: '', parent: null, init: flat.scripts.init, constants: flat.constants, post: flat.scripts.post, params: {} };
+  const rootScope = { tag: '', parent: null, init: flat.scripts.init, constants: flat.constants, post: flat.scripts.post, params: {}, derived: flat.derived };
   for (const [k, p] of Object.entries(flat.parameters)) {
     const raw = params[k] !== undefined ? params[k] : (p && typeof p === 'object' && !Array.isArray(p) ? p.value : p);
     rootScope.params[k] = { raw, from: 'self' };
@@ -123,6 +140,10 @@ async function initStage(flat, params, { loader, log }) {
       const lit = asInput(p.raw);
       if (lit !== undefined) inputs[k] = lit; else lines.push(`${k} = ${p.raw};`);
     }
+    // constants that read a parameter, when this scope changes one: calculated again before the init, on its first line so its line numbers stay
+    const changed = sc.derived && (sc.tag ? Object.values(sc.params).some((p) => p.from === 'parent') : Object.keys(sc.params).some((k) => params[k] !== undefined));
+    const again = changed ? derivedLines(sc, inputs) : { before: '', after: [] };
+    lines.push(...again.after);
     const childReq = [];                 // expressões de override dos filhos, avaliadas neste workspace
     for (const ch of scopes) {
       if (ch.parent !== sc.tag || ch === sc) continue;
@@ -150,7 +171,7 @@ async function initStage(flat, params, { loader, log }) {
     }
     const label = sc.tag ? `init (${sc.tag.replace(/\/$/, '')})` : 'init';
     // the root init also sees the `functions` script (appended, so error lines of the init stay put): linearization/design can call the plant functions
-    const src = `${sc.init ?? ''}\n${lines.join('\n')}\n${sc.tag === '' ? flat.scripts.functions ?? '' : ''}\n`;
+    const src = `${again.before}${sc.init ?? ''}\n${lines.join('\n')}\n${sc.tag === '' ? flat.scripts.functions ?? '' : ''}\n`;
     const ci = compileScript(src, { knownVariables: Object.keys(inputs), name: label });
     if (!ci.ok) throw new Error(fmtErrors(label, ci.errors));
     const ri = await runMain(await loadModule(ci.code, { loader }), createScriptContext(), { inputs });
@@ -398,6 +419,18 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
 }
 export { flattenModel };
 
+
+/**
+ * The flat components of a model with every parameter as a number, matrix or text: init and expressions evaluated as in a run, nothing compiled or
+ * simulated. Used by the algebraic analyses (power flow of a drawn SEP region, sep-flow.js).
+ */
+export async function resolveComponents(model, params = {}, { loader, onLog } = {}) {
+  const chk = validateModel(model, undefined, { flow: true });
+  if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
+  const flat = lowerEquations(chk.flat);
+  const { resolved } = await initStage(flat, params, { loader, log: (s) => { if (onLog) onLog(String(s)); } });
+  return flat.components.map((c) => ({ ...c, params: resolvedParams(c, resolved) }));
+}
 
 /**
  * Runs only the init (role `init`) or only the post (role `post`, over the signals of an earlier run: `result` = {t, signals, times}) of a model,

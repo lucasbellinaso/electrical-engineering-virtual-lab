@@ -3,6 +3,7 @@
 import { buildYbus, solvePhasorNetwork } from './phasor-network.js';
 import { fsolve } from '../core/solvers.js';
 import * as c from '../core/complex.js';
+import { radialSweep, roundingFloor, sweepIterations } from './radial-sweep.js';
 
 const finite = (x, name) => {
   if (!Number.isFinite(x)) throw new RangeError('Invalid ' + name);
@@ -27,8 +28,8 @@ function powers(Y, V) {
     return { ir: re, ii: im, p: r * re + t * im, q: t * re - r * im };
   });
 }
-/** Verify references and return each bus's normalized slack phasor. */
-function islandReferences(ids, stamps, b) {
+/** Verify references and return each bus's normalized slack phasor (that of the first slack of the island). */
+function islandReferences(ids, stamps, b, multiple) {
   const a = ids.map(() => []);
   for (const { f, t } of stamps) { a[f].push(t); a[t].push(f); }
   const seen = new Set(), references = new Array(ids.length);
@@ -39,8 +40,8 @@ function islandReferences(ids, stamps, b) {
       if (!seen.has(k)) { seen.add(k); q.push(k); }
     }
     const slacks = q.filter(k => b[k].type === 'slack');
-    if (slacks.length !== 1)
-      throw new RangeError('Exactly one slack bus required in island: ' + q.map(k => ids[k]).join(', '));
+    if (multiple ? slacks.length < 1 : slacks.length !== 1)
+      throw new RangeError((multiple ? 'At least' : 'Exactly') + ' one slack bus required in island: ' + q.map(k => ids[k]).join(', '));
     const v = b[slacks[0]].initial, mag = c.abs(v);
     const direction = c.make(v.re / mag, v.im / mag);
     for (const k of q) references[k] = direction;
@@ -52,14 +53,31 @@ function fractions(a, name) {
       Math.abs(a.reduce((s,x)=>s+x,0)-1)>1e-12) throw new RangeError('Invalid ZIP fractions: '+name);
   return a.slice();
 }
-function demand(b, v) {
-  const m = Math.hypot(v.re,v.im);
-  if (!b.zip) return { p:b.p,q:b.q,dp:0,dq:0 };
-  const [zp,ip,pp]=b.zip.p, [zq,iq,pq]=b.zip.q;
-  return { p:b.p*(zp*m*m+ip*m+pp), q:b.q*(zq*m*m+iq*m+pq),
-    dp:b.p*(2*zp*m+ip), dq:b.q*(2*zq*m+iq) };
+/** ZIP law p, q at voltage magnitude m, and its derivatives with m; `law(m)` replaces it (a machine). */
+function zipPower({p,q,zip,v0=1,law}, m) {
+  if (law) return law(m);
+  if (!zip) return { p,q,dp:0,dq:0 };
+  const [zp,ip,pp]=zip.p, [zq,iq,pq]=zip.q, u=m/v0;
+  return { p:p*(zp*u*u+ip*u+pp), q:q*(zq*u*u+iq*u+pq), dp:p*(2*zp*u+ip)/v0, dq:q*(2*zq*u+iq)/v0 };
 }
-function specs(b) {
+/** Net injection of a bus: its own p, q minus the loads connected to it (positive absorbs). */
+function demand(b, v) {
+  const m = Math.hypot(v.re,v.im), d = zipPower(b, m);
+  for (const l of b.loads) { const x=zipPower(l,m); d.p-=x.p; d.q-=x.q; d.dp-=x.dp; d.dq-=x.dq; }
+  return d;
+}
+function loadSpec(l, bus, k) {
+  if (!l || typeof l !== 'object') throw new TypeError('Invalid load at bus: ' + bus);
+  const id = l.id ?? `${bus}.load${k+1}`, v0 = l.v0 ?? 1;
+  if (typeof id !== 'string' || !id.length) throw new TypeError('Invalid load at bus: ' + bus);
+  if (!Number.isFinite(v0) || v0 <= 0) throw new RangeError('Invalid load reference voltage: ' + id);
+  if (l.law !== undefined && typeof l.law !== 'function') throw new TypeError('Invalid load law: ' + id);
+  return { id, p:finite(l.p, id + '.p'), q:finite(l.q, id + '.q'), v0, law:l.law,
+    zip: l.zip === undefined ? null : {p:fractions(l.zip?.p,id+'.zip.p'),q:fractions(l.zip?.q,id+'.zip.q')} };
+}
+function specs(bus) {
+  if (bus.loads !== undefined && !Array.isArray(bus.loads)) throw new TypeError('Invalid loads at bus: ' + bus.id);
+  const b = { ...bus, loads: (bus.loads ?? []).map((l,k) => loadSpec(l, bus.id, k)) };
   if (!['slack', 'pq', 'pv'].includes(b.type)) throw new RangeError('Unknown bus type: ' + b.id);
   if (b.zip !== undefined && b.type !== 'pq') throw new RangeError('ZIP only supported on PQ buses: '+b.id);
   if (b.type === 'slack') return { ...b, initial: voltage(b.voltage, b.id) };
@@ -130,20 +148,52 @@ function gs(Y, b, free, initial, opts, mismatch) {
   return { V, history, converged:history.at(-1)<=opts.tolerance, reason:'iteration limit' };
 }
 
-/** Solve AC power flow. Exactly one slack per connected island, PQ/PV values
- * are net bus injections. PV Q limits use monotone PV->PQ switching and reject
+/** Backward/forward sweep from the voltages without load (docs/SEP-RADIAL-SWEEP.md). */
+function bfs(Y, b, free, initial, opts, mismatch) {
+  const G = free.map(i => free.map(j => Y[i][j])), at = new Map(free.map((i,k) => [i,k]));
+  const near = b.flatMap((x,i) => x.type === 'slack' ? free.filter(j => c.abs(Y[i][j]) > 0).map(j => at.get(j)) : []);
+  const full = v => { const V = initial.slice(); free.forEach((i,k) => { V[i] = v[k]; }); return V; };
+  const current = (v,loaded) => { const V = full(v); return free.map(i => {
+    const sum = V.reduce((s,x,j) => c.add(s,c.mul(Y[i][j],x)),c.make());
+    if (!loaded) return sum;
+    const d = demand(b[i],V[i]);
+    return c.sub(sum,c.conj(c.div(c.make(d.p,d.q),V[i])));
+  }); };
+  const sweep = radialSweep(G,free.map((_,k) => [k]),near), zero = free.map(() => c.make());
+  const r = sweepIterations({ sweep, V:sweep.solve(current(zero,false).map(x => c.scale(x,-1))), mismatch:v => current(v,true),
+    measure:v => maxAbs(mismatch(full(v))), tolerance:Math.max(opts.tolerance,roundingFloor(G)), maxIter:opts.maxIter });
+  return { ...r, V:full(r.V) };
+}
+/** Radial: as many joined pairs of buses as a tree has, without parallel branches. */
+function requireRadial(stamps, n) {
+  const parent = Array.from({ length:n },(_,i) => i), find = i => { while (parent[i] !== i) i = parent[i]; return i; };
+  for (const { f, t } of stamps) {
+    const p = find(f), q = find(t);
+    if (p === q) throw new RangeError('The sweep needs a radial network');
+    parent[p] = q;
+  }
+}
+
+/** Solve AC power flow. Exactly one slack per connected island (at least one with
+ * `multipleReferences`: several ideal sources in the same island). PQ/PV values
+ * are net bus injections, before the `loads` of the bus (positive absorbs). PV Q limits use monotone PV->PQ switching and reject
  * a final active limit inconsistent with the intended voltage regulation. */
 export function solveLoadFlow(network, options = {}) {
   const { Y, ids, stamps } = buildYbus(network);
   const b = network.buses.map(specs);
-  const references = islandReferences(ids,stamps,b);
+  if (new Set(b.flatMap(x => x.loads.map(l => l.id))).size !== b.reduce((n,x) => n + x.loads.length, 0)) throw new RangeError('Duplicate load');
+  const references = islandReferences(ids,stamps,b,options.multipleReferences === true);
   const method = options.method ?? 'newton-raphson', tolerance = options.tolerance ?? 1e-9;
-  const maxIter = options.maxIter ?? (method === 'gauss-seidel' ? 1000 : 50);
+  const maxIter = options.maxIter ?? ({ 'gauss-seidel':1000, sweep:200 }[method] ?? 50);
   const accel = options.accel ?? 1;
-  if (!['newton-raphson','gauss-seidel'].includes(method) || !Number.isFinite(tolerance) || tolerance <= 0 ||
+  if (!['newton-raphson','gauss-seidel','sweep'].includes(method) || !Number.isFinite(tolerance) || tolerance <= 0 ||
       !Number.isInteger(maxIter) || maxIter < 1 || !Number.isFinite(accel) || accel <= 0 || accel >= 2)
     throw new RangeError('Invalid load flow options');
   const opts = { tolerance,maxIter,accel };
+  if (method === 'sweep') {
+    requireRadial(stamps,ids.length);
+    if (b.some(x => x.type === 'pv')) throw new RangeError('The sweep does not support PV buses');
+  }
   const free = b.map((x,i) => x.type === 'slack' ? -1 : i).filter(i => i >= 0);
   // A flat start is relative to each island's slack, not absolute zero.
   // Explicit initial phasors (including PV magnitude) are never rotated or normalized.
@@ -154,8 +204,8 @@ export function solveLoadFlow(network, options = {}) {
     const p = problem(Y,b,free,V);
     let result;
     if (!free.length) result = { V, history:[0], converged:true };
-    else if (method === 'gauss-seidel') {
-      try { result = gs(Y,b,free,V,opts,p.mismatch); }
+    else if (method !== 'newton-raphson') {
+      try { result = (method === 'sweep' ? bfs : gs)(Y,b,free,V,opts,p.mismatch); }
       catch (e) { result = { V, history:[maxAbs(p.mismatch(V))], converged:false, reason:e.message }; }
     } else {
       const r = fsolve(x => p.mismatch(p.unpack(x)),p.pack(V),{
@@ -169,7 +219,7 @@ export function solveLoadFlow(network, options = {}) {
     const ps = powers(Y,V);
     let changed = false;
     for (const i of free) if (b[i].type === 'pv') {
-      const q = ps[i].q;
+      const q = ps[i].q - demand({ p:0,q:0,loads:b[i].loads },V[i]).q;   // the limits are of the source: the loads of the bus are apart
       const bound = q > b[i].qMax + tolerance ? 'max' : q < b[i].qMin - tolerance ? 'min' : null;
       if (bound) {
         b[i] = { ...b[i], type:'pq', q:bound === 'max' ? b[i].qMax : b[i].qMin, bound };
@@ -200,5 +250,6 @@ export function solveLoadFlow(network, options = {}) {
   return { converged, reason: converged ? '' : reason, method, passes, limits, warnings,
     residual:passes.at(-1).residual,
     buses:state.buses.map(({ referenceInjection, ...x },i)=>({...x,type:b[i].type, specifiedType:network.buses[i].type})),
+    loads:b.flatMap((x,i) => x.loads.map(l => { const d = zipPower(l,c.abs(V[i])); return { id:l.id, bus:ids[i], power:c.make(d.p,d.q) }; })),
     branches:state.branches };
 }

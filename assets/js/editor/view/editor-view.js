@@ -3,7 +3,7 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf, TILTABLE, tiltedPoint, componentPorts, endpointPosition} from '../document.js?v=1.1.183';
+import {EditorError, canDisable, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf, TILTABLE, tiltedPoint, componentPorts, endpointPosition} from '../document.js?v=1.1.183';
 import {renderCanvasNote} from './canvas-note.js?v=1.1.183';
 import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.183';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, openingBox, unionBox,
@@ -22,9 +22,11 @@ import {regionFrameHit} from '../regions.js?v=1.1.183';
 import {regionMessage} from '../region-messages.js?v=1.1.183';
 import {snapAnnotationAngle} from '../../annotations/geometry.js?v=1.1.183';
 import {strokeIcon} from '../../ui/icons.js?v=1.1.183';
+/** A disabled component is still in the drawing, much lighter than the ones in the circuit (also in an exported figure). */
+const DISABLED_OPACITY = 0.25;
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
-const MENU_ICONS = {copy: 'copy', duplicate: 'duplicate', paste: 'paste', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', 'artwork-group':'group', 'artwork-ungroup':'ungroup', 'artwork-back':'layer-back', 'artwork-front':'layer-front'};
+const MENU_ICONS = {disable: 'stop', enable: 'check', copy: 'copy', duplicate: 'duplicate', paste: 'paste', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', 'artwork-group':'group', 'artwork-ungroup':'ungroup', 'artwork-back':'layer-back', 'artwork-front':'layer-front'};
 
 const NS = 'http://www.w3.org/2000/svg';
 let uid = 0;
@@ -56,10 +58,11 @@ function isStraight(points) {
 
 /**
  * createEditorView(container, {doc, stack, registry, symbolRenderer, i18n, grid=10, numbers, paramActive, onMessage, onSelection})
+ * onWireOpen(wireId) -> true when the host handled a double click on that wire (e.g. it opened the wire's properties); otherwise nothing changes.
  * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?, hideParams?: parameter names never written beside the symbol}
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
-export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams, onActiveRegion, menuExtras, wireInfo, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl} = {}) {
+export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, onWireOpen, insertParams, onActiveRegion, menuExtras, wireInfo, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl} = {}) {
   if (!container || !doc || !stack || typeof symbolRenderer !== 'function' || !i18n) throw new TypeError('createEditorView: container, doc, stack, symbolRenderer and i18n are required');
   const t = (k, p) => i18n.t(k, p);
   const id = ++uid;
@@ -135,7 +138,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const key = (p) => p ? `${p.status}|${p.to ?? ''}|${(p.candidates ?? []).join(',')}` : '';
     if (key(plan) === key(dropPreview)) return;
     dropPreview = plan.status === 'none' && !plan.ids.length ? null : plan; render();
-    if (plan.status === 'refused') say(regionMessage({code: 'transfer-refused', component: plan.ids.join(', '), region: plan.to, reason: regionMessage(plan.issues[0], langNow())}, langNow()), 'error');
+    if (plan.status === 'refused') say(transferRefused(plan), 'error');
     else if (plan.status === 'ambiguous') say(regionMessage({code: 'drop-ambiguous'}, langNow()));
   }
   const clearDropPreview = () => { if (dropPreview) { dropPreview = null; render(); } };
@@ -152,7 +155,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let lastLabelName = null;   // sticky net-label placement repeats the last name used / typed
 
   // ---------- state ----------
-  let vb = {...DEFAULT_VIEWBOX}, tool = 'select', insertType = null, insertKeep = false;
+  let vb = {...DEFAULT_VIEWBOX}, tool = 'select', insertType = null, insertPreset = null, insertKeep = false;
   let selection = new Set();           // 'c:<id>' | 'w:<id>'
   let scene = {ports: [], components: [], wires: [], junctions: []};
   let modelComponents = [], drawings = [];
@@ -161,7 +164,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let insertConfirm = false;   // touch (phone) insertion: the ghost waits, highlighted, until it is confirmed (rotate / nudge meanwhile)
   let pickHandler = null, ghostRot = 0, ghostMirror = false, ghostTilt = false, wiring = null, lastFinish = null, menuSeg = null, menuClient = {x: 0, y: 0}, lastClientPos = {x: 0, y: 0};
   let lastPointerType = 'mouse', renameFollow = null;   // renameFollow: the inspector is renaming {from,to}: the selection follows
-  const artworkDefaults = new Map();
+  const ownArtworkDefaults = new Map();
+  let artworkDefaults = ownArtworkDefaults, artworkBase = null;   // artworkBase: the look of new drawings in a special view (setArtworkBase)
   const pointers = new Map();
   const editingListeners = new Set();
   const contextProviders = new Set();
@@ -230,8 +234,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     };
     for (const {c, d, out, bbox, tilt} of comps) {
       const sel = selection.has(keyC(c.id));
-      const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (c.id === activeRegion ? ' eev-active' : '') + dropClass(c.id) + (hoverComp === c.id ? ' eev-hovered' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
-        'aria-label': t('aria.component', {id: c.id, type: d.label, value: out.valueText ?? ''}),
+      const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (c.id === activeRegion ? ' eev-active' : '') + dropClass(c.id) + (hoverComp === c.id ? ' eev-hovered' : '') + (c.disabled === true ? ' eev-disabled' : ''), ...(c.disabled === true ? {opacity: DISABLED_OPACITY} : {}), 'data-id': c.id, 'data-type': c.type, role: 'img',
+        'aria-label': t('aria.component', {id: c.id, type: d.label, value: out.valueText ?? ''}) + (c.disabled === true ? `, ${t('aria.disabled')}` : ''),
         transform: `matrix(${(tilt ? tilt.m : placementMatrix(c.rotation, c.mirror, c.position)).join(' ')})`});
       if (tilt) g.append(...tiltedParts(d, c, out.node, tilt, c.id)); else g.append(out.node);
       const artwork = isArtwork(d), behind = artwork && (c.params.behind || d.region === true);   // a Região SEP fica sempre atrás dos componentes
@@ -323,6 +327,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         gLabels.append(lab);
       });
     }
+    const off = new Set(comps.filter(({c}) => c.disabled === true).map(({c}) => c.id));
+    if (off.size) for (const l of gLabels.children) if (off.has(l.dataset.owner)) l.setAttribute('opacity', DISABLED_OPACITY);
     scene.labels = obstacles.rects.filter((r) => r.label);
     const netOfWire = new Map();
     for (const n of doc.nets()) for (const id of n.wires) netOfWire.set(id, n.id);
@@ -551,13 +557,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (tool === 'insert' && insertType) {
       const w = lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2};
       try {
-        const out = symbolRenderer(ghostComponent({x: 0, y: 0}));
-        const pos = ghostPos(w);
-        const gd = registry.getType(insertType), gcomp = ghostComponent(pos);
+        const plan = ghostPlan(w), pos = plan.pos, gcomp = ghostComponent(plan), out = symbolRenderer({...gcomp, position: {x: 0, y: 0}});
+        const gd = registry.getType(gcomp.type);
         const gtilt = ghostTilt ? tiltedMatrix(placementMatrix(ghostRot, ghostMirror, pos), transformPoint(pivotOf(gd), ghostRot, ghostMirror, pos)) : null;
         const kids = gtilt ? tiltedParts(gd, gcomp, out.node, gtilt, '__ghost') : [out.node];   // tilted ghost: the leads already end on the grid pins
         if (insertConfirm) kids.unshift(S('rect', {class: 'eev-ghost-box', x: out.bbox.x - 6, y: out.bbox.y - 6, width: out.bbox.w + 12, height: out.bbox.h + 12, rx: 6}));
-        gOverlay.append(S('g', {class: 'eev-ghost' + (insertConfirm ? ' eev-ghost-hot' : ''), 'data-rotation': ghostRot, 'data-mirror': ghostMirror, ...(ghostTilt ? {'data-tilt': 'true'} : {}), transform: `matrix(${(ghostTilt ? tiltedMatrix(placementMatrix(ghostRot, ghostMirror, pos), transformPoint(pivotOf(registry.getType(insertType)), ghostRot, ghostMirror, pos)).m : placementMatrix(ghostRot, ghostMirror, pos)).join(' ')})`}, ...kids));
+        gOverlay.append(S('g', {class: 'eev-ghost' + (insertConfirm ? ' eev-ghost-hot' : ''), 'data-rotation': ghostRot, 'data-mirror': ghostMirror, ...(ghostTilt ? {'data-tilt': 'true'} : {}), transform: `matrix(${(ghostTilt ? tiltedMatrix(placementMatrix(ghostRot, ghostMirror, pos), transformPoint(pivotOf(gd), ghostRot, ghostMirror, pos)).m : placementMatrix(ghostRot, ghostMirror, pos)).join(' ')})`}, ...kids));
       } catch { /* renderer refused the ghost: no preview */ }
     }
   }
@@ -585,11 +590,18 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (paths.length || dots.length) { const leads = S('g', {class: 'eev-tilt-leads'}); leads.append(...paths, ...dots); parts.push(leads); }
     return parts;
   }
-  function ghostComponent(pos) {
-    const d = registry.getType(insertType), params = {};
+  // a preset that changes a form (plate data) also needs the values the type derives from it (`derive`, as when the field is edited), since nothing edits the field at insertion
+  function presetDerived(d, params) {
+    if (!insertPreset || !d.derive) return params;
+    const full = {...Object.fromEntries(Object.entries(d.params).map(([n, s]) => [n, s.default])), ...params};
+    const out = d.derive(full, Object.keys(insertPreset)[0]);
+    return out?.set ? {...params, ...out.set} : params;
+  }
+  function ghostComponent({at, type, pos}) {
+    const d = registry.getType(type), params = {};
     for (const [n, s] of Object.entries(d.params)) params[n] = s.default;
-    Object.assign(params, insertParams?.(insertType) ?? {});
-    return {id: '__ghost', type: insertType, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), params};
+    Object.assign(params, insertParams?.(type) ?? {}, regionTools.insertParams(type, at, insertPreset));
+    return {id: '__ghost', type, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), params};
   }
 
   // Drawings use the same component commands as the other editable Canvas objects.
@@ -610,7 +622,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
           if (spec.validate && !spec.validate(value)) continue;
           clean[key] = value;
         }
-        artworkDefaults.set(kind, clean);
+        ownArtworkDefaults.set(kind, clean);
       }
     } catch { /* storage is optional */ }
   }
@@ -626,6 +638,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const base = Object.fromEntries(STYLE_KEYS.filter(k => schema[k]).map(k => [k, schema[k].default]));
     if (kind !== 'text' && kind !== 'highlight') base.strokeWidth = 2;
     if (kind === 'highlight') Object.assign(base, {color: '#eab308', strokeWidth: 6, opacity: .35});
+    Object.assign(base, artworkBase?.[kind] ?? {});
     return {...base, ...(artworkDefaults.get(kind) ?? {}), ...(selected ? Object.fromEntries(STYLE_KEYS.filter(k => k in selected.params).map(k => [k, selected.params[k]])) : {}), kind, selected: !!selected, selectedIds: items.map(c => c.id)};
   }
   function setDrawingProperties(patch) {
@@ -635,6 +648,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       for (const c of items) for (const [k,v] of Object.entries(values)) if (registry.getType(c.type).params[k]) stack.setParam(c.id,k,v);
     }));
     artworkDefaults.set(current.kind, {...artworkDefaults.get(current.kind), ...values});
+    if (artworkBase) { notifyEditing(); renderOverlay(); return; }   // the choices of a special view are not the person's defaults
     try { localStorage.setItem(ARTWORK_STYLE_STORAGE, JSON.stringify(Object.fromEntries(artworkDefaults))); } catch { /* storage is optional */ }
     notifyEditing(); renderOverlay();
   }
@@ -658,7 +672,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (g.kind !== 'highlight') params.strokeWidth = 2;
     if (g.kind === 'box') params.behind = true;
     if (g.kind === 'highlight') Object.assign(params, {color: '#eab308', strokeWidth: 6, opacity: 0.35});
-    Object.assign(params, artworkDefaults.get(g.kind) ?? {});
+    Object.assign(params, artworkBase?.[g.kind] ?? {}, artworkDefaults.get(g.kind) ?? {});
     return {id: '__drawing', type: DRAWING_TYPE, domainId: d.domainId, params, position: g.start, rotation: 0, mirror: false};
   }
   function collectDrawingPoint(g, world, finish = false, shift = false, ctrl = false) {
@@ -694,7 +708,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   // The ghost (and the placement) keeps the type's pivot (the symbol centre on the grid) under the snapped cursor, so
   // rotating / flipping it never makes it jump: position = positionForPivot(pivot at the cursor, rotation, mirror).
-  function ghostPos(w) { return positionForPivot(registry.getType(insertType), snapPoint(w, grid), ghostRot, ghostMirror); }
+  function ghostPlan(w) { const at = snapPoint(w, grid), type = regionTools.insertTypeFor(insertType, at); return {at, type, pos: positionForPivot(registry.getType(type), at, ghostRot, ghostMirror)}; }   // destino e tipo decididos UMA vez pelo ponto da grade; a origem só posiciona
+  function ghostPos(w) { return ghostPlan(w).pos; }   // R, L, C numa região unifilar: o banco trifásico
   function ghostOp(op) {
     const r = placementAfter(registry.getType(insertType), {position: {x: 0, y: 0}, rotation: ghostRot, mirror: ghostMirror, tilt: ghostTilt}, op);
     ghostRot = r.rotation; ghostMirror = r.mirror; ghostTilt = r.tilt === true; renderOverlay();
@@ -748,18 +763,28 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (!ids.some((id) => isRegion(doc.getComponent(id)))) return attempt(() => move(stack));
     return attempt(() => stack.transaction('mover', (s) => { move(s); regionTools.assertNoNesting(); }));
   }
+  /** Motivo de um arraste recusado; ao sair de uma região não há região de destino para nomear. */
+  function transferRefused(plan) {
+    const reason = regionMessage(plan.issues[0], langNow());
+    return plan.to ? regionMessage({code: 'transfer-refused', component: plan.ids.join(', '), region: plan.to, reason}, langNow()) : reason;
+  }
   function attempt(fn) {
     try { return fn(); } catch (e) {
-      if (e instanceof EditorError) { say(refusal(e.code, e.message), 'error'); return undefined; }
+      if (e instanceof EditorError) { say(e.details?.insertion ? e.message : refusal(e.code, e.message), 'error'); return undefined; }   // a refused insertion already says why
       throw e;
     }
   }
+  /** Says that an edit was done, or why the document could not change (a protected model). */
+  function done(key) { const why = stack.refusal; if (why) say(refusal('protected', why), 'error'); else say(t(key)); }
   function refusal(code, reason) {
     const k = 'reason.' + code, s = t(k);
     return t('status.refused', {reason: s === k ? reason : s});
   }
   function doRotate() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.rotate(ids, 90)); }
   function doMirror() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.mirror(ids)); }
+  /** The selected components that are out of the simulation (`off`), or the ones in it that can be taken out. */
+  const togglable = (off) => selectedComponents().filter((id) => { const c = doc.getComponent(id); return c && (c.disabled === true) === off && canDisable(registry.getType(c.type), c); });
+  function doDisable(off) { const ids = togglable(!off); if (ids.length && attempt(() => stack.setDisabled(ids, off))) say(t(off ? 'status.disabled' : 'status.enabled', {count: ids.length})); }
   const tiltableIds = () => selectedComponents().filter((id) => TILTABLE.has(doc.getComponent(id)?.type));
   function doRotate45() { const ids = tiltableIds(); if (ids.length) attempt(() => stack.rotate45(ids)); }
   function doFlipVertical() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.flipVertical(ids)); }
@@ -794,7 +819,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     };
     const cw = []; for (const w of wires) { const from = ep(w.from), to = ep(w.to); if (from && to) cw.push({from, to, vertices: (w.vertices ?? []).map((v) => ({...v}))}); }
     clip = {
-      comps: st.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, params: structuredClone(c.params)})),
+      comps: st.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, disabled: c.disabled === true, params: structuredClone(c.params)})),
       junctions: st.junctions.filter((j) => juncIds.has(j.id)).map((j) => ({id: j.id, position: {...j.position}})),
       wires: cw,
     };
@@ -813,7 +838,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       for (const c of clip.comps) {
         const params = structuredClone(c.params);
         if (params.groupId) { if (!groups.has(params.groupId)) groups.set(params.groupId, newGroupId()); params.groupId = groups.get(params.groupId); }
-        map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, params}));
+        map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, disabled: c.disabled === true, params}));
       }
       for (const j of clip.junctions ?? []) jmap.set(j.id, s.addJunction({position: {x: j.position.x + d, y: j.position.y + d}}));
       const ep = (e) => e.componentId !== undefined ? {componentId: map.get(e.componentId), portId: e.portId} : e.junctionId !== undefined ? {junctionId: jmap.get(e.junctionId)} : {point: {x: e.point.x + d, y: e.point.y + d}};
@@ -843,7 +868,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       if (cs.length) s.removeComponent(cs);
     }));
     clearSelection();
-    say(t('status.deleted'));
+    done('status.deleted');
   }
   function doUndo() { if (gesture?.type === 'artwork-resize') { cancelGesture(); render(); return; } stack.undo() ? say(t('status.undone')) : say(t('status.nothingUndo')); }
   function doRedo() { if (gesture?.type === 'artwork-resize') { cancelGesture(); render(); return; } stack.redo() ? say(t('status.redone')) : say(t('status.nothingRedo')); }
@@ -882,7 +907,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const {wireId, segment} = menuSeg; menuSeg = null;
     attempt(() => stack.deleteWireSegment(wireId, segment));
     clearSelection();
-    say(t('status.segmentDeleted'));
+    done('status.segmentDeleted');
   }
   /** Name for the next placed net label: the last one used (so one label can be dropped at several places), else the first free "N<k>". */
   function nextLabelName(d) {
@@ -897,18 +922,18 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function place(world, keepNow = false) {
     if (!insertType) return;
     regionAssign = null;
-    const pos = ghostPos(world), d = registry.getType(insertType), label = !!d.netLabel;
-    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : insertParams?.(insertType);
+    const {at, type, pos} = ghostPlan(world), d = registry.getType(type), label = !!d.netLabel;
+    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : presetDerived(d, {...insertParams?.(type), ...regionTools.insertParams(type, at, insertPreset)});
     // A pin dropped on a wire joins it (the wire is split at the pin): one undo entry for the insertion and the join.
     const cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
-      const id = s.addComponent({type: insertType, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), ...(params ? {params} : {})});
+      const id = s.addComponent({type, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), ...(params ? {params} : {})});
       s.joinPortsToWires([id]);
       if (isRegion(doc.getComponent(id))) regionTools.assertNoNesting();   // uma região dentro de outra é recusada (a transação inteira é desfeita)
-      else regionAssign = regionTools.assignOnInsert(s, id, pos);          // dentro de uma região: associação explícita, se o destino é único e compatível
+      else { regionAssign = regionTools.assignOnInsert(s, id, at); regionTools.assertInserted(type, regionAssign); regionTools.assertPreset(type, insertPreset, params); }   // dentro de uma região: associação explícita, se o destino é único e compatível
       return id;
     }));
     if (cid === undefined) return;
-    if (!isRegion(doc.getComponent(cid))) interact({kind: 'background', point: pos}); else setActiveRegion(cid);   // inserir também é interagir: a região sob o ponto vira a ativa
+    if (!isRegion(doc.getComponent(cid))) interact({kind: 'background', point: at}); else setActiveRegion(cid);   // inserir também é interagir: a região sob o ponto vira a ativa
     say(regionAssign?.reason ? regionNotice(regionAssign.reason) : t('status.inserted', {id: cid}));
     if (label) lastLabelName = params[d.netLabel.param];
     const sticky = insertKeep || keepNow;
@@ -945,6 +970,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'rotate-45': if (tool === 'insert') rotateGhost45(); else doRotate45(); break;
       case 'mirror': doMirror(); break;
       case 'flip-vertical': doFlipVertical(); break;
+      case 'disable': doDisable(true); break;
+      case 'enable': doDisable(false); break;
       case 'delete': case 'delete-wire': doDelete(); break;
       case 'copy': doCopy(); break;
       case 'duplicate': doDuplicate(); break;
@@ -980,7 +1007,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const cs = selectedComponents(), ws = selectedWires();
     const kind = cs.length ? 'component' : ws.length ? 'wire' : 'canvas';
     const hasParams = cs.length === 1 && Object.keys(registry.getType(doc.getComponent(cs[0]).type).params).length > 0;
-    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, tiltable: tiltableIds().length > 0, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: clipHas(), showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
+    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, enabled: togglable(false).length, disabled: togglable(true).length, tiltable: tiltableIds().length > 0, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: clipHas(), showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
     if (cs.length === 1 && isNote(cs[0])) items.push({id: 'artwork-font', labelKey: 'menu.font', enabled: true});
     const artwork = cs.filter((id) => isArtwork(registry.getType(doc.getComponent(id).type)));
     if (artwork.length > 1 && artwork.length === cs.length && !ws.length) items.push({id:'artwork-group',labelKey:'menu.artworkGroup',enabled:true,separatorBefore:true});
@@ -1068,7 +1095,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     closeNoteEditor();
     const comp = id ? doc.getComponent(id) : null, type = noteType();
     if (!comp && !type) return;
-    const defaults = artworkDefaults.get('text') ?? {};
+    const defaults = {...artworkBase?.text, ...artworkDefaults.get('text')};
     const size = Number(comp?.params.size) || defaults.size || lastNoteSize, pos = comp ? comp.position : snapPoint(world, snapToGrid ? grid : 1);
     const el = document.createElement('textarea');
     el.className = 'eev-note-editor'; el.value = comp?.params.text ?? ''; el.rows = 1; el.spellcheck = false; el.setAttribute('aria-label', t('note.editor'));
@@ -1102,7 +1129,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         else if (text !== comp.params.text) { attempt(() => stack.setParam(comp.id, 'text', text)); say(t('status.noteEdited')); }
       } else if (text) {
         const nid = attempt(() => stack.addComponent({type, position: pos, params: {text, size, ...defaults}}));
-        if (nid) { lastNoteSize = size; setSelectionKeys([keyC(nid)]); say(t('status.noteAdded')); }
+        if (nid) { if (!artworkBase) lastNoteSize = size; setSelectionKeys([keyC(nid)]); say(t('status.noteAdded')); }
       }
       if (tool === 'text') setTool('select');
       svg.focus({preventScroll: true});
@@ -1143,14 +1170,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- pointer handling ----------
   // Insertion is sticky by default: the chosen type stays armed after each placement until Esc, another
   // tool or another palette item. keep:false gives a one-shot insertion.
-  function setTool(next, {type = null, keep = true, confirm = false, onPick = null, hint = ''} = {}) {
+  function setTool(next, {type = null, keep = true, confirm = false, onPick = null, hint = '', preset = null} = {}) {
     if (!['select', 'wire', 'insert', 'erase', 'text', 'pick'].includes(next) && !DRAWING_TOOLS.has(next)) throw new RangeError('Unknown tool: ' + next);
     if (next === 'insert' && (!type || !registry.hasType(type))) throw new RangeError('insert needs a registered type');
     if (DRAWING_TOOLS.has(next) && !registry.hasType(DRAWING_TYPE)) return;
     cancelGesture(); wiring = null; hoverTarget = null;
     hoverPort = null; hoverComp = null; svg.dataset.hover = ''; svg.classList.remove('eev-over-port');
     if (next === 'pick' && typeof onPick !== 'function') throw new RangeError('pick needs onPick');
-    tool = next; insertType = next === 'insert' ? type : null; insertKeep = keep;
+    tool = next; insertType = next === 'insert' ? type : null; insertPreset = next === 'insert' ? preset : null; insertKeep = keep;
     pickHandler = next === 'pick' ? onPick : null;
     insertConfirm = next === 'insert' && confirm;
     ghostRot = 0; ghostMirror = false; ghostTilt = false;
@@ -1492,7 +1519,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
           clearDropPreview();
           if (plan.status === 'refused') {   // incompatível com a região de destino: o movimento é cancelado e o componente volta ao lugar
             stack.breakCoalescing(); stack.undo();
-            say(regionMessage({code: 'transfer-refused', component: plan.ids.join(', '), region: plan.to, reason: regionMessage(plan.issues[0], langNow())}, langNow()), 'error');
+            say(transferRefused(plan), 'error');
             break;
           }
           if (plan.status === 'transfer') {
@@ -1511,13 +1538,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
           try {
             regionTools.assertNoNesting();
             if (plan.status === 'unchanged' && plan.to) setActiveRegion(plan.to);   // soltar dentro da região é interagir com ela
-            say(plan.status === 'ambiguous' ? regionMessage({code: 'drop-ambiguous'}, langNow()) : t('status.moved'));
+            if (plan.status === 'ambiguous') say(regionMessage({code: 'drop-ambiguous'}, langNow())); else done('status.moved');
           } catch (err) { if (!(err instanceof EditorError)) throw err; stack.undo(); say(err.message); }
         }
         else if (g.collapseTo && !e.shiftKey) setSelectionKeys([g.collapseTo]);
         break;
       case 'wireedit': case 'junction':
-        if (g.started) { if (g.type === 'wireedit') { attempt(() => stack.joinFreeEnds([g.wireId])); detourWire(g.wireId); } stack.breakCoalescing(); say(t('status.moved')); }
+        if (g.started) { if (g.type === 'wireedit') { attempt(() => stack.joinFreeEnds([g.wireId])); detourWire(g.wireId); } stack.breakCoalescing(); done('status.moved'); }
         break;
       case 'marquee': {
         if (g.started) {
@@ -1590,6 +1617,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function onDblClick(e) {
     if (tool !== 'select') return;
     const hit = pickAt(toWorld(e), false, {portRadius: 0, wireTol: 0});
+    if (onWireOpen && hit?.kind !== 'component') {
+      const on = pickAt(toWorld(e), false, {portRadius: 0, wireTol: pxToWorld(6)});
+      if ((on?.kind === 'segment' || on?.kind === 'vertex') && onWireOpen(on.wireId)) return;
+    }
     if (!hit) { openNoteEditor({world: toWorld(e), snapToGrid: e.ctrlKey}); return; }
     if (hit.kind !== 'component') return;
     if (isNote(hit.id)) editNote(hit.id); else editParams(hit.id);
@@ -1725,6 +1756,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     setTool, getTool: () => tool,
     getActiveRegion: () => activeRegion, setActiveRegion,
     getDrawingProperties, setDrawingProperties, getArtworkStyle: getDrawingProperties, setArtworkStyle: setDrawingProperties,
+    /** `base`: {kind: params} of what is drawn in a special view (the symbol of a block), with choices of its own; null: back to the person's defaults. */
+    setArtworkBase(base) { artworkBase = base; artworkDefaults = base ? new Map() : ownArtworkDefaults; notifyEditing(); }, hasArtworkBase: () => artworkBase !== null,
     getSelectedArtwork: selectedArtwork, addImage,
     setClipboardImageHandler(handler) { clipboardImageHandler = handler; },
     getSelection: () => [...selection],
@@ -1768,8 +1801,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     /** Diagnostics: placement ghost state and whether a wire is being drawn. */
     getGhost: () => {
       if (!insertType) return {type: null, rotation: ghostRot, mirror: ghostMirror};
-      const d = registry.getType(insertType), position = ghostPos(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2});
-      return {type: insertType, rotation: ghostRot, mirror: ghostMirror, tilt: ghostTilt, position, pivot: transformPoint(pivotOf(d), ghostRot, ghostMirror, position)};
+      const {type, pos: position} = ghostPlan(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}), d = registry.getType(type);
+      return {type, rotation: ghostRot, mirror: ghostMirror, tilt: ghostTilt, position, pivot: transformPoint(pivotOf(d), ghostRot, ghostMirror, position)};
     }, isWiring: () => !!wiring, undo: doUndo, redo: doRedo,
     /** Wire two ports like the wire tool does (route + validate + addWire). Returns true on success. */
     connect, refresh: render,

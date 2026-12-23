@@ -65,7 +65,7 @@ function singularError(message, cause) {
 /**
  * @typedef {Object} NetElement
  * @property {string} id
- * @property {'R'|'L'|'M'|'C'|'V'|'I'|'SW'|'D'|'IGBTD'|'THY'|'E'|'G'|'F'|'H'|'XF'|'NR'|'NL'|'NC'} kind
+ * @property {'R'|'L'|'M'|'MR'|'MC'|'C'|'V'|'I'|'SW'|'D'|'IGBTD'|'THY'|'E'|'G'|'F'|'H'|'XF'|'NR'|'NL'|'NC'} kind
  * @property {string} [a] @property {string} [b]  nós (IGBTD: a=coletor, b=emissor; também aceita c/e)
  * @property {number} [value] R (Ω), L (H), M (H, mútua), C (F)
  * @property {number} [i0] corrente inicial de L  @property {number} [v0] tensão inicial de C
@@ -73,7 +73,9 @@ function singularError(message, cause) {
  * @property {number} [rser] resistência em série ao C (regulariza laços de capacitores/fontes)
  * @property {number} [input] índice em u (V/I)  @property {number} [gain] ganho da entrada (padrão 1)
  * @property {number} [ron] @property {number} [roff] @property {number} [vf]
- * @property {string} [l1] @property {string} [l2]  ids dos indutores de M
+ * @property {string} [l1] @property {string} [l2]  ids dos indutores de M e MR; de MC, `c1` e `c2` são os ids dos capacitores
+ *   MR: resistência acoplada em série com os indutores, queda R·i(l2) no ramo l1 e R·i(l1) no ramo l2; com l1 = l2, resistência própria em série (dentro de `rpar`, se houver). Sem nó extra.
+ *   MC: termo fora da diagonal da matriz de capacitâncias, i(c1) += C·dv(c2)/dt e vice-versa (negativo entre os condutores de uma linha; a matriz completa deve ser definida positiva).
  * @property {string} [cp] @property {string} [cn]  nós de controle de E (VCVS) e G (VCCS); `gain` = ganho (E, F), transcondutância (G) ou transresistência (H)
  * @property {string} [ctrl]  id de um elemento V (p.ex. amperímetro de 0 V) cuja corrente (a→b interno) controla F (CCCS) e H (CCVS)
  * @property {ArrayLike<number>} [x] @property {ArrayLike<number>} [y]  NR: pontos (v, i); NL: (i, λ); NC: (v, q); x estritamente crescente
@@ -115,12 +117,13 @@ export function createNetwork(spec) {
   for (const n of spec.nodes || []) node(n);
 
   const ids = new Set();
-  const Ls = [], Cs = [], Vs = [], Is = [], Rs = [], SWs = [], Ds = [], Ms = [], Es = [], Gs = [], Fs = [], Hs = [], NRs = [], XFs = [];
+  const Ls = [], Cs = [], Vs = [], Is = [], Rs = [], SWs = [], Ds = [], Ms = [], MRs = [], MCs = [], Es = [], Gs = [], Fs = [], Hs = [], NRs = [], XFs = [];
   const all = [];
   let nu = 0;
   const inputOwners = [];
+  const COUPLING = new Set(['M', 'MR', 'MC']);   // sem nós: ligam estados de outros elementos
   const reg = (kind, el) => {
-    if (kind !== 'M' || el.id !== undefined) {
+    if (!COUPLING.has(kind) || el.id !== undefined) {
       if (el.id === undefined) throw new Error(`fastsim: elemento ${kind} sem id`);
       if (ids.has(el.id)) throw new Error(`fastsim: id duplicado '${el.id}'`);
       ids.add(el.id);
@@ -151,7 +154,7 @@ export function createNetwork(spec) {
   for (const e of withChannels(spec.elements || [])) {
     const kind = e.kind;
     reg(kind, e);
-    const a = kind === 'M' ? -1 : node(e.a ?? e.c ?? e.p), b = kind === 'M' ? -1 : node(e.b ?? e.e ?? e.n);
+    const a = COUPLING.has(kind) ? -1 : node(e.a ?? e.c ?? e.p), b = COUPLING.has(kind) ? -1 : node(e.b ?? e.e ?? e.n);
     const base = { id: e.id, kind, a, b };
     const ctlNodes = () => ({ cp: node(e.cp), cn: node(e.cn ?? '0') });
     if (kind === 'R') {
@@ -203,6 +206,10 @@ export function createNetwork(spec) {
       XFs.push({ ...base, sa: node(e.sa), sb: node(e.sb), ratio });
     } else if (kind === 'M') {
       Ms.push({ id: e.id, l1: e.l1, l2: e.l2, value: num(e.value, 'value', e) });
+    } else if (kind === 'MR') {
+      MRs.push({ id: e.id, l1: e.l1, l2: e.l2, value: num(e.value, 'value', e) });
+    } else if (kind === 'MC') {
+      MCs.push({ id: e.id, c1: e.c1, c2: e.c2, value: num(e.value, 'value', e) });
     } else throw new Error(`fastsim: tipo de elemento desconhecido '${kind}'`);
     all.push(e);
   }
@@ -245,6 +252,24 @@ export function createNetwork(spec) {
   };
   const Linv = makeLinv(segInit);
   const hasNL = Ls.some((l) => l.tbl);
+  // Resistências acopladas em série com os indutores (MR): [i, j, R] = queda R·i_j no ramo i
+  const Rx = MRs.flatMap((m) => {
+    const i = lIndex.get(m.l1), j = lIndex.get(m.l2);
+    if (i === undefined || j === undefined) throw new Error(`fastsim: resistência mútua ${m.id ?? ''}: indutores inválidos`);
+    return i === j ? [[i, i, m.value]] : [[i, j, m.value], [j, i, m.value]];
+  });
+  // Matriz de capacitâncias com termos fora da diagonal (MC) e sua inversa; sem MC cada capacitor é independente (null)
+  const makeCinv = (seg) => {
+    if (!MCs.length) return null;
+    const Cmat = Array.from({ length: nC }, (_, i) => { const r = new Array(nC).fill(0); r[i] = Cval(i, seg); return r; });
+    for (const m of MCs) {
+      const i = cIndex.get(m.c1), j = cIndex.get(m.c2);
+      if (i === undefined || j === undefined || i === j) throw new Error(`fastsim: capacitância mútua ${m.id ?? ''}: capacitores inválidos`);
+      Cmat[i][j] += m.value; Cmat[j][i] += m.value;
+    }
+    try { return inv(Cmat); } catch (err) { throw singularError('fastsim: matriz de capacitâncias singular', err); }
+  };
+  const Cinv = makeCinv(segInit), hasNC = Cs.some((c) => c.tbl);
 
   // Chaves e diodos
   const switchIds = [], diodeIds = [];
@@ -409,6 +434,7 @@ export function createNetwork(spec) {
     const V = (a) => (a < 0 ? zero : Z[a]);
     // dx/dt
     const vL = Ls.map((l) => { const va = V(l.a), vb = V(l.b); return va.map((x, c) => x - vb[c]); });
+    for (const [i, j, r] of Rx) vL[i][j] -= r;   // coluna j do estado = corrente do indutor j
     const F = [];
     const LinvC = hasNL ? makeLinv(seg) : Linv;
     for (let i = 0; i < nL; i++) {
@@ -416,7 +442,13 @@ export function createNetwork(spec) {
       for (let j = 0; j < nL; j++) { const w = LinvC[i][j]; if (w) for (let c = 0; c < ncol; c++) r[c] += w * vL[j][c]; }
       F.push(r);
     }
+    const CinvC = hasNC ? makeCinv(seg) : Cinv;
     for (let k = 0; k < nC; k++) {
+      if (CinvC) {
+        const r = new Array(ncol).fill(0);
+        for (let j = 0; j < nC; j++) { const w = CinvC[k][j], zr = Z[nn + Vs.length + j]; if (w) for (let c = 0; c < ncol; c++) r[c] += w * zr[c]; }
+        F.push(r); continue;
+      }
       const zr = Z[nn + Vs.length + k];
       const cv = Cval(k, seg);
       F.push(zr.map((v) => v / cv));
@@ -1219,6 +1251,40 @@ export function createNetwork(spec) {
         evalOut(lookup(), x, u, out);
         settleBoundary(u, out, offset, x);
       },
+      /**
+       * Saídas `outs` no fim de um passo inteiro a partir de `x` com as entradas `u`, sem avançar o estado e na topologia de `sw`, e a sua sensibilidade às entradas `ins`: `{y, G}`, com `G` por linhas (saída × entrada).
+       * Os vetores devolvidos são reutilizados. Um diodo que mude durante o passo não é previsto.
+       */
+      predict(x, u, sw, outs, ins) {
+        if (sw) loadSwitches(sw);
+        const t = lookup();
+        if (t.reach?.outs !== outs) {   // linhas C·Ad e C·Bd + D das saídas pedidas, guardadas com a topologia
+          const m = outs.length, cx = new Float64Array(m * nx), cu = new Float64Array(m * nb), G = new Float64Array(m * ins.length);
+          for (let i = 0; i < m; i++) {
+            const o = outs[i];
+            for (let q = 0; q < nb; q++) cu[i * nb + q] = t.D[o * nb + q];
+            for (let r = 0; r < nx; r++) { const g = t.C[o * nx + r]; if (!g) continue; for (let j = 0; j < nx; j++) cx[i * nx + j] += g * t.Ad[r * nx + j]; for (let q = 0; q < nb; q++) cu[i * nb + q] += g * t.Bd[r * nb + q]; }
+            for (let j = 0; j < ins.length; j++) G[i * ins.length + j] = cu[i * nb + ins[j]];
+          }
+          t.reach = { outs, cx, cu, G, y: new Float64Array(m) };
+        }
+        const { cx, cu, G, y } = t.reach;
+        for (let i = 0; i < y.length; i++) { let v = cu[i * nb + nu]; for (let q = 0; q < nu; q++) v += cu[i * nb + q] * u[q]; for (let j = 0; j < nx; j++) v += cx[i * nx + j] * x[j]; y[i] = v; }
+        return { y, G };
+      },
+      /**
+       * Autovalores de um passo quando as entradas `ins` seguem h·e = N·Δy das saídas `outs` (`N` por linhas, constante), na topologia de `sw`, só os que trocam de sinal a cada passo ou quase (parte real negativa):
+       * `radius`, o maior módulo (acima de 1 o acoplamento diverge), e `gap`, a menor distância angular até o meio ciclo por passo (λ = −1) entre os pouco amortecidos.
+       */
+      coupledModes(sw, outs, ins, N, h) {
+        if (sw) loadSwitches(sw);
+        const t = lookup(), m = outs.length, range = (n) => Array.from({ length: n }, (_, i) => i);
+        const c0 = outs.map((o) => range(nx).map((j) => t.C[o * nx + j])), c1 = c0.map((row) => range(nx).map((j) => row.reduce((v, g, r) => v + (g ? g * t.Ad[r * nx + j] : 0), 0)));
+        const G = c0.map((row, i) => ins.map((q) => row.reduce((v, g, r) => v + (g ? g * t.Bd[r * nb + q] : 0), t.D[outs[i] * nb + q])));
+        const K = msolve(range(m).map((i) => range(m).map((k) => (i === k ? h : 0) - range(m).reduce((v, o) => v + N[i * m + o] * G[o][k], 0))), range(m).map((i) => range(nx).map((j) => range(m).reduce((v, o) => v + N[i * m + o] * (c1[o][j] - c0[o][j]), 0))));
+        const fast = eigvals(range(nx).map((r) => range(nx).map((j) => K.reduce((v, row, k) => v + t.Bd[r * nb + ins[k]] * row[j], t.Ad[r * nx + j])))).filter(([re, im]) => re < 0 && Math.hypot(re, im) > 0.9);
+        return { radius: Math.max(0, ...fast.map(([re, im]) => Math.hypot(re, im))), gap: Math.min(...fast.map(([re, im]) => Math.abs(Math.atan2(im, -re)))) };
+      },
       /** Apenas observação ao fim do passo, sem alterar segmentos nem chaves. */
       project(x, u, out) { evalOut(lookup(), x, u, out); return out; },
       /** Saídas para (x,u) com a topologia atual (ou com `switchStates`, se dado). */
@@ -1248,11 +1314,15 @@ export function createNetwork(spec) {
 
   return {
     domain, nx, nu, get ny() { return outputs.length; },
-    x0, switchIds, diodeIds, stateNames, inputNames,
+    x0, switchIds, diodeIds, stateNames, inputNames, 
+    /** Elementos lineares por partes no trecho inicial: `state`, índice em x (−1: resistor, sem estado), e os limites do trecho nele. */
+    initialSegments: segEls.map(({ el, tbl, sidx }, j) => { const k = segInit[j]; return { id: el.id, state: sidx, lo: k === 0 ? -Infinity : tbl.x[k], hi: k === tbl.slope.length - 1 ? Infinity : tbl.x[k + 1] }; }),
     get outputNames() { return outputs.map((o) => o.name); },
     outputIndex: (name) => outputIndex.get(name) ?? -1,
     nodeNames,
     addProbe, stepper,
+    /** Sonda a tensão de cada diodo, tiristor e IGBT/MOSFET, antes de `stepper()`: `[{id, out, vf, kind}]`, com `out` o índice da saída. */
+    probeDevices: () => dioList.map((d) => ({ id: d.id, vf: d.vf, kind: d.igbt ? 'igbt' : d.thy ? 'thyristor' : 'diode', out: addOutput({ name: `__steady_${d.id}`, kind: 'v', a: d.a, b: d.b }) })),
     /**
      * Escalas de tempo da topologia dada (padrão: todas as chaves e diodos desligados): autovalores λ de A por `eigvals` (core/eigen.js).
      * `tauMin = 1/max|λ|` (dinâmica mais rápida, inclui oscilação), `tauMax = 1/min|Re λ|` entre autovalores com |Re λ| > 1e-9·max|λ|

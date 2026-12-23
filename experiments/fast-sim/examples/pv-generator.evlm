@@ -11,11 +11,11 @@ model pv_generator_cloud
     es='Un módulo fotovoltaico (modelo de un diodo De Soto, con los mismos datos y ecuaciones de la aplicación de panel fotovoltaico) alimenta una resistencia. La irradiancia cae de 1000 a 300 W/m² a los 10 ms con la temperatura de la célula en 45 °C; la tensión, la corriente y la potencia siguen la curva I-V de cada condición.',
   )
   parameters
-    Gclear = param(1000, unit='W/m2', label='irradiância sem nuvem')
-    Gcloud = param(300, unit='W/m2', label='irradiância sob a nuvem')
-    t_cloud = param(0.01, unit='s', label='instante em que a nuvem chega')
-    Tcell = param(45, unit='degC', label='temperatura da célula')
-    Rload = param(3, unit='ohm', label='resistência de carga')
+    Gclear = param(1000, unit='W/m2', label='irradiância sem nuvem', open=true)
+    Gcloud = param(300, unit='W/m2', label='irradiância sob a nuvem', open=true)
+    t_cloud = param(0.01, unit='s', label='instante em que a nuvem chega', open=true)
+    Tcell = param(45, unit='degC', label='temperatura da célula', open=true)
+    Rload = param(3, unit='ohm', label='resistência de carga', open=true)
   end
   netlist
     PV1 = pv_generatorc(p=a, n=gnd, G=g, T=n1)

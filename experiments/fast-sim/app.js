@@ -9,13 +9,17 @@ import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
 import {createDocument, fromJSON, emptyState, componentPorts, descriptorPorts, endpointPosition, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
+import {isDrawingType} from '../../assets/js/editor/drawing.js?v=1.1.183';
 import {whenActive} from '../../assets/js/fastsim/param-when.js';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {parseBundleDomain} from '../../assets/js/editor/conductors.js?v=1.1.183';
+import {hasUniProfile, drawnPinMessage} from '../../assets/js/editor/port-profile.js?v=1.1.183';
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
-import {sepLibrary, compatibility, contextualSymbol, SEP_REGION_TYPE} from '../../assets/js/editor/regions.js?v=1.1.183';
+import {sepLibrary, compatibility, defaultVariant, contextualSymbol, SEP_REGION_TYPE, setSepProfileProvider} from '../../assets/js/editor/regions.js?v=1.1.183';
+import {sepProfileProviderFor} from '../../assets/js/editor/sep-profile.js?v=1.1.183';
+import {INSERT_DEFAULTS, uniParams, viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
@@ -41,13 +45,12 @@ import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasPro
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
 import {commandNames, isCommandNet} from './wire-style.js?v=1.1.183';
 import {estimateMinTs} from '../../assets/js/fastsim/min-ts.js';
-import {withoutPeriodAnalyses} from '../../assets/js/fastsim/analysis.js';
 import {parseSignalText, signalCsv} from '../../assets/js/fastsim/signal-file.js?v=1.1.183';
 import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.183';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
 import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
-import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
+import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, isNumericParam, runMessage, fileStem} from './model-core.js?v=1.1.183';
 import {createModelPanel} from './model-panel.js?v=1.1.183';
 import {bindAppsMenu, bindHeaderMenu} from '../../assets/js/ui/apps-menu.js';
 import {createFontPicker, FONT_LABEL, FONT_SIZES, parseFont} from '../../assets/js/ui/font-preferences.js';
@@ -59,18 +62,33 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
+import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
+import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
+import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
+import {classifyChange} from '../../assets/js/evlm/compile-fastsim.js';
+import {fileRefs} from '../../assets/js/evlm/files.js';
+import {sha256Text} from '../../assets/js/evlm/sha256.js';
 import {localText} from '../../assets/js/component-library/format.js';
 import {componentFromModel, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
 import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
+import {createSymbolMode} from './symbol-mode.js?v=1.1.183';
+import {externalFromState, symbolDocument, symbolRefusal} from '../../assets/js/evlm/symbol-edit.js?v=1.1.183';
+import {MAX_SYMBOL_DRAWINGS} from '../../assets/js/evlm/symbol-drawings.js';
+import {copyText, createLockBar, mayEditParam, mayEditSimulation, mayRemoveProbe} from './protection.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
-import {flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
+import {DEFAULT_SIM, flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
 import {basesReport, baseLabelPlan, basesView} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
 import {createBaseLabelLayer} from './base-labels.js?v=1.1.183';
+import {createRegionFlow} from './region-flow.js?v=1.1.183';
+import {isFaultStudy, isFlowRegion} from '../../assets/js/editor/region-flow-model.js?v=1.1.183';
+import '../../assets/js/fastsim/pu-guard.js';   // the editor refuses a pu value for a member without a valid zone base (B5)
+import {puIssues, regionsOf as puRegionsOf} from '../../assets/js/editor/region-pu-fields.js?v=1.1.183';
 import {conversionToSI, rebaseConversion, formatConversion} from '../../assets/js/editor/region-conversions.js?v=1.1.183';
 import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.js?v=1.1.183';
-import {PROBE_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
-import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
+import {PROBE_VARS, passiveProbeVars, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
+import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, probePin, freeName} from './probe-layer.js?v=1.1.183';
+import {createLineImpedance} from './line-impedance.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
@@ -141,7 +159,19 @@ const applyTheme = createThemeApplier(system);
 const registry = createFastSimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, textConfirm = null, evlmDoc = null, evlmGenerated = false, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+/** Protected mode (protection.js): null in a free model. `loading`: the page itself is putting a model in the editor, which no lock stops. */
+let lock = null, loading = 0, lockBar = null;
+stack.setGuard((next) => {
+  if (loading) return null;
+  if (lock) { lockBar?.flash(); return tr('lock.refused'); }
+  const why = symbolView && next ? symbolRefusal(next, doc.state) : null;   // a symbol takes only drawings and texts, up to its limit
+  return why ? tr(why, {max: MAX_SYMBOL_DRAWINGS}) : null;
+});
+const whileLoading = (fn) => { loading++; try { return fn(); } finally { loading--; } };
+/** True, with the reason said, when the open model is protected: for the changes that do not go through the command stack. */
+function refuseLocked() { if (!lock) return false; say(tr('lock.refusedLong')); lockBar?.flash(); return true; }
+let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, textConfirm = null, evlmDoc = null, evlmGenerated = false, path = [], symbolView = false, symbolMode = null, activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+setSepProfileProvider(sepProfileProviderFor(() => model.submodels));   // D5: o perfil SEP que um componente personalizado declara (e que as peças sustentam) vale na região
 
 /** Everything a run left in the page: results, workspace rows, figures, stats. The model and its inputs are not touched. */
 let simStale = false;
@@ -171,7 +201,7 @@ function scheduleMinTs() {
   minTsTimer = setTimeout(() => { try { minTsEstimate = estimateMinTs(buildModel())?.Ts ?? null; } catch { minTsEstimate = null; } simulationSummary?.refresh(); }, 300);
 }
 function invalidateSimulationResults() {
-  scheduleMinTs();
+  scheduleMinTs(); syncRegionFlow();
   if (worker || $('#run-sim').disabled) { clearSimulationResults(); return; }
   runId++;
   sigInfo = {}; netMemo.state = null;
@@ -189,14 +219,15 @@ const staleSpec = (spec) => ({...spec, sgtitle: [tr('run.staleFigure'), spec.sgt
 /** Simulation state of a project tab (doc-tabs registerState): last result, figures and what the Workspace/stats show. */
 let lastStatsArgs = null;
 function captureSim() {
-  if (!figures || running() || !(lastResult || shownFigs.length)) return null;
-  return {lastResult, figures: figures.exportState(), shownFigs: [...shownFigs], wsFig, nextFig, sigInfo, stale: simStale, stats: lastStatsArgs};
+  const flow = regionFlow?.capture() ?? null;
+  if (!figures || running() || !(lastResult || shownFigs.length || flow)) return null;
+  return {flow, lastResult, figures: figures.exportState(), shownFigs: [...shownFigs], wsFig, nextFig, sigInfo, stale: simStale, stats: lastStatsArgs};
 }
 function restoreSim(state) {
   if (!figures) return;
   clearSimulationResults({silent: true});
   figures.importState(state?.figures ?? null);
-  nextFig = state?.nextFig ?? 1;
+  nextFig = state?.nextFig ?? 1; regionFlow?.restore(state?.flow);
   if (!state) { lastStatsArgs = null; renderCompare(); return; }
   lastResult = state.lastResult; window.__fastSimLastResult = lastResult;
   if (lastResult) showWorkspace(lastResult);
@@ -215,23 +246,25 @@ let activeOrigin = null, tourTabId = null;
 const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; exampleLinks?.select(id); tourEvent('tab:changed'); }, host: document.getElementById('doc-tabs'), tr,
   alwaysShow:true, onNew:newModelAction,
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
-  capture: () => ({model:structuredClone(buildModel()), path:[...path], history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated}),
+  capture: () => ({model:structuredClone(wholeModel()), path:[...path], symbolView, history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, lock, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated}),
   restore: (snap) => {
+    lock = null;
     loadModel(structuredClone(snap.model), tr('file.openUndo'), {silent: true});
-    path = [...snap.path];
+    path = [...snap.path]; symbolView = path.length > 0 && !!snap.symbolView;
     if (path.length) showContext(tr('file.openUndo'));
     stack.restoreSession(snap.history);
     view.setViewBox(snap.viewport); view.setSelection(snap.selection);
     script = snap.script; showScript();
     textEditor?.setText(snap.textDraft ?? ''); textDirty = snap.textDirty;
     evlmDoc = snap.evlmText == null ? null : createEvlmDocument(snap.evlmText, {lang}); evlmGenerated = !!snap.evlmGenerated;
+    setLock(snap.lock ?? null); leaveAutoOp();
   },
   isPristine: () => !path.length && !doc.state.components.length && !model.netlist && !textDirty});
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
 /** Miniatura do item; `region` (a Região SEP ativa) dá a ela o símbolo do contexto, o mesmo que o componente terá no Canvas. */
-function previewSvg(name, region = null, reg = registry) {
-  const d = reg.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...pv?.params}}, region ? {region} : undefined);
+function previewSvg(name, region = null, reg = registry, extra = null) {
+  const d = reg.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...(region || compatibility(name, null).reason === 'needs-region' ? INSERT_DEFAULTS[name] : null), ...(region && hasUniProfile(name) && (compatibility(name, null).reason === 'needs-region' || viewForRegion(region) === 'uni') ? (viewForRegion(region) === 'uni' ? uniParams(name) : {view: 'conv'}) : {}), ...pv?.params, ...extra}}, region ? {region} : undefined);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), m = 6;
   svg.setAttribute('viewBox', `${out.bbox.x - m} ${out.bbox.y - m} ${out.bbox.w + 2 * m} ${out.bbox.h + 2 * m}`);
   svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false'); svg.append(out.node);
@@ -242,6 +275,8 @@ const CAT_KEY = 'eevl-fast-sim-categories';
 let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
 const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
 const {applyCats, filterPalette, toggleAllCats, groups: paletteGroups} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches, groups: {store, key: 'eevl-fast-sim-hidden-groups'}});
+/** "Conversores": starts as an identified three-phase bundle (Agrupar fases A, B, C); the Type menu of the inspector swaps it for Separar. */
+const CONVERTER_PRESET = Object.freeze({n: 3, as: 'bundle', conductors: 'ABC'});
 function addCategory(box, id, title, items) {
   const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'fs-grid-' + id});
   const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'fs-cat-' + id});
@@ -250,22 +285,29 @@ function addCategory(box, id, title, items) {
   h.append(b); sec.append(h, grid);
   let lastGroup = null;
   if (id === 'sep') grid.append(el('p', {class: 'fs-sep-ctx', id: 'sep-context', role: 'status'}, sepContextText()), el('p', {class: 'fs-sep-ctx fs-sep-note'}, tr('sep.note')));
-  for (const {name, label, special, group, groupLabel, disabled, reason} of items) {
+  for (const {name, label, special, group, groupLabel, disabled, reason, preset, sepId} of items) {
     if (group && group !== lastGroup) { lastGroup = group; grid.append(el('h4', {class: 'fs-sub', 'data-group': group}, groupLabel)); }
     const p = el('button', {type: 'button', class: 'ce-pal', 'data-type': name ?? '', 'aria-pressed': String(activeType === name)});
     if (group) p.setAttribute('data-sep-item', '1');
-    if (disabled) { p.disabled = true; p.setAttribute('aria-disabled', 'true'); p.title = reason ?? ''; p.classList.add('is-disabled'); }
-    try { if (name) p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name, activeRegionObj())); } catch (e) { console.warn('preview', name, e); }
+    if (sepId === 'converters') p.dataset.sepId = sepId;
+    if (preset) p.dataset.preset = JSON.stringify(preset);
+    if (disabled) setPalOff(p, reason ?? '');
+    try { if (name) p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name, activeRegionObj(), registry, sepId === 'converters' ? CONVERTER_PRESET : null)); } catch (e) { console.warn('preview', name, e); }
     p.append(el('span', {}, label));
     const tip = special === 'probe' ? tr('palette.probeTip') : tr('tip.' + name);
     if (!disabled && name && tip !== 'tip.' + name) p.title = tip;
-    if (disabled) { grid.append(p); continue; }
     if (special === 'probe') { p.setAttribute('aria-pressed', String(probeArmed)); p.addEventListener('click', () => { armProbeTool(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); }); grid.append(p); continue; }
-    p.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
+    p.addEventListener('click', () => { if (p.getAttribute('aria-disabled') === 'true') { say(p.dataset.reasonText ?? ''); return; } const armed = p.dataset.armType || name; if (p.dataset.sepId === 'converters') pendingModel = {type: armed, params: CONVERTER_PRESET, converter: true}; else if (pendingModel?.converter) pendingModel = null; activeType = armed; view.setTool('insert', {type: armed, keep: !mobile?.isPhone(), preset: p.dataset.preset ? JSON.parse(p.dataset.preset) : null}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
     grid.append(p);
   }
   box.append(sec);
 }
+/**
+ * Item da paleta indisponível no contexto atual: `aria-disabled` em vez de `disabled` (o botão nativo desabilitado sai do foco, não mostra o motivo ao teclado nem ao
+ * toque). O botão continua na mesma posição, em cinza-claro; o motivo vai no `title`, em `aria-description` e na linha de status ao ativá-lo.
+ */
+function setPalOff(b, text) { b.classList.add('is-disabled'); b.setAttribute('aria-disabled', 'true'); b.dataset.reasonText = text; b.title = text; b.setAttribute('aria-description', text); b.setAttribute('aria-pressed', 'false'); }
+function setPalOn(b, tip = '') { b.classList.remove('is-disabled'); b.removeAttribute('aria-disabled'); b.removeAttribute('aria-description'); delete b.dataset.reasonText; b.title = tip; }
 /** Região SEP ativa (a da última interação do usuário) ou null: define o contexto da biblioteca. */
 function activeRegionObj() { const id = view?.getActiveRegion?.(); return id ? regionsOfState(doc.state).regions.find((r) => r.id === id) ?? null : null; }
 const reasonText = (code) => tr('sep.reason.' + code);
@@ -275,7 +317,7 @@ function sepItems() {
   const out = [];
   for (const {group, items} of sepLibrary(region, {known})) for (const it of items) {
     const type = it.variants?.[0] ?? it.ref;
-    out.push({name: it.ref ? type : null, label: tr('sep.item.' + it.id), group, groupLabel: tr('sep.group.' + group),
+    out.push({name: it.ref ? type : null, preset: it.preset ?? null, sepId: it.id, label: tr('sep.item.' + it.id), group, groupLabel: tr('sep.group.' + group),
       disabled: !it.enabled, reason: it.enabled ? '' : reasonText(it.reason)});
   }
   return out;
@@ -289,32 +331,70 @@ function refreshSepContext() {
     addCategory(fresh, 'sep', tr('cat.sep'), sepItems()); while (fresh.firstChild) box.insertBefore(fresh.firstChild, fresh); fresh.remove();
     if (catState) catState.sep = was; applyCats();
   }
+  applyPaletteContext(region);
+}
+/** Aplica o contexto da região ativa a TODOS os botões da paleta (compatibilidade, motivo, miniatura, bibliotecas e submodelos locais); também depois de reconstruir a paleta (idioma, biblioteca, submodelos). */
+function applyPaletteContext(region = activeRegionObj()) {
   for (const b of document.querySelectorAll('.ce-pal[data-type]:not([data-sep-item])')) {
     const type = b.dataset.type; if (!type || type === PROBE_ITEM || !registry.hasType(type)) continue;
-    const c = type === SEP_REGION_TYPE ? {ok: !region, reason: 'no-nesting'} : compatibility(type, region);
-    b.disabled = !c.ok; b.classList.toggle('is-disabled', !c.ok); if (!c.ok) b.title = reasonText(c.reason); else if (b.title === reasonText('analysis-incompatible') || b.title === reasonText('needs-region') || b.title === reasonText('no-nesting')) b.title = tr('tip.' + type) !== 'tip.' + type ? tr('tip.' + type) : '';
+    // o botão é da FAMÍLIA: habilitado se há ao menos uma variante compatível; a ferramenta é armada com a primeira delas, ou com a trifásica no desenho unifilar (miniatura e inserção coincidem)
+    const armed = type === SEP_REGION_TYPE ? (region ? null : type) : defaultVariant(type, region);
+    const c = armed ? {ok: true} : type === SEP_REGION_TYPE ? {ok: false, reason: 'no-nesting'} : compatibility(type, region);
+    if (armed) b.dataset.armType = armed; else delete b.dataset.armType;
+    if (!c.ok) setPalOff(b, reasonText(c.reason)); else if (b.getAttribute('aria-disabled') === 'true') setPalOn(b, tr('tip.' + type) !== 'tip.' + type ? tr('tip.' + type) : '');
   }
   // as miniaturas dos itens com símbolo contextual passam a mostrar o símbolo do contexto atual (unifilar dentro de uma região)
   for (const b of document.querySelectorAll('.ce-pal[data-type]')) {
-    const type = b.dataset.type, svg = b.querySelector('svg');
-    if (!type || type === PROBE_ITEM || !svg || !registry.hasType(type) || contextualSymbol(type, {id: 'probe'}).context !== 'unifilar') continue;
-    try { svg.replaceWith(previewSvg(type, region)); } catch (e) { console.warn('preview', type, e); }
+    const type = b.dataset.type, svg = b.querySelector('svg'), shown = b.dataset.armType || type;
+    if (!type || type === PROBE_ITEM || !svg || !registry.hasType(shown) || (contextualSymbol(shown, {id: 'probe'}).context !== 'unifilar' && !hasUniProfile(shown) && (b.dataset.thumb ?? type) === shown)) continue;
+    try { svg.replaceWith(previewSvg(shown, region, registry, b.dataset.sepId === 'converters' ? CONVERTER_PRESET : null)); b.dataset.thumb = shown; } catch (e) { console.warn('preview', shown, e); }
   }
+  syncLibraryButtons(region);
   filterPalette();
 }
 let sepKey = '';
-/** Só reconstrói a biblioteca quando muda o contexto: a região ativa ou a análise dela. */
-function syncSepContext() { const r = activeRegionObj(), key = r ? `${r.id}|${r.analysis}|${r.mode}` : ''; if (key !== sepKey) { sepKey = key; refreshSepContext(); } syncSepBases(); syncBaseLabels(); }
+/** Só reconstrói a biblioteca quando muda o contexto: a região ativa, o modo, a análise ou a representação dela. */
+function syncSepContext() { const r = activeRegionObj(), key = r ? `${r.id}|${r.mode}|${r.analysis}|${r.representation}|${r.drawing}` : ''; if (key !== sepKey) { sepKey = key; refreshSepContext(); } syncSepBases(); syncBaseLabels(); syncRegionFlow(); syncPuIssues(); }
 let netlistMemo = null;
 const isElectricalPin = (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); };
 /** Relatório de bases de uma região sobre a rede do documento atual (a netlist é refeita só quando o documento muda); null se a rede não pode ser montada. */
 function reportOf(region) {
   try {
-    if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry)};
+    if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})};
     return basesReport(region, netlistMemo.netlist, {lang, isElectrical: isElectricalPin});
   } catch (e) { console.warn('bases', e); return null; }
 }
+/** Valores em pu ou % que não valem agora (componente fora de região, região apagada, zona sem base): aviso imediato e persistente; a simulação para com o mesmo motivo. */
+function syncPuIssues() {
+  const box = $('#pu-issues');
+  if (!box) return;
+  let list = [];
+  if (doc.state.components.some((c) => Object.values(c.params ?? {}).some((v) => typeof v === 'string' && /(pu|%)\s*$/i.test(v)))) {
+    try {
+      if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})};
+      list = puIssues(netlistMemo.netlist, puRegionsOf(doc.state.components), {lang, isElectrical: isElectricalPin});
+    } catch (e) { console.warn('pu', e); }
+  }
+  box.hidden = !list.length;
+  box.textContent = list.length ? `${tr('pu.issues')} ${list.map((i) => i.text).join(' ')}` : '';
+}
 let baseLabelLayer = null, baseLabelFrame = 0;
+/** Fluxo de potência das Regiões SEP (region-flow.js): resultados por região, anotações sobre o desenho e painel. */
+let regionFlow = null;
+const flowRegions = () => regionsOfState(doc.state).regions.filter(isFlowRegion);
+/** Região que o painel do fluxo mostra: a ativa ou, sem região ativa, a única do documento. */
+function flowPanelRegion() { const r = activeRegionObj(), all = r ? [] : flowRegions(); return r ? (isFlowRegion(r) ? r : null) : all.length === 1 ? all[0] : null; }
+function syncRegionFlow() {
+  const box = $('#sep-flow'), r = path.length ? null : flowPanelRegion();
+  analysisTypeButtons?.refresh(); regionFlow?.refresh();
+  if (!box || !regionFlow) return;
+  box.hidden = !r;
+  if (r) { const key = isFaultStudy(r) ? 'sc.summary' : 'flow.summary', title = $('#sep-flow > summary'); title.dataset.m = key; title.textContent = tr(key); }
+  if (!r || !box.open) return;
+  const focused = document.activeElement?.id, body = $('#sep-flow-body');
+  regionFlow.renderPanel(body, r);
+  if (focused) body.querySelector(`#${CSS.escape(focused)}`)?.focus();
+}
 /** Rótulos de Vb sobre as barras das regiões com bases declaradas; agrupa várias mudanças seguidas em um só desenho. */
 function syncBaseLabels() {
   if (!baseLabelLayer || baseLabelFrame) return;
@@ -326,7 +406,7 @@ function syncBaseLabels() {
       const report = reportOf(r);
       if (report?.declared) labels.push(...baseLabelPlan(r, report, (componentId, portId) => endpointPosition(doc.state, registry, {componentId, portId})));
     }
-    baseLabelLayer.redraw(labels);
+    baseLabelLayer.redraw(labels); regionFlow?.refresh();
   });
 }
 let basesSig = null;
@@ -340,7 +420,7 @@ function syncSepBases(force = false) {
   if (!force && basesSig && basesSig.state === doc.state && basesSig.lang === lang && basesSig.id === r.id) return;
   basesSig = {state: doc.state, lang, id: r.id};
   const isElectrical = (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); };
-  const {report, conversions: conv, error} = basesView(r, () => toNetlist({diagram: doc.toJSON()}, registry), {lang, isElectrical});   // uma só compilação; se falha, o painel segue sem relatório
+  const {report, conversions: conv, error} = basesView(r, () => toNetlist({diagram: doc.toJSON()}, registry, {live: true}), {lang, isElectrical});   // uma só compilação; se falha, o painel segue sem relatório
   if (error) console.warn('bases', error);
   const body = $('#sep-bases-body'), focused = document.activeElement?.id;
   const siText = (v) => String(Number(v.toPrecision(10)));   // os parâmetros R, L e C do FastSim são texto (aceitam expressões)
@@ -372,6 +452,7 @@ function syncSepBases(force = false) {
 const sepContextText = () => { const r = activeRegionObj(); return r ? tr('sep.context.region').replace('{id}', r.id) : tr('sep.context.none'); };
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
+  if (symbolView) { box.append(el('p', {class: 'ce-hint fs-symbol-hint'}, tr('sym.paletteHint'))); return; }
   if (!catState) catState = Object.fromEntries(FASTSIM_CATEGORIES.slice(1).map((c) => [c.id, true]));
   for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), [...cat.types, ...(cat.id === 'io' ? [PROBE_ITEM] : [])].map((name) => name === PROBE_ITEM ? {name, special: 'probe', label: tr('palette.probe')} : ({name, label: name === 'saturation' ? tr('palette.nonlinear') : name === 'abc2dq' ? tr('palette.clarkepark') : name === 'real2complex' ? tr('palette.complex') : typeLabel(name)})));
   // Sistemas Elétricos de Potência (SEP): categoria permanente; nesta etapa só a própria Região SEP (a biblioteca unifilar completa vem da A4)
@@ -379,7 +460,7 @@ function buildPalette() {
   for (const e of libraries.entries) if (e.enabled && e.library?.components.some(forFastSim)) addLibraryCategory(box, e);
   const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
   if (subKeys.length) addCategory(box, 'submodels', tr('cat.submodels'), subKeys.map((k) => ({name: subTypeName(k), label: k})));
-  filterPalette();
+  applyPaletteContext();
 }
 // ---------- component libraries (docs/EVLIB.md): one palette category per library; placing a component copies it into the model ----------
 const libraries = createLibraryCatalog({store: createLibraryStore()});
@@ -418,16 +499,25 @@ function addLibraryCategory(box, entry) {
   for (const c of entry.library.components.filter(forFastSim)) {
     const label = localText(c.title, lang, c.name), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': `${id}/${c.name}`, 'data-library': entry.id, 'data-component': c.name, 'aria-pressed': 'false'});
     b.append(el('span', {}, label)); b.title = [localText(c.description, lang), tr('lib.placeTip', {name: label})].filter(Boolean).join('\n');
-    b.addEventListener('click', () => placeFromLibrary(entry, c, label));
+    b.dataset.tip = b.title;
+    b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') === 'true') { say(b.dataset.reasonText ?? ''); return; } placeFromLibrary(entry, c, label); });
     grid.append(b);
   }
   for (const b of grid.children) libraryPreviews.observe(b);
+  syncLibraryButtons(activeRegionObj());
+}
+/** D5: com uma região ativa, os componentes de biblioteca (sem declaração SEP) ficam em cinza com o motivo; fora dela, voltam ao normal. */
+function syncLibraryButtons(region) {
+  for (const b of document.querySelectorAll('.ce-pal[data-library]')) {
+    if (region) setPalOff(b, reasonText('no-sep-profile')); else if (b.getAttribute('aria-disabled') === 'true') setPalOn(b, b.dataset.tip ?? '');
+  }
 }
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
 const provenanceOf = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
   ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
 /** Changes the copy `key` for the one the library has now. The instances keep their wires and the values of the parameters that still exist. */
 function updateCopy(key, {entry, component: c}) {
+  if (refuseLocked()) return false;
   if (path.length) { say(tr('lib.updateRoot')); return false; }
   const r = libraryComponent(c.text), name = localText(c.title, lang, c.name);
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return false; }
@@ -443,6 +533,8 @@ function updateCopy(key, {entry, component: c}) {
   return true;
 }
 function placeFromLibrary(entry, c, label) {
+  if (refuseLocked()) return;
+  if (activeRegionObj()) { say(reasonText('no-sep-profile')); return; }   // D5: componente de biblioteca sem declaração SEP não entra na região; nada é copiado para o modelo
   const r = libraryComponent(c.text);
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return; }
   dropUnplaced();
@@ -527,6 +619,7 @@ function syncToolButtons() {
 let probeLayer = null;
 const probeList = () => (path.length ? [] : (model.probes ??= []));
 function removeProbe(name) {
+  if (!mayRemoveProbe(lock, name)) { refuseLocked(); return; }
   model.probes = probeList().filter((p) => p.name !== name);
   probeLayer.redraw(); say(tr('probe.removed', {name}));
 }
@@ -545,7 +638,7 @@ function netOfHit(hit) {
 function pinProbe(hit) {
   const c = doc.getComponent(hit.componentId), port = c && componentPorts(registry, c).find((q) => q.id === hit.portId);
   const dom = c && !registry.getType(c.type).netLabel ? probeDomainOfPort(port) : null;
-  return dom ? {ref: `${hit.componentId}.${hit.portId}`, vars: [...PROBE_VARS[dom]]} : null;
+  return dom ? {ref: `${hit.componentId}.${hit.portId}`, vars: lock ? passiveProbeVars(dom, c.type) : [...PROBE_VARS[dom]], noCurrent: !!lock && dom === 'e' && !passiveProbeVars(dom, c.type).includes('i')} : null;   // protected: only what is read without a series sensor, which changes the circuit that is solved
 }
 /** Probe item of the palette: click a wire or a pin to put a probe there (the same probe as the wire menu "Probe this net"); stays armed until Esc. */
 function armProbeTool() {
@@ -562,10 +655,10 @@ function toggleProbeAt(netId, pin = null) {
   const net = doc.nets().find((n) => n.id === netId); if (!net) return;
   const ref = pin?.ref ?? netRef(net, registry, doc);
   if (!ref) { say(tr('probe.noPort')); return; }
-  const list = probeList(), ex = pin ? list.find((p) => p.net === ref) : list.find((p) => !p.vars && netOfRef(p.net, doc)?.id === netId);
+  const list = probeList(), ex = pin ? list.find((p) => p.net === ref) : list.find((p) => !p.vars && netOfRef(probePin(p), doc)?.id === netId);
   if (ex) { removeProbe(ex.name); return; }
   const p = {net: ref, name: freeName(net, list), ...(pin?.vars ? {vars: pin.vars} : {})};
-  model.probes = [...list, p]; probeLayer.redraw(); say(tr(p.vars ? 'probe.addedVars' : 'probe.added', {name: p.name, net: ref, vars: p.vars?.join(', ')}));
+  model.probes = [...list, p]; probeLayer.redraw(); say(tr(p.vars ? 'probe.addedVars' : 'probe.added', {name: p.name, net: ref, vars: p.vars?.join(', ')}) + (pin?.noCurrent ? ` ${tr('lock.noCurrent')}` : ''));
   tourEvent('probe:added');
 }
 
@@ -589,12 +682,15 @@ function captureContext() {
   const c = ctxModel();
   Object.assign(c, modelPanel.getTables(c));
   c.scripts = {...c.scripts, [script]: codeEditor ? codeEditor.getText() : (c.scripts?.[script] ?? '')};
+  if (symbolView) { c.external = externalFromState(doc.state, c.external, listSubPorts(c).ports.map((p) => p.name)); return c; }   // the Canvas holds the symbol: the circuit was kept when it was opened
   c.diagram = c.netlist ? null : doc.toJSON();   // netlist mode (text): the netlist is authoritative, there is no diagram to capture
   if (!path.length) { c.format = MODEL_FORMAT; c.version = MODEL_VERSION; }
   return c;
 }
 /** The whole model as it is now (the root model, also while a submodel is open: the root diagram was saved when the submodel was entered). */
 function buildModel() { captureContext(); return model; }
+/** The same, to be kept (a file, another tab): from inside a submodel, its instances follow the pins as they are now, as on the way out of it. */
+const wholeModel = () => (path.length ? reconcileModel(buildModel()) : buildModel());
 const normalizeSub = (s) => Object.assign(s, {constants: s.constants ?? {}, parameters: s.parameters ?? {}, states: s.states ?? {}, title: s.title ?? {}, description: s.description ?? {},
   scripts: {init: '', functions: '', post: '', ...(s.scripts ?? {})}, external: s.external ?? {ports: [], symbol: {}}, submodels: s.submodels ?? {}});
 let analysisTypeButtons = null, simulationSummary = null;
@@ -606,7 +702,7 @@ function analysisFields(host) {
   for (const k of AN_TYPES) typeSel.append(el('option', {value: k}, tr('an.' + k)));
   typeSel.value = an.type;
   const trow = el('div', {class: 'ce-sim-field'}); trow.append(el('label', {for: 'sim-type'}, tr('sim.type')), typeSel, hint); host.append(trow);
-  analysisTypeButtons = mountSimulationTypes(typeSel, {label:()=>tr('sim.type'), unavailable: Object.fromEntries([...FUTURE_ANALYSES].map((k) => [k, () => tr('an.futureTip')]))});
+  analysisTypeButtons = mountSimulationTypes(typeSel, {label:()=>tr('sim.type'), unavailable: {op: () => (flowRegions().length ? '' : tr('an.opNeedsRegion')), ...Object.fromEntries([...FUTURE_ANALYSES].map((k) => [k, () => tr('an.futureTip')]))}});
   for (const kind of ['dc', 'ac']) {
     const grp = el('fieldset', {class: 'ce-sim-group', id: 'sim-an-' + kind}); grp.append(el('legend', {}, tr('an.' + kind)));
     for (const [key, type] of AN_FIELDS[kind]) {
@@ -620,7 +716,7 @@ function analysisFields(host) {
     }
     host.append(grp);
   }
-  typeSel.addEventListener('change', () => setAnalysisType(typeSel.value));
+  typeSel.addEventListener('change', () => { analysisPicked = true; setAnalysisType(typeSel.value); });
 }
 /** The pick lists follow the model: parameters for the DC sweep, signal outputs of the diagram for the AC input. */
 function fillAnLists() {
@@ -630,7 +726,7 @@ function fillAnLists() {
     sel.value = values.includes(want) ? want : (values[0] ?? '');
     return sel.value;
   };
-  const params = Object.keys(buildModel().parameters ?? {});
+  const params = Object.entries(buildModel().parameters ?? {}).filter(([, p]) => isNumericParam(p)).map(([k]) => k);   // a text or a switch has no sweep
   an.dc.param = fill('#sim-dc-param', params, an.dc.param) ?? '';
   const outs = [];
   for (const c of doc.state.components) {
@@ -790,20 +886,38 @@ function showSimFields() {
   host.onchange = refreshTimes;
   syncExec();
   if (advanced.childElementCount > 1) host.append(advanced);
+  if (!mayEditSimulation(lock, model)) lockSimFields(host);
+}
+/** Protected model with the run settings not released: they can be read, not changed. How the run is shown (live, scope window) is the reader's. */
+function lockSimFields(host) {
+  for (const f of host.querySelectorAll('input, select')) if (!f.closest('#sim-exec, #sim-an-dc, #sim-an-ac') && f.id !== 'sim-type') f.disabled = true;
+  host.prepend(el('p', {class: 'ce-hint fs-sim-locked', role: 'note'}, tr('lock.sim')));
 }
 /** Continuous mode ignores the stop time and needs the scope window; real time only matters then. */
 function syncExec() {
   const tt = an.type;
   analysisTypeButtons?.refresh();
+  const fields = $('#sim-fields'); if (fields) fields.dataset.analysis = tt;   // the operating point has none of the time options (editor-shell.css)
   for (const k of ['dc', 'ac']) { const g = $('#sim-an-' + k); if (g) g.hidden = tt !== k; }
   const ex = $('#sim-exec'); if (ex) ex.hidden = tt !== 'tran';
   const hint = $('#sim-type-hint'); if (hint) hint.textContent = tr('an.' + tt + 'Hint');
-  const tstop = $('#sim-tStop'); if (tstop) tstop.disabled = tt === 'ac' || (tt === 'tran' && contOn);
+  const tstop = $('#sim-tStop'); if (tstop) tstop.disabled = tt === 'ac' || (tt === 'tran' && contOn) || !mayEditSimulation(lock, model);
   const w = $('#sim-window'); if (w) w.disabled = !contOn;
   const rt = $('#sim-realtime'); if (rt) rt.disabled = !contOn;
   const ct = $('#sim-continuous'); if (ct) ct.disabled = false;
   simulationSummary?.refresh();
 }
+/** Escolheu-se o tipo de simulação nesta visita? Sem escolha, um desenho que é só de Regiões SEP de fluxo ou curto-circuito roda como ponto de operação (`runSimulation`). */
+let analysisPicked = false, autoOp = false;   // autoOp: o ponto de operação foi escolhido aqui, não pela pessoa nem pelo arquivo
+/** Todo componente do desenho pertence a uma região que o ponto de operação resolve. */
+function onlyFlowRegions() {
+  const members = new Set(flowRegions().flatMap((r) => r.members));
+  return members.size > 0 && doc.state.components.every((c) => members.has(c.id) || c.type === SEP_REGION_TYPE || isDrawingType(c.type));
+}
+/** Desfaz a escolha automática do ponto de operação quando a condição dela deixa de valer: a região passou ao modo EMT, o desenho ganhou uma parte a simular no tempo, ou a aba é outra. A escolha da pessoa fica. */
+function leaveAutoOp() { if (an.type === 'op' && autoOp && !analysisPicked && !onlyFlowRegions()) { setAnalysisType('tran'); autoOp = false; } }
+/** O erro do motor com os nomes das portas desenhadas (a porta agrupada, não cada fase). */
+const engineError = (msg) => tr('run.error', {message: drawnPinMessage(msg.message ?? '?', (id) => doc.getComponent(id))});
 function setAnalysisType(type) {
   if (FUTURE_ANALYSES.has(type)) { const sel0 = $('#sim-type'); if (sel0) sel0.value = an.type; return; }
   an.type = type; saveAn(); invalidateSimulationResults(); syncSimIcon();
@@ -897,7 +1011,7 @@ function selectScript(key) {
 }
 /** Put a validated model in every part of the page (tables, scripts, settings, diagram) as one undoable diagram change. */
 function loadModel(m, undoLabel, {silent = false} = {}) {
-  clearSimulationResults({silent});
+  clearSimulationResults({silent}); regionFlow?.clear();
   sigInfo = {};
   let loaded = null;
   const previous = registry.submodels;
@@ -906,8 +1020,9 @@ function loadModel(m, undoLabel, {silent = false} = {}) {
   try { if (m.diagram) loaded = fromJSON(m.diagram, registry); }   // throws EditorError with a readable message: nothing changes then
   catch (e) { registry.setSubmodels(previous); throw e; }
   model = {...m, submodels: subs, scripts: {...m.scripts}, simulation: {...m.simulation}};
-  path = [];
-  stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), undoLabel);
+  path = []; symbolView = false;
+  whileLoading(() => stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), undoLabel));
+  symbolMode?.leave();   // only now: the diagram and the types of the registry are of the same model
   stack.clearHistory();
   modelPanel.setModel(model); showSimFields();
   codeEditor?.setText(model.scripts[script] ?? '');
@@ -927,23 +1042,43 @@ function renderCrumb() {
     if (last) b.disabled = true; else b.addEventListener('click', () => goToDepth(it.depth));
     nav.append(b);
   });
+  if (!path.length) return;
+  const group = el('span', {class: 'fs-symbol-switch', role: 'group', 'aria-label': tr('sym.switch')});
+  for (const on of [false, true]) {
+    const b = el('button', {type: 'button', class: 'ce-btn', 'data-symbol': String(on), 'aria-pressed': String(on === symbolView), title: tr(on ? 'sym.symbolTip' : 'sym.circuitTip')}, tr(on ? 'sym.symbol' : 'sym.circuit'));
+    b.addEventListener('click', () => setSymbolView(on)); group.append(b);
+  }
+  nav.append(group);
 }
 /** Puts the context model (root or submodel) in every part of the page. */
 function showContext(label) {
   clearSimulationResults();
   const c = ctxModel(); if (path.length) normalizeSub(c);
-  const loaded = c.diagram ? fromJSON(c.diagram, registry) : null;
-  stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), label);
+  const loaded = c.diagram && !symbolView ? fromJSON(c.diagram, registry) : null;
+  view.setTool('select');
+  whileLoading(() => stack.applyState(symbolView ? symbolDocument(c.external, emptyState(FASTSIM_DOMAIN_ID)) : loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), label));
   stack.clearHistory();
   modelPanel.setModel(c);
   codeEditor?.setText(c.scripts?.[script] ?? '');
-  buildPalette(); renderCrumb(); subPanel.refresh(); view.fitInitial(); view.svg.focus({preventScroll: true});
+  buildPalette(); renderCrumb(); subPanel.refresh();
+  if (symbolView) symbolMode.enter(); else { symbolMode?.leave(); view.fitInitial(); }
+  view.svg.focus({preventScroll: true});
   probeLayer?.redraw(); syncBaseLabels();
+}
+/** Circuit <-> symbol of the open submodel, in the same Canvas (symbol-mode.js). */
+function setSymbolView(on) {
+  if (!path.length || on === symbolView) return;
+  if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }
+  captureContext();
+  symbolView = on;
+  showContext(tr(on ? 'sym.open' : 'sym.close'));
+  $(`#crumb [data-symbol="${on}"]`)?.focus();
+  say(tr(on ? 'sym.opened' : 'sym.closed', {name: path.at(-1)}));
 }
 function openSub(key) {
   if (!model.submodels[key]) return;
   if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }
-  captureContext();
+  captureContext(); symbolView = false;
   path.push(key);
   showContext(tr('sub.openUndo', {name: key}));
   say(tr('sub.opened', {name: key}));
@@ -956,6 +1091,7 @@ function goToDepth(depth) {
   registry.setSubmodels(model.submodels);
   reconcileModel(model);
   while (path.length > depth) path.pop();
+  symbolView = false;
   showContext(tr('sub.closeUndo'));
   say(tr('sub.closed'));
 }
@@ -970,6 +1106,7 @@ function checkNewKey(key) {
   subPanel.error(''); return true;
 }
 function createSubmodel(key) {
+  if (refuseLocked()) return;
   if (!checkNewKey(key)) return;
   captureContext();
   model.submodels[key] = normalizeSub(newSubmodel(key));
@@ -977,6 +1114,7 @@ function createSubmodel(key) {
   buildPalette(); subPanel.refresh(); say(tr('sub.created', {name: key}));
 }
 function submodelFromSelection(key) {
+  if (refuseLocked()) return;
   if (!checkNewKey(key)) return;
   const ids = selectedKeys.filter((k) => k.startsWith('c:')).map((k) => k.slice(2));
   if (!ids.length) { subPanel.error(tr('sub.nothingSelected')); return; }
@@ -995,6 +1133,7 @@ function submodelFromSelection(key) {
   } catch (e) { registry.setSubmodels(model.submodels); subPanel.error(String(e?.message ?? e)); }
 }
 function renameSub(from, to) {
+  if (refuseLocked()) return;
   if (path.length) { subPanel.error(tr('sub.onlyRoot')); return; }
   if (!KEY_RE.test(to)) { subPanel.error(tr('sub.badKey')); return; }
   if (to !== from && model.submodels[to]) { subPanel.error(tr('sub.exists', {name: to})); return; }
@@ -1004,6 +1143,7 @@ function renameSub(from, to) {
   showContext(tr('sub.renameUndo')); subPanel.error(''); say(tr('sub.renamed', {from, to}));
 }
 function deleteSub(key) {
+  if (refuseLocked()) return;
   if (path.length) { subPanel.error(tr('sub.onlyRoot')); return; }
   captureContext();
   const users = submodelUsers(model, key);
@@ -1033,7 +1173,7 @@ function buildFilePanel(comp, {h, t}) {
   }
   if (comp.type === 'to_file') {
     const button = h('button', {type: 'button', class: 'eev-btn', text: t('file.download')});
-    button.addEventListener('click', () => { if (!saveSignalFile(comp.params.file || comp.id)) say(tr('file.noData')); });
+    button.addEventListener('click', () => { if (saveSignalFile(comp.params.file || comp.id)) document.dispatchEvent(new CustomEvent('eevl-export')); else say(tr('file.noData')); });
     return h('div', {class: 'eev-actions'}, button);
   }
   return null;
@@ -1065,7 +1205,7 @@ function download(name, mime, text) {
 function modelEvlmText({withDraft = true} = {}) {
   try {
     const r = evlmSaveText({doc: evlmDoc, generated: evlmGenerated, dirtyText: withDraft && textDirty && textEditor ? textEditor.getText() : null,
-      model: buildModel(), lang, create: (t) => createEvlmDocument(t, {lang}), print: (m) => printEvlmModel(m).text});
+      model: wholeModel(), lang, create: (t) => createEvlmDocument(t, {lang}), print: (m) => printEvlmModel(m).text});
     evlmDoc = r.doc; evlmGenerated = r.generated;
     for (const n of r.notes) log(n, 'warn');
     // a structural parameter changed in the table (a count of phases, say): the diagram is drawn again from the text that now holds it
@@ -1116,12 +1256,63 @@ async function openModelSearch({id = null, kind = ''} = {}) {
   folderSearch.open(id ? {kind, pick: (item) => (item.kind === kind ? applyModelTo(id, item) : {ok: false, message: tr('model.wrongKind', {kind})})} : {});
 }
 let modelCatalogReady = false;
-function openModelText(text, name, tabName, origin) {
+function openModelText(text, name, tabName, origin, protect = null) {
   if (/\.evlib$/i.test(name) || /^(\s|%[^\n]*\n)*evlib\b/.test(text)) { libraryPanel.offer(text, name); return {ok: true}; }   // a library is installed, not opened
   if (looksLikeComponentModel(text)) { say(tr('model.isComponentModel', {name})); return {ok: false, message: tr('model.isComponentModel', {name})}; }
-  return projectTabs.open({origin, name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name)});
+  return projectTabs.open({origin, name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name, protect)});
 }
-function openModelTextHere(text, name) {
+/** Protects the open model ({kind, ...}) or frees it (null), and shows it in every part of the page. */
+function setLock(next) {
+  lock = next;
+  if (lock && view && view.tool !== 'select') view.setTool('select');
+  codeEditor?.setReadOnly(!!lock); textEditor?.setReadOnly(!!lock);
+  if (modelPanel) { modelPanel.refreshLabels(); showSimFields(); }
+  subPanel?.refresh(); symbolMode?.draw(); syncLock();
+}
+function syncLock() {
+  const released = Object.values(model.parameters ?? {}).filter((p) => p.open === true).length + (model.simulation?.open === true ? 1 : 0);
+  lockBar?.show(lock, released);
+  const b = $('#menu-lock'); if (b) { b.hidden = !!lock && lock.kind !== 'own'; b.textContent = tr(lock ? 'lock.unlock' : 'lock.lock'); }
+}
+const authorProbes = () => (model.probes ?? []).map((p) => p.name);
+/** The owner locks (against slips in class or in a talk) and unlocks the open project; nothing of this goes to the file. */
+function toggleOwnLock() {
+  if (lock) { if (lock.kind === 'own') { setLock(null); say(tr('lock.unlocked')); } return; }
+  if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }
+  if (textDirty) { say(tr('lock.pendingText')); return; }
+  captureContext(); setLock({kind: 'own', probes: authorProbes()}); say(tr('lock.locked'));
+}
+/** A free copy in a tab of its own, with the reader's values and probes; the protected model stays in its tab. */
+function copyLocked() {
+  if (!lock) return;
+  if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }   // a value typed wrong would be left out of the copy
+  let said = 'lock.copied';
+  const from = lock, r = projectTabs.duplicate();
+  if (r && r.ok === false) { say(r.message); return; }
+  setLock(null);
+  projectTabs.setActiveName(tr('lock.copyName', {name: projectTabs.activeName.replace(/ \(\d+\)$/, '')}));
+  if (from.kind === 'link') {   // where it came from goes in the text of the main model, so the copy never passes for the original
+    goToDepth(0);
+    const text = modelEvlmText();
+    if (text !== null) { evlmDoc = createEvlmDocument(copyText(text, from, tr('lock.copyOf')), {lang}); evlmGenerated = false; showDocumentText(); }
+    else said = 'lock.copiedNoOrigin';   // the reason is in the console
+  }
+  projectTabs.markDirty(); say(tr(said, {origin: from.origin ?? ''}));
+}
+/** Back to the model as it was opened: values, probes and results of the reader are left. */
+function restoreLocked() {
+  if (!lock?.text) return;
+  const r = openModelTextHere(lock.text, lock.name, lock);
+  if (r.ok) { projectTabs.markClean(); say(tr('lock.restored')); }
+}
+function openModelTextHere(text, name, protect = null) {
+  const previous = lock;
+  lock = null;
+  const r = readModelText(text, name);
+  setLock(!r.ok ? previous : protect ? {...protect, text, name, probes: authorProbes()} : null);
+  return r;
+}
+function readModelText(text, name) {
   try {
     if (text.length > MAX_FILE_BYTES) throw new Error(tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576}));
     const isText = /\.(evlm|eevl)$/i.test(name) || /^(\s|%[^\n]*\n)*(evlm|model)\b/.test(text);
@@ -1148,14 +1339,75 @@ function openModelTextHere(text, name) {
   say(tr('file.opened', {name})); log(tr('file.opened', {name}));
   return {ok: true};
 }
-function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { loadModel(newModel(), tr('file.newUndo')); evlmDoc = null; evlmGenerated = false; return {ok: true}; }}); say(tr('file.newDone')); }
+function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { setLock(null); loadModel(newModel(), tr('file.newUndo')); evlmDoc = null; evlmGenerated = false; return {ok: true}; }}); say(tr('file.newDone')); }
 async function openExample(id) {
   const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
   const name = tr('example.name.' + id);
   say(tr('example.loading'));
-  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.evlm` : name, name, id); }
+  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.evlm` : name, name, id, {kind: 'example'}); }
   catch (e) { const message = String(e?.message ?? e); say(tr('example.error', {name, message})); log(tr('example.error', {name, message}), 'error'); return {ok: false, message}; }
 }
+
+// ---------- open by link (docs/FAST-SIM.md, "Abrir por link") ----------
+const linkErrorText = (e) => tr('link.err.' + (e?.kind ?? 'linkNetwork'), e?.params ?? {});
+/** Downloads an .evlm from a public link and opens it in a tab of its own. Nothing of it runs before Simulate, and saving never touches the origin. */
+async function openModelLink(link) {
+  let file;
+  try { file = await fetchLinkedText(link); } catch (e) { return {ok: false, message: linkErrorText(e)}; }
+  if (!/^\uFEFF?(\s|%[^\n]*\n)*(evlm|evlib)\b/.test(file.text)) return {ok: false, message: tr('link.err.linkNotModel')};
+  // the address of a Gist ends in `raw`: the name of the tab is then the model's own
+  const name = /\.(evlm|evlib)$/i.test(file.name) ? file.name : `${/^\s*(?:model|library)\s+([A-Za-z]\w*)/m.exec(file.text)?.[1] ?? 'model'}.${/^\uFEFF?(\s|%[^\n]*\n)*evlib\b/.test(file.text) ? 'evlib' : 'evlm'}`;
+  const r = await openModelText(file.text, name, undefined, undefined, {kind: 'link', origin: file.url, sha256: file.sha256 ?? ''});
+  if (!r?.ok) return {ok: false, message: r?.message ?? tr('link.err.linkNotModel')};
+  if (!/\.evlib$/i.test(name)) { const key = file.sha256 ? 'link.openedPinned' : 'link.opened'; say(tr(key, {name, from: linkSource(file.url)})); log(tr(key, {name, from: file.url})); }
+  return {ok: true};
+}
+const openLinkDialog = createOpenLinkDialog({tr, openLink: openModelLink});
+/** The model of `?model=<link>`; when it cannot be opened, the dialog shows the link and the reason. */
+async function openPageLink() {
+  let link = null;
+  try { link = pageLink(location.href); } catch (e) { openLinkDialog.show('', linkErrorText(e)); return; }
+  if (!link) return;
+  say(tr('link.loading'));
+  const r = await openModelLink(link);
+  if (!r.ok) { say(r.message); openLinkDialog.show(link, r.message); }
+}
+
+/** What the open model means as Save would write it, read from a copy: the document and its history stay as they are. Null when it cannot be written. */
+function openModelIr() {
+  try {
+    const create = (t) => createEvlmDocument(t, {lang});
+    return create(evlmSaveText({doc: evlmDoc && create(evlmDoc.text), generated: evlmGenerated, dirtyText: textDirty && textEditor ? textEditor.getText() : null, model: buildModel(), lang, create, print: (m) => printEvlmModel(m).text}).text).view.ir;
+  } catch { return null; }
+}
+/** Save writes every run setting; a file written by hand may leave out the ones that have the default value. */
+const withSimDefaults = (ir) => ({...ir, models: {...ir.models, [ir.root]: {...ir.models[ir.root], simulation: {type: 'transient', ...DEFAULT_SIM, ...ir.models[ir.root].simulation}}}});
+/** What the dialog "Compartilhar modelo" says of a published file: whether it opens, whether it is the open model, and whether its address can change. */
+async function checkSharedModel(link) {
+  let file;
+  try { file = await fetchLinkedText(link); } catch (e) { return {ok: false, message: linkErrorText(e)}; }
+  const published = /^\uFEFF?(\s|%[^\n]*\n)*evlm\b/.test(file.text) ? createEvlmDocument(file.text, {lang}).view : null;
+  if (!published) return {ok: false, message: tr('link.err.linkNotModel')};
+  if (!published.model) return {ok: false, message: tr('share.syntax', {message: published.problems.syntax[0]?.message ?? ''})};
+  const {fixed, ref} = linkRevision(file.url), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)});
+  const files = [...new Set(fileRefs(file.text).map(String))];
+  const runs = !files.length && published.canSimulate;   // the text for a paper only says it simulates when that was checked
+  if (files.length) add('warn', 'share.files', {files: files.join(', ')});
+  else if (runs) add('ok', 'share.opens');
+  else add('warn', 'share.cannotRun', {message: [...published.problems.validation.filter((p) => p.severity === 'error'), ...published.problems.engine][0]?.message ?? ''});
+  if (!projectIsEmpty()) {
+    const ir = openModelIr();
+    if (ir && published.ir) add(...(['none', 'graphic'].includes(classifyChange(withSimDefaults(ir), withSimDefaults(published.ir)).kind) ? ['ok', 'share.same'] : ['warn', 'share.different']));
+  }
+  add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
+  const title = published.model.title?.[lang] || published.model.name || file.name;
+  return {ok: true, notes, fixed, build: ({pin}) => {
+    const sha256 = pin ? sha256Text(file.text) : '', url = shareLink(location.href, file.url, {sha256});
+    return {link: url, readme: `[${tr('share.readme', {title: title.replace(/([\\[\]])/g, '\\$1')})}](${url})`,
+      article: tr(`share.article${runs ? '' : 'Open'}${fixed ? 'Fixed' : ''}`, {title, link: url, file: file.url, commit: ref}) + (sha256 ? ` SHA-256: ${sha256}.` : '')};
+  }};
+}
+const shareLinkDialog = createShareLinkDialog({tr, check: checkSharedModel, say});
 
 // ---------- text tab (docs/FAST-SIM-TEXT.md) ----------
 /** Lists errors and warnings under the editor (text + line/column, no innerHTML). */
@@ -1206,6 +1458,7 @@ function generateText() {
 }
 /** The text becomes the document's new revision (one step of its undo) and the diagram is drawn again from it. */
 function applyText() {
+  if (refuseLocked()) return;
   if (path.length) { say(tr('text.inSubmodel')); return; }
   const text = textEditor.getText();
   if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) { say(tr('text.oldForm')); return; }
@@ -1246,9 +1499,10 @@ const AN_DEFAULT = {type: 'tran', dc: {param: '', start: 0, stop: 1, points: 11,
 let an = (() => { try { const s = JSON.parse(store.get(AN_KEY) ?? 'null'); return {...AN_DEFAULT, ...s, dc: {...AN_DEFAULT.dc, ...s?.dc}, ac: {...AN_DEFAULT.ac, ...s?.ac}}; } catch { return structuredClone(AN_DEFAULT); } })();
 const saveAn = () => store.set(AN_KEY, JSON.stringify(an));
 const AN_TYPES = ['op', 'dc', 'ac', 'tran'];
-/** Analyses disabled for now: operating point, parameter sweep and AC (future work: with PWM switching they must work on average values). Empty the set to re-enable them; engine code and tests stay. */
-const FUTURE_ANALYSES = new Set(['op', 'dc', 'ac']);
-if (FUTURE_ANALYSES.has(an.type)) { an.type = 'tran'; saveAn(); }
+/** Analyses disabled for now: parameter sweep and AC (future work: with PWM switching they must work on average values). Empty the set to re-enable them; engine code and tests stay.
+ *  The operating point is the power flow of the SEP regions (docs/SEP-FLOW-CANVAS.md): it needs one in the diagram and is not kept for the next visit. */
+const FUTURE_ANALYSES = new Set(['dc', 'ac']);
+if (an.type === 'op' || FUTURE_ANALYSES.has(an.type)) { an.type = 'tran'; saveAn(); }
 function syncSimIcon() {
   const b = $('#sim-config'), name = `${tr('tb.simConfigTip')}: ${tr('an.' + an.type)}`;
   b.replaceChildren(strokeIcon('sim-' + an.type, {className: 'ce-icon'})); b.title = name; b.setAttribute('aria-label', name);
@@ -1360,6 +1614,9 @@ async function runSimulation() {
   if (FUTURE_ANALYSES.has(an.type)) { const m = tr('an.futureTip'); say(m); log(m, 'warn'); return; }
   if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
+  if (an.type === 'tran' && !analysisPicked && onlyFlowRegions()) { setAnalysisType('op'); autoOp = true; log(tr('an.opAuto')); }
+  leaveAutoOp();
+  if (an.type === 'op' && !flowRegions().length) { const m = tr('an.opNeedsRegion'); say(m); log(m, 'warn'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   // a tab with an .evlm document runs what the document compiles to (assets/js/evlm/fastsim-run.js): the diagram's pending changes go into
   // it first, and text not applied, a change that cannot be written, an error or a line the FastSim does not run yet stop Simulate with
@@ -1379,6 +1636,7 @@ async function runSimulation() {
   }
   const check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
+  if (an.type === 'op') return runRegionFlow(m);
   if (!await compileSimpleCBlocks(m)) return;
   if (an.type === 'dc' || an.type === 'ac') return runSweep(m);
   const prevSel = wsPanel.selected();
@@ -1405,17 +1663,17 @@ async function runSimulation() {
       const text = String(msg.text ?? '');
       if (REC_LINE.test(text)) recs.push(text);
       const m1 = DISPLAY_CUT.test(text) ? /(\d+)\D+?(\d+)/.exec(text) : null;
-      if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text);
+      if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info');   // a probe that recorded nothing, a steady-state start that was not applied and a machine that may diverge are said in Warnings
     }
     else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names; }
     else if (msg.type === 'chunk') { if (liveRun) liveRun.push(msg); }
-    else if (msg.type === 'error') { fail(tr('run.error', {message: msg.message ?? '?'})); showReferenceError(msg); }
+    else if (msg.type === 'error') { fail(engineError(msg)); showReferenceError(msg); }
     else if (msg.type === 'result') {
       endRun();
       if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
       const points = msg.t?.length ?? 0, ms = Math.round(performance.now() - t0);
       const L = liveRun; liveRun = null;
-      try { if (an.type === 'op') { showOp(msg); } else if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
+      try { if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
       showStats(msg.stats, recs);
       tourEvent('sim:finished');
@@ -1428,8 +1686,7 @@ async function runSimulation() {
       window.__fastSimLastResult = msg;
     }
   };
-  const runModelData = an.type === 'op' ? withoutPeriodAnalyses(m) : m;   // an operating point has no period analyses
-  const out = runMessage(runModelData, runModelData.diagram);
+  const out = runMessage(m, m.diagram);
   const tranRun = an.type === 'tran';
   runContinuous = tranRun && contOn;
   liveRun = tranRun && (liveOn || contOn) ? startLive(prevSel) : null;   // the scope (continuous) always plots live
@@ -1455,15 +1712,28 @@ async function compileSimpleCBlocks(m) {
   catch (e) { const text = tr('run.invalid', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); return false; }
   finally { compiler?.dispose(); }
 }
-/** Operating point: the simulation runs to the stop time and the values it settles to (last sample of every scalar signal) are listed. */
-function showOp(msg) {
-  const rows = [];
-  for (const [name, v] of Object.entries(msg.signals ?? {})) {
-    if (!(v && typeof v.length === 'number' && typeof v[0] === 'number')) continue;
-    if (!Number.isFinite(v[v.length - 1])) continue;
-    rows.push(`${name} = ${Number(v[v.length - 1].toPrecision(6))}`);
-  }
-  log(tr('run.opValues', {t: Number((msg.t?.at(-1) ?? 0).toPrecision(6))})); for (const r of rows.slice(0, 200)) log('  ' + r);
+/** Operating point: the power flow of every SEP region set to it, solved in the Worker; the results are annotations of the diagram and a panel, not signals. */
+function runRegionFlow(m) {
+  const regions = flowRegions(), signs = regionFlow.signatures(regions), id = ++runId, t0 = performance.now();
+  runContinuous = false; liveRun = null; setRunning(true); $('#pause-sim').hidden = true; say(tr('run.starting')); log(tr('run.starting'));
+  let w;
+  const fail = (text) => { if (worker === w) endRun(); else setRunning(false); say(text); log(text, 'error'); };
+  try { w = new Worker(WORKER_URL, {type: 'module'}); } catch (e) { fail(tr('run.noWorker', {message: String(e?.message ?? e)})); return; }
+  worker = w;
+  w.onerror = (e) => { e.preventDefault?.(); if (worker === w) fail(tr('run.noWorker', {message: e.message || e.filename || '?'})); };
+  w.onmessage = ({data}) => {
+    if (worker !== w || id !== runId) return;
+    if (data.type === 'log') log(data.text);
+    else if (data.type === 'error') { regionFlow.clear(); syncRegionFlow(); fail(engineError(data)); }
+    else if (data.type === 'flowResult') {
+      endRun(); regionFlow.set(data.results, signs);
+      for (const r of data.results) for (const x of regionFlow.messages(r)) log(`${r.region}: ${x.text}`, x.severity === 'error' ? 'error' : 'warn');
+      const faults = regions.filter(isFaultStudy).length, kind = !faults ? 'flow' : faults === regions.length ? 'sc' : 'op', ok = data.results.filter((r) => r.ok), text = ok.length === data.results.length ? tr(kind + '.done', {ms: Math.round(performance.now() - t0), regions: ok.map((r) => r.region).join(', ')}) : tr(kind + '.doneFailed', {regions: data.results.filter((r) => !r.ok).map((r) => r.region).join(', ')});
+      say(text); log(text, ok.length === data.results.length ? 'info' : 'error');
+      $('#sep-flow').open = true; syncRegionFlow(); tourEvent('sim:finished');
+    }
+  };
+  w.postMessage({...runMessage(m, m.diagram), type: 'flow', regions, engine: kernelEngine()});
 }
 const csv = (t) => String(t ?? '').split(/[,\s;]+/).filter(Boolean);
 /** DC and AC sweeps: the Worker runs the model many times (analysis.js) and answers with the curves. */
@@ -1538,7 +1808,15 @@ function selectTab(group, key) {
 /** Phone: one selected component offers its parameters in the bottom bar (same behaviour as the Spice page); drawing items use the selection bar's own settings. */
 function syncPropbar() {
   const comps = selectedKeys.filter((k) => k.startsWith('c:'));
-  $('#propbar').hidden = !(view?.getTool() === 'select' && comps.length === 1 && selectedKeys.length === 1 && !view.getDrawingProperties?.().selected);
+  const wire = selectedLineWire();
+  $('#propbar').hidden = !(view?.getTool() === 'select' && (comps.length === 1 || wire) && selectedKeys.length === 1 && !view.getDrawingProperties?.().selected);
+}
+/** Impedância da linha (line-impedance.js): o fio agrupado de uma Região SEP, configurado ao selecioná-lo. */
+const lineImpedance = createLineImpedance({doc, stack, tr, say, el, atRoot: () => !path.length, refuse: () => refuseLocked(), reportOf, onInserted: (id) => view.selectComponents([id])});
+/** O fio selecionado, se for o único e aceitar impedância; senão null. */
+function selectedLineWire() {
+  const k = selectedKeys.length === 1 && selectedKeys[0].startsWith('w:') ? selectedKeys[0].slice(2) : null;
+  return k && lineImpedance.target(k)?.ok ? k : null;
 }
 
 /** Where a name written in a block field is defined (inspector line "Vdc → 48 V"): a parameter or constant of the model open now, or a variable of its init script. */
@@ -1795,6 +2073,7 @@ function openScriptFunction(fn, skeleton = null) {
   const cur = codeEditor.getText();
   if (!skeleton && !findFunction(cur, fn)) { say(tr('script.fnMissing', {name: fn})); return false; }
   const r = ensureFunction(cur, fn, skeleton ?? '');
+  if (r.created && refuseLocked()) return false;
   if (r.created) { codeEditor.setText(r.text); ctxModel().scripts.functions = r.text; projectTabs.markDirty(); invalidateSimulationResults(); }
   codeEditor.refresh(); codeEditor.reveal(r.from, r.to); codeEditor.focus?.();
   say(tr(r.created ? 'script.fnCreated' : 'script.fnOpened', {name: fn}));
@@ -1860,7 +2139,7 @@ const tourRecord = () => parseRecord(store.get(TOUR_KEY));
 const saveTourRecord = (action, extra = {}) => store.set(TOUR_KEY, serializeRecord(reduceRecord(tourRecord(), action, {version: TOUR_VERSION, now: new Date().toISOString(), ...extra})));
 const projectIsEmpty = () => !path.length && !doc.state.components.length && !model.netlist && !textDirty;
 /** The tutorial does not open by itself when the URL carries a model, the presenter is on, or the open project has content. */
-const tourBlocked = () => !!requestedExample(location.href, EXAMPLES) || !!window.__presenterHost?.active?.() || !projectIsEmpty() || new URLSearchParams(location.search).get('test') === '1';
+const tourBlocked = () => !!requestedExample(location.href, EXAMPLES) || new URLSearchParams(location.search).has('model') || !!window.__presenterHost?.active?.() || !projectIsEmpty() || new URLSearchParams(location.search).get('test') === '1';
 function syncTourInvite() {
   const banner = $('#tour-banner'); if (!banner) return;
   const kind = inviteKind(tourRecord(), TOUR_VERSION, {blocked: tourBlocked()});
@@ -1930,14 +2209,15 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
       const net = seg && !path.length ? doc.nets().find((n) => n.wires.includes(seg.wireId)) : null;
       if (!net) return [];
-      const has = probeList().some((p) => !p.vars && netOfRef(p.net, doc)?.id === net.id);
-      return [{id: 'fs-probe', label: tr(has ? 'probe.menuRemove' : 'probe.menu'), run: () => toggleProbeAt(net.id)}];
+      const has = probeList().some((p) => !p.vars && netOfRef(probePin(p), doc)?.id === net.id);
+      const line = lineImpedance.target(seg.wireId)?.ok ? [{id: 'fs-line-impedance', label: tr('limp.menu'), run: () => lineImpedance.open(seg.wireId)}] : [];
+      return [...line, {id: 'fs-probe', label: tr(has ? 'probe.menuRemove' : 'probe.menu'), run: () => toggleProbeAt(net.id)}];
     }});
   mountCanvasToolbar($('#canvas-actions'), {view});
   drawingToolbar = mountDrawingToolbar($('#tool-drawing'), $('#tool-text'), view, {onImage: () => pickCanvasImage(view, lang)});
@@ -1966,6 +2246,9 @@ async function boot() {
   setupCiteButton({parent: document.querySelector('.ce-brand'), works: worksToCite}).catch(() => {});
   translateStatic();
   baseLabelLayer = createBaseLabelLayer({svg: view.svg});
+  regionFlow = createRegionFlow({svg: view.svg, doc, registry, tr, lang: () => lang, regions: () => (path.length ? [] : flowRegions()), reportOf, model: () => model,
+    netlist: () => { if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})}; return netlistMemo.netlist; },
+    setParam: (id, name, value) => { try { stack.setParam(id, name, value); } catch (e) { say(e.message); } }});
   probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: probeList, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
   view.svg.addEventListener('eev-tool', syncToolButtons);
   mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-undo', 'act-redo'], runButton: 'run-sim',
@@ -1974,9 +2257,15 @@ async function boot() {
   shell = initFastSimShell();
   buildPalette();
 
-  modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => { projectTabs.markDirty(); invalidateSimulationResults(); }});
-  subPanel = createSubmodelPanel({host: $('#pane-model'), tr, getSubs: () => model.submodels, getPath: () => path, getContext: ctxModel, getDiagram: () => doc.toJSON(),
-    actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, toLibrary: addToLibrary, users: (k) => submodelUsers(model, k)}});
+  modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => { projectTabs.markDirty(); invalidateSimulationResults(); },
+    getLock: () => (lock ? {param: (name) => mayEditParam(lock, model, path, name)} : null),
+    getRelease: () => (lock || path.length ? null : {simulation: model.simulation?.open === true, setSimulation: (on) => { const {open, ...rest} = model.simulation; model.simulation = on ? {...rest, open: true} : rest; }})});
+  subPanel = createSubmodelPanel({host: $('#pane-model'), tr, getSubs: () => model.submodels, getPath: () => path, getContext: ctxModel, getDiagram: () => (symbolView ? ctxModel().diagram ?? null : doc.toJSON()),
+    getSymbol: () => (symbolView ? doc.state.meta.symbol : null), setExternal: (patch) => { if (symbolView) symbolMode.change(patch, 'sym.frameUndo'); else projectTabs.markDirty(); },
+    actions: {sepChanged: () => { projectTabs.markDirty(); applyPaletteContext(); }, create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, toLibrary: addToLibrary, users: (k) => submodelUsers(model, k)}, isLocked: () => !!lock});
+  symbolMode = createSymbolMode({view, doc, stack, tr, active: () => symbolView, locked: () => !!lock, key: () => path.at(-1), sub: ctxModel});
+  lockBar = createLockBar({host: $('#lock-bar'), tr, onCopy: copyLocked, onRestore: restoreLocked, onUnlock: toggleOwnLock});
+  $('#menu-lock').addEventListener('click', toggleOwnLock); syncLock();
   mountLibraries();
   renderCrumb();
   showSimFields();
@@ -2001,7 +2290,7 @@ async function boot() {
     getSignals: () => Object.entries(lastResult?.signals ?? {}).filter(([n, v]) => !lastResult.times?.[n] && v?.length === lastResult.t?.length)   // same length as t: sampled on the main time vector
       .map(([n]) => ({id: n.replace(/[^A-Za-z0-9_]/g, '_'), label: n})),
     onInsert: (lines, {atCursor}) => {
-      if (script !== 'post') return;
+      if (script !== 'post' || refuseLocked()) return;
       if (atCursor && codeEditor.insertLines) codeEditor.insertLines(lines);   // user edit: onChange stores it in the model
       else { const text = appendScriptLines(codeEditor.getText(), lines); codeEditor.setText(text); ctxModel().scripts.post = text; projectTabs.markDirty(); }
       say(tr('analysis.inserted'));
@@ -2020,6 +2309,7 @@ async function boot() {
       ...(!path.length && lastResult?.signals ? [{id: 'save-run', label: tr('ws.menuSaveRun'), run: saveCurrentRun}] : []),
       ...(sig ? [{id: 'plot', label: tr('ws.menuPlot'), run: () => plotSignals([row.name])}, {id: 'plot-new', label: tr('ws.menuPlotNew'), run: () => plotSignals([row.name], {fresh: true})}] : []),
       {id: 'write', label: tr('ws.menuWrite'), run: () => {
+        if (refuseLocked()) return;
         if (codeEditor) ctxModel().scripts[script] = codeEditor.getText();
         const sc = ctxModel().scripts; sc.post = appendScriptLines(sc.post, lines);
         shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'scripts');
@@ -2041,8 +2331,8 @@ async function boot() {
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
   stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty()); stack.subscribe(invalidateSimulationResults);
   stack.subscribe(() => subPanel.renderExternal()); stack.subscribe(() => syncSepContext());
-  $('#sep-bases').addEventListener('toggle', () => syncSepBases(true));
-  $('#prop-open').addEventListener('click', () => { const k = selectedKeys.find((x) => x.startsWith('c:')); if (k) { view.inspector.show(k.slice(2)); view.inspector.focus(); } });
+  $('#sep-bases').addEventListener('toggle', () => syncSepBases(true)); $('#sep-flow').addEventListener('toggle', () => syncRegionFlow());
+  $('#prop-open').addEventListener('click', () => { const k = selectedKeys.find((x) => x.startsWith('c:')); if (k) { view.inspector.show(k.slice(2)); view.inspector.focus(); } else { const w = selectedLineWire(); if (w) lineImpedance.open(w); } });
   view.svg.addEventListener('eev-tool', syncPropbar);
   view.svg.addEventListener('dblclick', () => {
     if (selectedKeys.length !== 1) return;
@@ -2050,7 +2340,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSepBases(true); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSepBases(true); syncRegionFlow(); syncPuIssues(); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); syncLock(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));
@@ -2059,7 +2349,7 @@ async function boot() {
   on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close());
   $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
-  on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());
+  on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click()); on('#menu-open-link', () => openLinkDialog.show()); on('#menu-share-link', () => shareLinkDialog.show());
   on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
   on('#run-sim', runSimulation); on('#stop-sim', stopSimulation);
   $('#file-input').addEventListener('change', async (e) => {
@@ -2078,12 +2368,12 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
+    window.__fastSimTest = {libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
   const linkedExample = requestedExample(location.href, EXAMPLES);
-  if (linkedExample) await openExample(linkedExample);
+  if (linkedExample) await openExample(linkedExample); else await openPageLink();
   mountTourInvite();
   document.documentElement.dataset.ready = '1';
 }

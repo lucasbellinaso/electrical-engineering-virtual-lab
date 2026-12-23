@@ -502,6 +502,7 @@ export function createFigureView(ctx, id, spec, div) {
     const url=await blobDataUrl(await svgToPng(svg,{...size,background}));
     ctx.onExport && ctx.onExport({id,bytes:url.length,prefix:url.slice(0,22)});
     const a=el('a','',{href:url,download:'figure-'+id+'.png'});document.body.appendChild(a);a.click();a.remove();
+    document.dispatchEvent(new CustomEvent('eevl-export'));   // a citation reminder, once per visit (cite-button.js)
     return url;
   };
 
@@ -513,6 +514,7 @@ export function createFigureView(ctx, id, spec, div) {
     ctx.onExport && ctx.onExport({ id, bytes: url.length, prefix: url.slice(0, 26), format: 'svg' });
     const a = el('a', '', { href: url, download: `figura-${id}.svg` });
     document.body.appendChild(a); a.click(); a.remove();
+    document.dispatchEvent(new CustomEvent('eevl-export'));   // a citation reminder, once per visit (cite-button.js)
     return url;
   };
 

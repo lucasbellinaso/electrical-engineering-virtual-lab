@@ -1,0 +1,168 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "line",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Linha de transmissão trifásica (π)",
+  "summary": "Linha trifásica de parâmetros concentrados: uma ou mais células π com matrizes R, L e C 3×3, isto é, com acoplamento entre as fases. Os dados são valores de sequência por km (linha transposta) ou matrizes por km (linha não transposta). Pinos a, b, c de um lado, a2, b2, c2 do outro e g (retorno das capacitâncias), ou as portas agrupadas P e Q e o pino G no perfil unifilar. Com grounding = solid não há pino g: a referência de terra é interna.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a, primeiro terminal (condutor A da porta P).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b, primeiro terminal (condutor B da porta P).",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c, primeiro terminal (condutor C da porta P).",
+      "example": "c=c"
+    },
+    {
+      "id": "a2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a, segundo terminal (condutor A da porta Q).",
+      "example": "a2=a2"
+    },
+    {
+      "id": "b2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b, segundo terminal (condutor B da porta Q).",
+      "example": "b2=b2"
+    },
+    {
+      "id": "c2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c, segundo terminal (condutor C da porta Q).",
+      "example": "c2=c2"
+    },
+    {
+      "id": "g",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terra de referência das capacitâncias (pino G no perfil unifilar); ligue ao terra. Só existe com lineModel = pi e grounding = pin.",
+      "example": "g=g"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "lineModel": {
+        "text": "pi: com capacitâncias em derivação; series: linha curta, só R e L, sem o pino g; impedance: impedância total R + jX, sem comprimento nem pino g.",
+        "example": "pi"
+      },
+      "grounding": {
+        "text": "pin: o retorno das capacitâncias sai no pino g, a ligar ao terra (padrão, desenhos antigos); solid: ligado à terra por dentro, sem pino nem desenho de aterramento (a linha inserida numa Região SEP nasce assim). O cálculo é o mesmo do pino g ligado ao terra.",
+        "example": "solid"
+      },
+      "input": {
+        "text": "sequence: R, L e C de sequência positiva (1) e zero (0) por km; matrix: matrizes 3×3 por km.",
+        "example": "sequence"
+      },
+      "len": {
+        "text": "Comprimento (km).",
+        "example": "50"
+      },
+      "R1t": {
+        "text": "Resistência total de sequência positiva (Ω, ou pu e % numa Região SEP com base). Vazio = 0.",
+        "example": "0.5"
+      },
+      "X1t": {
+        "text": "Reatância total de sequência positiva (Ω, ou pu e % numa Região SEP com base), na frequência fX. Vazio = 0.",
+        "example": "2"
+      },
+      "R0t": {
+        "text": "Resistência total de sequência zero; vazio = igual a R1t.",
+        "example": "1.5"
+      },
+      "X0t": {
+        "text": "Reatância total de sequência zero; vazio = igual a X1t. X1t e X0t são ambas positivas ou ambas nulas.",
+        "example": "6"
+      },
+      "fX": {
+        "text": "Frequência (Hz) em que as reatâncias valem: L = X/(2π·fX).",
+        "example": "60"
+      },
+      "R1": {
+        "text": "Resistência de sequência positiva (Ω/km).",
+        "example": "0.1"
+      },
+      "L1": {
+        "text": "Indutância de sequência positiva (H/km); L1 = X1/(2πf) se o dado for a reatância.",
+        "example": "1.2e-3"
+      },
+      "C1": {
+        "text": "Capacitância de sequência positiva (F/km).",
+        "example": "10e-9"
+      },
+      "R0": {
+        "text": "Resistência de sequência zero (Ω/km).",
+        "example": "0.35"
+      },
+      "L0": {
+        "text": "Indutância de sequência zero (H/km).",
+        "example": "3.6e-3"
+      },
+      "C0": {
+        "text": "Capacitância de sequência zero (F/km), ≤ C1.",
+        "example": "6e-9"
+      },
+      "Rm": {
+        "text": "Matriz de resistências (Ω/km), simétrica e semidefinida positiva; os mútuos vêm do retorno pelo solo.",
+        "example": "[0.18 0.08 0.08; 0.08 0.18 0.08; 0.08 0.08 0.18]"
+      },
+      "Lm": {
+        "text": "Matriz de indutâncias (H/km), simétrica e definida positiva.",
+        "example": "[2e-3 0.9e-3 0.7e-3; 0.9e-3 2e-3 0.9e-3; 0.7e-3 0.9e-3 2e-3]"
+      },
+      "Cm": {
+        "text": "Matriz nodal de capacitâncias (F/km): fora da diagonal, menos a capacitância entre as duas fases (≤ 0).",
+        "example": "[9e-9 -1.7e-9 -0.7e-9; -1.7e-9 9.3e-9 -1.7e-9; -0.7e-9 -1.7e-9 9e-9]"
+      },
+      "sections": {
+        "text": "Número de células π iguais em cascata (1 a 20). Mais células representam melhor linhas longas e transitórios rápidos, com mais estados.",
+        "example": "1"
+      },
+      "tau": {
+        "text": "Constante de tempo da regularização numérica (s): rpar = L/τ em cada indutor e rser = τ/C em cada capacitor. 0 = elementos ideais.",
+        "example": "1e-8"
+      }
+    },
+    "notes": [
+      "Linha transposta: para R, L e C, próprio = (X0 + 2·X1)/3 e mútuo = (X0 − X1)/3. Entre fases há a capacitância (C1 − C0)/3 e de cada fase à terra, C0.",
+      "Impedância da linha: num fio agrupado ABC de uma Região SEP, o clique duplo pede R e X e põe este componente em série no trecho clicado. Sem valor (ou com R = X = 0), a linha é uma ligação ideal. Sem reatância, R0t deve ser igual a R1t.",
+      "L e C são grandezas físicas: não há frequência de referência. R é constante com a frequência (sem efeito pelicular).",
+      "Validade: a célula π é um modelo concentrado, bom enquanto cada célula é curta diante do comprimento de onda. Não há tempo de propagação: ondas viajantes (energização, descargas) pedem um modelo de Bergeron, que ainda não existe aqui. Em 60 Hz, uma célula basta até cerca de 100 km; use mais células em linhas longas.",
+      "A regularização τ permite ligar linhas, transformadores e fontes à mesma barra (indutores em série e capacitores em paralelo seriam singulares). O erro relativo em regime é cerca de 2πf·τ: 4·10⁻⁶ em 60 Hz com 10 ns.",
+      "Deduções e decisões (R6 e R8): docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, seções 7 e 17; matrizes em editor/line-parameters.js."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "equivalent_grid",
+    "fault",
+    "capacitor3ph",
+    "transformer3ph"
+  ],
+  "todo": []
+}

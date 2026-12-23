@@ -17,122 +17,146 @@
     "Vdc": {
       "value": 600,
       "unit": "V",
-      "description": "DC bus voltage"
+      "description": "DC bus voltage",
+      "open": true
     },
     "fsw": {
       "value": 10000,
       "unit": "Hz",
-      "description": "Switching (carrier) frequency; the controller samples at 1/fsw"
+      "description": "Switching (carrier) frequency; the controller samples at 1/fsw",
+      "open": true
     },
     "Lf": {
       "value": 0.001,
       "unit": "H",
-      "description": "Filter inductance per phase"
+      "description": "Filter inductance per phase",
+      "open": true
     },
     "Rf": {
       "value": 0.01,
       "unit": "ohm",
-      "description": "Filter series resistance per phase"
+      "description": "Filter series resistance per phase",
+      "open": true
     },
     "Rs": {
       "value": 1.405,
       "unit": "ohm",
-      "description": "Stator resistance (illustrative 4 kW / 380 V / 50 Hz / 4-pole motor)"
+      "description": "Stator resistance (illustrative 4 kW / 380 V / 50 Hz / 4-pole motor)",
+      "open": true
     },
     "Rr": {
       "value": 1.395,
       "unit": "ohm",
-      "description": "Rotor resistance referred to the stator"
+      "description": "Rotor resistance referred to the stator",
+      "open": true
     },
     "Lls": {
       "value": 0.005839,
       "unit": "H",
-      "description": "Stator leakage inductance"
+      "description": "Stator leakage inductance",
+      "open": true
     },
     "Llr": {
       "value": 0.005839,
       "unit": "H",
-      "description": "Rotor leakage inductance"
+      "description": "Rotor leakage inductance",
+      "open": true
     },
     "Lm": {
       "value": 0.1722,
       "unit": "H",
-      "description": "Magnetizing inductance"
+      "description": "Magnetizing inductance",
+      "open": true
     },
     "np": {
       "value": 2,
       "unit": "",
-      "description": "Pole pairs"
+      "description": "Pole pairs",
+      "open": true
     },
     "J": {
       "value": 0.0131,
       "unit": "kg m2",
-      "description": "Rotor inertia"
+      "description": "Rotor inertia",
+      "open": true
     },
     "Bm": {
       "value": 0.003,
       "unit": "N m s/rad",
-      "description": "Viscous friction"
+      "description": "Viscous friction",
+      "open": true
     },
     "id_nom": {
       "value": 5.5,
       "unit": "A",
-      "description": "Rated d-axis (magnetizing) current: rotor flux = Lm*id_nom"
+      "description": "Rated d-axis (magnetizing) current: rotor flux = Lm*id_nom",
+      "open": true
     },
     "Imax": {
       "value": 15,
       "unit": "A",
-      "description": "Current limit (peak)"
+      "description": "Current limit (peak)",
+      "open": true
     },
     "n_ref": {
       "value": 1000,
       "unit": "rpm",
-      "description": "Final speed reference"
+      "description": "Final speed reference",
+      "open": true
     },
     "t_ref": {
       "value": 0.05,
       "unit": "s",
-      "description": "Time the speed ramp starts"
+      "description": "Time the speed ramp starts",
+      "open": true
     },
     "t_acc": {
       "value": 0.2,
       "unit": "s",
-      "description": "Duration of the speed ramp"
+      "description": "Duration of the speed ramp",
+      "open": true
     },
     "T_load": {
       "value": 15,
       "unit": "N m",
-      "description": "Load torque step"
+      "description": "Load torque step",
+      "open": true
     },
     "t_load": {
       "value": 0.6,
       "unit": "s",
-      "description": "Time of the load torque step"
+      "description": "Time of the load torque step",
+      "open": true
     },
     "Rth_jc": {
       "value": 0.3,
       "unit": "K/W",
-      "description": "Junction-to-case thermal resistance of each IGBT (illustrative)"
+      "description": "Junction-to-case thermal resistance of each IGBT (illustrative)",
+      "open": true
     },
     "Cth_j": {
       "value": 0.05,
       "unit": "J/K",
-      "description": "Junction thermal capacitance (illustrative)"
+      "description": "Junction thermal capacitance (illustrative)",
+      "open": true
     },
     "Rth_hs": {
       "value": 0.1,
       "unit": "K/W",
-      "description": "Heatsink to ambient"
+      "description": "Heatsink to ambient",
+      "open": true
     },
     "Cth_hs": {
       "value": 500,
       "unit": "J/K",
-      "description": "Heatsink thermal capacitance (slow: seconds to minutes)"
+      "description": "Heatsink thermal capacitance (slow: seconds to minutes)",
+      "open": true
     },
     "Tamb": {
       "value": 40,
       "unit": "C",
-      "description": "Ambient temperature"
+      "description": "Ambient temperature",
+      "open": true
     }
   },
   "states": {},
@@ -820,7 +844,8 @@
           "p": "np",
           "J": "J",
           "B": "Bm",
-          "Rc": "0"
+          "Rc": "0",
+          "flowPm": "0"
         }
       },
       {

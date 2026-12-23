@@ -539,6 +539,15 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .fs-uni-text{fill:var(--ink);stroke:none}
 .fs-cat .fs-sub{grid-column:1/-1;margin:6px 0 0;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#667)}
 .fs-base-label{font-size:10px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--panel,#fff);stroke-width:3px;stroke-linejoin:round}
+.fs-flow-labels{--flow:#b3261e}[data-theme=dark] .fs-flow-labels{--flow:#ff9a9a}
+.fs-flow-label text,.fs-flow-stale{font-size:10px;font-weight:600;fill:var(--flow);paint-order:stroke;stroke:var(--paper,#fff);stroke-width:3px;stroke-linejoin:round}
+.fs-flow-stale{font-size:11px;fill:var(--ink)}
+#sim-fields[data-analysis=op]>:not(:first-child),#sim-fields[data-analysis=op]~.ce-hint{display:none}
+#sep-flow td{white-space:nowrap}#sep-flow .fs-bases-zones th,#sep-flow .fs-bases-zones td{padding:2px 3px}
+.fs-flow-shows{display:flex;flex-wrap:wrap;gap:4px 12px;margin:4px 0}
+.fs-flow-show{display:inline-flex;gap:4px;align-items:center}
+.fs-flow-state{margin:6px 0;font-weight:600}
+.fs-bases-zones caption{text-align:left;font-weight:600;padding-top:4px}
 .fs-bases{margin-top:8px;border:1px solid var(--line,#ccd);border-radius:6px;padding:4px 8px;font-size:12px}
 .fs-bases>summary{cursor:pointer;font-weight:600}
 .fs-bases-title{margin:6px 0;font-size:13px}
@@ -551,7 +560,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .fs-bases-messages{margin:6px 0;padding-left:16px}
 .fs-bases-messages li[data-severity=error]{font-weight:600}
 .fs-sep-ctx{grid-column:1/-1;margin:0 0 2px;font-size:12px;color:var(--muted,#667)}
-.ce-pal.is-disabled,.ce-pal:disabled{opacity:.45;cursor:not-allowed}
+.ce-pal.is-disabled,.ce-pal:disabled,.ce-pal[aria-disabled=true]{opacity:.45;cursor:not-allowed}
+.ce-pal[aria-disabled=true]:hover{border-color:var(--line)}
 /* Bibliotecas de componentes (assets/js/ui/component-library-panel.js) */
 .fs-pal-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 8px}.fs-pal-tools>.ce-btn{width:100%;margin:0!important}
 .lib-dialog{overflow:auto}.lib-dialog h2{margin:0 0 8px;font-size:1.05rem}.lib-dialog h3{margin:0;font-size:1rem;overflow-wrap:anywhere}

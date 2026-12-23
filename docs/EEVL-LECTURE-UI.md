@@ -1,0 +1,104 @@
+# EEVL Lecture — interface do editor
+
+Ajustes pedidos na [PR #537](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/537#issuecomment-7960102603), antes da integração dos simuladores.
+
+## Barra de ferramentas
+
+A [barra](../experiments/lecture-l2/toolbar.js) usa os ícones de `assets/js/ui/icons.js` e as medidas e estados de `.ce-icon-btn`, do FastSim e do Scripts. O nome de cada botão é texto da página, traduzido, e aparece como dica com o ponteiro ou com o foco do teclado. Escape esconde a dica. No toque, um toque longo mostra o nome sem executar a ação.
+
+Os grupos são arquivo, edição, inserção e organização. A aula de exemplo fica no menu Mais. Os painéis de slides e de propriedades podem ser recolhidos.
+
+Até 900 px de largura, como nos demais editores do EEVL, a inserção vira o menu Inserir, e as ações menos frequentes passam para o menu Mais, com ícone e nome. Os painéis começam fechados, e apenas um fica aberto por vez. Selecionar um objeto abre as propriedades.
+
+A página ocupa a altura da janela, e a escala do slide considera largura e altura. A área de 960 por 540 aparece inteira, e um slide mais alto rola no palco.
+
+| Janela | Antes | Depois |
+| --- | --- | --- |
+| 1366 × 768 | Barra com 113 px, em duas linhas | Barra com 53 px, em uma linha |
+| 390 × 844 | Slide a partir de 717 px | Slide a partir de 102 px, inteiro |
+
+## Apresentar
+
+O botão Apresentar, ou F5, abre a aula no slide atual, com as alterações ainda não salvas. Escape ou o botão ✕ volta ao editor no slide em que a apresentação parou. O histórico e as alterações pendentes permanecem.
+
+A [apresentação](../experiments/lecture-l2/presentation.js) monta a mesma página do aluno, lê seu conteúdo como dado inerte e o coloca em um quadro vazio. O motor roda a partir do editor. Nenhum script da página é executado, e a CSP do editor não muda. Imagens vinculadas por caminho não aparecem nessa prévia.
+
+## Edição no slide
+
+Um duplo clique, ou Enter com o objeto selecionado, abre a [edição sobre o slide](../experiments/lecture-l2/inline-edit.js). O duplo clique seleciona a palavra, e Enter seleciona tudo. Escape fecha e mantém o que foi escrito. Um objeto com vários textos continua no painel lateral.
+
+Parágrafos, subtítulos, listas, células e rótulos de forma aparecem [já formatados](../experiments/lecture-l2/rich-edit.js), sem as marcas do painel lateral. Uma barra junto do texto traz negrito, itálico, sublinhado e tachado e, nas listas, marcador, número e nível.
+
+| Teclas | Ação |
+| --- | --- |
+| Ctrl+B, Ctrl+I, Ctrl+U | Negrito, itálico, sublinhado |
+| Alt+Shift+5, Ctrl+Shift+X | Tachado |
+| Tab, Shift+Tab | Nível do item |
+| Enter | Quebra de linha ou próximo item; em um item vazio, sobe um nível |
+| Backspace no início do item | Sobe um nível ou junta com o item anterior |
+| Ctrl+Z, Ctrl+Y | Desfazer e refazer na edição aberta |
+
+Equações e código no meio do texto são peças inteiras. Um clique seleciona a peça, e outro clique, ou Enter, abre seu texto com os sinais. A peça se fecha com Enter ou quando o cursor sai. Ao digitar `$x$` ou `` `x` ``, o texto vira equação ou código. O texto de um link é editável, e o endereço muda no painel lateral. A colagem insere só o texto puro.
+
+O navegador só digita e move o cursor. As marcas, linhas e exclusões são feitas no [modelo de texto](../assets/js/lecture/rich-text.js), e a página é redesenhada a partir dele. O HTML da área editável não é lido como marcação.
+
+O título do slide, um bloco de código e um parágrafo só com uma equação usam um campo de texto. Na equação, o campo mostra só o LaTeX e fica abaixo do desenho.
+
+## Mover, redimensionar e girar
+
+| Ação | Ponteiro | Teclado |
+| --- | --- | --- |
+| Mover | Arrastar o corpo ou o contorno do objeto. Com o mouse, já na primeira pressão. Com o dedo, depois de selecionar, para não impedir a rolagem. | Setas no objeto; Shift amplia o passo |
+| Redimensionar | Oito alças. O lado oposto fica no lugar, também em um objeto girado. | Setas na alça do canto inferior direito |
+| Girar | Alça redonda acima do objeto, ou abaixo dele quando não há espaço | Setas na alça; Shift vai ao próximo múltiplo de 15° |
+
+- **Shift** ao mover mantém a horizontal ou a vertical, e ao girar encaixa em 15°. Em um canto, preserva a proporção; nas imagens ela já é preservada, e Shift a libera.
+- **Alt** desativa as guias e a grade de quatro unidades. As guias tracejadas indicam o centro do slide e os lados e centros dos outros objetos.
+- **Escape** durante o gesto o cancela. Cada gesto conta como uma ação no histórico.
+- Um clique fora dos objetos tira a seleção. Linhas e setas têm só as duas pontas.
+- Um objeto pode ir até a borda do slide, inclusive sobre o título.
+
+A geometria está no [módulo de posicionamento](../assets/js/lecture/placement.js), sem DOM. A rotação fica no atributo opcional `data-layout-rotation` da [convenção](EEVL-LECTURE-FORMAT.md) e aparece também no campo Rotação. Em tela estreita, um slide com objeto girado mantém o layout em escala, como o das formas. As miniaturas são esquemáticas e não mostram a rotação. Versões anteriores do editor recusam aulas que usam esse atributo.
+
+## Menu de contexto e teclas do objeto
+
+O botão direito, a tecla de menu, Shift+F10 ou um toque longo abrem o [menu](../experiments/lecture-l2/menus.js), feito com o componente compartilhado `assets/js/ui/figures/context-menu.js`. Durante a edição de um texto, o menu é o do navegador.
+
+| Lugar | Ações |
+| --- | --- |
+| Objeto | Editar texto, recortar, copiar, colar, duplicar, excluir, ordem em profundidade, centralizar, voltar à posição automática e propriedades. Em imagem incorporada, recortar a imagem. Em célula de tabela, inserir e excluir linha e coluna. |
+| Slide | Colar, inserir cada tipo de objeto, novo slide, novo slide com layout ou em branco, duplicar, excluir, layout, plano de fundo e tema |
+| Miniatura | Novo slide, novo slide com layout ou em branco, duplicar, mover, layout, plano de fundo e excluir. No toque, segure e solte no mesmo lugar; segurar e arrastar reordena. |
+
+Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D e Delete agem no objeto selecionado quando o foco está no slide, e não nos campos. Ctrl+V também cola imagem ou texto puro de outro programa, e objetos de outra aba do editor. Colar pelo menu usa o último objeto copiado nesta aba. O conteúdo colado passa pela validação do formato, e um link sem destino na aula vira texto.
+
+Um objeto na posição automática não tem camada. Quando a nova ordem exige uma camada maior que zero, ele ganha um layout no lugar em que já está. "Trazer para frente" e "Enviar para trás" passam pelo próximo objeto que se sobrepõe. Uma forma sem preenchimento só responde no contorno e no rótulo. O novo slide entra depois do atual. As operações estão nos módulos de [objetos](../assets/js/lecture/objects.js) e de [tabela](../assets/js/lecture/table.js), sem DOM.
+
+## Layouts
+
+O botão Novo slide, a galeria, as áreas vazias e a troca de layout estão em [Layouts de slides](EEVL-LECTURE-LAYOUTS.md).
+
+## Plano de fundo
+
+A [janela](../experiments/lecture-l2/background-dialog.js) abre pelo menu do slide ou pelo painel Tema. Ela oferece 24 cores, uma cor livre, uma imagem do computador e a volta ao fundo do tema, aplicados só ao slide atual ou a todos. Um aviso aparece quando o texto do tema fica pouco legível na cor escolhida; na imagem, o contraste não é calculado.
+
+A imagem cobre o slide e pode ter as bordas cortadas. Acima de 1 MB, uma foto é reduzida ao tamanho de uma tela de 1920 × 1080, e o resultado pode ter até 3 MB. Um GIF animado reduzido fica parado. O SVG é saneado como as demais imagens. O formato está em [Temas](EEVL-LECTURE-L2B.md#imagem-de-fundo).
+
+## Início
+
+O editor começa com uma aula nova, com uma capa vazia, já com o tema do professor, se houver. O exemplo abre pelo menu Mais ou pelo endereço, com `?example=sistemas-arquivos`.
+
+## Reprodução
+
+```sh
+CHROME=/caminho/do/chrome node scripts/check-lecture-usability-browser.mjs
+node --test tests/lecture-placement.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-gestures-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-text-browser.mjs
+node --test tests/lecture-objects.test.mjs tests/lecture-background.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-menu-browser.mjs
+node --test tests/lecture-layouts.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-layouts-browser.mjs
+```
+
+O roteiro repete o percurso da PR #537: aula de dois slides, com a equação conferida no editor, na apresentação e no HTML reaberto. As medidas de celular são de janela e toque emulados no Chrome, sem aparelho físico. Firefox e Safari ainda requerem teste.

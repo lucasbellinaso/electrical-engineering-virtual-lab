@@ -31,9 +31,9 @@
     {
       "id": "g",
       "kind": "signal (input)",
-      "var": "real scalar (width 1), read as logic: command = 1 if > 0.5",
+      "var": "real scalar (width 1), or vector with one element per pole, read as logic: command = 1 if > 0.5",
       "unit": "dimensionless",
-      "text": "Single command for all contacts. It exists only with “Command” = «pin»; with «name» there is no pin and the command is the signal whose name is in “Signal”. A vector signal is rejected.",
+      "text": "Command of all contacts; with “Pole command” = vector, one element per pole. It exists only with “Command” = «pin»; with «name» there is no pin and the command is the signal whose name is in “Signal”. With the common command a vector signal is rejected; with the vector, its size must be the number of poles.",
       "example": "g=cmd (from a step, pulse, compare or logic block)"
     }
   ],
@@ -41,14 +41,14 @@
     "no": {
       "type": "switch",
       "label": "Normally open (NO)",
-      "summary": "Closes with the command at 1 and opens with the command at 0. From 1 to 4 poles with the same command.",
+      "summary": "Closes with the command at 1 and opens with the command at 0. From 1 to 4 poles with one common command or one per pole.",
       "ports": [
         {
           "id": "p2, n2, p3, n3, p4, n4",
           "kind": "electrical",
           "var": "electrical node (potential)",
           "unit": "V",
-          "text": "Poles 2 to 4 (they appear with “Poles” = 2, 3 or 4): each pair $p_k$/$n_k$ is another contact, commanded by the same g. An unused pole may be left unconnected.",
+          "text": "Poles 2 to 4 (they appear with “Poles” = 2, 3 or 4): each pair $p_k$/$n_k$ is another contact, commanded by the same g or by its element of the vector. An unused pole may be left unconnected.",
           "example": "p2=b1, n2=b2"
         }
       ],
@@ -71,14 +71,14 @@
     "nc": {
       "type": "switch_nc",
       "label": "Normally closed (NC)",
-      "summary": "Closed with the command at 0 and open with the command at 1. From 1 to 4 poles with the same command.",
+      "summary": "Closed with the command at 0 and open with the command at 1. From 1 to 4 poles with one common command or one per pole.",
       "ports": [
         {
           "id": "p2, n2, p3, n3, p4, n4",
           "kind": "electrical",
           "var": "electrical node (potential)",
           "unit": "V",
-          "text": "Poles 2 to 4 (they appear with “Poles” = 2, 3 or 4), all normally closed and commanded by the same g.",
+          "text": "Poles 2 to 4 (they appear with “Poles” = 2, 3 or 4), all normally closed and commanded by the same g or each by its element of the vector.",
           "example": "p2=b1, n2=b2"
         }
       ],
@@ -158,13 +158,37 @@
         "text": "Delay to open a contact, in seconds (0 = no delay), also counted in steps.",
         "example": "0"
       },
-      "poles": "Number of poles of the NO and NC: single-pole, double-pole, three-pole or four-pole (three phases and neutral). The extra poles appear as p2/n2, p3/n3, p4/n4, all with the same command.",
-      "symbolStyle": "“Command”: «pin» (default, the signal enters through the g pin at the top) or «name» (no pin; the command is the signal written in “Signal”, drawn beside the symbol).",
+      "poles": "Number of poles of the NO and NC: single-pole, double-pole, three-pole or four-pole (three phases and neutral). The extra poles appear as p2/n2, p3/n3, p4/n4, with the same command or, with “Pole command” = vector, one command per pole.",
+      "symbolStyle": "“Command”: «pin» (default, the signal enters through the g pin at the top) or «name» (no pin; the command is the signal written in “Signal”, drawn beside the symbol). The NO and NC switches also have \"own\" (timed): no pin and no signal, the contacts start in \"Initial state\" and change at the given instants; a switch inserted in a SEP Region starts this way.",
       "signal": {
         "text": "Name of the command signal with “Command” = «name»: the name of a net label or of a named meter (a letter, then letters, digits or _). Measurements such as I(X) or V(X) are not accepted here.",
         "example": "cmd"
       },
-      "analysisSwitch": "“Record the switch command”: records the command actually applied (0/1) at the instants it changes, like `analysis_<id>_switch`, with the instants in `analysis_<id>_switch_t`. Requires “Source, PWM and clock events” to be enabled; otherwise compilation stops with an error."
+      "analysisSwitch": "“Record the switch command”: records the command actually applied (0/1) at the instants it changes, like `analysis_<id>_switch`, with the instants in `analysis_<id>_switch_t`. Requires “Source, PWM and clock events” to be enabled; otherwise compilation stops with an error.",
+      "poleControl": {
+        "text": "“Pole command” (NO and NC with two or more poles): common = the same command for all; vector = g is a vector with one element per pole, in the order p, p2, p3, p4. Use it to open or reclose phases separately, as in a single-pole opening.",
+        "example": "vector"
+      },
+      "opening": {
+        "text": "“Opening” (NO and NC): immediate = the contact opens at the instant of the command; zero = each pole keeps conducting until the first zero of its own current, as a circuit breaker does. It requires 0 < Ron < Roff.",
+        "example": "zero"
+      },
+      "flowState": {
+        "text": "«State in the power flow» (NO and NC): auto = the state a constant command gives; closed or open = the chosen one, without reading the command. A command that changes in time requires the choice. Used by the power flow and the short circuit of the SEP region; the time simulation ignores it.",
+        "example": "closed"
+      },
+      "contact0": {
+        "text": "With \"Command\" = \"own\": state of the contacts at the start, closed or open. It is also the state in the power flow, in automatic.",
+        "example": "closed"
+      },
+      "tFlip": {
+        "text": "With \"Command\" = \"own\": instant (s) at which the contacts change state. Negative: never.",
+        "example": "0.1"
+      },
+      "tBack": {
+        "text": "With \"Command\" = \"own\": instant (s), later than the operation, at which the contacts return to the initial state, as in a reclosing. Negative: never.",
+        "example": "-1"
+      }
     },
     "equations": [
       {
@@ -181,9 +205,13 @@
       }
     ],
     "notes": [
-      "No losses, arc or bounce time: the contact only changes resistance.",
+      "No losses or bounce time: the contact only changes resistance. The only arc effect is the wait for the current zero, with “Opening” = zero.",
       "With or without delay (tdOn, tdOff), the command turns the switch on when $g > 0{,}5$: the delay never changes which commands turn the switch on.",
-      "Even with switching events enabled, the tdOn/tdOff delays are still counted in whole steps of dt."
+      "Even with switching events enabled, the tdOn/tdOff delays are still counted in whole steps of dt.",
+      "Opening at the zero: cutting the current of an inductance at once creates an artificial overvoltage; by waiting for the zero, the three phases open at different instants (60 electrical degrees apart in a balanced grounded load). A direct current, which never crosses zero, is not interrupted. If the closing command returns before the zero, the current goes on with no change of resistance.",
+      "The zero is seen at the simulation step: without events, an isolated inductive load may show a voltage peak of one sample. Turn on the source, PWM and clock events to locate the zero inside the step. A command less than two steps away from the zero may wait for the next one. tdOff counts until the opening starts.",
+      "For a series fault (open phase), use the NC switch in series with the line and the vector command.",
+      "Single-line profile (three or four poles): the grouped ports P (p, p2, p3) and Q (n, n2, n3), with A, B and C in that order; with four poles, the neutral is on the pins Pn and Qn."
     ]
   },
   "seeAlso": [

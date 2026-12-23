@@ -1,24 +1,27 @@
 import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
-import { LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
+import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
+import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
+import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
+import { LECTURE_NO_IMAGE, LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
 
 export const LECTURE_VERSION = 1;
 export const LECTURE_LAYOUT_FIELDS = Object.freeze(['x', 'y', 'width', 'height', 'layer']);
 
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const LOCALE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
-const INLINE = ['a', 'br', 'code', 'em', 'strong', 'sub', 'sup'];
-const BLOCKS = ['aside', 'blockquote', 'figure', 'h3', 'img', 'ol', 'p', 'pre', 'table', 'ul'];
+const INLINE = ['a', 'br', 'code', 'em', 's', 'strong', 'sub', 'sup', 'u'];
+const BLOCKS = ['aside', 'blockquote', 'div', 'figure', 'h3', 'img', 'ol', 'p', 'pre', 'table', 'ul'];
 const CHILDREN = {
   a: INLINE, aside: ['p', 'ol', 'ul'], blockquote: ['p', 'ol', 'ul'], br: [],
-  caption: INLINE, code: [], em: INLINE, figcaption: INLINE, figure: ['img', 'figcaption'],
+  caption: INLINE, code: [], div: INLINE, em: INLINE, figcaption: INLINE, figure: ['img', 'figcaption'],
   h3: INLINE, img: [], li: [...INLINE, 'p', 'ol', 'ul'], ol: ['li'], p: INLINE,
-  pre: ['code'], strong: INLINE, sub: INLINE, sup: INLINE,
+  pre: ['code'], s: INLINE, strong: INLINE, sub: INLINE, sup: INLINE, u: INLINE,
   table: ['caption', 'thead', 'tbody'], tbody: ['tr'], td: INLINE, th: INLINE,
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
 const ATTRIBUTES = {
-  a: ['href'], aside: ['data-role'], code: ['data-math'], img: ['alt', 'src'], th: ['scope'],
+  a: ['href'], aside: ['data-role'], code: ['data-math'], div: ['aria-label', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], th: ['scope'],
 };
 const NO_TEXT = new Set(['br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
 const VOID = new Set(['br', 'img']);
@@ -56,11 +59,11 @@ function addId(ids, id, path) {
 
 function imageSource(src) {
   if (typeof src !== 'string') return false;
-  const embedded = /^data:image\/(?:png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(src);
+  const embedded = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml);base64,([A-Za-z0-9+/]+={0,2})$/.exec(src);
   if (embedded) {
     return embedded[1].length % 4 === 0;
   }
-  if (!/\.(?:apng|gif|jpe?g|png|webp)$/i.test(src) || /[#%?]/.test(src)) return false;
+  if (!/\.(?:apng|gif|jpe?g|png|svg|webp)$/i.test(src) || /[#%?]/.test(src)) return false;
   try { validateFilePath(src); return true; } catch { return false; }
 }
 
@@ -79,7 +82,15 @@ function validateAttributes(tag, attrs, path, references) {
     if (fragment) references.push({ id: href.slice(1), path });
   }
   if (tag === 'img') requireValue(Object.hasOwn(attrs, 'alt') && Object.hasOwn(attrs, 'src') && imageSource(attrs.src),
-    'invalid-image', path, 'Informe alt e um caminho relativo ou dado de imagem raster aceito.');
+    'invalid-image', path, 'Informe alt e um caminho relativo ou dado de imagem aceito.');
+  if (tag === 'img') {
+    const problem = lectureCropProblem(attrs);
+    if (problem) throw new LectureFormatError('invalid-crop', `${path}.${problem.name}`, problem.message);
+  }
+  if (tag === 'div') {
+    const problem = lectureShapeProblem(attrs);
+    if (problem) throw new LectureFormatError('invalid-shape', `${path}.${problem.name}`, problem.message);
+  }
   if (tag === 'aside') requireValue(Object.hasOwn(attrs, 'data-role') && attrs['data-role'] === 'speaker-note', 'invalid-note', path,
     'O bloco aside precisa de data-role="speaker-note".');
   if (tag === 'th' && Object.hasOwn(attrs, 'scope')) requireValue(['row', 'col'].includes(attrs.scope),
@@ -114,42 +125,89 @@ function validateNode(node, allowed, path, references, depth = 0, inLink = false
 }
 
 function validateLayout(layout, path) {
-  shape(layout, LECTURE_LAYOUT_FIELDS, path);
+  shape(layout, LECTURE_LAYOUT_FIELDS, path, ['rotation']);
   requireValue(LECTURE_LAYOUT_FIELDS.every(key => Number.isFinite(layout[key])) &&
     layout.width > 0 && layout.height > 0 && Number.isSafeInteger(layout.layer) && layout.layer >= 0,
   'invalid-layout', path, 'Posição e dimensões precisam ser finitas, com dimensões positivas e camada inteira não negativa.');
+  requireValue(!Object.hasOwn(layout, 'rotation') || Number.isFinite(layout.rotation), 'invalid-layout', path, 'A rotação é um número de graus.');
 }
 
-function validateTheme(owner, path) {
+/** Layout of the catalog and place of the title. Only a slide with a layout can have an empty title or none at all. */
+function validateSlideLayout(slide, path) {
+  const { layout, titleLayout, title } = slide;
+  if (Object.hasOwn(slide, 'layout')) requireValue(typeof layout === 'string' && Object.hasOwn(LECTURE_LAYOUTS, layout), 'invalid-layout', `${path}.layout`,
+    `Layout de slide desconhecido. Use ${Object.keys(LECTURE_LAYOUTS).join(', ')}.`);
+  text(title, `${path}.title`, !layout);
+  if (Object.hasOwn(slide, 'titleLayout')) {
+    requireValue(!!layout, 'invalid-layout', `${path}.titleLayout`, 'A posição do título exige o layout do slide.');
+    validateLayout(titleLayout, `${path}.titleLayout`);
+  } else requireValue(!layout || !title.trim(), 'invalid-layout', `${path}.titleLayout`, 'Em um slide com layout, o título precisa de posição.');
+}
+
+function validateArea(object, path) {
+  if (Object.hasOwn(object, 'column')) {
+    requireValue((object.column === 0 || object.column === 1) && Object.hasOwn(object, 'area'), 'invalid-area', path,
+      'A coluna de um conteúdo é 0 ou 1 e exige uma área do layout.');
+  }
+  if (!Object.hasOwn(object, 'area')) return;
+  requireValue(typeof object.area === 'string' && Object.hasOwn(LECTURE_AREA_ROLES, object.area), 'invalid-area', path,
+    `Função de área desconhecida. Use ${Object.keys(LECTURE_AREA_ROLES).join(', ')}.`);
+  requireValue(object.content.tag !== 'aside' && !isLectureShape(object.content), 'invalid-area', path, 'Notas e formas não ocupam uma área do layout.');
+}
+
+/** Background images: each one is in the file once, and the themes refer to it by id. */
+function validateImages(document, ids) {
+  if (!Object.hasOwn(document, 'images')) return new Set();
+  requireValue(Array.isArray(document.images) && document.images.length > 0, 'invalid-model', 'aula.images', 'Imagens de fundo precisam ser uma lista.');
+  return new Set(document.images.map((image, index) => {
+    const path = `aula.images[${index}]`;
+    shape(image, ['id', 'src'], path);
+    addId(ids, image.id, `${path}.id`);
+    requireValue(image.id !== LECTURE_NO_IMAGE, 'invalid-id', `${path}.id`, `O identificador ${LECTURE_NO_IMAGE} é reservado.`);
+    requireValue(imageSource(image.src), 'invalid-image', path, 'Informe um caminho relativo ou dado de imagem aceito.');
+    return image.id;
+  }));
+}
+
+function validateTheme(owner, path, images) {
   if (!Object.hasOwn(owner, 'theme')) return;
   const problem = lectureThemeProblem(owner.theme);
   if (problem) throw new LectureFormatError('invalid-theme', [path, 'theme', problem.field].filter(Boolean).join('.'), problem.message);
+  const { image } = owner.theme;
+  requireValue(image === undefined || image === LECTURE_NO_IMAGE || images.has(image), 'broken-reference', `${path}.theme.image`,
+    `Imagem de fundo não encontrada: ${image}.`);
 }
 
 export function validateLecture(document) {
-  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme']);
+  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme', 'images']);
   const { version, lang, title, slides } = document;
   requireValue(version === LECTURE_VERSION, 'unsupported-version', 'aula', `Versão ${String(version)} sem migração disponível.`);
   requireValue(typeof lang === 'string' && LOCALE.test(lang), 'invalid-language', 'aula.lang', 'Informe o idioma, como pt-BR.');
   text(title, 'aula.title', true);
   for (const key of ['author', 'license']) if (Object.hasOwn(document, key)) text(document[key], `aula.${key}`, true);
-  validateTheme(document, 'aula');
   requireValue(Array.isArray(slides) && slides.length > 0, 'empty-lesson', 'aula.slides', 'A aula precisa de ao menos um slide.');
   const ids = new Set();
+  const images = validateImages(document, ids);
+  validateTheme(document, 'aula', images);
   const references = [];
   for (const [index, slide] of slides.entries()) {
     const path = `aula.slides[${index}]`;
-    shape(slide, ['id', 'title', 'objects'], path, ['theme']);
-    validateTheme(slide, path);
+    shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout']);
+    validateTheme(slide, path, images);
     addId(ids, slide.id, `${path}.id`);
-    text(slide.title, `${path}.title`, true);
+    validateSlideLayout(slide, path);
     requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
     for (const [at, object] of slide.objects.entries()) {
       const objectPath = `${path}.objects[${at}]`;
-      shape(object, ['id', 'content'], objectPath, ['layout']);
+      shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column']);
       addId(ids, object.id, `${objectPath}.id`);
       validateNode(object.content, BLOCKS, objectPath, references);
+      validateArea(object, objectPath);
+      requireValue(!isLectureShape(object.content) || Object.hasOwn(object, 'layout'), 'invalid-layout', objectPath,
+        'Uma forma precisa dos cinco atributos de layout.');
       if (Object.hasOwn(object, 'layout')) validateLayout(object.layout, `${objectPath}.layout`);
+      requireValue(!object.layout?.rotation || !isLectureLine(object.content.attrs['data-shape']), 'invalid-layout', objectPath,
+        'Uma linha ou seta não tem rotação: mude as suas pontas.');
     }
   }
   for (const { id, path } of references) requireValue(ids.has(id), 'broken-reference', path, `Referência não encontrada: #${id}.`);
@@ -158,13 +216,27 @@ export function validateLecture(document) {
 
 const normalizedText = value => escapeHtml(value.replace(/\r\n?/g, '\n'));
 
+function layoutAttributes(layout) {
+  if (!layout) return {};
+  const attributes = Object.fromEntries(LECTURE_LAYOUT_FIELDS.map(key => [`data-layout-${key}`, String(layout[key])]));
+  if (layout.rotation) attributes['data-layout-rotation'] = String(layout.rotation);
+  return attributes;
+}
+
+function serializeTitle({ title, titleLayout }) {
+  const attributes = Object.entries(layoutAttributes(titleLayout)).sort(([a], [b]) => a < b ? -1 : 1).map(([name, value]) => ` ${name}="${value}"`).join('');
+  return `<h2${attributes}${title.trim() ? '' : ' hidden'}>${normalizedText(title.trim() ? title : '')}</h2>`;
+}
+
 function serializeNode(node, object, depth) {
   const { tag, attrs, children } = node;
-  const extra = object?.layout ? Object.fromEntries(LECTURE_LAYOUT_FIELDS.map(key =>
-    [`data-layout-${key}`, String(object.layout[key])])) : {};
+  const extra = layoutAttributes(object?.layout);
+  if (object?.area) extra['data-area'] = object.area;
+  if (object?.column !== undefined) extra['data-column'] = String(object.column);
   const attributes = Object.entries(object ? { id: object.id, ...attrs, ...extra } : attrs)
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-  const hidden = tag === 'aside' ? ' hidden' : '';
+  // An empty area has no text and stays hidden wherever the lesson is read.
+  const hidden = tag === 'aside' || (object && isLecturePlaceholder(object)) ? ' hidden' : '';
   const open = `<${tag}${attributes.map(([key, value]) => ` ${key}="${normalizedText(value)}"`).join('')}${hidden}>`;
   if (VOID.has(tag)) return open;
   if (NO_TEXT.has(tag) && tag !== 'pre' && children.length) {
@@ -181,15 +253,16 @@ const themeAttributes = theme => LECTURE_THEME_FIELDS.filter(field => theme && O
 
 export function serializeLecture(document) {
   validateLecture(document);
-  const { version, lang, title, slides, theme } = document;
+  const { version, lang, title, slides, theme, images = [] } = document;
   const stylesheet = lectureThemeStylesheet(document);
   const style = stylesheet && `<style data-eevl-lecture-theme>\n${stylesheet}\n</style>\n`;
   const metadata = ['author', 'license'].filter(key => Object.hasOwn(document, key))
     .map(key => ` data-${key}="${normalizedText(document[key])}"`).join('');
   const body = slides.map(slide => [
-    `  <section id="${slide.id}"${themeAttributes(slide.theme)}>`, `    <h2>${normalizedText(slide.title)}</h2>`,
+    `  <section${slide.layout ? ` data-layout="${slide.layout}"` : ''} id="${slide.id}"${themeAttributes(slide.theme)}>`, `    ${serializeTitle(slide)}`,
     ...slide.objects.map(object => `    ${serializeNode(object.content, object, 2)}`), '  </section>',
-  ].join('\n')).join('\n');
+  ].join('\n')).concat(images.map(({ id, src }) =>
+    `  <img alt="" data-role="background" hidden id="${id}" src="${normalizedText(src)}">`)).join('\n');
   return `<!doctype html>
 <html lang="${lang}">
 <head>

@@ -1100,12 +1100,13 @@ function buildDocumentNetlist(doc,title,opts={}){
   // is drawn connected to the signal through a label of the meter's name; a named Hall's `out` net is that node too. Collisions are errors:
   // two meters with one name, a name equal to a component id, the signal's net with a label of another name, on ground, or on the meter's own
   // measured pins. Automatic node names never take a signal name.
-  const signalNames=new Map(),meterNet=new Map();
+  const signalNames=new Map(),meterNet=new Map(),off=new Set(comps.filter(c=>c.disabled===true).map(c=>c.id));   // off: disabled components (document.js), out of the circuit
   const ids=new Map(comps.map(c=>[c.id.toLowerCase(),c.id]));
   const ERR=(c,m)=>new NetlistError('duplicate-signal',`Componente ${c.id}: ${m}`,c.id);
-  for(const c of comps){
+  for(const c of off.size?[...comps].sort((a,b)=>off.has(a.id)-off.has(b.id)):comps){   // a disabled meter gives its name up to one in the circuit
     if(!((c.type==='voltmeter'&&voltmeterTraits(c.params).named)||(c.type==='ammeter'&&ammeterTraits(c.params).named))||typeof c.params.name!=='string'||!c.params.name)continue;
     const name=c.params.name,k=name.toLowerCase();
+    if(off.has(c.id)&&signalNames.has(k))continue;
     if(signalNames.has(k))throw ERR(c,`o sinal "${name}" ja e o nome do medidor ${signalNames.get(k)}; cada sinal precisa de um nome proprio.`);
     if(ids.has(k))throw ERR(c,`o sinal "${name}" tem o nome do componente ${ids.get(k)}; escolha outro nome.`);
     signalNames.set(k,c.id);
@@ -1136,16 +1137,20 @@ function buildDocumentNetlist(doc,title,opts={}){
   const autoName=()=>{let name;do name='N'+String(++auto).padStart(3,'0');while(reserved.has(name.toLowerCase()));return name;};
   const lines=[title.replace(/[\r\n]+/g,' ')],extra=[],probes=[];
   const nodeOf=(n)=>groundNets.has(n)?'0':label.get(n);
+  // the names a control can read: the nodes, and the signals of the meters in the circuit. The name of a disabled meter is only kept for its drawing.
+  const offMeterNet=n=>meterNet.has(n)&&off.has(meterNet.get(n).id)&&!n.labels?.length;
+  const knownSignals=()=>new Set([...[...label].filter(([n])=>!offMeterNet(n)).map(([,x])=>x),...[...signalNames].filter(([,id])=>!off.has(id)).map(([k])=>k)].map(x=>String(x).toLowerCase()));
   // Controlled sources written with a measurement I(X) need the 0 V source in series with X (the probe of `measureI`) even when the figures do not
   // ask for probes: it is the controlling branch of the F / H card. measured: id (lower case) -> {plus, minus, source?} of the two-terminal components.
-  const needCurrent=new Set(),measured=new Map(),deferred=[];
-  for(const c of comps)if(BY_ID.get(c.type)?.netlist?.controlled&&controlledStyle(c.params)==='name'){const k=parseControlSignal(c.params.signal);if(k?.kind==='current')needCurrent.add(k.component.toLowerCase());}
+  const needCurrent=new Set(),measured=new Map(),deferred=[],deferredOff=[],offCards=[];
+  for(const c of comps)if(!off.has(c.id)&&BY_ID.get(c.type)?.netlist?.controlled&&controlledStyle(c.params)==='name'){const k=parseControlSignal(c.params.signal);if(k?.kind==='current')needCurrent.add(k.component.toLowerCase());}
   for(const c of comps){
     const d=BY_ID.get(c.type);
     if(!d)throw new NetlistError('unknown-type',`Componente ${c.id}: tipo "${c.type}" nao pertence ao dominio analogico.`,c.id);
     if(d.annotation||d.drawing)continue;
     if(!d.simulatable)throw new NetlistError('unsupported-component',`Componente ${c.id} (${c.type}) e apenas visual e nao tem modelo no solver; remova-o antes de gerar o netlist.`,c.id);
     if(d.netlist.kind==='ground')continue;
+    const isOff=off.has(c.id),from=[lines.length,extra.length,probes.length,diagnostics.length];
     if(d.netlist.kind==='label'){
       const n=netIndex.get(c.id+'\u0000'+d.ports[0].id);
       if(!n)diagnostics.push({code:'floating-label',component:c.id});
@@ -1174,16 +1179,24 @@ function buildDocumentNetlist(doc,title,opts={}){
     }
     if(d.netlist.controlled||(c.type==='switch'&&c.params?.control==='name')){   // the switch with its signal written inside is resolved like a controlled source
       try{validateParamsOrThrow(c.type,c.params);}catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
+      if(isOff){extra.length=from[1];probes.length=from[2];diagnostics.length=from[3];deferredOff.push({c,d,nodes});continue;}
       deferred.push({c,d,nodes,at:lines.length});lines.push(null);continue;
     }
     try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params,opts);lines.push(card);extra.push(...more);}
     catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
+    if(isOff){   // disabled: its nodes keep their names, its cards leave the circuit
+      offCards.push(...lines.splice(from[0]),...extra.splice(from[1]));probes.length=from[2];diagnostics.length=from[3];measured.delete(c.id.toLowerCase());
+    }
   }
-  if(deferred.length)resolveControlledSources(deferred,{lines,extra,measured,ids,known:new Set([...label.values(),...signalNames.keys()].map(x=>String(x).toLowerCase())),opts});
-  for(const p of couplingPairs(comps))extra.push(`K${p.a}_${p.b} ${p.a} ${p.b} ${f(p.k)}`);
+  if(deferred.length)resolveControlledSources(deferred,{lines,extra,measured,ids,off,known:knownSignals(),opts});
+  if(opts.layout)for(const x of deferredOff)offCards.push(...disabledControlledCards(x,{lines,extra,measured,ids,off,known:knownSignals(),opts}));
+  const offIds=new Set([...off].map(x=>x.toLowerCase()));
+  for(const p of couplingPairs(comps))(offIds.has(p.a.toLowerCase())||offIds.has(p.b.toLowerCase())?offCards:extra).push(`K${p.a}_${p.b} ${p.a} ${p.b} ${f(p.k)}`);
+  // in the text of the editor, the cards of what is disabled are comments (`* @off <card>`): any SPICE leaves them out, and the editor reads them back
+  const offLines=opts.layout?offCards.filter(Boolean).flatMap(x=>/^\./.test(x)?(extra.push(x),[]):String(x).replace(/\n\+\s*/g,' ').split('\n').map(y=>'* @off '+y)):[];
   const tail=opts.layout&&!opts.analysis?[...analysisLines(doc.state.meta?.analysis),...layoutLines(doc)]:[];
   const includes=new Set(),uniqueExtra=extra.filter(line=>{if(!/^\.(include|subckt)\s/i.test(line))return true;const key=line.toLowerCase();if(includes.has(key))return false;includes.add(key);return true;});   // one .include per file, one generated .subckt per parameter set
-  const text=[...lines,...uniqueExtra,...tail,'.end',''].join('\n');
+  const text=[...lines,...uniqueExtra,...offLines,...tail,'.end',''].join('\n');
   // Nodes without a DC path to ground (dc-path.js): a voltmeter's 1 TOhm does not count, or a broken wire would read ~1e9 V instead of being
   // reported. Unconnected ports (nc_*) already have their own diagnostic. The nets / wires let the editor point at the node in the drawing.
   const meterCards=comps.filter(c=>BY_ID.get(c.type)?.netlist?.meter==='volt').map(c=>c.id);
@@ -1195,6 +1208,15 @@ function buildDocumentNetlist(doc,title,opts={}){
   }
   return {text,diagnostics,...(opts.probes?{probes}:{})};
 }
+/** Cards of a disabled controlled source, only to be kept in the text: when its control cannot be resolved, it stands on a node of its own. */
+function disabledControlledCards({c,nodes},ctx){
+  const lines=[...ctx.lines,null],extra=[...ctx.extra];
+  try{resolveControlledSources([{c,nodes,at:lines.length-1}],{...ctx,lines,extra});return [lines.at(-1),...extra.slice(ctx.extra.length)];}
+  catch{
+    const s=c.type==='switch'?{kind:'signal',name:String(c.params.signal??'')}:controlledStyle(c.params)==='pin'?{kind:'signal',name:nodes[2]}:parseControlSignal(c.params.signal);
+    return netlistLines(c.type,c.id,nodes,c.params,{analysis:ctx.opts.analysis,control:{nodes:[s?.kind==='signal'&&s.name?s.name:`nc_${c.id}_u`,'0']}});
+  }
+}
 const validateParamsOrThrow=(type,params)=>{const r=validateParams(type,params);if(!r.ok)throw new RangeError(r.errors[0]?.message??('Invalid parameters: '+r.errors.map(e=>e.param+':'+e.code).join(',')));return r.values;};
 /**
  * Cards of the controlled sources of a document (decisions of docs/METERS-CONTROLLED-SOURCES-HANDOFF.md): the control is ALWAYS a node voltage
@@ -1204,7 +1226,7 @@ const validateParamsOrThrow=(type,params)=>{const r=validateParams(type,params);
  * straight on the 0 V source that measures the current: same numbers as current -> 1 V/A node -> E / G, without the extra conversion.
  * Fills the reserved slots of `lines`. Throws NetlistError with a stable code: missing-control, unknown-signal, invalid-control, duplicate-card.
  */
-function resolveControlledSources(deferred,{lines,extra,measured,ids,known,opts}){
+function resolveControlledSources(deferred,{lines,extra,measured,ids,off=new Set(),known,opts}){
   const text=[...lines.filter(x=>x!==null),...extra].join('\n'),cards=new Set(lines.filter(x=>x!==null).map(x=>x.split(/\s+/)[0].toLowerCase()));
   for(const {c,d,nodes,at} of deferred){
     const E=(code,msg)=>new NetlistError(code,`Componente ${c.id}: ${msg}`,c.id);
@@ -1231,6 +1253,7 @@ function resolveControlledSources(deferred,{lines,extra,measured,ids,known,opts}
         control={nodes:[s.name,'0']};
       }else{
         const k=s.component.toLowerCase(),m=measured.get(k),real=ids.get(k);
+        if(real&&off.has(real))throw E('invalid-control',`o sinal ${c.params.signal} cita o componente ${real}, que esta desabilitado.`);
         if(!real)throw E('invalid-control',`o sinal ${c.params.signal} cita o componente ${s.component}, que nao existe.`);
         if(s.kind==='current'){
           if(!m?.source)throw E('invalid-control',`o sinal I(${real}) exige a medida de corrente de ${real} ativada (propriedades de ${real}).`);

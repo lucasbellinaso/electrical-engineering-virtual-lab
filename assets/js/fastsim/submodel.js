@@ -16,7 +16,7 @@ export const SUB_PREFIX = 'sub.';
 export const KEY_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const NAME_RE = KEY_RE;
 /** Parâmetros de texto literal (não são expressões do EEVL Scripts); compartilhado por model.js e submodel.js. */
-export const STRING_PARAMS = new Set(['role', 'connection', 'initialState', 'cSource', 'inNames', 'outNames', 'parNames', 'cWasm', 'cStamp', 'beforeStart', 'timingMode', 'priority', 'carrier', 'signs', 'op', 'fn', 'gn', 'domain', 'feedthrough', 'state', 'args', 'name', 'portKind', 'to', 'round', 'dtype', 'mode', 'ideal', 'criterion', 'method', 'dmethod', 'imethod', 'layout', 'measure', 'over', 'as', 'lines', 'conductors', 'view', 'clock', 'zero', 'extrapolation', 'symbolStyle', 'signal', 'level', 'T2', 'thermal', 'thermalNet', 'show', 'file', 'fileData', 'timeColumn', 'interp', 'save', 'conn1', 'conn3', 'windings', 'connIcon', 'conn2', 'angle', 'invert', 'dist', 'timing', 'poles', 'scaling', 'input', 'unit', 'scale', 'outputs', 'thdmethod', 'hmaxList', 'quadratura', 'pi', 'zeroseq', 'pvModel', 'pdir', 'qdir', 'ampsrc', 'pqmode', 'pqform', 'vneg', 'startup', 'refaxis', 'qaxis', 'expr', ...Array.from({ length: 15 }, (_, i) => `expr${i + 2}`)]);
+export const STRING_PARAMS = new Set(['inputMode', 'flowState', 'flowExc', 'contact0', 'grounding', 'grounding1', 'grounding2', 'grounding3', 'role', 'flowBus', 'connection', 'faultType', 'control', 'poleControl', 'opening', 'lineModel', 'initialState', 'cSource', 'inNames', 'outNames', 'parNames', 'cWasm', 'cStamp', 'beforeStart', 'timingMode', 'priority', 'carrier', 'signs', 'op', 'fn', 'gn', 'domain', 'feedthrough', 'state', 'args', 'name', 'portKind', 'to', 'round', 'dtype', 'mode', 'ideal', 'criterion', 'method', 'dmethod', 'imethod', 'layout', 'measure', 'over', 'as', 'lines', 'conductors', 'view', 'clock', 'zero', 'extrapolation', 'symbolStyle', 'signal', 'level', 'T2', 'thermal', 'thermalNet', 'show', 'file', 'fileData', 'timeColumn', 'interp', 'save', 'conn1', 'conn3', 'windings', 'connIcon', 'conn2', 'angle', 'invert', 'dist', 'timing', 'poles', 'scaling', 'input', 'unit', 'scale', 'outputs', 'thdmethod', 'hmaxList', 'quadratura', 'pi', 'zeroseq', 'pvModel', 'pdir', 'qdir', 'ampsrc', 'pqmode', 'pqform', 'loadModel', 'conn', 'vneg', 'startup', 'refaxis', 'qaxis', 'expr', ...Array.from({ length: 15 }, (_, i) => `expr${i + 2}`)]);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -74,8 +74,11 @@ export function deriveSubSpec(key, sub) {
   const bySide = { l: [], r: [], t: [], b: [] };
   for (const p of placed) bySide[p.side].push(p);
   for (const s of Object.values(bySide)) s.sort((a, b) => a.order - b.order || a.index - b.index);
-  const W = Math.max(80, 20 * Math.max(bySide.t.length, bySide.b.length) + 20);
-  const H = Math.max(40, 20 * Math.max(bySide.l.length, bySide.r.length) + 20);
+  // the size written in `external` (rounded up to 20 px, so both sides stay on the grid), never smaller than its ports need
+  const symbol = sub?.external?.symbol, drawings = Array.isArray(symbol?.drawings) ? symbol.drawings : [];
+  const size = (v, auto, least) => (Number.isFinite(v) && v > 0 ? Math.max(least, 20 * Math.ceil(Math.min(v, 1000) / 20)) : Math.max(auto, least));
+  const W = size(symbol?.width, 80, Math.max(40, 20 * Math.max(bySide.t.length, bySide.b.length) + 20));
+  const H = size(symbol?.height, 40, 20 * Math.max(bySide.l.length, bySide.r.length) + 20);
   const out = [];
   for (const [side, list] of Object.entries(bySide)) {
     list.forEach((p, i) => {
@@ -94,9 +97,9 @@ export function deriveSubSpec(key, sub) {
     specs[k] = { ...paramControl(p), since: true };
   }
   const params = Object.fromEntries(orderByGroup(Object.keys(specs), specs).map((k) => [k, specs[k]]));
-  const symbol = sub?.external?.symbol;
-  const title = String((typeof symbol?.label === 'string' && symbol.label) || sub?.name || key);
-  return { type: subTypeName(key), key, title, W, H, ports: out, params, issues, sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
+  const label = typeof symbol?.label === 'string' ? symbol.label : '';
+  const title = String(label || (drawings.length ? '' : sub?.name || key));   // a drawn symbol has a title only when the author writes one
+  return { type: subTypeName(key), key, title, W, H, drawings, base: { W, H }, ports: out, params, issues, sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
 }
 
 const SPECS = new Map();

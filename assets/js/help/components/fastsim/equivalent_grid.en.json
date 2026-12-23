@@ -64,16 +64,41 @@
         "example": "0"
       },
       "z0z1": {
-        "text": "|Z0|/|Z1| (≥ 1). With 1, Z0 = Z1 and the neutral goes straight to pin n.",
+        "text": "|Z0|/|Z1| (> 0). With 1 (and the same X/R), Z0 = Z1 and the neutral goes straight to pin n.",
         "example": "1"
       },
       "xr0": {
         "text": "Zero-sequence X/R ratio; negative = same as xr.",
         "example": "-1"
+      },
+      "flowBus": {
+        "text": "Role of this source in the power flow (Operating point of a SEP region): emf = the same Thévenin source of the time simulation; slack = reference bus, with the terminal voltage fixed; pv = active power and terminal voltage magnitude fixed. In ABC and 012 only emf and slack apply. The time simulation always uses the Thévenin source.",
+        "example": "pv"
+      },
+      "Vset": {
+        "text": "Terminal voltage magnitude in the slack and pv roles, in pu of Vn.",
+        "example": "1.02"
+      },
+      "Pg": {
+        "text": "Three-phase active power delivered to the network in the pv role (W).",
+        "example": "50e6"
+      },
+      "Qmin": {
+        "text": "Lowest reactive power delivered in the pv role (var). Empty: no limit. At the limit the bus becomes PQ.",
+        "example": "-20e6"
+      },
+      "Qmax": {
+        "text": "Highest reactive power delivered in the pv role (var). Empty: no limit. At the limit the bus becomes PQ.",
+        "example": "30e6"
+      },
+      "grounding": {
+        "text": "pin: the reference comes out at pin n (Sn in the one-line view), to be connected to ground (default, older drawings); solid: tied to ground inside, with no pin (a grid inserted in a SEP Region starts this way). The calculation is the same as with the pin connected to ground.",
+        "example": "solid"
       }
     },
     "notes": [
-      "Z1 = Vn²/Scc per phase. For Z0 > Z1 a neutral impedance Zn = (Z0 − Z1)/3 goes between the source neutral and pin n (transposed network: Zs = (Z0 + 2·Z1)/3, Zm = (Z0 − Z1)/3). Z0 smaller than Z1 would need mutual inductance and is rejected.",
+      "Z1 = Vn²/Scc per phase. The phase matrix is that of a transposed network: Zs = (Z0 + 2·Z1)/3 and Zm = (Z0 − Z1)/3. Zero sequence needs a return path through pin n (Sn in the single-line profile).",
+      "When R₀ ≥ R₁ and X₀ ≥ X₁ (both conditions, not just |Z0| ≥ |Z1|), Zm is a neutral impedance Zn = (Z0 − Z1)/3 between the source neutral and pin n. If one of them fails (for example, z0z1 = 1 with xr0 below xr gives X₀ < X₁), the phases get mutual inductance and resistance, with the same Zs and Zm; this case needs X₀ > 0 and X₁ > 0.",
       "Equations and risks (R6): docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, sections 7 and 11; numbers from editor/grid-equivalent.js."
     ]
   },

@@ -16,6 +16,7 @@ import { portSpecs, toNetlist, STRING_PARAMS } from '../fastsim/model.js';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue } from '../fastsim/submodel.js';
+import { isVisualBlock } from '../fastsim/visual-blocks.js?v=1.1.183';
 import { DRAWING_NOTE_TYPE, canvasDrawingDescriptor, canvasNoteDescriptor, isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { SEP_REGION_TYPE } from '../editor/regions.js?v=1.1.183';
 import { SEP_REGION_PARAMS, regionParamDefaults } from '../editor/region-component.js?v=1.1.183';
@@ -25,7 +26,7 @@ const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const RESERVED = new Set(['true', 'false', 'inf', 'pi', 'none', 'inherit', 'continuous', 'auto', 'end', 'model', 'for', 'variants', 'case']);
 /** Simulation settings in the order they are written. */
 export const SIM_KEYS = Object.freeze(['tStop', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit',
-  'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant']);
+  'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant', 'steadyStart']);
 const PORT_WORD = { e: 'electrical', m: 'mechanical', th: 'thermal', in: 'input', out: 'output' };
 const PORT_PIN = { e: 'p', m: 'p', th: 'p', in: 'y', out: 'u' };
 export const SIDE_WORD = { l: 'left', r: 'right', t: 'top', b: 'bottom' };
@@ -53,6 +54,7 @@ function identOf(name, used) {
 export function exprText(text) {
   const s = String(text).trim();
   if (!s) return "''";
+  if (/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\s*(?:pu|%)$/i.test(s)) return quote(s);   // a value in pu or % (B5) stays text: `8%` would be read as the number 8
   const r = parseEvlm(`x = ${s}`, { fragment: true });
   const st = r.items?.[0];
   return !r.errors.length && r.items?.length === 1 && st?.type === 'statement' && st.endLine === 1 ? formatExpr(st.value) : quote(s);
@@ -67,7 +69,9 @@ const place = (p) => [`x=${num(p.x)}`, `y=${num(p.y)}`, ...(p.rotation ? [`rot=$
 /** Netlist of a model with readable nets: ground nets are gnd, then port names, labels and named meters; the rest n1, n2... */
 function readableNetlist(model, subs) {
   const reg = createFastSimRegistry(subs);
-  const nl = toNetlist(model, reg);
+  let nl = toNetlist(model, reg, { keepGroups: true });
+  if (nl.ambiguous) nl = toNetlist(model, reg);   // two groups share a scalar net: the group names could not say so, so the conventional pins are written (same circuit)
+  // otherwise the pins of the unifilar profile are written as they are (`S=bus, view=uni`); the other pins on a conductor of that net are `bus.A`
   const wanted = new Map(), grounds = new Set();
   for (const c of nl.components) if (GROUND_TYPES.has(c.type)) for (const n of Object.values(c.ports)) grounds.add(String(n));
   for (const c of nl.components) if (c.type === 'port' && IDENT.test(String(c.params?.name ?? ''))) for (const n of Object.values(c.ports)) if (!wanted.has(n)) wanted.set(n, String(c.params.name));
@@ -81,6 +85,8 @@ function readableNetlist(model, subs) {
     const key = String(net);
     if (names.has(key)) return names.get(key);
     let v;
+    const grp = nl.groupNets?.get(key);
+    if (grp) { v = `${nameOf(grp.net)}.${grp.cond}`; names.set(key, v); return v; }
     // only a ground symbol or the engine's reference names make a net gnd: a port called gnd is a pin like any other
     if (key === '0' || key.toLowerCase() === 'gnd' || grounds.has(key)) v = 'gnd';
     else if (wanted.has(key)) v = identOf(wanted.get(key), used);
@@ -121,6 +127,7 @@ export function instanceLine(c, id, subs, fences) {
       if (d !== undefined && sameValue(isObj(d) ? d.value : d, v)) continue;
       args.push(`${k}=${literalText(v)}`);
     }
+    if (c.disabled) args.push('disabled=true');
     return `${id} = ${key}(${args.join(', ')})`;
   }
   const dflt = defaultsOf(c.type);
@@ -131,12 +138,18 @@ export function instanceLine(c, id, subs, fences) {
     const name = PARAM_ALIAS[c.type]?.[k] && (pins.includes(k) || c.type === 'points') ? PARAM_ALIAS[c.type][k] : k;
     args.push(`${name}=${paramText(c.type, k, v)}`);
   }
+  if (c.disabled) args.push('disabled=true');
   return `${id} = ${c.type}(${args.join(', ')})`;
 }
 /** A drawing or note of the diagram as one .evlm line. */
 /** The value of a junction's or a net label's line of the `wires` section, from the editor (a junction, or a label component). */
 export const junctionValue = (j) => `junction(x=${num(j.position.x)}, y=${num(j.position.y)})`;
 export const labelValue = (c) => `net_label(${quote(c.params?.name ?? '')}, ${place({ x: c.position.x, y: c.position.y, rotation: c.rotation, mirror: c.mirror })})`;
+/** The value of the line of an Agrupar, a Separar or a busbar in the `wires` section: the parameters that are not the default, and the place. */
+export function blockValue(c) {
+  const dflt = defaultsOf(c.type), args = Object.entries(c.params ?? {}).filter(([k, v]) => k in dflt && !sameValue(dflt[k], v)).map(([k, v]) => `${k}=${paramText(c.type, k, v)}`);
+  return `${c.type}(${[...args, place({ x: c.position.x, y: c.position.y, rotation: c.rotation, mirror: c.mirror })].join(', ')})`;
+}
 /** A Região SEP: `id = sep_region(...)`; membros pelo nome que cada componente tem no texto (`nameOf`), parâmetros iguais aos padrão omitidos. */
 function regionLine(c, id, nameOf) {
   const args = [], defaults = regionParamDefaults(c.params?.mode);   // omitido = o padrão do modo da região
@@ -163,14 +176,15 @@ function regionLine(c, id, nameOf) {
   args.push(place({ x: c.position?.x ?? 0, y: c.position?.y ?? 0 }));
   return `${id} = sep_region(${args.join(', ')})`;
 }
-export function drawingLine(c, id, nameOf = (m) => m) {
+/** `symbol`: a drawing of a block's symbol, where no colour or width means the ink and line of the symbol: the ones it has are written even when they are the default. */
+export function drawingLine(c, id, nameOf = (m) => m, { symbol = false } = {}) {
   if (c.type === SEP_REGION_TYPE) return regionLine(c, id, nameOf);
   const note = c.type === DRAWING_NOTE_TYPE, spec = (note ? canvasNoteDescriptor : canvasDrawingDescriptor).params;
   const kind = note ? 'note' : c.params?.kind ?? 'line', args = [];
   for (const [k, s] of Object.entries(spec)) {
     if (k === 'kind' || !(k in (c.params ?? {}))) continue;
     const v = c.params[k];
-    if (v === s.default) continue;
+    if (v === s.default && !(symbol && !note && (k === 'color' || k === 'strokeWidth'))) continue;
     if (k === 'points' && !note) {
       let pts = null; try { pts = JSON.parse(v); } catch { pts = null; }
       if (Array.isArray(pts) && pts.length && pts.every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))) { args.push(`points=[${pts.map((p) => `${num(p.x)} ${num(p.y)}`).join('; ')}]`); continue; }
@@ -230,6 +244,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
       if (isObj(p) && Array.isArray(p.choices) && p.choices.length) extra.push(`choices=[${p.choices.map(quote).join(', ')}]`);
       if (isObj(p) && typeof p.group === 'string' && p.group) extra.push(`group=${quote(p.group)}`);
       if (isObj(p) && typeof p.when === 'string' && p.when) extra.push(`when=${p.when}`);
+      if (isObj(p) && p.open === true) extra.push('open=true');
       L.push(`${I(2)}${k} = param(${[literalText(v), ...extra].join(', ')})`);
     }
     L.push(`${I(1)}end`);
@@ -240,7 +255,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
   if (prs.length) {
     const netRef = (n) => (/^[A-Za-z_]\w*\.[A-Za-z_]\w*$/.test(String(n)) ? String(n) : identOf(n));
     L.push(`${I(1)}probes`);
-    for (const p of prs) L.push(`${I(2)}${identOf(p.name)} = probe(net=${netRef(p.net)}${Array.isArray(p.vars) && p.vars.length ? `, vars=[${p.vars.map(quote).join(', ')}]` : ''})`);
+    for (const p of prs) L.push(`${I(2)}${identOf(p.name)} = probe(net=${netRef(p.at ?? p.net)}${Array.isArray(p.vars) && p.vars.length ? `, vars=[${p.vars.map(quote).join(', ')}]` : ''})`);
     L.push(`${I(1)}end`);
   }
   const fences = [];
@@ -279,6 +294,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
       return `[${num(e.point.x)} ${num(e.point.y)}]`;
     };
     for (const l of wiring?.labels ?? []) W.push(`${identOf(l.id, drawn)} = net_label(${quote(l.name ?? '')}, ${place(l)})`);
+    for (const b of wiring?.blocks ?? []) { const n = identOf(b.id, drawn); ids.set(b.id, n); W.push(`${n} = ${blockValue({ ...b, position: b })}`); }
     for (const j of wiring?.junctions ?? []) W.push(`${identOf(j.id, drawn)} = junction(x=${num(j.x)}, y=${num(j.y)})`);
     for (const w of wiring?.wires ?? []) W.push(`${identOf(w.id, drawn)} = wire(${end(w.from)}, ${end(w.to)}${w.via?.length ? `, via=[${w.via.map((p) => `${num(p.x)} ${num(p.y)}`).join('; ')}]` : ''})`);
     if (W.length) { L.push(`${I(1)}wires`); L.push(...W.map((x) => I(2) + x)); L.push(`${I(1)}end`); }
@@ -293,6 +309,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
       return `[${num(e.point.x)} ${num(e.point.y)}]`;
     };
     for (const c of d.components ?? []) if (LABEL_TYPES.includes(c.type)) W.push(`${identOf(c.id, drawn)} = ${labelValue(c)}`);
+    for (const c of d.components ?? []) if (isVisualBlock(c)) { const n = identOf(c.id, drawn); ids.set(c.id, n); W.push(`${n} = ${blockValue(c)}`); }
     for (const j of d.junctions ?? []) W.push(`${identOf(j.id, drawn)} = ${junctionValue(j)}`);
     for (const w of d.wires ?? []) W.push(`${identOf(w.id, drawn)} = wire(${end(w.from)}, ${end(w.to)}${w.vertices?.length ? `, via=[${w.vertices.map((p) => `${num(p.x)} ${num(p.y)}`).join('; ')}]` : ''})`);
     if (W.length) { L.push(`${I(1)}wires`); L.push(...W.map((x) => I(2) + x)); L.push(`${I(1)}end`); }
@@ -300,11 +317,14 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
     const D = (d.components ?? []).filter((c) => isDrawingType(c.type)).map((c) => drawingLine(c, identOf(c.id, drawn), textName));
     if (D.length) { L.push(`${I(1)}drawings`); L.push(...D.map((x) => I(2) + x)); L.push(`${I(1)}end`); }
   }
-  const ext = model.external;
-  if (isObj(ext) && ((ext.ports ?? []).length || ext.symbol?.label)) {
+  const ext = model.external ?? {}, sepLine = model.sep && (model.sep.analyses?.length || model.sep.representations?.length) ? `sep = sep_profile(analyses=${quote((model.sep.analyses ?? []).join(' '))}, representations=${quote((model.sep.representations ?? []).join(' '))})` : '';
+  if (isObj(ext) && (sepLine || (ext.ports ?? []).length || ['label', 'width', 'height', 'drawings'].some((k) => ext.symbol?.[k]))) {
     L.push(`${I(1)}external`);
-    if (ext.symbol?.label) L.push(`${I(2)}symbol = box(label=${quote(ext.symbol.label)})`);
+    const box = [...['width', 'height'].filter((k) => ext.symbol?.[k]).map((k) => `${k}=${num(ext.symbol[k])}`), ...(ext.symbol?.label ? [`label=${quote(ext.symbol.label)}`] : [])];
+    if (box.length) L.push(`${I(2)}symbol = box(${box.join(', ')})`);
     for (const p of ext.ports ?? []) if (SIDE_WORD[p.side]) L.push(`${I(2)}${identOf(p.id)} = pin(side=${SIDE_WORD[p.side]}${Number.isInteger(p.order) ? `, order=${p.order + 1}` : ''})`);
+    for (const c of ext.symbol?.drawings ?? []) L.push(I(2) + drawingLine(c, identOf(c.id), undefined, { symbol: true }));
+    if (sepLine) L.push(I(2) + sepLine);
     L.push(`${I(1)}end`);
   }
   for (const w of ['init', 'functions', 'post']) { const t = String(model.scripts?.[w] ?? ''); if (t.trim()) fences.push({ lang: 'evls', target: w, text: t }); }

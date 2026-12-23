@@ -31,9 +31,9 @@
     {
       "id": "g",
       "kind": "sinal (entrada)",
-      "var": "real escalar (largura 1), lido como lógico: comando = 1 se > 0,5",
+      "var": "real escalar (largura 1), ou vetor com um elemento por polo, lido como lógico: comando = 1 se > 0,5",
       "unit": "adimensional",
-      "text": "Comando único de todos os contatos. Só existe com «Comando» = «pino»; com «nome» não há pino e o comando é o sinal cujo nome está em «Sinal». Um sinal vetorial é recusado.",
+      "text": "Comando de todos os contatos; com «Comando dos polos» = vetor, um elemento por polo. Só existe com «Comando» = «pino»; com «nome» não há pino e o comando é o sinal cujo nome está em «Sinal». Com o comando comum, um sinal vetorial é recusado; com o vetor, o tamanho tem de ser o número de polos.",
       "example": "g=cmd (de um step, pulse, compare ou bloco lógico)"
     }
   ],
@@ -41,14 +41,14 @@
     "no": {
       "type": "switch",
       "label": "Normalmente aberta (NA)",
-      "summary": "Fecha com o comando em 1 e abre com o comando em 0. De 1 a 4 polos com o mesmo comando.",
+      "summary": "Fecha com o comando em 1 e abre com o comando em 0. De 1 a 4 polos com um comando comum ou um por polo.",
       "ports": [
         {
           "id": "p2, n2, p3, n3, p4, n4",
           "kind": "elétrica",
           "var": "nó elétrico (potencial)",
           "unit": "V",
-          "text": "Polos 2 a 4 (aparecem com «Polos» = 2, 3 ou 4): cada par $p_k$/$n_k$ é outro contato, comandado pelo mesmo g. Um polo sem uso pode ficar solto.",
+          "text": "Polos 2 a 4 (aparecem com «Polos» = 2, 3 ou 4): cada par $p_k$/$n_k$ é outro contato, comandado pelo mesmo g ou pelo seu elemento do vetor. Um polo sem uso pode ficar solto.",
           "example": "p2=b1, n2=b2"
         }
       ],
@@ -71,14 +71,14 @@
     "nc": {
       "type": "switch_nc",
       "label": "Normalmente fechada (NF)",
-      "summary": "Fechada com o comando em 0 e aberta com o comando em 1. De 1 a 4 polos com o mesmo comando.",
+      "summary": "Fechada com o comando em 0 e aberta com o comando em 1. De 1 a 4 polos com um comando comum ou um por polo.",
       "ports": [
         {
           "id": "p2, n2, p3, n3, p4, n4",
           "kind": "elétrica",
           "var": "nó elétrico (potencial)",
           "unit": "V",
-          "text": "Polos 2 a 4 (aparecem com «Polos» = 2, 3 ou 4), todos normalmente fechados e comandados pelo mesmo g.",
+          "text": "Polos 2 a 4 (aparecem com «Polos» = 2, 3 ou 4), todos normalmente fechados e comandados pelo mesmo g ou cada um pelo seu elemento do vetor.",
           "example": "p2=b1, n2=b2"
         }
       ],
@@ -158,13 +158,37 @@
         "text": "Atraso para abrir um contato, em segundos (0 = sem atraso), também contado em passos.",
         "example": "0"
       },
-      "poles": "Número de polos da NA e da NF: monopolar, bipolar, tripolar ou tetrapolar (três fases e neutro). Os polos extras aparecem como p2/n2, p3/n3, p4/n4, todos com o mesmo comando.",
-      "symbolStyle": "«Comando»: «pino» (padrão, o sinal entra pelo pino g em cima) ou «nome» (sem pino; o comando é o sinal escrito em «Sinal», desenhado ao lado do símbolo).",
+      "poles": "Número de polos da NA e da NF: monopolar, bipolar, tripolar ou tetrapolar (três fases e neutro). Os polos extras aparecem como p2/n2, p3/n3, p4/n4, com o mesmo comando ou, com «Comando dos polos» = vetor, um comando por polo.",
+      "symbolStyle": "«Comando»: «pino» (padrão, o sinal entra pelo pino g em cima) ou «nome» (sem pino; o comando é o sinal escrito em «Sinal», desenhado ao lado do símbolo). Nas chaves NA e NF há também «próprio» (timed): sem pino e sem sinal, os contatos começam em «Estado inicial» e mudam nos instantes dados; é como a chave nasce numa Região SEP.",
       "signal": {
         "text": "Nome do sinal de comando com «Comando» = «nome»: o nome de um rótulo de rede ou de um medidor nomeado (letra, depois letras, dígitos ou _). Medidas como I(X) ou V(X) não são aceitas aqui.",
         "example": "cmd"
       },
-      "analysisSwitch": "«Registrar o comando da chave»: grava o comando efetivamente aplicado (0/1) nos instantes em que muda, como `analysis_<id>_switch`, com os instantes em `analysis_<id>_switch_t`. Exige «Eventos de fontes, PWM e relógios» ligado; senão a compilação para com erro."
+      "analysisSwitch": "«Registrar o comando da chave»: grava o comando efetivamente aplicado (0/1) nos instantes em que muda, como `analysis_<id>_switch`, com os instantes em `analysis_<id>_switch_t`. Exige «Eventos de fontes, PWM e relógios» ligado; senão a compilação para com erro.",
+      "poleControl": {
+        "text": "«Comando dos polos» (NA e NF com dois ou mais polos): common = o mesmo comando para todos; vector = g é um vetor com um elemento por polo, na ordem p, p2, p3, p4. Serve para abrir ou religar fases separadamente, como numa abertura monopolar.",
+        "example": "vector"
+      },
+      "opening": {
+        "text": "«Abertura» (NA e NF): immediate = o contato abre no instante do comando; zero = cada polo continua conduzindo até o primeiro zero da sua própria corrente, como um disjuntor. Exige 0 < Ron < Roff.",
+        "example": "zero"
+      },
+      "flowState": {
+        "text": "«Estado no fluxo de potência» (NA e NF): auto = o estado que um comando constante impõe; closed ou open = o escolhido, sem ler o comando. Um comando que varia no tempo exige a escolha. Vale no fluxo de potência e no curto-circuito da Região SEP; a simulação temporal não o usa.",
+        "example": "closed"
+      },
+      "contact0": {
+        "text": "Com «Comando» = «próprio»: estado dos contatos no início, closed (fechada) ou open (aberta). É também o estado no fluxo de potência, em automático.",
+        "example": "closed"
+      },
+      "tFlip": {
+        "text": "Com «Comando» = «próprio»: instante (s) em que os contatos mudam de estado. Negativo: nunca.",
+        "example": "0.1"
+      },
+      "tBack": {
+        "text": "Com «Comando» = «próprio»: instante (s), maior que o da manobra, em que os contatos voltam ao estado inicial, como num religamento. Negativo: nunca.",
+        "example": "-1"
+      }
     },
     "equations": [
       {
@@ -181,9 +205,13 @@
       }
     ],
     "notes": [
-      "Sem perdas, arco nem tempo de rebote: o contato só troca de resistência.",
+      "Sem perdas nem tempo de rebote: o contato só troca de resistência. O único efeito de arco é a espera pelo zero de corrente, com «Abertura» = zero.",
       "Com ou sem atraso (tdOn, tdOff), o comando liga a chave quando $g > 0{,}5$: o atraso nunca muda quais comandos ligam a chave.",
-      "Mesmo com eventos ligados, os atrasos tdOn/tdOff continuam contados em passos inteiros de dt."
+      "Mesmo com eventos ligados, os atrasos tdOn/tdOff continuam contados em passos inteiros de dt.",
+      "Abertura no zero: cortar no mesmo instante a corrente de uma indutância cria uma sobretensão artificial; esperando o zero, as três fases abrem em instantes diferentes (60° elétricos entre si numa carga equilibrada aterrada). Uma corrente contínua, que não passa por zero, não é interrompida. Se o comando de fechar volta antes do zero, a corrente segue sem mudança de resistência.",
+      "O zero é visto no passo da simulação: sem eventos, uma carga indutiva isolada pode mostrar um pico de tensão de uma amostra. Ative os eventos de fontes, PWM e relógios para localizar o zero dentro do passo. Um comando a menos de dois passos do zero pode esperar o zero seguinte. tdOff conta até o início da abertura.",
+      "Para uma falta série (fase aberta), use a chave NF em série com a linha e o comando vetorial.",
+      "Perfil unifilar (três ou quatro polos): as portas agrupadas P (p, p2, p3) e Q (n, n2, n3), com A, B e C nessa ordem; com quatro polos, o neutro fica nos pinos Pn e Qn."
     ]
   },
   "seeAlso": [

@@ -45,8 +45,7 @@ test('compilação: fonte vsine3 e R, L por fase; Z0 = Z1 liga o neutro direto, 
   assert.equal(ln.ports.n, '0');
   assert.equal(gridBank(comp({xr: 0})).filter((c) => c.type === 'inductor').length, 0, 'rede resistiva: sem indutor');
 });
-test('erros: Z0 menor que Z1 (pede mútua), entradas inválidas e texto', () => {
-  assert.throws(() => gridBank(comp({z0z1: 0.5})), /Z0 menor que Z1/);
+test('erros: entradas inválidas e texto (Z0 menor que Z1 agora usa mútuas: sep-line.test.mjs)', () => {
   assert.throws(() => gridBank(comp({Scc: 0})), /Scc deve ser/);
   assert.throws(() => gridBank(comp({Vn: 'x'})), /Vn deve ser um número/);
 });

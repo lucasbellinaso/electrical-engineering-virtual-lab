@@ -148,6 +148,10 @@
       "Rc": {
         "text": "Resistencia de pérdidas en el hierro por fase, en paralelo con la rama de magnetización (tensión del entrehierro). 0 = sin pérdidas en el hierro. Con Rc > 0 el simulador también registra `<id>.Pfe`. Es constante: no depende de la frecuencia ni del flujo.",
         "example": "600"
+      },
+      "flowPm": {
+        "text": "«Potencia en el eje en el flujo»: potencia mecánica entregada a la carga del eje, en W, descontada la fricción B; negativa = generador. Vale en el flujo de potencia y en el cortocircuito de la Región SEP, que no leen el circuito mecánico; la simulación temporal no la usa.",
+        "example": "3000"
       }
     },
     "notes": [

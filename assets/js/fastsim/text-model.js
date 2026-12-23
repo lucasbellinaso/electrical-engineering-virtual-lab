@@ -16,7 +16,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js?v=1.1.183';
 import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel, meterSignalName, METER_SIGNAL_PORT } from './model.js';
 import { buildDiagram } from './netlist-diagram.js';
-import { createFastSimRegistry, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
+import { createFastSimRegistry, reconcileDiagram, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
 import { POWER_METER_PORT_PARAMS, POWER_SPLIT_PORT_PARAMS, HARMONIC_METER_PORT_PARAMS, RMS_MEAN_PORT_PARAMS, PLL_PORT_PARAMS } from './measure-pins.js';
 
 const DESC = FASTSIM_MODEL_TYPES;   // the engine's voltage sensor (canonical voltmeter), not the editor voltmeter
@@ -36,9 +36,9 @@ const SIDES = { left: 'l', right: 'r', top: 't', bottom: 'b' };
 const SIDE_WORD = Object.fromEntries(Object.entries(SIDES).map(([w, s]) => [s, w]));
 /** Simulation settings that no longer exist (the period analyses are asked on each meter): files that still carry them open, and the text leaves them out. */
 const RETIRED_SIM_KEYS = ['analysisPeriod'];
-const SIM_KEYS = ['tStop', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant'];
+const SIM_KEYS = ['tStop', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant', 'steadyStart'];
 const SIM_STR = new Set(['integration', 'diodeLocalization', 'physicalCoupling']);
-const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation', 'autoEventQuant']);
+const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation', 'autoEventQuant', 'steadyStart']);
 /** Extra (structural or engine-only) parameters of types whose descriptors do not list them. */
 const EXTRA_PARAMS = { quantizer: ['dtype'] };
 const STRUCTURAL = ['signs', 'n', 'nin', 'nout'];
@@ -633,6 +633,12 @@ class TextParser {
       const t = this.readTextValue();
       if (t === null) return bad();
       M.external.symbol.label = t;
+    } else if (w === 'sep') {   // perfil SEP declarado: `sep analyses <análise>...` / `sep representations <representação>...` (conferido pelo editor; ver editor/sep-profile.js)
+      const kind = this.readWord(); if (kind !== 'analyses' && kind !== 'representations') return bad();
+      const list = [];
+      for (;;) { this.skipInline(); const m = /^[A-Za-z0-9_-]+/.exec(this.s.slice(this.i, this.i + 40)); if (!m) break; this.i += m[0].length; list.push(m[0]); }   // palavras com hífen (power-flow)
+      if (!list.length) return bad();
+      M.external.sep = { ...(M.external.sep ?? {}), [kind]: list };
     } else return bad();
     this.endOfLine('the entry');
   }
@@ -871,6 +877,7 @@ function assemble(P, M, lib, isRoot) {
   }
   if (M.instances || comps.length) out.netlist = { components: comps };
   out.external = M.external ?? { ports: [], symbol: {} };
+  if (out.external.sep) { out.sep = out.external.sep; out.external = { ports: out.external.ports, symbol: out.external.symbol }; }   // perfil SEP declarado: em `sub.sep`
   out.submodels = {};
   const layout = {};
   for (const [id, L] of Object.entries(M.layout)) {
@@ -1117,10 +1124,13 @@ function printOne(m, reg, subs, { key, isRoot, wires = false }) {
     L.push(I(base, 'end'));
   }
   const ext = m.external;
-  if (isObj(ext) && ((ext.ports ?? []).length || ext.symbol?.label)) {
+  const sepOf = (e) => (isObj(e?.sep) ? e.sep : null) ?? (isObj(m.sep) ? m.sep : null);   // o perfil SEP declarado fica em `sub.sep` (e, lido do texto, em `external.sep`)
+  const sep = sepOf(ext);
+  if (isObj(ext) && ((ext.ports ?? []).length || ext.symbol?.label || sep)) {
     L.push(I(base, 'external'));
     for (const p of ext.ports ?? []) if (SIDE_WORD[p.side]) L.push(I(base + 1, `port ${p.id} ${SIDE_WORD[p.side]}${Number.isInteger(p.order) ? ` ${p.order}` : ''}`));
     if (ext.symbol?.label) L.push(I(base + 1, `symbol label ${quote(oneLine(ext.symbol.label))}`));
+    for (const kind of ['analyses', 'representations']) if (Array.isArray(sep?.[kind]) && sep[kind].length) L.push(I(base + 1, `sep ${kind} ${sep[kind].filter((x) => /^[A-Za-z0-9_-]+$/.test(x)).join(' ')}`));
     L.push(I(base, 'end'));
   }
   if (!isRoot) L.push(I(base - 1, 'end'));
@@ -1204,6 +1214,7 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
         if (String(dc.params[k]) !== want) { dc.params[k] = want; changed++; }
       }
     }
+    if (pc && (dc.disabled === true) !== (pc.disabled === true)) { if (pc.disabled) dc.disabled = true; else delete dc.disabled; changed++; }
     const L = parsedModel.layout?.[dc.id];
     if (L) {
       if (dc.position.x !== L.x || dc.position.y !== L.y) { dc.position = { x: L.x, y: L.y }; changed++; }
@@ -1239,6 +1250,8 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
   const layout = { placed: 0, netsRouted: 0, labelsAdded: 0 };
   const subsNew = fresh.submodels ?? {};
   let regNew;
+  const frame = (sub) => JSON.stringify([sub?.external?.ports ?? [], sub?.external?.symbol?.width, sub?.external?.symbol?.height]);
+  const symbolsMoved = Object.keys(subsNew).some((k) => k in subsOld && frame(subsNew[k]) !== frame(subsOld[k]));
   const keepDrawings = (diagram, src, dst) => {
     const source = src.drawings ?? dst?.diagram?.components?.filter(isDrawing) ?? [];
     const components = diagram.components.filter((c) => !isDrawing(c));
@@ -1277,10 +1290,16 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
     }
     if (dst && isObj(dst.diagram)) {
       let same = false;
-      try { same = !src.wiring && sameTopology(toNetlist({ ...dst, netlist: undefined }, regOld), src.netlist ?? { components: [] }); } catch (e) { warnings.push(`${where}: ${e.message}`); }
+      const written = src.netlist ?? { components: [] }, uni = (written.components ?? []).some((c) => c.params?.view === 'uni');
+      // the pins of the unifilar profile are compared as the conventional ones, and a component whose profile changed has other pins to draw
+      const view = new Map((written.components ?? []).map((c) => [c.id, c.params?.view === 'uni']));
+      const sameViews = dst.diagram.components.every((c) => !view.has(c.id) || view.get(c.id) === (c.params?.view === 'uni'));
+      try { same = !src.wiring && sameViews && sameTopology(toNetlist({ ...dst, netlist: undefined }, regOld), uni ? toNetlist({ netlist: written }, regOld) : written); } catch (e) { warnings.push(`${where}: ${e.message}`); }
       if (same) {
-        const next = { ...src }, d = clone(dst.diagram);
+        const next = { ...src };
+        let d = clone(dst.diagram);
         changes += patchDiagram(d, src, regOld, subsOld);
+        if (symbolsMoved) d = reconcileDiagram(d, regNew ??= createFastSimRegistry(subsNew));   // the wires follow the pins of a block whose symbol changed
         next.diagram = keepDrawings(d, src, dst); delete next.netlist; delete next.layout; delete next.wiring; delete next.drawings;
         return next;
       }

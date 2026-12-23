@@ -17,6 +17,8 @@ export function runSepTool(input){
   if(!Array.isArray(region.buses)||!Array.isArray(region.branches))throw new TypeError('Expected buses and branches');
   bounded(region.buses.length,rms?30:three?40:100,'bus count');
   if(region.branches.length>(rms?60:200))throw new RangeError('Too many SEP branches');
+  const loads=region.buses.reduce((n,b)=>n+(((b?.flow??b)?.loads)?.length??0),0);
+  if(loads>120)throw new RangeError('Too many SEP loads (maximum 120)');
   if(region.mode==='flow')flowOptions(options);
   else if(rms){
     fields(options,['machines','tStop','maxStep','relTol','absTol','maxSteps','events','loadFlowOptions']);

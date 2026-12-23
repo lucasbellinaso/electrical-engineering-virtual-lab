@@ -10,7 +10,7 @@ let page;
 try {
   page = await launchPage();
   await page.size(1440, 940);
-  await page.navigate('/experiments/lecture-l2/');
+  await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
   await page.wait(() => page.ev("document.querySelectorAll('#slide-list li').length === 3"), 'Aula de referência carregada');
   const click = selector => page.ev(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const set = (selector, value, type = 'input') => page.ev(`(() => {
@@ -42,14 +42,15 @@ try {
   assert.equal(await page.ev("document.querySelector('[data-cell-selected]').textContent"), 'Configuração revisada no L2');
   await click('[data-slide="atualizacao-perdida"]');
   await click('[data-object="conferir-arquivo"]');
-  await set('[data-field="text-2"]', ' Leia o arquivo e explique o limite perdido.');
+  assert.match(await field('[data-field="text-1"]'), /^\*\*4 — No cliente:\*\* /);
+  await set('[data-field="text-1"]', '**4 — No cliente:** Leia o arquivo e explique o limite perdido.');
   assert.match(await page.ev("document.querySelector('[data-object=conferir-arquivo]').textContent"), /limite perdido/);
   const y = Number(await field('[data-field="y"]'));
-  await drag('[data-object="conferir-arquivo"] [data-move]', 20, 26);
+  await drag('[data-object="conferir-arquivo"]', 20, 26);
   const moved = Number(await field('[data-field="y"]'));
   assert.ok(moved > y);
   const width = Number(await field('[data-field="width"]'));
-  await drag('[data-object="conferir-arquivo"] [data-resize]', -90, 16);
+  await drag('.selection [data-resize="se"]', -90, 16);
   const resized = Number(await field('[data-field="width"]'));
   assert.ok(resized < width);
   await click('#undo');
@@ -79,8 +80,8 @@ try {
   console.log('OK: célula, texto, movimento, tamanho e histórico persistiram no HTML reaberto.');
 
   await click('#new-lesson');
-  await click('#add-slide');
-  await click('#add-slide');
+  await click('#add-blank');
+  await click('#add-blank');
   assert.equal(await page.ev("document.querySelectorAll('#slide-list li').length"), 3);
   await click('#organize');
   assert.equal(await page.ev("document.querySelector('#slide-grid').open && document.querySelectorAll('#grid-list li').length === 3"), true);

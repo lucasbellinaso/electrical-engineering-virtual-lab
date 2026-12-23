@@ -292,6 +292,8 @@ export function validateTypeDescriptor(type, domainId, d) {
     if (sp !== undefined && (!isObj(sp) || typeof sp.type !== 'string' || !Array.isArray(sp.counts) || sp.counts.some((n) => !Number.isInteger(n) || n < 2) || typeof sp.make !== 'function')) fail('invalid-descriptor', `${where}: variants.split inválido.`);
     variants = Object.freeze({param: v.param, options: Object.freeze(v.options.map((o) => Object.freeze({value: o.value, type: o.type, ...(o.labelKey ? {labelKey: o.labelKey} : {})}))), ...(v.byId === true ? {byId: true} : {}), ...(typeof v.role === 'function' ? {role: v.role} : {}), ...(sp ? {split: Object.freeze({type: sp.type, counts: Object.freeze([...sp.counts]), make: sp.make})} : {})});
   }
+  if (d.tie !== undefined && typeof d.tie !== 'boolean') fail('invalid-descriptor', `${where}: tie deve ser booleano.`);
+  if (d.tie && (!ports.length || ports.some((p) => p.kind !== ports[0].kind || p.domain !== ports[0].domain))) fail('invalid-descriptor', `${where}: tie exige pinos do mesmo tipo e domínio.`);
   const pivot = Object.freeze(checkPoint(d.pivot ?? {x: 0, y: 0}, `${where}.pivot`));
   let netLabel;
   if (d.netLabel !== undefined) {
@@ -313,11 +315,15 @@ export function validateTypeDescriptor(type, domainId, d) {
     // across: the component reads the voltage across its pins (a voltmeter) and carries no current between them, so a wire it is dropped on is
     // kept between its pins (joinPortsToWires); other components take the place of the piece of wire between two of their pins
     ...(d.across === true ? {across: true} : {}),
+    // tie: all the pins are one and the same node (a busbar): computeNets joins them and the component has no equation of its own
+    ...(d.tie === true ? {tie: true} : {}),
     ports, ...(portsFor ? {dynamicPorts: true, portsFor} : {}), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(variants ? {variants} : {}), ...(Array.isArray(d.levels) ? {levels: d.levels} : {}), ...(d.annotation === true ? {annotation: true} : {}), ...(d.fixedLabel === true ? {fixedLabel: true} : {}), ...(Array.isArray(d.modeGroups) ? {modeGroups: d.modeGroups} : {}),
     // linked parameters: derive(paramsAfterChange, changedName) -> {set:{name:value}} | {error:message} | {} (pure; applied by setParam)
     // computed read-only text under a field: fieldHint(paramName, rawText, params) -> string | null (pure; drawn by the inspector, redrawn as the field changes)
     ...(typeof d.fieldHint === 'function' ? {fieldHint: d.fieldHint} : {}),
     ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),
+    // guardParam(state, component, name, value) -> message | null: a rule over the whole document that a value must obey when it is typed (setParam refuses with the message)
+    ...(typeof d.guardParam === 'function' ? {guardParam: d.guardParam} : {}),
     // finalize(paramsBefore, changes) -> {name: value}: hidden parameters that must change together with the edited ones (applied in the same history entry)
     ...(typeof d.finalize === 'function' ? {finalize: d.finalize} : {}),
     ...(typeof d.portCarry === 'function' ? {portCarry: d.portCarry} : {}),
@@ -471,6 +477,16 @@ function bundleMismatchReason(a, b) {
   return `Feixes diferentes (${a} ≠ ${b}): o tipo de porta e o número de condutores devem ser iguais.`;
 }
 
+/**
+ * A component can be disabled (component field `disabled: true`): it stays in the drawing, with its wires and parameters, and is out of the circuit that
+ * is simulated, as if it had been removed. What is not a part of the circuit itself has nothing to disable: drawings, texts, net labels, ground symbols,
+ * bars that only join pins, bundles and the ports of a submodel.
+ */
+const NOT_DISABLED = new Set(['ground', 'mech_ground', 'thermal_ground', 'port']);
+export const canDisable = (d, c = null) => !!d && !d.drawing && !d.annotation && !d.region && !d.netLabel && !d.tie && d.status !== 'visual-only' && !NOT_DISABLED.has(d.type) && !(c && (d.type === 'mux' || d.type === 'demux') && c.params?.as === 'bundle');
+/** Ports of a net that count for its rule: a disabled component drives nothing, so another source can take its place while it is out. */
+const disabledIds = (state) => new Set(state.components.filter((c) => c.disabled === true).map((c) => c.id));
+const livePorts = (nets, n, off) => (off.size ? n.ports.filter((p) => !off.has(p.componentId)) : n.ports).map((p) => nets._portDescriptors.get(p.componentId).get(p.portId));
 /** Net-level rule applied to all ports of a (merged) net. */
 export function checkNetPorts(all) {
   const ports = all.filter((p) => p.kind !== 'any');
@@ -680,6 +696,8 @@ export function computeNets(state, registry) {
     const lk = `L:${d.domainId}:${labelKey(d, name)}`;
     union(lk, `p:${c.id}.${d.ports[0].id}`);
   }
+  // tie components (descriptor.tie, a busbar): every pin is the same node, so its wires are one net
+  for (const {c, ports} of comps) if (registry.getType(c.type).tie) for (const p of ports.slice(1)) union(`p:${c.id}.${ports[0].id}`, `p:${c.id}.${p.id}`);
   // coincidence (see coincidences()): applied last and only when it cannot mix electrical and signal ports in one net
   const co = coincidences(state, registry, comps), touched = new Set();
   {
@@ -747,6 +765,7 @@ export function validateState(state, registry) {
     if (!ROTATIONS.includes(c.rotation)) fail('invalid-rotation', `${c.id}: rotação inválida.`);
     if (typeof c.mirror !== 'boolean') fail('invalid-component', `${c.id}: mirror deve ser booleano.`);
     if (own(c, 'tilt') && (typeof c.tilt !== 'boolean' || (c.tilt && !TILTABLE.has(d.type)))) fail('invalid-component', `${c.id}: tilt (45°) só vale para ${[...TILTABLE].join(', ')}.`);
+    if (own(c, 'disabled') && (typeof c.disabled !== 'boolean' || (c.disabled && !canDisable(d, c)))) fail('invalid-component', `${c.id}: disabled só vale para componentes do circuito.`);
     if (!isObj(c.params)) fail('invalid-param', `${c.id}: params deve ser objeto.`);
     if (own(c, 'display')) checkDisplay(c.display, c.id);
     const full = resolveParams(d, c.params);
@@ -778,9 +797,9 @@ export function validateState(state, registry) {
       pairs.add(pk);
     }
   }
-  const nets = computeNets(state, registry);
+  const nets = computeNets(state, registry), off = disabledIds(state);
   for (const n of nets) {
-    const r = checkNetPorts(n.ports.map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)));
+    const r = checkNetPorts(livePorts(nets, n, off));
     if (!r.ok) fail(r.code, `Rede ${n.id}${n.labels.length ? ` (rótulo ${[...new Set(n.labels.map((l) => `"${l.name}"`))].join(', ')})` : ''}: ${r.reason}`, {net: n.id});
   }
   return state;
@@ -837,7 +856,7 @@ export function checkConnection(state0, registry, a, b) {
     const cand = {...state, wires: [...state.wires, {id: '__candidate', from, to, vertices: []}]};
     const nets = computeNets(cand, registry);
     const n = nets.find((x) => x.wires.includes('__candidate'));
-    const r = checkNetPorts(n.ports.map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)));
+    const r = checkNetPorts(livePorts(nets, n, disabledIds(state)));
     return r.ok ? {ok: true} : r;
   } catch (e) {
     if (e instanceof EditorError) return {ok: false, code: e.code, reason: e.message};

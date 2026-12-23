@@ -273,9 +273,8 @@ test('diagnósticos: view uni fora de região e membro legado (selo), sem corrig
 });
 
 import {viewForRegion} from '../assets/js/editor/view/region-interaction.js';
-test('perfil de destino da região: single -> uni; abc, 012, positive ou fora de região -> conv', () => {
-  assert.equal(viewForRegion({representation: 'single'}), 'uni');
-  for (const r of ['abc', '012', 'positive']) assert.equal(viewForRegion({representation: r}), 'conv');
+test('perfil de destino da região: o Desenho (unifilar por padrão, qualquer representação); fora de região -> conv', () => {
+  for (const r of ['single', 'abc', '012', 'positive']) { assert.equal(viewForRegion({representation: r}), 'uni', `${r}: padrão`); assert.equal(viewForRegion({representation: r, drawing: 'uni'}), 'uni'); assert.equal(viewForRegion({representation: r, drawing: 'conv'}), 'conv'); }
   assert.equal(viewForRegion(null), 'conv');
 });
 test('transferência com extra: a associação roda na mesma transação (um desfazer)', () => {

@@ -211,6 +211,14 @@
       "rpar": {
         "text": "Nível 2: resistência de perdas no núcleo de cada perna, em paralelo com lm; 0 desativa. Não é a resistência do fio (padrão 100 MΩ). Positiva abaixo de 1 kΩ gera aviso.",
         "example": "1e5"
+      },
+      "grounding1": {
+        "text": "Neutro de cada lado em Y: `grounding1`/`grounding2`/`grounding3` = pino (neutro acessível, padrão), aterrado (Yg, ligado à terra, sem pino) ou não aterrado (Y isolado, sem pino).",
+        "example": "grounding1=solid"
+      },
+      "inputMode": {
+        "text": "Entrada do modelo: `inputMode` = elétricos (padrão: relação, R, L, lm, rpar digitados) ou placa (SEP, dois enrolamentos): `Snom`, `Vn1`, `Vn2` (tensões de linha), `zpct`, `xr`, `i0pct`, `p0pct` e `fn` geram n, R, L, lm e rpar ao editar, e ficam gravados nos campos elétricos.",
+        "example": "inputMode=plate, Snom=10e6, Vn1=69000, Vn2=13800, zpct=8"
       }
     },
     "notes": [

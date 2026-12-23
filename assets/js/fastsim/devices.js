@@ -221,19 +221,19 @@ export function createDcMachine(params) {
  *   ψ = L0 i + ΔL e^{j2θe} conj(i) + λ e^{jθe},   L0 = (Ld + Lq)/2,  ΔL = (Ld − Lq)/2.
  * "Tensão atrás da indutância média": a rede usa L0 por fase (constante, como nos polos lisos) e o termo de saliência entra como fonte de tensão
  *   e_sal = dψ_sal/dt = ΔL e^{j2θe} [ j 2ωe conj(i) + conj(di/dt) ]
- * calculada com a corrente do fim do passo anterior (atraso de um passo, como a fem do motor de indução) e di/dt ≈ (i_k − i_{k−1})/h (diferença para trás).
- * Estabilidade do acoplamento explícito (documentada em docs/FAST-SIM.md seção 8): o termo em di/dt dá a recorrência i_{k+1} − i_k = (…) − r (i_k − i_{k−1}), r = ΔL/L0,
- * de raízes 1 e −r, com |r| < 1 sempre (Ld, Lq > 0): estável para qualquer dt. O termo rotacional j 2ωe ΔL conj(i) é um acoplamento explícito (Euler direto num giro),
- * que amplifica por passo |1 + j x| com x = 2ωe r h e é amortecido por Rs: estável se h < Rs/(2 L0 ωe² r²) (aprox.; para r = 0 não há limite).
+ * cuja média no passo sai da lei de Faraday com as correntes do fim dele (`linkage`, abaixo; estabilidade em docs/FAST-SIM.md seção 8).
  * Perdas no ferro (opcional, `Rc` > 0 Ω por fase): resistência em paralelo ao ramo (L0 + fem), isto é, entre o nó depois de Rs (G) e a estrela (a "tensão do
  * entreferro" e = v − Rs i_s, que inclui a queda indutiva); Pfe = Σ v_G²/Rc, i_s = i_m + v_G/Rc. Torque e fluxo usam a corrente i_m do ramo da máquina.
  * **Campo externo** (`field = {Rf, Lf, Maf}`, máquina síncrona de rotor bobinado; `lambda` do ímã pode somar-se): o enrolamento de campo, no eixo d, tem resistência Rf, indutância
  *   própria Lf e indutância mútua de pico Maf com cada fase (Park invariante em amplitude: ψf = Lf if + 1,5 Maf id; ψ_k = … + Maf if cos(θe − φ_k)). O fluxo do ímã passa a
  *   λ_ef = λ + Maf if, de modo que as equações dq e o torque são as do ímã com λ → λ_ef (Te = 1,5 p [λ_ef iq + (Ld − Lq) id iq]) e aparecem as fem de transformação:
  *   no estator, e_k = −λ_ef ωe sen(θe − φ_k) + Maf (dif/dt) cos(θe − φ_k); no campo, e_f = 1,5 Maf did/dt (somada a Rf if + Lf dif/dt).
- *   As derivadas entram com o atraso de um passo (diferença para trás), como a saliência. e_f usa did/dt da corrente de eixo d (e não a soma das di_k/dt mais o termo de
- *   rotação 1,5 Maf ωe iq, que se cancelam em regime e deixariam um erro de fase ωe·h): em regime senoidal equilibrado id é constante e e_f = 0 sem erro de passo. Acoplamento explícito entre os dois enrolamentos: a recorrência tem raízes
- *   ±κ, com κ² = 1,5 Maf²/(Ld Lf) < 1 (condição física de matriz de indutâncias definida positiva, exigida na criação): estável para qualquer dt; perde precisão quando κ → 1.
+ *   **Na simulação** as fem da máquina com campo ou de polos salientes não usam derivadas atrasadas: `linkage(θ)` dá o fluxo que a rede não representa, N(θ)·i + Λ(θ), com i = [ia, ib, ic, if], e o motor de simulação acha a fem média do passo pela lei de
+ *   Faraday, com as correntes do fim do passo (engine.js, `coupledEmf`). Com derivadas atrasadas a máquina divergia em polos salientes (Lq < 1,5 Maf²/Lf) e com capacitância nos terminais (cabo, linha π), pois o atraso é uma resistência
+ *   negativa na ressonância. `emf` serve só para as saídas em t = 0.
+ *   Em `emf` as derivadas são diferenças para trás, como a saliência. e_f usa did/dt da corrente de eixo d (e não a soma das di_k/dt mais o termo de
+ *   rotação 1,5 Maf ωe iq, que se cancelam em regime e deixariam um erro de fase ωe·h): em regime senoidal equilibrado id é constante e e_f = 0 sem erro de passo. A criação exige
+ *   κ² = 1,5 Maf²/(Ld Lf) < 1 (condição física de matriz de indutâncias definida positiva).
  * Hipóteses: sem saturação (Ld, Lq, Maf constantes), fluxo do ímã/campo senoidal, sem enrolamentos amortecedores, Rc constante; sequência zero ignorada (estrela isolada; `rpar` nos indutores).
  * @param {{Rs:number, Ls?:number, Ld?:number, Lq?:number, lambda:number, p:number, theta0?:number, Rc?:number, field?:{Rf:number, Lf:number, Maf:number}}} params
  *   `Ld`/`Lq` ausentes ou 0 valem `Ls`; se só um é dado, o outro vale `Ls`.
@@ -292,6 +292,20 @@ export function createPmsm(params) {
       const out = [e[0] + ea, e[1] - 0.5 * ea + (S3 / 2) * eb, e[2] - 0.5 * ea - (S3 / 2) * eb];
       return field ? [...out, e[3]] : out;
     },
+    /**
+     * Fluxo concatenado que a rede não representa (nela ficam L0 por fase e Lf): `N` (por linhas) e `L`, com fluxo = N·[ia, ib, ic, if] + L no ângulo elétrico `th` (sem `if` na máquina de ímãs). Só com campo externo ou polos salientes: sem eles a fem não depende de derivadas.
+     */
+    linkage: field || salient ? (th, N, L) => {
+      const n = field ? 4 : 3;
+      const c2 = dL * Math.cos(2 * th), s2 = dL * Math.sin(2 * th);
+      for (let k = 0; k < 3; k++) {
+        const pa = Math.cos(PH[k]), pb = Math.sin(PH[k]), m = Math.cos(th - PH[k]);
+        for (let j = 0; j < 3; j++) { const ca = (2 / 3) * Math.cos(PH[j]), cb = (2 / 3) * Math.sin(PH[j]); N[n * k + j] = pa * (c2 * ca + s2 * cb) + pb * (s2 * ca - c2 * cb); }
+        L[k] = lambda * m;
+        if (field) { N[4 * k + 3] = Maf * m; N[12 + k] = Maf * m; }
+      }
+      if (field) { N[15] = 0; L[3] = 0; }
+    } : undefined,
     /** θe ← θe + p ω_m h (ω_m constante no passo; exato), mantido em [0, 2π); guarda i e di/dt (diferença para trás) para a fem de saliência. */
     stepFlux(state, i, wm, h) {
       const t = (state.theta + p * wm * h) % (2 * Math.PI); state.theta = t < 0 ? t + 2 * Math.PI : t;

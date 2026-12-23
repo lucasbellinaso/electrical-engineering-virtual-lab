@@ -16,8 +16,9 @@
 .fs-field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .fs-field label,.fs-sec h3{font-size:13px;font-weight:700}
 .fs-sec{margin:0 0 14px}.fs-sec h3{margin:0 0 2px}
-.fs-model input[type=text]{width:100%;box-sizing:border-box;min-height:32px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px}
+.fs-model input[type=text],.fs-model .fs-table select{width:100%;box-sizing:border-box;min-height:32px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px}
 .fs-model input[aria-invalid=true]{border-color:#ba3535}
+.fs-model .fs-table input[type=checkbox]{width:18px;height:18px;margin:7px 4px}
 .fs-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:4px 0}
 .fs-table th{text-align:left;font-size:11.5px;color:var(--muted);font-weight:600;padding:2px 3px}
 .fs-table td{padding:2px 3px;vertical-align:top}
@@ -53,6 +54,8 @@
 /* run status, progress (the Warnings / Output panel is shared: assets/css/editor-shell.css, assets/js/ui/console-panel.js) */
 .fs-progress{width:110px;height:10px;align-self:center}
 .fs-run-status{min-height:1.4em;margin:0}
+.fs-pu-issues{margin:.25em 0;padding:.35em .6em;border:1px solid var(--bad,#b3261e);border-left-width:4px;border-radius:4px;color:var(--bad,#b3261e);background:transparent;font-weight:600}
+.fs-pu-issues[hidden]{display:none}
 /* narrow screens (<= 900 px): the circuit editor's phone layout (bottom tab bar Diagram / Palette / Model / Results, ⋯ menu; circuit-editor.css + mobile.js) */
 @media(max-width:900px){
   .fs .ce-menu-pop .ce-btn[hidden]{display:none}
@@ -80,6 +83,12 @@
 .fs-crumb[hidden]{display:none}
 .fs-crumb-btn{min-height:24px;padding:1px 8px;font-size:12.5px}.fs-crumb-btn[disabled]{font-weight:700;opacity:1;color:var(--ink)}
 .fs-crumb-sep{color:var(--muted)}
+.fs-symbol-switch{display:inline-flex;margin-left:auto;gap:2px}.fs-symbol-switch .ce-btn{min-height:26px;padding:2px 10px;font-size:12.5px}
+.fs-symbol-switch [aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--paper)}
+.fs-symbol-frame{pointer-events:none}.fs-symbol-handles g{cursor:grab}.fs-symbol-handles [data-frame=e]{cursor:ew-resize}.fs-symbol-handles [data-frame=s]{cursor:ns-resize}.fs-symbol-handles [data-frame=se]{cursor:nwse-resize}
+.eev-svg .fs-symbol-hit{fill:transparent;pointer-events:all}.fs-symbol-handle,.fs-symbol-pin{fill:var(--paper);stroke:var(--blue);stroke-width:1.2}.fs-symbol-hint{padding:4px 8px}
+.eev-svg[data-drawing-tool] .fs-symbol-hit{pointer-events:none}
+@media (max-width:900px){.fs-symbol-switch .ce-btn{min-height:44px}}
 .fs-submodel{stroke:currentColor;fill:currentColor;fill-opacity:.06}
 .fs-subbar{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
 .fs-sublist{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:4px}
@@ -200,3 +209,35 @@
 .fs .canvas-settings-pop .ce-prefs>label,.fs .fs-font-field{display:flex;flex-direction:column;align-items:stretch;gap:6px;font-size:12px;font-weight:600}
 .fs .canvas-settings-pop .ce-prefs>label+label,.fs .fs-font-field{border-top:1px solid var(--line);padding-top:10px}
 .fs .fs-font-field .s-size-trigger{align-self:flex-start;width:44px}
+
+/* Abrir de link (ui/open-link-dialog.js) */
+.fs-link-win { inset:0; margin:auto; width:min(560px, calc(100vw - 24px)); height:fit-content; }
+.fs-link-form { display:flex; flex-direction:column; gap:8px; padding:14px 16px; }
+.fs-link-form input { width:100%; min-height:40px; padding:6px 10px; font:inherit; }
+.fs-link-form p { margin:0; overflow-wrap:anywhere; }
+.fs-link-form [role=status]:empty { display:none; }
+.fs-link-actions { display:flex; gap:8px; justify-content:flex-end; }
+.fs-link-form .is-error { color:#b3261e; font-weight:600; }
+[data-theme="dark"] .fs-link-form .is-error { color:#ffb4ab; }
+.fs-share-out { display:flex; flex-direction:column; gap:8px; }
+.fs-share-out[hidden] { display:none; }
+.fs-share-out textarea { width:100%; font:12px/1.4 ui-monospace, Consolas, monospace; resize:vertical; overflow-wrap:anywhere; }
+.fs-share-notes { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; font-size:13px; overflow-wrap:anywhere; }
+.fs-share-notes li { padding-left:22px; position:relative; }
+.fs-share-notes li::before { position:absolute; left:2px; content:'✓'; color:#15803d; font-weight:700; }
+.fs-share-notes li[data-kind=warn]::before { content:'!'; left:6px; color:#b45309; }
+[data-theme="dark"] .fs-share-notes li::before { color:#7fd49a; } [data-theme="dark"] .fs-share-notes li[data-kind=warn]::before { color:#f0a96a; }
+.fs-share-pin { display:flex; gap:8px; align-items:center; } .fs-share-pin input { width:auto; min-height:0; }
+.fs-share-copy { display:flex; flex-wrap:wrap; gap:8px; }
+/* protected mode (protection.js) */
+.fs-lock-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:5px 10px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:6px;background:var(--blue-soft);font-size:12px}
+.fs-lock-bar[hidden]{display:none}.fs-lock-bar span{flex:1 1 220px}.fs-lock-bar .ce-icon{flex:0 0 auto}
+.fs-lock-bar.is-flash{outline:3px solid var(--blue);outline-offset:-1px}
+.fs-model input[readonly]{background:transparent;border-style:dashed;color:var(--muted)}
+.fs-release{margin:4px 0 8px;font-size:12.5px}.fs-release[hidden],.fs-field[hidden]{display:none}.fs-release summary{cursor:pointer;padding:4px 0}
+.fs-release-row{display:flex;align-items:center;gap:8px;min-height:32px}.fs-release-row input{width:18px;height:18px;flex:0 0 auto}
+@media (max-width:900px){.fs-lock-bar .ce-btn,.fs-release-row{min-height:44px}}
+.fs-limp{width:min(420px,calc(100vw - 8px));margin:auto;inset:0;height:fit-content}
+.fs-limp-help{margin:0 0 10px;font-size:12.5px;color:var(--muted)}.fs-limp-zero summary{cursor:pointer;padding:6px 0;font-size:13px}
+.fs-limp-error{margin:6px 0 0;color:#ba3535;font-size:12.5px}.fs-limp-error:empty{display:none}
+@media (max-width:900px){.fs-limp .eev-field input[type=text],.fs-limp .eev-field select{font-size:16px;min-height:44px}.fs-limp .ce-btn{min-height:44px}}

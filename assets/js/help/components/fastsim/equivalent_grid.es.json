@@ -64,16 +64,41 @@
         "example": "0"
       },
       "z0z1": {
-        "text": "|Z0|/|Z1| (≥ 1). Con 1, Z0 = Z1 y el neutro va directo al pin n.",
+        "text": "|Z0|/|Z1| (> 0). Con 1 (y el mismo X/R), Z0 = Z1 y el neutro va directo al pin n.",
         "example": "1"
       },
       "xr0": {
         "text": "Relación X/R de secuencia cero; negativo = igual a xr.",
         "example": "-1"
+      },
+      "flowBus": {
+        "text": "Papel de esta fuente en el flujo de potencia (Punto de operación de una Región SEP): emf = la misma fuente de Thévenin de la simulación en el tiempo; slack = barra de referencia, con la tensión del terminal fija; pv = potencia activa y módulo de la tensión del terminal fijos. En ABC y 012 solo valen emf y slack. La simulación en el tiempo siempre usa la fuente de Thévenin.",
+        "example": "pv"
+      },
+      "Vset": {
+        "text": "Módulo de la tensión del terminal en los papeles slack y pv, en pu de Vn.",
+        "example": "1.02"
+      },
+      "Pg": {
+        "text": "Potencia activa trifásica entregada a la red en el papel pv (W).",
+        "example": "50e6"
+      },
+      "Qmin": {
+        "text": "Menor potencia reactiva entregada en el papel pv (var). Vacío: sin límite. En el límite, la barra pasa a PQ.",
+        "example": "-20e6"
+      },
+      "Qmax": {
+        "text": "Mayor potencia reactiva entregada en el papel pv (var). Vacío: sin límite. En el límite, la barra pasa a PQ.",
+        "example": "30e6"
+      },
+      "grounding": {
+        "text": "pin: la referencia sale en el pin n (Sn en el unifilar), que se conecta a tierra (predeterminado, dibujos antiguos); solid: conectada a tierra por dentro, sin pin (la red insertada en una Región SEP nace así). El cálculo es el mismo que con el pin conectado a tierra.",
+        "example": "solid"
       }
     },
     "notes": [
-      "Z1 = Vn²/Scc por fase. Para Z0 > Z1 entra la impedancia de neutro Zn = (Z0 − Z1)/3 entre el neutro de la fuente y el pin n (red transpuesta: Zs = (Z0 + 2·Z1)/3, Zm = (Z0 − Z1)/3). Z0 menor que Z1 pediría inductancia mutua y se rechaza.",
+      "Z1 = Vn²/Scc por fase. La matriz de fase es la de una red transpuesta: Zs = (Z0 + 2·Z1)/3 y Zm = (Z0 − Z1)/3. La secuencia cero necesita camino de retorno por el pin n (Sn en el perfil unifilar).",
+      "Cuando R₀ ≥ R₁ y X₀ ≥ X₁ (ambas condiciones, no solo |Z0| ≥ |Z1|), Zm es una impedancia de neutro Zn = (Z0 − Z1)/3 entre el neutro de la fuente y el pin n. Si una falla (por ejemplo, z0z1 = 1 con xr0 menor que xr da X₀ < X₁), las fases pasan a tener inductancia y resistencia mutuas, con los mismos Zs y Zm; ese caso exige X₀ > 0 y X₁ > 0.",
       "Ecuaciones y riesgos (R6): docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, secciones 7 y 11; cálculos en editor/grid-equivalent.js."
     ]
   },

@@ -654,7 +654,9 @@ legend('MQ1','MQ5'); xlabel('t (us)'); xlim([0.235 0.40]*Ts*1e6);`
   return {model,stats};
 }
 
-const EXAMPLES = { 'dab-battery': buildDab, 'inverter-motor': buildModel, 'buck-submodel': buildBuck };
+/** Every parameter of the main model is released: the examples open protected (docs/FAST-SIM.md, "Modo protegido"), and the reader changes values, not the circuit. */
+const released = (build) => () => { const r = build(); for (const p of Object.values(r.model.parameters)) p.open = true; return r; };
+const EXAMPLES = { 'dab-battery': released(buildDab), 'inverter-motor': released(buildModel), 'buck-submodel': released(buildBuck) };
 export { EXAMPLES };
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const check = process.argv.includes('--check');

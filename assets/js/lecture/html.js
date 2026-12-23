@@ -1,4 +1,5 @@
 import { LECTURE_LAYOUT_FIELDS, LECTURE_VERSION, LectureFormatError, lectureAcceptsText, validateLecture } from './document.js';
+import { isLecturePlaceholder, LECTURE_LAYOUTS, LECTURE_TITLE_BOX, lectureLayoutBox } from './layouts.js';
 import { LECTURE_THEME_FIELDS, lectureThemeFromText } from './theme.js';
 
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
@@ -6,7 +7,12 @@ const ELEMENT = 1;
 const TEXT = 3;
 const COMMENT = 8;
 const LAYOUT_ATTRIBUTES = LECTURE_LAYOUT_FIELDS.map(field => `data-layout-${field}`);
+const ROTATION_ATTRIBUTE = 'data-layout-rotation';
+const AREA_ATTRIBUTE = 'data-area';
+const COLUMN_ATTRIBUTE = 'data-column';
 const THEME_ATTRIBUTES = LECTURE_THEME_FIELDS.map(field => `data-theme-${field}`);
+const DERIVED = [['style', 'data-eevl-lecture-theme'], ['style', 'data-eevl-lecture-player'], ['script', 'data-eevl-lecture-player'],
+  ['template', 'data-eevl-lecture-math']];
 const DECIMAL = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
 
 function attributes(element, allowed, path) {
@@ -25,11 +31,11 @@ function structure(parent, path) {
   });
 }
 
-function heading(element, tag, path) {
+function heading(element, tag, path, allowed = []) {
   if (element?.localName !== tag || element.children.length) {
     throw new LectureFormatError('missing-title', path, `O primeiro elemento deve ser um título ${tag} em texto simples.`);
   }
-  attributes(element, [], path);
+  attributes(element, allowed, path);
   return element.textContent;
 }
 
@@ -39,7 +45,7 @@ function readNode(element, path, objectRoot = false, depth = 0) {
   }
   const tag = element.localName;
   const attrs = Object.fromEntries(element.getAttributeNames().filter(name =>
-    !(objectRoot && (name === 'id' || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
+    !(objectRoot && (name === 'id' || name === AREA_ATTRIBUTE || name === COLUMN_ATTRIBUTE || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
     .map(name => [name, element.getAttribute(name)]));
   const children = [];
   for (const child of element.childNodes) {
@@ -59,16 +65,45 @@ function readNode(element, path, objectRoot = false, depth = 0) {
   return { tag, attrs, children };
 }
 
+function readLayout(element, path) {
+  const rotation = element.getAttribute(ROTATION_ATTRIBUTE);
+  if (rotation === null && !LAYOUT_ATTRIBUTES.some(name => element.hasAttribute(name))) return null;
+  const values = LAYOUT_ATTRIBUTES.map(name => element.getAttribute(name));
+  if (values.some(value => value === null || !DECIMAL.test(value))) {
+    throw new LectureFormatError('invalid-layout', path, 'Informe os cinco atributos decimais do layout.');
+  }
+  const layout = Object.fromEntries(LECTURE_LAYOUT_FIELDS.map((field, index) => [field, Number(values[index])]));
+  if (rotation !== null && !DECIMAL.test(rotation)) {
+    throw new LectureFormatError('invalid-layout', path, 'Informe a rotação em graus, como número decimal.');
+  }
+  if (Number(rotation)) layout.rotation = Number(rotation);
+  return layout;
+}
+
 function readObject(element, path) {
   const result = { id: element.getAttribute('id'), content: readNode(element, path, true) };
-  if (LAYOUT_ATTRIBUTES.some(name => element.hasAttribute(name))) {
-    const values = LAYOUT_ATTRIBUTES.map(name => element.getAttribute(name));
-    if (values.some(value => value === null || !DECIMAL.test(value))) {
-      throw new LectureFormatError('invalid-layout', path, 'Informe os cinco atributos decimais do layout.');
+  const layout = readLayout(element, path);
+  if (layout) result.layout = layout;
+  // Anything but 0 or 1 is refused by the validation of the lesson.
+  if (element.hasAttribute(COLUMN_ATTRIBUTE)) result.column = { 0: 0, 1: 1 }[element.getAttribute(COLUMN_ATTRIBUTE)] ?? -1;
+  if (element.hasAttribute(AREA_ATTRIBUTE)) {
+    result.area = element.getAttribute(AREA_ATTRIBUTE);
+    // Only an empty area is hidden. Content is never hidden without a notice, nor shown against the file.
+    if (element.hasAttribute('hidden') && !isLecturePlaceholder(result)) {
+      throw new LectureFormatError('invalid-area', path, 'Uma área com conteúdo não pode ter o atributo hidden.');
     }
-    result.layout = Object.fromEntries(LECTURE_LAYOUT_FIELDS.map((field, index) => [field, Number(values[index])]));
   }
   return result;
+}
+
+/** Title and layout of a slide. Without a position in the file, the title takes the one of the layout. */
+function readTitle(section, element, path) {
+  const id = section.getAttribute('data-layout');
+  const title = heading(element, 'h2', path, id === null ? [] : ['hidden', ROTATION_ATTRIBUTE, ...LAYOUT_ATTRIBUTES]);
+  if (id === null) return { title };
+  if (element.hasAttribute('hidden') && title.trim()) throw new LectureFormatError('missing-title', path, 'Um título com texto não pode ter o atributo hidden.');
+  const place = readLayout(element, path) ?? (title.trim() ? lectureLayoutBox((Object.hasOwn(LECTURE_LAYOUTS, id) && LECTURE_LAYOUTS[id].title) || LECTURE_TITLE_BOX) : null);
+  return { title: title.trim() ? title : '', layout: id, ...(place ? { titleLayout: place } : {}) };
 }
 
 function readTheme(element) {
@@ -80,12 +115,72 @@ function readTheme(element) {
 function readSlide(element, index) {
   const path = `aula.slides[${index}]`;
   if (element.localName !== 'section') throw new LectureFormatError('invalid-slide', path, 'Esperado um elemento section.');
-  attributes(element, ['id', ...THEME_ATTRIBUTES], path);
+  attributes(element, ['id', 'data-layout', ...THEME_ATTRIBUTES], path);
   const [title, ...objects] = structure(element, path);
   return {
-    id: element.getAttribute('id'), title: heading(title, 'h2', path),
+    id: element.getAttribute('id'), ...readTitle(element, title, path),
     objects: objects.map((element, at) => readObject(element, `${path}.objects[${at}]`)), ...readTheme(element),
   };
+}
+
+/** The background images come after the slides. */
+function readImage(element, index) {
+  const path = `aula.images[${index}]`;
+  attributes(element, ['alt', 'data-role', 'hidden', 'id', 'src'], path);
+  if (element.getAttribute('data-role') !== 'background') {
+    throw new LectureFormatError('unsupported-element', path, 'Uma imagem fora dos slides precisa de data-role="background".');
+  }
+  return { id: element.getAttribute('id'), src: element.getAttribute('src') };
+}
+
+/**
+ * Attributes of the html, head and body tags, which a fragment drops. Returns an inert element for each one.
+ * The browser itself reads the page: each tag is first renamed to a void one that a fragment keeps, so comments, scripts,
+ * attribute values, templates, SVG and MathML are told apart by its parser. "meta" leaves an SVG as "body" does; "wbr" stays in it as "html" does.
+ */
+export function readOuterTags(source, ownerDocument = globalThis.document) {
+  let mark = 'data-outer-';
+  while (source.toLowerCase().includes(mark)) mark += '-';
+  const template = ownerDocument.createElement('template');
+  const { content } = template;
+  // The first element makes the fragment start in the body, whatever the page starts with. The mark says where the tag is in the source.
+  const read = text => {
+    template.innerHTML = `<br>${text.replace(/<\/?(?:html|head|body)(?=[\t\n\f\r />])/gi,
+      (tag, at) => `<${/^<(?:\/|html)/i.test(tag) ? 'wbr' : 'meta'}/${mark}${at}/`)}`;
+  };
+  // The mark comes first, unless the tag was written inside another one. An "html" inside an SVG is only an SVG element.
+  const tagOf = element => {
+    const attribute = element.attributes?.[0]?.name ?? '';
+    if (!attribute.startsWith(mark) || element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return null;
+    const place = Number.parseInt(attribute.slice(mark.length), 10);
+    return { place, name: /^<(html|head|body)/i.exec(source.slice(place, place + 5))?.[1].toLowerCase() };
+  };
+  read(source);
+  let tags = [...content.querySelectorAll('meta, wbr')].map(tagOf).filter(tag => tag?.name);
+  if (tags.some(({ name }) => name === 'head')) {
+    // The head only counts before any content. A stray "</p>" is not content there, though a fragment makes a paragraph of it.
+    read(source.replace(/<\/p(?=[\t\n\f\r />])/gi, '</q'));
+    const first = [...content.childNodes].slice(1).find(node => node.nodeType === 1 ? tagOf(node)?.name !== 'html' : node.nodeType === 3 && node.data.trim());
+    const head = first && tagOf(first)?.place;
+    tags = tags.filter(({ name, place }) => name !== 'head' || place === head);
+  }
+  const outer = Object.fromEntries(['html', 'head', 'body'].map(name => [name, ownerDocument.createElement('div')]));
+  for (const { place, name } of tags) {
+    template.innerHTML = `<div${source.slice(place + 5)}`;
+    // A repeated tag adds the attributes that the first one does not have.
+    for (const attribute of content.firstElementChild?.attributes ?? []) {
+      if (!outer[name].hasAttribute(attribute.name)) outer[name].setAttributeNode(attribute.cloneNode());
+    }
+  }
+  return outer;
+}
+
+/** True when the file says it is a lesson, valid or not, wherever the mark is. */
+export function declaresLecture(source, ownerDocument = globalThis.document) {
+  const template = ownerDocument.createElement('template');
+  template.innerHTML = source;
+  return !!template.content.querySelector('[data-eevl-lecture-version]')
+    || Object.values(readOuterTags(source, ownerDocument)).some(element => element.hasAttribute('data-eevl-lecture-version'));
 }
 
 export function parseLectureHtml(source, ownerDocument = globalThis.document) {
@@ -115,18 +210,23 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
       attributes(element, ['charset'], 'html');
     } else if (element.localName === 'meta' && element.getAttribute('name') === 'viewport') {
       attributes(element, ['name', 'content'], 'html');
-    } else if (element.localName === 'style' && element.hasAttribute('data-eevl-lecture-theme')) {
-      // Derived from the data-theme-* attributes and written again on save.
-      attributes(element, ['data-eevl-lecture-theme'], 'html');
+    } else if (element.localName === 'meta' && element.getAttribute('http-equiv') === 'Content-Security-Policy') {
+      attributes(element, ['http-equiv', 'content'], 'html');
+    } else if (DERIVED.some(([tag, name]) => element.localName === tag && element.hasAttribute(name))) {
+      // Theme style, drawn equations and presentation engine: never read or executed here, and written again on save.
+      if (element.getAttributeNames().length > 1) attributes(element, [], 'html');
     } else {
       throw new LectureFormatError('unsupported-element', 'html', `Elemento fora do documento de aula: ${element.localName}.`);
     }
   }
-  const [title, ...slides] = structure(main, 'aula');
+  const [title, ...parts] = structure(main, 'aula');
+  const images = parts.filter(({ localName }) => localName === 'img');
+  const slides = parts.filter(({ localName }) => localName !== 'img');
   const metadata = Object.fromEntries(['author', 'license'].filter(key => main.hasAttribute(`data-${key}`))
     .map(key => [key, main.getAttribute(`data-${key}`)]));
   return validateLecture({
     version: LECTURE_VERSION, lang: main.getAttribute('lang'), title: heading(title, 'h1', 'aula'),
     slides: slides.map(readSlide), ...metadata, ...readTheme(main),
+    ...(images.length ? { images: images.map(readImage) } : {}),
   });
 }

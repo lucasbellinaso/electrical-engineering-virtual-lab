@@ -73,6 +73,8 @@ function engineParam(E, spec, name, entry) {
   return /^'.*'$/s.test(entry.expr) ? String(entry.value) : entry.expr;
 }
 
+/** A text an instance passes on from a parameter of the model above (`tipo=t0`): its value, quoted; a word (`inherit`) or an expression stays as written. */
+const textArg = (e) => (typeof e.value === 'string' && e.value !== e.expr && !['inherit', 'continuous'].includes(e.value) ? `'${e.value.replace(/'/g, "''")}'` : String(e.value ?? e.expr));
 class Compiler {
   constructor(lang, E) { Object.assign(this, { lang, E, engine: [], placeholders: {} }); }
   block(source, kind, params) { this.engine.push({ code: 'E116', line: source?.line ?? 1, col: 1, kind, params, message: say(this.lang, kind, params), source }); }
@@ -118,18 +120,19 @@ class Compiler {
     // um parâmetro de modelo já foi resolvido na elaboração (resolve-models.js): não vai para o init da simulação
     out.parameters = Object.fromEntries(Object.entries(m.parameters).filter(([, p]) => p.kind !== 'model').map(([k, p]) => [k, { value: literalOf(this.E, p), ...(p.unit ? { unit: p.unit } : {}), ...(p.label ? { description: p.label } : {}),
       ...(typeof p.min === 'number' ? { min: p.min } : {}), ...(typeof p.max === 'number' ? { max: p.max } : {}), ...(Array.isArray(p.choices) ? { choices: p.choices.map(String) } : {}),
-      ...(typeof p.group === 'string' && p.group ? { group: p.group } : {}), ...(typeof p.when === 'string' && p.when ? { when: p.when } : {}), ...(p.structural ? { structural: true } : {}) }]));
+      ...(typeof p.group === 'string' && p.group ? { group: p.group } : {}), ...(typeof p.when === 'string' && p.when ? { when: p.when } : {}), ...(p.structural ? { structural: true } : {}), ...(p.open ? { open: true } : {}) }]));
     out.states = { ...m.states };
-    if (m.probes.length) out.probes = m.probes.map((p) => ({ name: p.name, net: p.net, ...(p.vars ? { vars: p.vars } : {}) }));
     // checks are read after the run (evlm/checks.js); an argument written as an expression goes as its text, evaluated in the run's workspace
-    // `at`: a net a check reads, as a pin on it (a drawn model has no net names; the runner records that pin with a hidden probe)
-    const pinOn = (name) => {
+    // `at`: a net a check or a probe reads, as a pin on it (a drawn model has no net names; for a check the runner records that pin with a hidden probe)
+    const pinOfNet = (name) => {
       const head = name.split('.')[0];
       if (name.includes('.')) return idOfName.has(head) && idOfName.get(head) !== head ? `${idOfName.get(head)}.${name.slice(head.length + 1)}` : undefined;
-      if (REFERENCE_NETS.includes(name) || m.probes.some((p) => p.name === name)) return undefined;
-      const e = (m.nets?.[name]?.endpoints ?? []).find((x) => x.component && m.components.find((c) => c.name === x.component)?.origin === 'catalog');
+      if (REFERENCE_NETS.includes(name)) return undefined;
+      const ends = (m.nets?.[name]?.endpoints ?? []).filter((x) => x.component && x.pin), e = ends.find((x) => m.components.find((c) => c.name === x.component)?.origin === 'catalog') ?? ends[0];
       return e ? `${idOfName.get(e.component)}.${e.pin}` : undefined;
     };
+    const pinOn = (name) => (!name.includes('.') && m.probes.some((p) => p.name === name) ? undefined : pinOfNet(name));   // a check of a probe reads the probe
+    if (m.probes.length) out.probes = m.probes.map((p) => { const at = pinOfNet(p.net); return { name: p.name, net: p.net, ...(at ? { at } : {}), ...(p.vars ? { vars: p.vars } : {}) }; });
     if (m.checks?.length) {
       out.checks = m.checks.map(({ source, ...c }) => {
         const at = Object.fromEntries(checkSignalNames(c).map((n) => [n, pinOn(n)]).filter(([, v]) => v));
@@ -143,9 +146,10 @@ class Compiler {
     for (const c of m.components) {
       const id = idOfName.get(c.name);
       sources[id] = c.source;
-      const ports = Object.fromEntries(Object.entries(c.pins).map(([p, x]) => [p, x.net]));
+      // a grouped pin (`bus=g`, a port with conductors) is one pin per conductor: `bus.A=g.A, bus.B=g.B, ...` (the submodel has a port `bus.A` for each; U5)
+      const ports = Object.fromEntries(Object.entries(c.pins).flatMap(([p, x]) => (c.origin === 'submodel' && x.conductors && x.size > 1 ? [...x.conductors].map((k) => [`${p}.${k}`, `${x.net}.${k}`]) : [[p, x.net]])));
       if (c.origin === 'submodel') {
-        comps.push({ id, type: this.E.subTypeName(c.type), params: Object.fromEntries(Object.entries(c.params).map(([k, e]) => [k, SUB_INSTANCE_ARGS.includes(k) ? Number(e.value ?? e.expr) : quotedText(e) || (e.value !== undefined && typeof e.value !== 'string') ? e.expr : String(e.value ?? e.expr)])), ports });
+        comps.push({ id, type: this.E.subTypeName(c.type), params: Object.fromEntries(Object.entries(c.params).map(([k, e]) => [k, SUB_INSTANCE_ARGS.includes(k) ? Number(e.value ?? e.expr) : quotedText(e) || (e.value !== undefined && typeof e.value !== 'string') ? e.expr : textArg(e)])), ports });
         continue;
       }
       const desc = c.origin === 'catalog' ? this.E.types[c.type] : null;
@@ -182,29 +186,63 @@ class Compiler {
       if (params.Ts === 'inherit') params.Ts = '-1';
       comps.push({ id, type: c.type, params, ports });
     }
+    // disabled=true: in the model, to be drawn and written, and out of the circuit that runs (toNetlist `live`)
+    { const off = new Set(m.components.filter((c) => c.disabled).map((c) => idOfName.get(c.name))); for (const c of comps) if (off.has(c.id)) c.disabled = true; }
     const portKinds = {};
     for (const p of m.ports) {
       let kind = PORT_KIND[p.kind];
       if (p.kind === 'ph') { this.block(p.source, 'phasor', { name: p.name }); kind = 'e'; }
       else if (!kind) { this.block(p.source, 'port', { name: p.name, kind: p.kind }); kind = 'in'; }   // enable, trigger: drawn as an input
-      else if (typeof p.size === 'number' && p.size > 1 && ['e', 'm', 'th'].includes(p.kind)) this.block(p.source, 'size', { name: p.name, size: p.size });
+      else if (typeof p.size === 'number' && p.size > 1 && p.kind === 'e' && p.conductors && p.conductors.length === p.size) {
+        // a grouped port with named conductors: one port per conductor, `hv.A`, `hv.B`, ... on the nets `hv.A`, ... (the same names `hv.A` gives a pin inside the model)
+        for (const k of p.conductors) {
+          portKinds[`${p.name}.${k}`] = kind;
+          sources[`PORT_${p.name}.${k}`] = p.source;
+          comps.push({ id: `PORT_${p.name}.${k}`, type: 'port', params: { name: `${p.name}.${k}`, portKind: kind }, ports: { [PORT_PIN[kind]]: `${p.net}.${k}` } });
+        }
+        continue;
+      } else if (typeof p.size === 'number' && p.size > 1 && ['e', 'm', 'th'].includes(p.kind)) this.block(p.source, 'size', { name: p.name, size: p.size });
       portKinds[p.name] = kind;
       sources[`PORT_${p.name}`] = p.source;
       comps.push({ id: `PORT_${p.name}`, type: 'port', params: { name: p.name, portKind: kind }, ports: { [PORT_PIN[kind]]: p.net } });
     }
+    const idOf = (n) => (n in portKinds ? `PORT_${n}` : idOfName.get(n) ?? n);
+    // values in pu or % written in the field of an R, L or C of a SEP region member become SI here (the text and the drawing keep what was written)
     out.netlist = { components: comps };
-    out.external = { ports: [], symbol: {} };
+    // a value in pu or % in the field of an R, L or C needs the region of its member to become SI when the model runs: the compiled model carries the regions (text names as ids)
+    const regions = this.E.runRegions?.(comps, m.drawings, idOf) ?? [];
+    if (regions.length) out.drawings = regions;
+    out.external = { ports: [], symbol: this.E.symbolOf(m.external).symbol };
     for (const e of m.external ?? []) {
-      if (e.type === 'box' && e.name === 'symbol' && typeof e.label === 'string') out.external.symbol.label = e.label;
       if (e.type === 'pin') out.external.ports.push({ id: e.name, side: SIDE_CODE[e.side] ?? 'l', ...(typeof e.order === 'number' ? { order: e.order - 1 } : {}) });
     }
-    const idOf = (n) => (n in portKinds ? `PORT_${n}` : idOfName.get(n) ?? n);
+    // perfil SEP declarado (`sep = sep_profile(analyses="a b", representations="c d")` em `external`): as listas voltam como no editor
+    const sep = (m.external ?? []).find((e) => e.type === 'sep_profile' && e.name === 'sep');
+    if (sep) { const words = (v) => (typeof v === 'string' ? v.split(/\s+/).filter(Boolean) : []); out.sep = { analyses: words(sep.analyses), representations: words(sep.representations) }; }
     out.submodels = {};
     return { model: out, sources, ids, idOf, portKinds };
   }
 }
 
 
+/**
+ * What the run needs beyond the submodels as the text defines them (flattenModel and runner.js read it; the editor and the file never do):
+ * `versions`, the submodels built with other values than the defaults; `use`, which instance of which model (or version; '' is the root) takes
+ * which version; `constants`, the expressions of the constants that read a parameter, by submodel, calculated again where an instance changes one.
+ */
+function elaborationOf(ir, b, subs, taken, levels) {
+  const constants = {}, derived = (m) => Object.fromEntries(Object.entries(m.constants).filter(([, e]) => e.derived).map(([k, e]) => [k, e.expr]));
+  for (const [k, m] of Object.entries(ir.models)) { const d = derived(m); if (Object.keys(d).length) constants[k === ir.root ? '' : k] = d; }
+  const versions = {}, use = {}, seen = b.engine.length;
+  for (const [id, v] of Object.entries(ir.instances?.versions ?? {})) {
+    const s = b.model(v.model, subs, taken);
+    s.model.name = v.of; versions[id] = s.model; levels[id] = s;
+  }
+  // the same line of the text in several versions is one problem
+  b.engine = b.engine.filter((p, i) => i < seen || !b.engine.slice(0, i).some((q) => q.kind === p.kind && q.line === p.line && q.message === p.message));
+  for (const [owner, list] of Object.entries(ir.instances?.use ?? {})) use[owner === ir.root ? '' : owner] = Object.fromEntries(Object.entries(list).map(([name, id]) => [levels[owner].idOf(name), id]));
+  return Object.keys(versions).length || Object.keys(constants).length ? { versions, use, constants } : null;
+}
 /**
  * The FastSim model of an IR, in netlist form, with no drawing: `{model, sources, ids, placeholders, engine, levels}`. `sources[model][id]`
  * is where each component and port was written, `ids[model][editorId]` the name in the text of an editor id (S(2) is S_2), `levels[model]`
@@ -221,6 +259,8 @@ export function compileIr(ir, { lang = 'pt-BR', engine } = {}) {
     s.model.name = k; subs[k] = s.model; sources[k] = s.sources; ids[k] = s.ids; levels[k] = { model: s.model, idOf: s.idOf, portKinds: s.portKinds };
   }
   root.model.submodels = subs;
+  const elaboration = elaborationOf(ir, b, subs, taken, { [ir.root]: root, ...Object.fromEntries(Object.entries(levels).filter(([k]) => k !== ir.root)) });
+  if (elaboration) root.model.elaboration = elaboration;
   const top = ir.models[ir.root];
   if (top.system) b.block(null, 'system', {});
   if (top.analysis) b.block(null, 'analysis', {});
@@ -233,7 +273,7 @@ export function compileIr(ir, { lang = 'pt-BR', engine } = {}) {
  * Sim does not run yet or a reserved section.
  */
 export function compileEvlm(text, { lang = 'pt-BR', values, engine, files = null, path = '' } = {}) {
-  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts }, values, tolerant: true, files, path });
+  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts, symbolOf: engine.symbolOf, groupsOf: engine.groupsOf }, values, tolerant: true, files, path });
   const syntax = x.issues.filter((i) => i.code === 'E113');
   if (!x.ir) return { ok: false, ir: null, model: null, sources: {}, ids: {}, placeholders: {}, levels: {}, problems: { syntax: syntax.length ? syntax : x.errors, validation: [], engine: [] }, canSimulate: false };
   const validation = x.issues.filter((i) => i.code !== 'E113');
@@ -257,7 +297,7 @@ const mapValues = (o, f) => (isObj(o) ? Object.fromEntries(Object.entries(o).map
  * parameters and constants. Everything else stays, an external file's `source` (its address) and any name a person chose included.
  */
 function meaning(ir) {
-  const models = mapValues(ir.models, (m) => {
+  const of = (m) => {
     const { layout, wires, drawings, ...rest } = m;
     void layout; void wires; void drawings;
     return {
@@ -268,8 +308,9 @@ function meaning(ir) {
       ports: (m.ports ?? []).map((x) => dropAt(x, ['line'])),
       components: (m.components ?? []).map((c) => dropAt(c, ['line'])),
     };
-  });
-  return { ...ir, models };
+  };
+  const models = mapValues(ir.models, of), instances = ir.instances && { ...ir.instances, versions: mapValues(ir.instances.versions, (v) => ({ ...v, model: of(v.model) })) };
+  return { ...ir, models, ...(instances ? { instances } : {}) };
 }
 /** A value's shape: a scalar, or the size of a vector or a matrix (a change of shape changes coefficient matrices: structure). */
 const shapeOf = (v) => (Array.isArray(v) ? [v.length, ...(Array.isArray(v[0]) ? [v[0].length] : [])].join('x') : typeof v);

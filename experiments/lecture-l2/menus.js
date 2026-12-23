@@ -1,0 +1,94 @@
+import { canEditLectureTable, LECTURE_TABLE_ACTIONS } from '../../assets/js/lecture/table.js';
+import { bindContextMenu, openContextMenu } from '../../assets/js/ui/figures/context-menu.js?v=1.1.57';
+
+const SEPARATOR = { separator: true };
+const EDITING = '.inline-edit, .rich-layer, .rich-bar';
+
+/**
+ * Menus of the right button, of the menu key (or Shift+F10) and of a long press: on an object, on the slide and on a miniature.
+ * `actions` are the operations of the editor. While a text is being edited, the menu of the browser stays.
+ */
+export function createMenus({ workspace, slideList, sheet, label, actions }) {
+  const item = (id, onSelect, options = {}) => ({ id, label: label(`menu-${id}`), onSelect, ...options });
+
+  function objectItems({ object, cell, text, croppable, orders, automatic, full, empty }) {
+    const table = object.content.tag === 'table' && cell;
+    return [
+      text && item('edit', actions.editText, { hint: 'Enter' }),
+      item('cut', actions.cut, { hint: 'Ctrl+X' }),
+      item('copy', actions.copy, { hint: 'Ctrl+C' }),
+      item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
+      item('duplicate', actions.duplicate, { hint: 'Ctrl+D' }),
+      item('delete', actions.remove, { hint: 'Delete' }),
+      SEPARATOR,
+      ...(table ? [...LECTURE_TABLE_ACTIONS.map(action =>
+        item(action, () => actions.table(action), { disabled: !canEditLectureTable(object.content, cell, action) })), SEPARATOR] : []),
+      ...['front', 'forward', 'backward', 'back'].map(where => item(where, () => actions.arrange(where), { disabled: !orders[where] })),
+      SEPARATOR,
+      item('center-x', () => actions.center('x')),
+      item('center-y', () => actions.center('y')),
+      item('automatic', actions.automatic, { disabled: !automatic }),
+      SEPARATOR,
+      croppable && { id: 'crop', label: label('crop-open'), onSelect: actions.crop },
+      item('properties', actions.properties),
+      // An empty area can cover most of the slide: what is behind it stays at hand.
+      ...(empty ? [SEPARATOR, item('layout', actions.layout), item('background', actions.background)] : []),
+    ].filter(Boolean);
+  }
+
+  const newItems = () => [item('new-slide', () => actions.newSlide()), item('choose-slide', actions.chooseSlide), item('blank-slide', () => actions.newSlide('blank'))];
+
+  const slideItems = ({ full, single }) => [
+    item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
+    SEPARATOR,
+    ...['text', 'list', 'numbered', 'equation', 'code', 'image', 'shape', 'arrow'].map(kind => item(kind, () => actions.insert(kind))),
+    SEPARATOR,
+    ...newItems(),
+    item('duplicate-slide', actions.duplicateSlide),
+    item('delete-slide', actions.deleteSlide, { disabled: single }),
+    SEPARATOR,
+    item('layout', actions.layout),
+    item('background', actions.background),
+    item('theme', actions.theme),
+  ];
+
+  bindContextMenu(workspace, '.stage-object, .sheet-title, .selection, .workspace', (target, event) => {
+    if (event.target.closest(EDITING)) return null;
+    const state = actions.point(target, event.target.closest('[data-cell]'));
+    return {
+      label: label(state.object ? 'object' : 'stage'), returnFocus: state.element ?? workspace,
+      items: state.object ? objectItems(state) : slideItems(state),
+    };
+  }, {
+    keyboardAt(target) {
+      const box = (target === workspace ? sheet : target).getBoundingClientRect();
+      return { x: box.x + Math.min(40, box.width / 2), y: box.y + Math.min(40, box.height / 2) };
+    },
+  });
+
+  function miniature(id) {
+    // The slide of the menu is the current one: the miniature is drawn again, and takes the focus.
+    const { index, count } = actions.go(id);
+    return {
+      label: label('slides'), returnFocus: slideList.querySelector(`[data-slide="${id}"]`),
+      items: [
+        ...newItems(),
+        item('duplicate-slide', actions.duplicateSlide),
+        SEPARATOR,
+        item('slide-up', () => actions.moveSlide(-1), { disabled: index === 0, hint: 'Ctrl+↑' }),
+        item('slide-down', () => actions.moveSlide(1), { disabled: index === count - 1, hint: 'Ctrl+↓' }),
+        SEPARATOR,
+        item('layout', actions.layout),
+        item('background', actions.background),
+        item('delete-slide', actions.deleteSlide, { disabled: count === 1 }),
+      ],
+    };
+  }
+  // A finger that holds a miniature drags it. The menu opens when it is released in the same place.
+  bindContextMenu(slideList, '.slide-choice', target => miniature(target.dataset.slide), {
+    touch: false,
+    keyboardAt(target) { const box = target.getBoundingClientRect(); return { x: box.x + 24, y: box.y + 24 }; },
+  });
+
+  return { slideAt: (id, at) => openContextMenu({ ...miniature(id), ...at, focusFirst: false }) };
+}

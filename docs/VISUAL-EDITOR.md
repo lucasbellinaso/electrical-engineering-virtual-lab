@@ -178,6 +178,8 @@ portas de um componente (com cache por objeto `params`, que é imutável). Descr
 - **Núcleo.** `portsOf`, `computeNets`, `normalizeEndpoint` (`unknown-port` para a 4ª entrada de um `n = 3`), `checkConnection`, `endpointPosition`, `joinPortsToWires` e a
   validação do estado usam as portas do componente. A vista usa `doc.ports(id)` (a posição já vem da lista dinâmica) e o desenhista de símbolos recebe o componente, então o
   bloco cresce com as portas (`getSpec(type, params)` no domínio `fastsim`).
+- **Barra (`tie: true`).** Todos os pinos do componente são um mesmo nó: `computeNets` os une em uma rede, como faz com rótulos de mesmo nome. Exige pinos do mesmo tipo e domínio. O componente não tem equação
+  (`busbar` do FastSim).
 - **Comando.** `setParam` de um parâmetro que muda as portas, num único passo de desfazer: os fios ligados às portas que **somem** são removidos (junções tidied, como em
   `convertComponentType`), os demais acompanham as portas que se moveram (rubber band). Desfazer devolve o estado exato anterior. O inspetor não precisa de código
   próprio: aplicar o campo (`n`, `signs`, `nin`, `nout`) chama `setParam` e a vista é redesenhada.
@@ -292,6 +294,22 @@ Aproximação racional de e^{-sT} em *Math functions*, com o mesmo cartão `E<no
 | `pade2` | (1 − sT/2 + s²T²/12)/(1 + sT/2 + s²T²/12) | y(0+) ≈ +0,991 na 1.ª amostra, mínimo −0,39891 (analítico −0,398715 em t = πT/(6√3)), cruza 0,5 três vezes |
 
 Com Padé o Inspector mostra o aviso `inspector.delayPadeHint` (pulsos espúrios que cruzam limiares; usar só com sinais suaves, nunca como atraso de porta); com `lag1`, `inspector.delayLagHint` (τ = T/ln 2). Símbolo: retângulo com `e⁻ˢᵀ` (um único texto em pé, para não desalinhar com rotação) e setas de entrada/saída; o rótulo mostra `T=…` e o prefixo `Padé 1`/`Padé 2`. `* @block <id> math_delay T=… form=…` reconhece o cartão; sem `@block`, o mesmo cartão é importado como Transfer Function (H(s) idêntica). No FastSim o equivalente é `tf` (mapeamento `math_delay → tf`), não o `delay` discreto de lá. Nenhuma forma é um atraso de transporte exato.
+
+### Desabilitar um componente
+
+Nos dois simuladores (EEVL Spice e FastSim), o botão direito sobre a seleção mostra **Desabilitar na simulação** quando ela está no circuito e **Habilitar na simulação** quando está
+fora; com uma seleção mista aparecem as duas. O componente desabilitado continua no desenho, com fios e parâmetros, com 25 % de opacidade (também na figura exportada), e a simulação
+o trata como se tivesse sido **retirado**: os terminais ficam em aberto, sem curto no lugar. Um nó que perde o único caminho para a terra é avisado como sempre. É um passo de desfazer,
+vale na cópia e vai no arquivo.
+
+- **Modelo:** campo opcional `disabled: true` do componente no documento (`document.js`, `canDisable`; comando `setDisabled`). Não vale para terra, rótulo de rede, desenho, texto, região,
+  barra, feixe e porta de submodelo. As portas de um componente desabilitado não contam na regra da rede: outra fonte de sinal pode ocupar o lugar, e habilitar de novo é recusado enquanto
+  houver dois sinais na mesma rede.
+- **EEVL Spice:** no texto do editor, os cartões dele viram comentários, `* @off R3 N002 0 1`. Qualquer SPICE os ignora; o editor lê de volta. Apagar o prefixo no texto habilita. Os outros nós
+  mantêm os nomes. O acoplamento de um indutor desabilitado sai junto. Uma fonte que lê V ou I de um componente desabilitado dá erro com o motivo. Versões antigas do EEVL ignoram a linha.
+- **FastSim:** `disabled=true` na linha do componente no `.evlm`, que a linguagem já reservava. `toNetlist` devolve o componente marcado, para escrever e comparar; com `live: true`, que é o que
+  o motor usa, ele fica de fora. Uma instância de submodelo sai com tudo o que tem dentro. Uma instância de `for` só pelo texto, porque a linha vale para todas.
+- **Testes:** `tests/disabled-components.test.mjs` e `scripts/check-disabled-components-browser.mjs`.
 
 ### Latches e flip-flops por portas suavizadas
 

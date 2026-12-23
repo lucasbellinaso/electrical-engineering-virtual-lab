@@ -52,6 +52,9 @@
     <button type="button" class="ce-btn ce-icon-btn ce-menu-btn" id="ce-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="ce-menu-pop" data-m="moreMenu" data-icon="more"></button>
     <div class="ce-menu-pop" id="ce-menu-pop" role="menu" data-m-aria="moreMenu">
       <button type="button" class="ce-btn" id="menu-tour" role="menuitem" data-m="tour.menu">Comece por aqui</button>
+      <button type="button" class="ce-btn" id="menu-open-link" role="menuitem" data-m="link.menu">Abrir de link…</button>
+      <button type="button" class="ce-btn" id="menu-share-link" role="menuitem" data-m="share.menu">Compartilhar modelo…</button>
+      <button type="button" class="ce-btn" id="menu-lock" role="menuitem">Travar modelo</button>
       <button type="button" class="ce-btn ce-menu-run" id="menu-run-op" role="menuitem" data-m="menuRun">Executar simulação</button>
     </div>
   </div>
@@ -69,6 +72,7 @@
     <div class="ce-panel-body fs-pane" id="folder-body" role="tabpanel" aria-labelledby="tab-folder" hidden></div>
     <div class="ce-panel-body fs-pane" id="palette-body" role="tabpanel" aria-labelledby="tab-components">
       <details id="sep-bases" class="fs-bases" hidden><summary data-m="bases.summary">Bases e zonas da região</summary><div id="sep-bases-body" class="fs-bases-body"></div></details>
+      <details id="sep-flow" class="fs-bases" hidden><summary data-m="flow.summary">Fluxo de potência da região</summary><div id="sep-flow-body" class="fs-bases-body"></div></details>
       <div class="fs-pal-bar">
         <label class="ce-search"><span class="ce-sr" data-m="paletteSearch">Filtrar componentes</span><input type="search" id="palette-search" autocomplete="off" data-m-ph="paletteSearch" placeholder="Filtrar componentes"></label>
         <button type="button" class="ce-btn fs-mini fs-cat-all" id="cats-toggle" data-m="cats.toggle" data-m-title="cats.toggleTip">Categorias</button>
@@ -131,6 +135,7 @@
       <progress id="run-progress" class="fs-progress" max="100" value="0" hidden></progress>
     </div>
     <div id="doc-tabs"></div>
+    <div id="lock-bar" hidden></div>
     <div class="fs-tour-banner" id="tour-banner" role="region" aria-live="polite" data-m-aria="tour.menu" hidden>
       <span id="tour-banner-text"></span>
       <button type="button" class="ce-btn" id="tour-banner-go"></button>
@@ -141,6 +146,7 @@
     <div class="ce-propbar" id="propbar" hidden>
       <button type="button" class="ce-btn" id="prop-open" data-m="propOpen" data-icon="properties"></button>
     </div>
+    <p id="pu-issues" class="fs-pu-issues" role="alert" hidden></p>
     <p id="run-status" class="ce-hint fs-run-status" role="status" aria-live="polite"></p>
   </section>
   <div class="ce-split ce-split-h" id="split-console" aria-controls="panel-console" data-m-aria="splitConsole" data-m-title="splitTip"></div>
@@ -209,6 +215,7 @@
 <link rel="modulepreload" href="../../assets/js/component-library/link.js">
 <link rel="modulepreload" href="../../assets/js/component-library/store.js">
 <link rel="modulepreload" href="../../assets/js/core/analysis.js">
+<link rel="modulepreload" href="../../assets/js/core/cmatrix.js">
 <link rel="modulepreload" href="../../assets/js/core/complex.js">
 <link rel="modulepreload" href="../../assets/js/core/control.js">
 <link rel="modulepreload" href="../../assets/js/core/discretization.js">
@@ -244,6 +251,7 @@
 <link rel="modulepreload" href="../../assets/js/editor/domains/fastsim.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/drawing.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/grid-equivalent.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/line-parameters.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/meter-symbols.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/palette-aliases.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/param-origin.js?v=1.1.183">
@@ -252,11 +260,16 @@
 <link rel="modulepreload" href="../../assets/js/editor/region-bases.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-component.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-conversions.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/region-flow-model.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-messages.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/region-pu-fields.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/regions.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/sep-profile.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/series-insert.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/shunt-equivalents.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/transfer-apply.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/transfer.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/transformer-nameplate.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/transformer-symbol.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/upright-text.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/view/artwork-resize.js?v=1.1.183">
@@ -305,8 +318,9 @@
 <link rel="modulepreload" href="../../assets/js/evlm/resolve-models.js">
 <link rel="modulepreload" href="../../assets/js/evlm/sha256.js">
 <link rel="modulepreload" href="../../assets/js/evlm/source.js">
+<link rel="modulepreload" href="../../assets/js/evlm/symbol-drawings.js">
+<link rel="modulepreload" href="../../assets/js/evlm/symbol-edit.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/evlm/validate.js">
-<link rel="modulepreload" href="../../assets/js/fastsim/analysis.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/blocks.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/clock.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/component-library.js">
@@ -326,8 +340,11 @@
 <link rel="modulepreload" href="../../assets/js/fastsim/param-when.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/param-window.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/probe-vars.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/pu-guard.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/reference.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/sample-rate.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/sep-flow-network.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/sep-machine.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/signal-file.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/fastsim/signal-origin.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/fastsim/simple-c-build.js">
@@ -336,7 +353,9 @@
 <link rel="modulepreload" href="../../assets/js/fastsim/text-model.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/fastsim/tf-layouts.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/transforms.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/visual-blocks.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/fastsim/workspace-summary.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/zip.js">
 <link rel="modulepreload" href="../../assets/js/graphics/engineering-axis.js">
 <link rel="modulepreload" href="../../assets/js/graphics/figure-math-dom.js">
 <link rel="modulepreload" href="../../assets/js/graphics/figure-styles.js">
@@ -366,6 +385,7 @@
 <link rel="modulepreload" href="../../assets/js/project-directory.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/project-files.js">
 <link rel="modulepreload" href="../../assets/js/project-sessions.js?v=1.1.136">
+<link rel="modulepreload" href="../../assets/js/remote-file.js">
 <link rel="modulepreload" href="../../assets/js/schematic/connectivity.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/schematic/geometry.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/schematic/routing.js?v=1.1.183">
@@ -412,11 +432,13 @@
 <link rel="modulepreload" href="../../assets/js/ui/guided-tour-core.js?v=1.1.138">
 <link rel="modulepreload" href="../../assets/js/ui/icons.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/int-stepper.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/open-link-dialog.js">
 <link rel="modulepreload" href="../../assets/js/ui/palette-categories.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/panel-layout-core.js?v=1.1.138">
 <link rel="modulepreload" href="../../assets/js/ui/panel-layout.js?v=1.1.138">
 <link rel="modulepreload" href="../../assets/js/ui/saved-runs-panel.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/saved-runs.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/share-link-dialog.js">
 <link rel="modulepreload" href="../../assets/js/ui/simulation-types.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/state-size.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/workspace-filter.js?v=1.1.183">
@@ -517,11 +539,15 @@
 <link rel="modulepreload" href="examples.js?v=1.1.183">
 <link rel="modulepreload" href="inherit-ts-panel.js">
 <link rel="modulepreload" href="integrator-panel.js">
+<link rel="modulepreload" href="line-impedance.js?v=1.1.183">
 <link rel="modulepreload" href="model-core.js?v=1.1.183">
 <link rel="modulepreload" href="model-panel.js?v=1.1.183">
 <link rel="modulepreload" href="probe-layer.js?v=1.1.183">
+<link rel="modulepreload" href="protection.js?v=1.1.183">
+<link rel="modulepreload" href="region-flow.js?v=1.1.183">
 <link rel="modulepreload" href="script-functions.js">
 <link rel="modulepreload" href="submodel-panel.js?v=1.1.183">
+<link rel="modulepreload" href="symbol-mode.js?v=1.1.183">
 <link rel="modulepreload" href="wire-style.js?v=1.1.183">
 <link rel="modulepreload" href="workspace-panel.js?v=1.1.183">
 <!-- modulepreload:end -->

@@ -8,6 +8,7 @@ const WORDS = {
   en: {properties:'Drawing properties', color:'Stroke color', fill:'Fill', opacity:'Transparency', opacityLevel:'Opacity', none:'No fill', style:'Stroke style', width:'Thickness', font:'Font', size:'Text size', decrease:'Decrease size', increase:'Increase size', solid:'Solid', dashed:'Dashed', dotted:'Dotted', arrowStart:'Arrow start', arrowEnd:'Arrow end', cornerRadius:'Corners', open:'Open', closed:'Closed', dot:'Dot', noArrow:'No arrowhead'},
   es: {properties:'Propiedades del dibujo', color:'Color del trazo', fill:'Relleno', opacity:'Transparencia', opacityLevel:'Opacidad', none:'Sin relleno', style:'Estilo del trazo', width:'Grosor', font:'Fuente', size:'Tamaño del texto', decrease:'Reducir tamaño', increase:'Aumentar tamaño', solid:'Continuo', dashed:'Discontinuo', dotted:'Punteado', arrowStart:'Inicio de flecha', arrowEnd:'Final de flecha', cornerRadius:'Esquinas', open:'Abierta', closed:'Cerrada', dot:'Punto', noArrow:'Sin punta'},
 };
+const INK = {'pt-BR': 'do tema', en: 'of the theme', es: 'del tema'};
 const FONTS = DRAWING_FONT_FAMILIES;
 const SIZES = [8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72, 96];
 const TEXT_WORDS = {
@@ -68,7 +69,7 @@ export function mountDrawingProperties(panel, view, {openPanel, inline = false} 
   const palettes = {};
   for (const key of ['color', 'fill']) {
     const row = field(key), buttons = [];
-    const colors = key === 'fill' ? ['none', ...COLORS] : COLORS;
+    const colors = key === 'fill' ? ['none', ...COLORS] : ['currentColor', ...COLORS];   // currentColor: the ink of the theme, offered in the symbol view
     for (const color of colors) {
       const swatch = document.createElement('button'); swatch.type = 'button'; swatch.className = 'eev-drawing-swatch';
       swatch.dataset.value = color; swatch.style.setProperty('--swatch', color === 'none' ? 'transparent' : color);
@@ -172,6 +173,7 @@ export function mountDrawingProperties(panel, view, {openPanel, inline = false} 
     const shape = state.kind === 'box' || state.kind === 'circle';
     noOutline.hidden = !shape;
     fields.color.el.hidden = image;
+    palettes.color[0].hidden = !view.hasArtworkBase?.();
     for (const key of ['style', 'width']) fields[key].el.hidden = text || image;
     fields.fill.el.hidden = !['box', 'circle'].includes(state.kind);
     fields.opacity.el.hidden = !['box', 'circle'].includes(state.kind);
@@ -194,7 +196,7 @@ export function mountDrawingProperties(panel, view, {openPanel, inline = false} 
     fields.color.legend.textContent = text ? textWords.color : words.color;
     fields.style.legend.textContent = shape ? ({'pt-BR':'Contorno',en:'Outline',es:'Contorno'}[currentLang] ?? 'Outline') : words.style;
     for (const button of palettes.color) {
-      const label = `${text ? textWords.color : words.color} ${button.dataset.value}`;
+      const label = `${text ? textWords.color : words.color} ${button.dataset.value === 'currentColor' ? INK[currentLang] ?? INK.en : button.dataset.value}`;
       button.title = label; button.setAttribute('aria-label', label);
     }
     for (const button of formatButtons) button.setAttribute('aria-pressed', String(!!state[button.dataset.format]));

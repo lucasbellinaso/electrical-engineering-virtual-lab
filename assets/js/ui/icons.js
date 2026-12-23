@@ -10,6 +10,10 @@ export const ICON_PATHS = {
   box: 'M6 5h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z',
   circle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   text: 'M5 4h14M12 4v16',
+  'list-ul': 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',
+  'list-ol': 'M10 6h10M10 12h10M10 18h10M4 4h1v4M3 8h3M3 15h3l-3 4h3',
+  indent: 'M11 9h9M11 14h9M4 5h16M4 19h16M4 9l4 3-4 3',
+  outdent: 'M11 9h9M11 14h9M4 5h16M4 19h16M8 9l-4 3 4 3',
   group: 'M3 3h18v18H3zM6 7h5v5H6zM13 12h5v5h-5z',
   ungroup: 'M3 3h5M3 3v5M21 3h-5M21 3v5M3 21h5M3 21v-5M21 21h-5M21 21v-5M6 7h5v5H6zM13 12h5v5h-5z',
   'layer-front': 'M4 9 12 4l8 5-8 5zM4 14l8 5 8-5M12 12V2m-3 3 3-3 3 3',
@@ -56,6 +60,7 @@ export const ICON_PATHS = {
   example: 'M6 3h9l4 4v14H6ZM15 3v4h4M9 16h1.5l1-3 2 5 1-2H16',
   'operating-point': 'M7 4l13 8-13 8Z',
   play: 'M7 4l13 8-13 8Z',
+  lock: 'M6 11h12v9H6ZM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   probe: 'M5 20l7-7M11 14l-2-2 5-5 3 3-5 5ZM15 6l3-3 3 3-3 3',
   check: 'm5 12.5 4.5 4.5L19 7',
   stop: 'M7 7h10v10H7Z',
@@ -80,6 +85,14 @@ export const ICON_PATHS = {
   'chevron-right': 'm9 6 6 6-6 6',
   'chevron-up': 'm6 15 6-6 6 6',
   'chevron-down': 'm6 9 6 6 6-6',
+  // EEVL Lecture editor.
+  'file-new': 'M6 3h9l4 4v14H6ZM15 3v4h4M12.5 10.5v6M9.5 13.5h6',
+  sigma: 'M18 7V4H6l7 8-7 8h12v-3',
+  shapes: 'M3 3h10v10H3ZM21 15.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0Z',
+  palette: 'M12 3a9 9 0 1 0 0 18c1.8 0 2.1-1.3 1.4-2.4-.8-1.4.1-2.9 1.7-2.9H18a3 3 0 0 0 3-3C21 7.2 17 3 12 3ZM7.5 12h.01M9.5 7.8h.01M14 7.3h.01M17.2 10.7h.01',
+  grid: 'M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z',
+  'panel-left': 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9 4v16',
+  'panel-right': 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM15 4v16',
   search: 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5',
 };
 

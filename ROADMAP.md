@@ -155,7 +155,7 @@ restrições adicionais devem ser especificadas e testadas separadamente. O obje
 é garantir uma experiência local, determinística e independente de serviços externos,
 adequada para atividades didáticas e avaliações em que essa condição seja suficiente.
 
-A composição de aulas que reúnam texto, equações e aplicativos interativos em um só ambiente está registrada, como proposta, em [EEVL Lecture](#eevl-lecture-planejado-sem-implementação).
+A composição de aulas que reúnam texto, equações e aplicativos interativos em um só ambiente está registrada, como proposta, em [EEVL Lecture](#eevl-lecture-experimental-editor-em-desenvolvimento).
 
 ## Modo Apresentador (entregue; manutenção incremental)
 
@@ -167,7 +167,7 @@ escopo e limitações em [SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md)
 navegadores podem ampliar a cobertura; não são pré-requisito retroativo para
 encerrar este plano. A classificação experimental do EEVL Scripts permanece.
 
-## EEVL Lecture (planejado; sem implementação)
+## EEVL Lecture (experimental; editor em desenvolvimento)
 
 **Coautores do EEVL Lecture** — Lucas Bellinaso e Bruno Boessio Vizzotto.
 
@@ -202,6 +202,10 @@ Capacidades pretendidas, sem ordem de entrega:
   Inserir simulador** (integral ou parte, nível de interação, sessão), **recorte** de imagens,
   figuras e quadros por retângulo e por forma geométrica (não destrutivo) e **temas** em camadas
   (padrão da pessoa e do professor); ver o [plano, seção 9.1](docs/EEVL-LECTURE-PLAN.md#91-ferramentas-essenciais-de-autoria-proposta).
+- **Layouts de slides (implementados no editor experimental):** seis layouts básicos, galeria, áreas de
+  conteúdo e troca de layout sem perda, independentes do tema ([documentação](docs/EEVL-LECTURE-LAYOUTS.md)).
+  Próximos passos, sem data: áreas com tabelas, gráficos e aplicativos quando o editor puder inseri-los;
+  temas institucionais (UFSM, DERlab, EEVL) sobre os mesmos layouts; layouts do usuário e slide mestre.
 - **Aplicativos incorporados:** incorporação integral ou parcial de EEVL Spice, FastSim, EEVL
   Scripts, SISO Design, laboratórios de componentes semicondutores e demais miniaplicativos,
   atuais e futuros; mostrar somente o circuito, o gráfico, o workspace, o código ou os controles

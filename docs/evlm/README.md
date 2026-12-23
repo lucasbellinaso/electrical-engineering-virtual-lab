@@ -155,7 +155,10 @@ escolhe o controle pelo valor:
 | `inherit` ou `continuous` (um período) | seletor Contínuo \| Discreto com Herdar; também aceita um número |
 | `const(valor, ...)`, em `constants` | não aparece (protegida); só `unit` e `label` |
 
-Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`, `structural` e, no parâmetro de modelo, `interface`.
+Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`, `structural`, `open` e, no parâmetro de modelo, `interface`.
+
+**Parâmetro liberado** (`open=true`): num modelo aberto protegido no FastSim, o leitor pode mudar o valor. Não muda a simulação. `simulation = transient(..., open=true)`
+libera do mesmo modo o tempo, o passo e o método. Vale só no modelo principal ([Modo protegido](../FAST-SIM.md#modo-protegido)). Um EEVL anterior a esta versão recusa o argumento.
 
 **Parâmetro estrutural** (`structural=true`): muda a topologia, como o número de fases `N` de um `for`. Mudar o valor monta a
 netlist de novo; os outros parâmetros só mudam valores e não reconstroem o modelo. Um `for` só pode usar parâmetros estruturais.
@@ -171,6 +174,9 @@ netlist de novo; os outros parâmetros só mudam valores e não reconstroem o mo
   grupo ganha um título; `when` é avaliado com os valores da janela enquanto se edita (uma condição que não dá para avaliar, como uma
   expressão de outro parâmetro, mostra o campo); `min` e `max` são conferidos na hora quando o campo tem um número. Um texto fica entre aspas no modelo (`method='dsogi'`) e chega ao `init` e ao submodelo como texto; `inherit` e
   `continuous` chegam como a própria palavra.
+- **Cada instância monta o submodelo com os valores dela:** `X1 = inversor(..., topologia='npc')` e `X2 = banco(..., N=3)` escolhem o `case` de `variants` e a
+  contagem do `for` só daquela instância, e uma constante calculada de um parâmetro (`Rd = const(V^2/P)`) é refeita. O valor que muda a montagem precisa ser conhecido antes de
+  simular: um número, um texto ou uma conta com parâmetros. Se depender de uma variável do `init`, a instância usa o padrão e o validador avisa (W209).
 - `const` só existe em `constants`; `param` só em `parameters`. O leitor recusa a linha no lugar errado
   com uma mensagem clara (ex.: "`const` não pode ficar em `parameters`: mova para `constants`").
 - Cada instância roda o `init` num workspace próprio, com os parâmetros dela.
@@ -481,7 +487,14 @@ external
   L1 = line(points=[0 0; 30 -20; 60 0], x=30, y=50)        % desenho no símbolo
 end
 ```
-Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita.
+Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita. No FastSim, ele também é desenhado no Canvas: abra o submodelo e escolha **Símbolo**
+([FAST-SIM.md](../FAST-SIM.md), «Símbolo no Canvas»).
+
+- **Tamanho:** `width` e `height` em px do diagrama (20 a 1000), arredondados para cima em 20 px e nunca menores que as portas pedem. A porta de ordem *k* fica a 20·*k* px do canto.
+- **Desenhos:** `line`, `pen`, `highlight`, `arrow`, `circle`, `image` (só raster, em `data:`) e `note` (texto e LaTeX), com os argumentos da seção `drawings`, até 200. A origem é o canto
+  superior esquerdo do bloco. Sem `color` ou `strokeWidth`, o desenho usa a tinta e o traço do símbolo, no tema claro e no escuro; uma cor `#rrggbb` vale nos dois.
+- **Título:** um símbolo com desenhos só mostra título se `label` for escrito, e no alto. Ao girar, os textos ficam de pé; ao alargar a instância, o desenho acompanha.
+- O que não dá para desenhar é listado no aviso W211 e fica fora. O símbolo nunca muda a simulação, e vai junto quando o componente é copiado para uma biblioteca.
 
 ### Código C e binários
 ````
@@ -512,12 +525,18 @@ wires
   S(2) = place(x=300, y=80)                         % (em layout) posição de uma instância de array
   J1 = junction(x=480, y=110)
   NL1 = net_label('Vbus', x=320, y=120, mirror=true)
+  SX = demux(n=3, as=bundle, conductors='ABC', x=700, y=300)   % Separar (Agrupar: mux), só no desenho
+  BB = busbar(taps=4, pitch=60, x=300, y=60)        % barramento, só no desenho
 end
 drawings
   TXT1 = note(text=['linha 1', 'linha 2'], size=14, x=200, y=380)
   DRW1 = box(width=300, height=140, strokeStyle=dashed, x=180, y=260)
 end
 ```
+No perfil unifilar, a netlist já diz a ligação (`S=bus`, `p=bus.A`), e os blocos que só existem no desenho (Agrupar e Separar com feixe, e o
+barramento) são linhas de `wires`, com os fios até os pinos deles (`wire(SX.y1, VMa.p)`). Num texto sem essas linhas, o FastSim desenha um
+Separar em cada barramento que tem pinos ligados a um condutor.
+
 Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos de desenho: `pen`, `highlight`, `line`, `arrow`, `box`,
 `circle`, `image`, `note` e `sep_region`.
 
@@ -544,6 +563,7 @@ SEP1 = sep_region(V_base=230e3, S_base=100e6, phases=three, anchor='G.p', bases=
 - A razão nominal de um `transformer3ph` vem de `n1..n3` e `conn1..conn3` (a tensão de linha é proporcional a `n·√3` para `Y` e a `n` para `D`); uma ligação ou espira inválida deixa as zonas do transformador separadas (W208).
 - Diagnósticos: **E122** (pino inexistente ou na referência, `anchor` sem `V_base`, bases incompatíveis na zona, laço de razões inconsistente, zona sem base) e **W208** (relação residual entre a base manual e a nominal; razão do transformador indeterminada). Valores ou pinos mal formados são E121. O W207 das portas fasoriais legadas continua como está.
 - `conversions=['R1.R=0.05pu@100e6/13800']`: origem de parâmetros de membros dados em pu ou % (ver [SEP-BASES.md](../SEP-BASES.md), Etapa B4); só documenta e confere, o parâmetro do componente segue em SI.
+- `R='0.05pu'`, `L='8%'`, `C='2pu'` (membros de uma região com base): valor em pu ou % escrito direto no campo do resistor, indutor e capacitor; a conversão para SI usa a base da zona e acontece só na rede que o motor recebe (ver [SEP-BASES.md](../SEP-BASES.md), Etapa B5). Entre aspas, como toda expressão.
 
 ### Texto e editor
 O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.

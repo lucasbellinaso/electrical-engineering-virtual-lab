@@ -31,9 +31,9 @@
     {
       "id": "g",
       "kind": "señal (entrada)",
-      "var": "real escalar (ancho 1), leído como lógico: comando = 1 si > 0.5",
+      "var": "real escalar (ancho 1), o vector con un elemento por polo, leído como lógico: comando = 1 si > 0.5",
       "unit": "adimensional",
-      "text": "Comando único para todos los contactos. Solo existe con «Mando» = «pin»; con «nombre» no hay pin y el comando es la señal cuyo nombre está en «Señal». Una señal vectorial se rechaza.",
+      "text": "Comando de todos los contactos; con «Mando de los polos» = vector, un elemento por polo. Solo existe con «Mando» = «pin»; con «nombre» no hay pin y el comando es la señal cuyo nombre está en «Señal». Con el mando común, una señal vectorial se rechaza; con el vector, el tamaño debe ser el número de polos.",
       "example": "g=cmd (de un step, pulse, compare o bloque lógico)"
     }
   ],
@@ -41,14 +41,14 @@
     "no": {
       "type": "switch",
       "label": "Normalmente abierto (NA)",
-      "summary": "Cierra con el comando en 1 y abre con el comando en 0. De 1 a 4 polos con el mismo comando.",
+      "summary": "Cierra con el comando en 1 y abre con el comando en 0. De 1 a 4 polos con un comando común o uno por polo.",
       "ports": [
         {
           "id": "p2, n2, p3, n3, p4, n4",
           "kind": "eléctrica",
           "var": "nodo eléctrico (potencial)",
           "unit": "V",
-          "text": "Polos 2 a 4 (aparecen con «Polos» = 2, 3 o 4): cada par $p_k$/$n_k$ es otro contacto, comandado por la misma g. Un polo sin uso puede quedar suelto.",
+          "text": "Polos 2 a 4 (aparecen con «Polos» = 2, 3 o 4): cada par $p_k$/$n_k$ es otro contacto, comandado por la misma g o por su elemento del vector. Un polo sin uso puede quedar suelto.",
           "example": "p2=b1, n2=b2"
         }
       ],
@@ -71,14 +71,14 @@
     "nc": {
       "type": "switch_nc",
       "label": "Normalmente cerrado (NC)",
-      "summary": "Cerrado con el comando en 0 y abierto con el comando en 1. De 1 a 4 polos con el mismo comando.",
+      "summary": "Cerrado con el comando en 0 y abierto con el comando en 1. De 1 a 4 polos con un comando común o uno por polo.",
       "ports": [
         {
           "id": "p2, n2, p3, n3, p4, n4",
           "kind": "eléctrica",
           "var": "nodo eléctrico (potencial)",
           "unit": "V",
-          "text": "Polos 2 a 4 (aparecen con «Polos» = 2, 3 o 4), todos normalmente cerrados y comandados por la misma g.",
+          "text": "Polos 2 a 4 (aparecen con «Polos» = 2, 3 o 4), todos normalmente cerrados y comandados por la misma g o cada uno por su elemento del vector.",
           "example": "p2=b1, n2=b2"
         }
       ],
@@ -158,13 +158,37 @@
         "text": "Retardo para abrir un contacto, en segundos (0 = sin retardo), también contado en pasos.",
         "example": "0"
       },
-      "poles": "Número de polos del NA y del NC: unipolar, bipolar, tripolar o tetrapolar (tres fases y neutro). Los polos extra aparecen como p2/n2, p3/n3, p4/n4, todos con el mismo comando.",
-      "symbolStyle": "«Mando»: «pin» (predeterminado, la señal entra por el pin g arriba) o «nombre» (sin pin; el comando es la señal escrita en «Señal», dibujada junto al símbolo).",
+      "poles": "Número de polos del NA y del NC: unipolar, bipolar, tripolar o tetrapolar (tres fases y neutro). Los polos extra aparecen como p2/n2, p3/n3, p4/n4, con el mismo comando o, con «Mando de los polos» = vector, un comando por polo.",
+      "symbolStyle": "«Mando»: «pin» (predeterminado, la señal entra por el pin g arriba) o «nombre» (sin pin; el comando es la señal escrita en «Señal», dibujada junto al símbolo). Los interruptores NA y NC tienen también «propio» (timed): sin pin y sin señal, los contactos empiezan en «Estado inicial» y cambian en los instantes dados; así nace el interruptor en una Región SEP.",
       "signal": {
         "text": "Nombre de la señal de comando con «Mando» = «nombre»: el nombre de una etiqueta de red o de un medidor con nombre (una letra, luego letras, dígitos o _). Medidas como I(X) o V(X) no se aceptan aquí.",
         "example": "cmd"
       },
-      "analysisSwitch": "«Registrar el comando del interruptor»: graba el comando efectivamente aplicado (0/1) en los instantes en que cambia, como `analysis_<id>_switch`, con los instantes en `analysis_<id>_switch_t`. Exige «Eventos de fuentes, PWM y relojes» activado; si no, la compilación se detiene con error."
+      "analysisSwitch": "«Registrar el comando del interruptor»: graba el comando efectivamente aplicado (0/1) en los instantes en que cambia, como `analysis_<id>_switch`, con los instantes en `analysis_<id>_switch_t`. Exige «Eventos de fuentes, PWM y relojes» activado; si no, la compilación se detiene con error.",
+      "poleControl": {
+        "text": "«Mando de los polos» (NA y NC con dos o más polos): common = el mismo comando para todos; vector = g es un vector con un elemento por polo, en el orden p, p2, p3, p4. Sirve para abrir o reconectar fases por separado, como en una apertura unipolar.",
+        "example": "vector"
+      },
+      "opening": {
+        "text": "«Apertura» (NA y NC): immediate = el contacto abre en el instante del comando; zero = cada polo sigue conduciendo hasta el primer cero de su propia corriente, como un interruptor de potencia. Exige 0 < Ron < Roff.",
+        "example": "zero"
+      },
+      "flowState": {
+        "text": "«Estado en el flujo de potencia» (NA y NC): auto = el estado que impone un comando constante; closed u open = el elegido, sin leer el comando. Un comando que varía en el tiempo exige la elección. Vale en el flujo de potencia y el cortocircuito de la Región SEP; la simulación temporal no lo usa.",
+        "example": "closed"
+      },
+      "contact0": {
+        "text": "Con «Mando» = «propio»: estado de los contactos al inicio, closed (cerrado) u open (abierto). Es también el estado en el flujo de potencia, en automático.",
+        "example": "closed"
+      },
+      "tFlip": {
+        "text": "Con «Mando» = «propio»: instante (s) en que los contactos cambian de estado. Negativo: nunca.",
+        "example": "0.1"
+      },
+      "tBack": {
+        "text": "Con «Mando» = «propio»: instante (s), mayor que el de la maniobra, en que los contactos vuelven al estado inicial, como en un reenganche. Negativo: nunca.",
+        "example": "-1"
+      }
     },
     "equations": [
       {
@@ -181,9 +205,13 @@
       }
     ],
     "notes": [
-      "Sin pérdidas, arco ni tiempo de rebote: el contacto solo cambia de resistencia.",
+      "Sin pérdidas ni tiempo de rebote: el contacto solo cambia de resistencia. El único efecto de arco es la espera del cero de corriente, con «Apertura» = zero.",
       "Con o sin retardo (tdOn, tdOff), el comando enciende el interruptor cuando $g > 0{,}5$: el retardo nunca cambia qué comandos lo encienden.",
-      "Aunque los eventos de conmutación estén activados, los retardos tdOn/tdOff siguen contándose en pasos enteros de dt."
+      "Aunque los eventos de conmutación estén activados, los retardos tdOn/tdOff siguen contándose en pasos enteros de dt.",
+      "Apertura en el cero: cortar de golpe la corriente de una inductancia crea una sobretensión artificial; al esperar el cero, las tres fases abren en instantes distintos (60° eléctricos entre sí en una carga equilibrada con neutro a tierra). Una corriente continua, que no pasa por cero, no se interrumpe. Si el comando de cierre vuelve antes del cero, la corriente sigue sin cambio de resistencia.",
+      "El cero se ve en el paso de la simulación: sin eventos, una carga inductiva aislada puede mostrar un pico de tensión de una muestra. Active los eventos de fuentes, PWM y relojes para localizar el cero dentro del paso. Un comando a menos de dos pasos del cero puede esperar el cero siguiente. tdOff cuenta hasta el inicio de la apertura.",
+      "Para una falla serie (fase abierta), use el interruptor NC en serie con la línea y el mando vectorial.",
+      "Perfil unifilar (tres o cuatro polos): los puertos agrupados P (p, p2, p3) y Q (n, n2, n3), con A, B y C en ese orden; con cuatro polos, el neutro queda en los pines Pn y Qn."
     ]
   },
   "seeAlso": [

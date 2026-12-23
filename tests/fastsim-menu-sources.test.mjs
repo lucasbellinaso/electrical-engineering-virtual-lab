@@ -31,7 +31,10 @@ test('palette: the carrier is also a block of its own in logic and PWM', () => {
 
 test('families share the prefix, so the properties convert between them', () => {
   for (const d of Object.values(fastsimDomain.types)) {
-    for (const o of d.variants?.options ?? []) assert.equal(fastsimDomain.types[o.type].prefix, d.prefix, o.type);
+    for (const o of d.variants?.options ?? []) {
+      if (d.variants.param === 'conv') continue;   // Conversores: Agrupar (JN) and Separar (SP) keep their own designators; convertComponentType accepts the family
+      assert.equal(fastsimDomain.types[o.type].prefix, d.prefix, o.type);
+    }
   }
 });
 

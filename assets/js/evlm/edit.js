@@ -6,7 +6,7 @@
  *   doc.setText(text)               an edit made in the text
  *   doc.setValues(values)           values of the run (N = 6, another variant): a new view of the same text, with a new view revision
  *   doc.edit(op, args, viewRev)     an edit made in the diagram: move, setParam, setPin, add, remove, rename, addWire, removeWire, setWire,
- *                                   addLine, setLine, removeLine, setStatementArgs, removeStatement, setTop, setTopArgs, setFence,
+ *                                   addLine, setLine, removeLine, setFlag, setStatementArgs, setStatement, removeStatement, setTop, setTopArgs, setFence,
  *                                   addModel, removeModel, renameModel
  *   doc.transaction(steps, viewRev) several diagram edits as one: all or none, one step of undo
  *   doc.inspect(id)                 what the inspector shows: each argument as written and its value for this instance, array and case
@@ -24,6 +24,8 @@ import { applyEdits, lineRange, indentAt, lineBreakOf, argumentOf } from './sour
 import { evlmView, checkRevision, snapshotValues } from './fastsim-view.js';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** A net, or one conductor of a grouped one (`bus.A`). */
+const NET = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Z])?$/;
 
 /** Error of an edit the editor cannot make, with a reason the page can show. */
 export class EvlmEditError extends Error {
@@ -137,11 +139,18 @@ const OPS = {
     const info = t.src.index ? { scope: 'array', count: arrayCount(view, t), template: st.name, index: t.src.index } : { scope: 'instance' };
     return { edits: [setArgument(text, st.value, name, expression(value, name))], info };
   },
+  /** A true/false mark of a component (`disabled`): written as `name=true`, or taken out. One instance of an array has no line of its own. */
+  setFlag(view, tree, text, { id, model = view.root, name, on }) {
+    const t = target(view, id, model), call = statementAt(tree, t.src.span[0]).value;
+    if (t.src.index) refuse('array', `${t.name} é uma instância de um for: a marca ${name} valeria para todas.`);
+    const a = argumentOf(call, name);
+    return { edits: on ? [setArgument(text, call, name, 'true')] : a ? [dropArgument(text, call, a)] : [] };
+  },
   /** The net of one pin. One instance of an array cannot be wired on its own: its nets come from the line of the for. */
   setPin(view, tree, text, { id, model = view.root, pin, net }) {
     const t = target(view, id, model);
     if (t.src.index) refuse('array', `${t.name} é uma instância de ${statementAt(tree, t.src.span[0]).name}(${Object.keys(t.src.index).join(', ')}): as ligações vêm da linha do for e valem para todas as instâncias. Edite a linha do for no texto.`);
-    if (!IDENT.test(net)) refuse('net', `${net} não é um nome de rede.`);
+    if (!NET.test(net)) refuse('net', `${net} não é um nome de rede.`);
     return { edits: [setArgument(text, statementAt(tree, t.src.span[0]).value, pin, net)] };
   },
   /** A new component: its netlist line (in the active case of a variants when `inCase`) and its layout line. */
@@ -272,6 +281,11 @@ const OPS = {
     }
     for (const k of drop) { const a = argumentOf(call, k); if (a) edits.push(dropArgument(text, call, a)); }
     return { edits: mergeInserts(edits) };
+  },
+  /** The whole value of one statement of a section, by its name (a drawing of `external`). */
+  setStatement(view, tree, text, { model = view.root, section, name, value }) {
+    const st = namedStatement(tree, model, section, name) ?? refuse('unknown', `${name} não está em ${section} desta revisão.`);
+    return { edits: [{ span: st.value.span, text: expression(value, name) }] };
   },
   /** One statement of a section, by its name, with its line. */
   removeStatement(view, tree, text, { model = view.root, section, name }) {

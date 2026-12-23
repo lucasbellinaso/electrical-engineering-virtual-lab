@@ -78,7 +78,9 @@ for (const name of ['inverter-motor', 'buck-submodel', 'dab-battery']) {
     for (const k of ['init', 'functions', 'post']) assert.equal(back.scripts[k], dedent(m.scripts[k]), k);
     assert.deepEqual(back.constants, m.constants);
     const clean = (ps) => Object.fromEntries(Object.entries(ps).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([, x]) => x !== ''))]));
-    assert.deepEqual(back.parameters, clean(m.parameters));
+    // `open` belongs to the .evlm (docs/evlm/README.md): this older form, which no page writes, has no word for it
+    const older = (ps) => Object.fromEntries(Object.entries(clean(ps)).map(([k, { open, ...p }]) => [k, p]));
+    assert.deepEqual(back.parameters, older(m.parameters));
     assert.deepEqual(back.states, m.states);
     assert.deepEqual(back.simulation, m.simulation);
     for (const [k, s] of Object.entries(m.submodels ?? {})) {
@@ -246,7 +248,7 @@ test('coupling, PWM and recording settings survive EVLM and JSON independently o
   const {checkModel} = await import('../experiments/fast-sim/model-core.js');
   const m = ex('inverter-motor');
   assert.equal(checkModel(m).model.simulation.physicalCoupling, 'explicit');
-  const settings = { diodeLocalization: 'precise', physicalCoupling: 'predictive', integration: 'rk4', autoEventQuant: true, eventQuant: 1 / 128, switchingEvents: true, recordInterval: 200e-6 };
+  const settings = { diodeLocalization: 'precise', physicalCoupling: 'predictive', integration: 'rk4', autoEventQuant: true, steadyStart: true, eventQuant: 1 / 128, switchingEvents: true, recordInterval: 200e-6 };
   const legacy = {...m, simulation: {motorCoupling: 'predictive'}};
   assert.equal(checkModel(legacy).model.simulation.physicalCoupling, 'predictive');
   assert.equal(parseModelText(printModelText(legacy)).model.simulation.physicalCoupling, 'predictive');
@@ -257,7 +259,7 @@ test('coupling, PWM and recording settings survive EVLM and JSON independently o
     assert.equal(parsed.model.simulation[key], value);
     assert.equal(checkModel(JSON.parse(JSON.stringify(m))).model.simulation[key], value);
   }
-  for (const [key, value] of [['diodeLocalization', 'invalid'], ['physicalCoupling', 'bogus'], ['autoEventQuant', 'false'], ['recordInterval', -1]]) {
+  for (const [key, value] of [['diodeLocalization', 'invalid'], ['physicalCoupling', 'bogus'], ['autoEventQuant', 'false'], ['steadyStart', 'false'], ['recordInterval', -1]]) {
     const bad = {...m, simulation: {...m.simulation, [key]: value}};
     assert.equal(checkModel(bad).ok, false);
     assert.equal(validateModel(bad).ok, false);

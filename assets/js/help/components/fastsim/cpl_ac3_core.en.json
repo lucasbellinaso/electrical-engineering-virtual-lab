@@ -59,7 +59,64 @@
   "equations": [],
   "variations": {},
   "common": {
-    "params": {},
+    "params": {
+      "loadModel": {
+        "text": "Load model: `constant-power` (default) or `zip` (constant impedance, current and power composition of the voltage: $P=P_0(z_p v^2+i_p v+p_p)$, $Q=Q_0(z_q v^2+i_q v+p_q)$, $v=V/V_0$).",
+        "example": "constant-power"
+      },
+      "V0": {
+        "text": "Reference voltage $V_0$ of the ZIP model, in volts of **phase peak**: at $v=1$ the load takes $P_0$ and $Q_0$.",
+        "example": "311"
+      },
+      "zp": {
+        "text": "**Constant-impedance** fraction of the active power ($v^2$), 0 to 1; `zp + ip` $\\le 1$ and the rest is constant power.",
+        "example": "0.3"
+      },
+      "ip": {
+        "text": "**Constant-current** fraction of the active power ($v$), 0 to 1.",
+        "example": "0.4"
+      },
+      "zq": {
+        "text": "Constant-impedance fraction of the reactive power ($v^2$), independent of the active one.",
+        "example": "0.5"
+      },
+      "iq": {
+        "text": "Constant-current fraction of the reactive power ($v$).",
+        "example": "0"
+      },
+      "conn": {
+        "text": "Three-phase load connection: `delta` (no neutral, default) or `Y` (three single-phase loads between each phase and pin `n`, the neutral; no external P, Q or PF controls).",
+        "example": "Y"
+      },
+      "perphase": {
+        "text": "Gives each of the three loads its own $P$ and $Q$ (unbalanced loads), without external P, Q or PF controls. In `Y` the loads sit between each phase and the neutral; in `delta`, between phases ab, bc and ca. Off, the total $P$ and $Q$ apply: split by 3 in `Y`; the balanced three-phase model in `delta`.",
+        "example": "false"
+      },
+      "Pa": {
+        "text": "Active power of the load of phase a (in `Y`) or between phases ab (in `delta`), in W, magnitude; with `perphase`.",
+        "example": "1000"
+      },
+      "Qa": {
+        "text": "Reactive power of the load of phase a (in `Y`) or between phases ab (in `delta`), in var, magnitude (direction from `qdir`); with `perphase`.",
+        "example": "300"
+      },
+      "Pb": {
+        "text": "Active power of the load of phase b (in `Y`) or between phases bc (in `delta`), in W, magnitude; with `perphase`.",
+        "example": "1000"
+      },
+      "Qb": {
+        "text": "Reactive power of the load of phase b (in `Y`) or between phases bc (in `delta`), in var, magnitude (direction from `qdir`); with `perphase`.",
+        "example": "300"
+      },
+      "Pc": {
+        "text": "Active power of the load of phase c (in `Y`) or between phases ca (in `delta`), in W, magnitude; with `perphase`.",
+        "example": "1000"
+      },
+      "Qc": {
+        "text": "Reactive power of the load of phase c (in `Y`) or between phases ca (in `delta`), in var, magnitude (direction from `qdir`); with `perphase`.",
+        "example": "300"
+      }
+    },
     "notes": [
       "Same parameters as `cpl_ac3` (the `Slim` field is 0 when there is no limit)."
     ]

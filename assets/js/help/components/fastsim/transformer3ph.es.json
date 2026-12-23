@@ -211,6 +211,14 @@
       "rpar": {
         "text": "Nivel 2: resistencia de pérdidas en el núcleo de cada columna, en paralelo con lm; 0 la desactiva. No es la resistencia del alambre (predeterminado 100 MΩ). Positiva por debajo de 1 kΩ genera una advertencia.",
         "example": "1e5"
+      },
+      "grounding1": {
+        "text": "Neutro de cada lado en Y: `grounding1`/`grounding2`/`grounding3` = pin (neutro accesible, predeterminado), aterrado (Yg, a tierra, sin pin) o no aterrado (Y aislado, sin pin).",
+        "example": "grounding1=solid"
+      },
+      "inputMode": {
+        "text": "Entrada del modelo: `inputMode` = eléctricos (predeterminado: relación, R, L, lm, rpar escritos) o placa (SEP, dos devanados): `Snom`, `Vn1`, `Vn2` (tensiones de línea), `zpct`, `xr`, `i0pct`, `p0pct` y `fn` generan n, R, L, lm y rpar al editar, y quedan guardados en los campos eléctricos.",
+        "example": "inputMode=plate, Snom=10e6, Vn1=69000, Vn2=13800, zpct=8"
       }
     },
     "notes": [

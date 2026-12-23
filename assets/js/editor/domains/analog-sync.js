@@ -283,6 +283,8 @@ function lex(text, D) {
     const raw = lines[i], t = raw.trim();
     if (!t) continue;
     if (t[0] === '*') {
+      const off = /^\*\s*@off\s+(\S.*)$/i.exec(t);   // the card of a disabled component (analog.js): read as any other, and marked
+      if (off) { cards.push({line: i + 1, column: raw.indexOf(off[1]) + 1, text: off[1], raw: off[1], off: true}); last = null; continue; }
       const m = /^\*\s*@([A-Za-z]+)(?:\s+(.*))?$/.exec(t);
       if (m) dirs.push({line: i + 1, name: m[1].toLowerCase(), args: (m[2] ?? '').split(/\s+/).filter(Boolean)});
       continue;
@@ -1029,7 +1031,7 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
   const prev = previousDoc ? previousDoc.state : null;
   // the directives are read first (into a buffer, reported in their usual place) because a `* @block` line decides whether an X card is a
   // Latch / Flip-flop block (kept whole) or an ordinary instance (flattened by the expansion)
-  const lexed = lex(text, D), {title, dirs} = lexed, dirDiagnostics = [];
+  const lexed = lex(text, D), {title, dirs} = lexed, dirDiagnostics = [], offLines = new Set(lexed.cards.filter((c) => c.off).map((c) => c.line));
   const L = parseDirectives(dirs, (...a) => dirDiagnostics.push(a), reg), seq = takeSequentialBlocks(lexed.cards, L);
   const ops = takeOpamps(seq.cards, L);
   const igs = takeIgbts(ops.cards, L); ops.cards = igs.cards; ops.recs = [...ops.recs, ...igs.recs];
@@ -1438,7 +1440,7 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
     let params = null;
     if (kd?.ctl?.symbolStyle === 'name') {
       const s = parseControlSignal(kd.ctl.signal), x = s.component ? byId.get(lc(s.component)) : null;
-      const ok = s.kind === 'signal' ? (rec.ctlNodes ? rec.ctlNodes[0] === lc(s.name) && rec.ctlNodes[1] === '0' : amm && lc(amm.signalNode) === lc(s.name))
+      const ok = offLines.has(rec.line) ? true : s.kind === 'signal' ? (rec.ctlNodes ? rec.ctlNodes[0] === lc(s.name) && rec.ctlNodes[1] === '0' : amm && lc(amm.signalNode) === lc(s.name))
         : s.kind === 'current' ? Boolean(x && !x.dead && measuredX === x)
         : Boolean(rec.ctlNodes && x && !x.dead && x.nodes?.length === 2 && rec.ctlNodes[0] === x.nodes[0] && rec.ctlNodes[1] === x.nodes[1]);
       if (ok) {
@@ -1714,7 +1716,7 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
     if (p) for (const [k, v] of Object.entries(params)) if (k in p.params && sameValue(p.params[k], v)) params[k] = p.params[k];
     try { resolveParams(d, params); } catch (e) { D(r.line ?? 0, 'error', 'param-invalid', `${r.id}: ${e.message}`); continue; }
     const pl = L.placements.get(lc(r.id));
-    const comp = {id: r.id, type: r.type, domainId: d.domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, params};
+    const comp = {id: r.id, type: r.type, domainId: d.domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, ...(r.kind === 'card' && offLines.has(r.line) ? {disabled: true} : {}), params};
     let placed = false;
     if (pl) { comp.position = {x: pl.x, y: pl.y}; comp.rotation = pl.rot; comp.mirror = pl.mirror; if (pl.tilt && TILTABLE.has(comp.type)) comp.tilt = true; placed = true; const disp = L.display.get(lc(r.id)); if (disp) comp.display = disp; else if (p?.display && !pl) comp.display = p.display; }
     else if (p) { comp.position = {...p.position}; comp.rotation = p.rotation; comp.mirror = p.mirror; if (p.display) comp.display = {...p.display}; placed = true; }
@@ -2079,7 +2081,7 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
 function prevNodeSignatures(previousDoc) {
   const sig = new Map();
   let text;
-  try { text = buildNetlist(previousDoc).text; } catch { return sig; }
+  try { text = buildNetlist(previousDoc, {layout: true}).text.replace(/^\* @off /gm, ''); } catch { return sig; }
   const lines = text.split('\n');
   for (let i = 1; i < lines.length; i++) {
     const l = lines[i].trim();
