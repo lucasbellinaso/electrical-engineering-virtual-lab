@@ -280,7 +280,7 @@ try {
     ['proposta', claiming, /./],
     ['duas', `${themed}<main></main>`, /main/],
     // An empty SVG title does not hide the tags after it.
-    ['svg', '<html><head><template><svg><title/></svg></template></head><body data-eevl-lecture-version="2"><h1>A</h1><h2>B</h2>', /./],
+    ['svg', '<html><head><template><svg><title/></svg></template></head><body data-eevl-lecture-version="2"><h1>A</h1><h2>B</h2>', /sem migração/],
     // The mark moved from the main to a tag that the fragment drops.
     ...['html', 'head', 'body'].map(tag => [tag, themed.replace(' data-eevl-lecture-version="1"', '').replace(new RegExp(`<${tag}(?=[ >])`), `<${tag} data-eevl-lecture-version="1"`), /main com data-eevl-lecture-version/]),
   ]) {
