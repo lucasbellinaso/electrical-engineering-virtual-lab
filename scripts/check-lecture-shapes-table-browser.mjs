@@ -186,6 +186,16 @@ try {
   assert.notEqual(await ev("document.querySelector('[data-field=\"rotation\"]').value"), '0');
   await undo();
   await set('fill', 'accent'); await set('stroke', 'heading');
+  // Opacity is dragged from 0 to 100%: the steps of one drag are one step of the history.
+  const opacity = () => ev("[document.querySelector('[data-field=\"opacity\"]').type, document.querySelector('.range-value').textContent, document.querySelector('.stage-object[data-selected] svg').style.opacity]");
+  await set('opacity', '70', 'input'); await set('opacity', '40', 'input'); await set('opacity', '40');
+  assert.deepEqual(await opacity(), ['range', '40%', '0.4']);
+  await page.shot('forma-opacidade');
+  await mouse('#undo');
+  assert.deepEqual(await opacity(), ['range', '100%', '1']);
+  await mouse('#redo');
+  assert.deepEqual(await opacity(), ['range', '40%', '0.4']);
+  await set('opacity', '100', 'input'); await set('opacity', '100');
   assert.equal(await css('.stage-object[data-selected] .shape-label', 'color'), await css('#sheet', 'background-color'));
   await set('direction', 'left');
   assert.match(await path(), /^M (?!1\.5 )/);

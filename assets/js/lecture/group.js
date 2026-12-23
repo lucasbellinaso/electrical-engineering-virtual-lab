@@ -69,7 +69,9 @@ export function ungroupLectureObjects(slide, ids) {
 /** A group with only one object left is not a group. */
 export function tidyLectureGroups(lesson) {
   for (const { objects } of lesson.slides) {
-    for (const object of objects) if (object.group && objects.filter(({ group }) => group === object.group).length < 2) delete object.group;
+    const members = new Map();
+    for (const { group } of objects) if (group) members.set(group, (members.get(group) ?? 0) + 1);
+    for (const object of objects) if (object.group && members.get(object.group) < 2) delete object.group;
   }
 }
 

@@ -513,3 +513,7 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
   .inspector { flex: 0 0 15rem; max-height: none; }
   #slide-list { display: grid; }
 }
+.range-field { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .2rem .5rem; }
+.range-field > span { grid-column: 1 / -1; }
+.range-field > input { width: 100%; min-width: 0; padding: 0; }
+.range-value { min-width: 3.2rem; text-align: end; font-size: .85rem; font-variant-numeric: tabular-nums; }

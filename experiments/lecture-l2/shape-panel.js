@@ -46,6 +46,25 @@ export function createShapePanel({ label, edit, endGroup, labeledInput, bindLive
       return field;
     }
 
+    // Dragged from 0 to 100%, as in the Canvas. The whole drag is one step of the history.
+    function opacity() {
+      const stored = () => Math.round(Number(read('opacity') ?? 1) * 100);
+      const { field, element } = labeledInput(label('shape-opacity'), stored(), { type: 'range', key: 'opacity' });
+      [element.min, element.max, element.step] = [0, 100, 1];
+      element.value = stored();
+      const shown = makeElement('output', 'range-value', `${element.value}%`);
+      element.addEventListener('input', () => {
+        shown.textContent = `${element.value}%`;
+        element.setAttribute('aria-valuetext', shown.textContent);
+        write('opacity', String(element.valueAsNumber / 100), { group: `${object.id}:opacity`, preserveFields: true });
+      });
+      element.addEventListener('change', endGroup);
+      element.setAttribute('aria-valuetext', shown.textContent);
+      field.classList.add('range-field');
+      field.append(shown);
+      return field;
+    }
+
     const shape = attrs['data-shape'];
     const kinds = LECTURE_SHAPE_OPTIONS.shape.filter(id => isLectureLine(id) === line);
     const kind = choice('shape', kinds.map(id => [id, label(`shape-${id}`)]), shape, value => edit(draft => changeLectureShape(find(draft, object.id).content.attrs, value)));
@@ -59,10 +78,10 @@ export function createShapePanel({ label, edit, endGroup, labeledInput, bindLive
     panel.append(kind, ...pointing, color('stroke'), ...(line ? [] : [color('fill')]),
       plain('stroke-style', LECTURE_SHAPE_OPTIONS['stroke-style'].filter(id => !line || id !== 'none')));
     const numbers = makeElement('div', 'dimensions');
-    numbers.append(number('stroke-width', '0.5'), number('opacity', '0.05'));
+    numbers.append(number('stroke-width', '0.5'));
     if (attrs['data-shape'] === 'box') numbers.append(number('corner-radius', '1'));
     if (attrs['data-shape'] === 'arrow') numbers.append(plain('arrow-start'), plain('arrow-end'));
-    panel.append(numbers);
+    panel.append(numbers, opacity());
     const { field, element } = labeledInput(label('shape-description'), attrs['aria-label'] ?? '', { key: 'description' });
     bindLive(element, `${object.id}:description`, (draft, value) => {
       const target = find(draft, object.id).content.attrs;

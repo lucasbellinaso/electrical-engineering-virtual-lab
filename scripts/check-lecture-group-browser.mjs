@@ -264,6 +264,13 @@ try {
   assert.ok(grown[2] > old[2] && grown[3] > old[3], `${grown} ${old}`);
   await page.shot('grupo-tabela');
   await undo();
+  // Made small, the rows stop at their text: the outline of the group follows what is drawn, not only the proportion.
+  await drag('.selection [data-resize="se"]', -600, -300, { modifiers: ALT });
+  const fit = await ev(`(() => { const r = s => document.querySelector(s).getBoundingClientRect();
+    const [t, x, o] = [r('${at(table)} table'), r('${at(table)}'), r('.selection')];
+    return { rows: t.bottom - x.bottom, outline: t.bottom - o.bottom, right: t.right - o.right }; })()`);
+  assert.ok(fit.rows <= 1 && fit.outline <= 1 && fit.right <= 1, JSON.stringify(fit));
+  await undo();
   await tap(cell);
   assert.equal(await selected(), table);
   assert.equal(await ev("document.querySelectorAll('[data-cell-selected]').length"), 1);
