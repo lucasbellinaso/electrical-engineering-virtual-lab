@@ -10,6 +10,7 @@
  *   withFrame(state, patch) -> state                          another size, title or pins
  *   movePin(ports, id, side, at) -> ports                     pin `id` on `side`, near the position `at` (px along it)
  *   allowedInSymbol(component)                                only drawings and texts
+ *   symbolRefusal(next, now) -> text key | null               why a change of the document is refused in the symbol view
  * @module evlm/symbol-edit
  */
 import { DRAWING_TYPE, DRAWING_NOTE_TYPE } from '../editor/drawing.js?v=1.1.183';
@@ -19,6 +20,12 @@ import { MAX_SYMBOL_DRAWINGS, SYMBOL_SIZE } from './symbol-drawings.js';
 export const SYMBOL_STYLE = Object.freeze({ color: 'currentColor', strokeWidth: 1.5 });
 export const SYMBOL_TEXT_SIZE = 11;
 export const allowedInSymbol = (c) => c?.type === DRAWING_TYPE || c?.type === DRAWING_NOTE_TYPE;
+
+/** Why the symbol cannot become `state`: 'sym.onlyDrawings', 'sym.full' (more than MAX_SYMBOL_DRAWINGS), or null. One that already passes a limit can still get smaller. */
+export function symbolRefusal(state, now = null) {
+  if (!state.components.every(allowedInSymbol)) return 'sym.onlyDrawings';
+  return state.components.length > MAX_SYMBOL_DRAWINGS && state.components.length > (now?.components.length ?? 0) ? 'sym.full' : null;
+}
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -54,7 +61,7 @@ export function externalFromState(state, previous, portNames = []) {
   // a drawing shares its section of the text with the pins and with the frame, so it cannot have the name of one
   const reserved = new Set(['symbol', ...portNames, ...ports.map((p) => p.id)]), used = new Set(reserved);
   const items = state.components.filter(allowedInSymbol), behind = items.filter((c) => c.params.behind === true);
-  const drawings = [...behind, ...items.filter((c) => c.params.behind !== true)].slice(0, MAX_SYMBOL_DRAWINGS).map((c) => {
+  const drawings = [...behind, ...items.filter((c) => c.params.behind !== true)].map((c) => {   // all of them: the limit is kept by symbolRefusal, before a change, and never by cutting here
     let id = names[c.id] ?? c.id;
     for (let k = 2; used.has(id); k++) id = `${names[c.id] ?? c.id}_${k}`;
     used.add(id);

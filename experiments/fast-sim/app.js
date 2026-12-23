@@ -72,7 +72,8 @@ import {componentFromModel, readComponent, placeComponent, updateComponent, used
 import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createSymbolMode} from './symbol-mode.js?v=1.1.183';
-import {allowedInSymbol, externalFromState, symbolDocument} from '../../assets/js/evlm/symbol-edit.js?v=1.1.183';
+import {externalFromState, symbolDocument, symbolRefusal} from '../../assets/js/evlm/symbol-edit.js?v=1.1.183';
+import {MAX_SYMBOL_DRAWINGS} from '../../assets/js/evlm/symbol-drawings.js';
 import {copyText, createLockBar, mayEditParam, mayEditSimulation, mayRemoveProbe} from './protection.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {DEFAULT_SIM, flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
@@ -159,7 +160,12 @@ const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
 /** Protected mode (protection.js): null in a free model. `loading`: the page itself is putting a model in the editor, which no lock stops. */
 let lock = null, loading = 0, lockBar = null;
-stack.setGuard(() => { if (!lock || loading) return null; lockBar?.flash(); return tr('lock.refused'); });
+stack.setGuard((next) => {
+  if (loading) return null;
+  if (lock) { lockBar?.flash(); return tr('lock.refused'); }
+  const why = symbolView && next ? symbolRefusal(next, doc.state) : null;   // a symbol takes only drawings and texts, up to its limit
+  return why ? tr(why, {max: MAX_SYMBOL_DRAWINGS}) : null;
+});
 const whileLoading = (fn) => { loading++; try { return fn(); } finally { loading--; } };
 /** True, with the reason said, when the open model is protected: for the changes that do not go through the command stack. */
 function refuseLocked() { if (!lock) return false; say(tr('lock.refusedLong')); lockBar?.flash(); return true; }
@@ -1056,11 +1062,6 @@ function setSymbolView(on) {
   showContext(tr(on ? 'sym.open' : 'sym.close'));
   $(`#crumb [data-symbol="${on}"]`)?.focus();
   say(tr(on ? 'sym.opened' : 'sym.closed', {name: path.at(-1)}));
-}
-/** Only drawings and texts belong to a symbol: something else that arrives (a paste, a shortcut) is taken back, with the reason. */
-function keepSymbolOnly() {
-  if (!symbolView || loading || doc.state.components.every(allowedInSymbol)) return;
-  queueMicrotask(() => { if (!symbolView || doc.state.components.every(allowedInSymbol)) return; stack.undo(); say(tr('sym.onlyDrawings')); });
 }
 function openSub(key) {
   if (!model.submodels[key]) return;
@@ -2249,7 +2250,6 @@ async function boot() {
     getSymbol: () => (symbolView ? doc.state.meta.symbol : null), setExternal: (patch) => { if (symbolView) symbolMode.change(patch, 'sym.frameUndo'); else projectTabs.markDirty(); },
     actions: {sepChanged: () => { projectTabs.markDirty(); applyPaletteContext(); }, create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, toLibrary: addToLibrary, users: (k) => submodelUsers(model, k)}, isLocked: () => !!lock});
   symbolMode = createSymbolMode({view, doc, stack, tr, active: () => symbolView, locked: () => !!lock, key: () => path.at(-1), sub: ctxModel});
-  stack.subscribe(keepSymbolOnly);
   lockBar = createLockBar({host: $('#lock-bar'), tr, onCopy: copyLocked, onRestore: restoreLocked, onUnlock: toggleOwnLock});
   $('#menu-lock').addEventListener('click', toggleOwnLock); syncLock();
   mountLibraries();

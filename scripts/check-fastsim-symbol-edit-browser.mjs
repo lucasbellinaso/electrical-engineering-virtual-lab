@@ -50,8 +50,12 @@ try {
   assert.equal((await symbol()).label, 'Buck');
   console.log('PASS  lines take the ink of the symbol; size, pins and title change by hand and are undone');
 
-  await ev(`(${T}.stack.addComponent({type:'resistor',position:{x:0,y:0}}),true)`); await sleep(80);
-  assert.deepEqual(await kinds(), ['line'], 'a component is taken back');
+  const refused = (code) => ev(`(()=>{try{${code};return ''}catch(e){return e.message}})()`);
+  assert.match(await refused(`${T}.stack.addComponent({type:'resistor',position:{x:0,y:0}})`), /só desenhos e textos/);
+  assert.deepEqual(await kinds(), ['line'], 'a component is refused');
+  const one = "{type:'drawing',position:{x:0,y:0},params:{kind:'line'}}";
+  assert.match(await refused(`${T}.stack.transaction('x',()=>{for(let i=0;i<200;i++)${T}.stack.addComponent(${one})})`), /no máximo 200/);
+  assert.deepEqual(await kinds(), ['line'], 'one too many: nothing of the group stays');
   console.log('PASS  only drawings enter a symbol');
 
   // another project tab and back

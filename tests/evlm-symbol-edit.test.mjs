@@ -9,7 +9,7 @@ import { createDocument, emptyState, validateState } from '../assets/js/editor/d
 import { createCommandStack } from '../assets/js/editor/commands.js';
 import { createFastSimRegistry, deriveSubSpec, reconcileModel } from '../assets/js/fastsim/submodel.js';
 import { flattenModel } from '../assets/js/fastsim/model.js';
-import { allowedInSymbol, externalFromState, frameSize, movePin, nearestSide, symbolDocument, withFrame } from '../assets/js/evlm/symbol-edit.js';
+import { allowedInSymbol, externalFromState, frameSize, movePin, nearestSide, symbolDocument, symbolRefusal, withFrame } from '../assets/js/evlm/symbol-edit.js';
 
 const EXT = `external\nsymbol = box(width=115, height=80, label='Buck')\nvi = pin(side='left', order=1)\nref = pin(side='left', order=2)\nvo = pin(side='right', order=1)\nL1 = line(points=[10 20; 30 20], x=2, y=3)   % a chave\nC1 = circle(points=[50 40; 60 40], color='#2563eb', strokeWidth=3, fill='#00ff00')\nA1 = arrow(points=[0 0; 0 20], x=90, y=30, rot=90)\nT1 = note(text='$V_o$', size=12, x=70, y=50)\nend\n`;
 const model = (ext = EXT) => `evlm 1\nmodel t\nnetlist\nG = ground(p=gnd)\nV1 = vdc(p=a, n=gnd, V=10)\nX = buck(vi=a, ref=gnd, vo=o)\nR1 = resistor(p=o, n=gnd, R=1)\nend\nmodel buck\nports\nvi = electrical()\nref = electrical()\nvo = electrical()\nend\nnetlist\nR1 = resistor(p=vi, n=vo, R=1)\nR2 = resistor(p=vo, n=ref, R=9)\nend\n${ext}end\nend\n`;
@@ -90,4 +90,22 @@ test('helpers: only drawings and texts, sizes on the grid, side nearest to a poi
   const placed = deriveSubSpec('buck', evlmView(model()).model.submodels.buck).ports;
   assert.deepEqual(movePin(placed, 'vi', 'l', 60).map((p) => p.id + p.side + p.order), ['refl0', 'vil1', 'vor0']);
   assert.equal(movePin(placed, 'none', 'l', 0), null);
+});
+
+test('the limit of drawings refuses the change before it happens and never cuts what is there', () => {
+  const many = (n) => Array.from({ length: n }, (_, i) => `D${i + 1} = line(points=[0 0; ${i + 1} 0])`).join('\n'), names = (x) => x.symbol.drawings.map((d) => d.id).sort();
+  const s = open(model(`external\n${many(200)}\nend\n`)), before = names(s.capture()); assert.equal(before.length, 200);
+  s.stack.setGuard((next) => (next ? symbolRefusal(next, s.canvas.state) : null));
+  const state = s.canvas.state, add = (behind) => s.stack.addComponent(line([{ x: 0, y: 0 }, { x: 5, y: 5 }], { behind }));
+  for (const behind of [false, true]) assert.throws(() => add(behind), /sym\.full/);
+  assert.equal(s.canvas.state, state, 'nothing changed');
+  s.stack.removeComponent(['D200']);   // room for one: a paste of two is refused whole
+  const room = s.canvas.state;
+  assert.throws(() => s.stack.transaction('colar', () => { add(true); add(true); }), /sym\.full/); assert.equal(s.canvas.state, room);
+  s.stack.undo(); s.stack.setParam('D199', 'behind', true);
+  assert.deepEqual(names(evlmView(s.write()).model.submodels.buck.external), before, 'the same 200 after saving and opening');
+  // the conversion itself keeps everything, whatever reaches it
+  const over = { ...s.canvas.state, components: [...s.canvas.state.components, { ...s.canvas.state.components[0], id: 'D201', params: { ...s.canvas.state.components[0].params, behind: true } }] };
+  assert.equal(externalFromState(over, s.sub.external, NAMES).symbol.drawings.length, 201);
+  assert.equal(symbolRefusal({ components: over.components.slice(0, 200) }, over), null, 'and one over the limit can get smaller');
 });

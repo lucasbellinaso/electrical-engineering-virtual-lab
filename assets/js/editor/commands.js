@@ -301,7 +301,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     const {state, result, key: rkey} = reducer(before);
     const key = rkey !== undefined ? rkey : key0;
     if (state === before) return result;
-    const refused = guard?.();
+    const refused = guard?.(state);   // the guard sees what the document would become
     if (refused) fail('protected', refused);
     doc.replaceState(state, {validate: false});
     if (tx) { lastKey = null; emit('do', label, before); return result; }

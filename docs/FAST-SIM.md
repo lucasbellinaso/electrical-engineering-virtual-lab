@@ -155,7 +155,7 @@ A coluna L do mecânico (mola, 1/k) é só a analogia: ainda não há componente
     valem as ferramentas de desenho e texto de sempre (linha, seta, caixa, círculo, caneta, imagem, LaTeX no texto). Os quadrados mudam o tamanho (passo de 20 px, nunca
     menor que os pinos pedem) e arrastar um pino muda o lado e a ordem; os mesmos valores estão em «Layout externo», para quem usa o teclado. Tudo é desfeito e refeito
     como um desenho. Um traço novo tem a cor do tema e a espessura dos símbolos, e nada disso é escrito no texto; a amostra «do tema» volta a ela. Só entram desenhos e
-    textos: um componente colado é retirado, com o motivo. O que fica atrás é desenhado primeiro. No modelo protegido, o símbolo aparece e não muda.
+    textos, até 200: o que passa disso, ou um componente colado, é recusado inteiro, com o motivo. O que fica atrás é desenhado primeiro. No modelo protegido, o símbolo aparece e não muda.
     O símbolo não muda a netlist. Um bloco que cresce pode cobrir os vizinhos no modelo: os fios acompanham os pinos, mas os componentes ficam onde estavam.
     Os dados são os de `external` ([evlm/README.md](evlm/README.md)); o documento do Canvas guarda moldura e pinos em `meta.symbol` enquanto a vista está aberta
     (`assets/js/evlm/symbol-edit.js`, `experiments/fast-sim/symbol-mode.js`). Testes: `tests/evlm-symbol-edit.test.mjs` e `scripts/check-fastsim-symbol-edit-browser.mjs`.
