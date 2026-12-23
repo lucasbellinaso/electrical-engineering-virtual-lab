@@ -29,6 +29,8 @@ import { alignOfKey } from './font-choice.js';
 import { listOfKey } from './rich-edit.js';
 import { createSymbols, typeInField } from './symbols.js';
 import { createToolbar } from './toolbar.js';
+import { createAppDialog, loadApps } from './app-dialog.js';
+import { findLectureApp, isLectureApp, lectureAppLink } from '../../assets/js/lecture/app.js';
 import { createImportDialog } from './import-dialog.js';
 import { createBackgroundDialog } from './background-dialog.js';
 import { createObjectClipboard } from './clipboard.js';
@@ -79,6 +81,7 @@ const math = createLectureMath(document);
 const textPanel = createTextPanel({ label, math, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive });
 const shapePanel = createShapePanel({ label, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive, say });
 const cropDialog = createCropDialog({ label });
+const appDialog = createAppDialog({ label, say, language: () => language, lessonLanguage: () => lesson.lang });
 const importDialog = createImportDialog({ label });
 const backgroundDialog = createBackgroundDialog({ label });
 const thumbnails = createThumbnails({ label, math });
@@ -176,6 +179,7 @@ function showProperties() {
 function editText(id, cell) {
   if (id === TITLE) { inlineEdit.title(currentSlide().title, !!currentSlide().layout); return; }
   const object = currentSlide().objects.find(item => item.id === id);
+  if (object && isLectureApp(object.content)) { changeApp(object); return; }
   // Several texts, or an image: continue in the properties.
   if (object && !inlineEdit.object(object, cell)) showProperties();
 }
@@ -248,6 +252,33 @@ function openCrop(object) {
     setCrop(object, attrs, size);
     get('object-properties').querySelector('[data-crop="crop-open"]')?.focus();
   });
+}
+
+function changeApp(object) {
+  const slide = slideId;
+  void appDialog.open(content => {
+    if (slide !== slideId) return;
+    edit(draft => { changeObject(draft, object.id).content = content; });
+    canvas.focus(object.id);
+  });
+}
+
+function appPanel(panel, object) {
+  const { field, element } = labeledInput(label('app-name'), lectureAppLink(object.content).children.join(''), { key: 'app-name' });
+  bindLive(element, `${object.id}:app`, (draft, value) => { lectureAppLink(changeObject(draft, object.id).content).children = [value]; });
+  const problem = makeElement('p', 'math-error', label('app-unknown'));
+  problem.hidden = true;
+  const button = makeElement('button', '', label('app-change'));
+  button.type = 'button';
+  button.dataset.change = '';
+  button.addEventListener('click', () => changeApp(object));
+  const actions = makeElement('div', 'theme-actions');
+  actions.append(button);
+  panel.append(field, problem, actions, makeElement('p', 'hint', label('app-hint')));
+  // An assistant can write the identifier and the address: both must be of the same application.
+  void loadApps().then(apps => {
+    problem.hidden = findLectureApp(lectureAppLink(object.content).attrs.href, apps)?.id === object.content.attrs['data-app'];
+  }, () => {});
 }
 
 async function discardCropped(object) {
@@ -401,7 +432,8 @@ function inspector() {
     const { field, element } = labeledInput(label('alt'), object.content.attrs.alt, { key: 'alt' });
     bindLive(element, `${object.id}:alt`, (draft, value) => { changeObject(draft).content.attrs.alt = value; });
     panel.append(field);
-  } else {
+  } else if (isLectureApp(object.content)) appPanel(panel, object);
+  else {
     const find = (draft, id) => changeObject(draft, id);
     if (isLectureShape(object.content)) shapePanel(panel, object, find);
     textPanel.panel(panel, object, cellPath, find, naturalSide(object));
@@ -494,7 +526,7 @@ async function openFile(file, handle, version) {
     try { model = parseLectureHtml(source); } catch (error) {
       // Whatever says it is a lesson has its own mistake explained: converting it would lose layout and theme.
       if (declaresLecture(source)) throw error;
-      const result = importLectureHtml(source, window);
+      const result = importLectureHtml(source, window, { apps: await loadApps().catch(() => []) });
       if (loadVersion !== version || editor.revision !== revision || !await importDialog.confirm(file.name, result)) return;
       // The original file is never overwritten: saving creates another one.
       const name = `${file.name.replace(/\.[^.]*$/, '')}-lecture.html`;
@@ -842,6 +874,7 @@ const insertions = {
   shape: () => addShape('forma', 'box', 220, 96),
   arrow: () => addShape('seta', 'arrow', 220, 16),
   image: () => get('image-file').click(),
+  app: () => void appDialog.open(content => addObject(isLectureApp(content) ? 'aplicativo' : 'link', content)),
 };
 for (const [kind, insert] of Object.entries(insertions)) get(`add-${kind}`).addEventListener('click', insert);
 get('image-file').addEventListener('change', event => {
@@ -990,7 +1023,8 @@ const menus = createMenus({
       return {
         ...state,
         element: get('sheet').querySelector(`[data-object="${id}"]`),
-        text: object.content.tag !== 'img' && (object.content.tag !== 'table' || !!path),
+        app: isLectureApp(object.content),
+        text: object.content.tag !== 'img' && !isLectureApp(object.content) && (object.content.tag !== 'table' || !!path),
         croppable: picture?.attrs.src.startsWith('data:'),
         orders: Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])),
         automatic: canBeAutomatic(object),
@@ -1016,6 +1050,7 @@ const menus = createMenus({
       })) canvas.focus(id);
     },
     crop: () => openCrop(currentObject()),
+    changeApp: () => changeApp(currentObject()),
     table: changeTable,
     properties: showProperties,
     insert: kind => insertions[kind](),

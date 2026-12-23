@@ -97,7 +97,7 @@ O botão direito, a tecla de menu, Shift+F10 ou um toque longo abrem o [menu](..
 
 | Lugar | Ações |
 | --- | --- |
-| Objeto | Editar texto, recortar, copiar, colar, duplicar, excluir, ordem em profundidade, centralizar, voltar à posição automática e propriedades. Em imagem incorporada, recortar a imagem. Em célula de tabela, inserir e excluir linha e coluna. |
+| Objeto | Editar texto, recortar, copiar, colar, duplicar, excluir, ordem em profundidade, centralizar, voltar à posição automática e propriedades. Em imagem incorporada, recortar a imagem. Em [aplicativo](EEVL-LECTURE-L5.md), trocar o aplicativo. Em célula de tabela, inserir e excluir linha e coluna. |
 | Slide | Colar, inserir cada tipo de objeto, novo slide, novo slide com layout ou em branco, duplicar, excluir, layout, plano de fundo e tema |
 | Miniatura | Novo slide, novo slide com layout ou em branco, duplicar, mover, layout, plano de fundo e excluir. No toque, segure e solte no mesmo lugar; segurar e arrastar reordena. |
 

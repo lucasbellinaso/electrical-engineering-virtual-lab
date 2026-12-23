@@ -152,6 +152,7 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .area-offers .tool-icon { width: 58%; height: 58%; }
 .object-content :is(th, td) { cursor: pointer; }
 .object-content [data-cell-selected] { background: color-mix(in srgb, var(--lecture-accent) 16%, var(--lecture-background)); outline: 2px solid #357abd; outline-offset: -2px; }
+.object-content [data-app]::after { content: attr(data-hint); color: var(--lecture-muted); font-size: .8em; }
 .object-content [data-image-placeholder] { background: var(--lecture-surface); color: var(--lecture-muted); display: block; padding: 1rem; }
 .selection { position: absolute; z-index: 999; pointer-events: none; }
 /* The outline is thin, but a wider band around it drags the object. */
@@ -184,6 +185,15 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .stage-object[data-free] svg > [data-hit] { pointer-events: stroke; }
 .thumb-block[data-tag="div"] { height: .45rem; width: 25%; background: none; border: 1px solid var(--lecture-accent); }
 
+#app-dialog { width: min(46rem, calc(100% - 2rem)); max-height: 92vh; padding: 1.15rem; border: 1px solid #8ca6c2; border-radius: .7rem; color: #1e2c40; }
+#app-dialog::backdrop { background: #102a4988; }
+#app-dialog h3 { font-size: .95rem; margin: .9rem 0 .4rem; }
+.app-field { display: grid; gap: .2rem; margin-bottom: .5rem; font-size: .83rem; font-weight: 600; color: #385067; }
+.app-field input { min-height: 2.4rem; padding: .35rem .5rem; }
+#app-count { margin: 0 0 .3rem; }
+#app-list { list-style: none; margin: 0; padding: 3px; display: grid; gap: .35rem; max-height: 40vh; overflow: auto; }
+.app-choice { display: grid; gap: .1rem; width: 100%; padding: .5rem .7rem; text-align: start; font-weight: 400; }
+.app-choice span { color: var(--muted); font-size: .84rem; }
 #import-dialog { width: min(44rem, calc(100% - 2rem)); max-height: 90vh; padding: 1.15rem; border: 1px solid #8ca6c2; border-radius: .7rem; color: #1e2c40; }
 #import-dialog::backdrop { background: #102a4988; }
 #import-report { max-height: 56vh; overflow: auto; margin-bottom: 1rem; }

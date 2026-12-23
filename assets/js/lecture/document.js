@@ -1,5 +1,6 @@
 import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
+import { isLectureApp, lectureAppProblem } from './app.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
 import { LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
@@ -23,7 +24,7 @@ const CHILDREN = {
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
 const ATTRIBUTES = {
-  a: ['href'], aside: ['data-role'], code: ['data-math'], div: ['aria-label', 'data-role', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], th: ['scope'],
+  a: ['href'], aside: ['data-role'], code: ['data-math'], div: ['aria-label', 'data-role', 'data-app', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], th: ['scope'],
 };
 const NO_TEXT = new Set(['aside', 'blockquote', 'br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
 const VOID = new Set(['br', 'img']);
@@ -95,7 +96,7 @@ function validateAttributes(tag, attrs, path, references) {
   if (tag === 'div' && Object.hasOwn(attrs, 'data-role')) {
     requireValue(attrs['data-role'] === 'text' && Object.keys(attrs).every(name => name === 'data-role' || LECTURE_FONT_ATTRIBUTES.includes(name)), 'invalid-attributes', path,
       'Uma caixa de texto tem data-role="text" e, se quiser, data-font e data-size.');
-  } else if (tag === 'div') {
+  } else if (tag === 'div' && !Object.hasOwn(attrs, 'data-app')) {
     const problem = lectureShapeProblem(attrs);
     if (problem) throw new LectureFormatError('invalid-shape', `${path}.${problem.name}`, problem.message);
   }
@@ -120,6 +121,10 @@ function validateNode(node, allowed, path, references, depth = 0, inLink = false
     `Elemento não aceito nesta posição: ${String(tag)}.${!depth && LECTURE_TEXT_BLOCKS.includes(tag) ? ' Coloque o texto em <div data-role="text">.' : ''}`);
   validateAttributes(tag, attrs, path, references);
   requireValue(Array.isArray(children), 'invalid-model', path, 'Filhos precisam ser uma lista.');
+  if (isLectureApp(node)) {
+    const problem = lectureAppProblem(node);
+    if (problem) throw new LectureFormatError('invalid-app', `${path}.${problem.name}`, problem.message);
+  }
   if (tag === 'pre') requireValue(children.length === 1 && children[0]?.tag === 'code', 'invalid-code', path,
     'Um bloco pre contém exatamente um elemento code.');
   const box = isLectureTextBox(node);

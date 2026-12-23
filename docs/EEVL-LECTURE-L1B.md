@@ -13,7 +13,8 @@ Ao abrir um HTML que não segue a [convenção do Lecture](EEVL-LECTURE-FORMAT.m
 | `\(…\)`, `\[…\]`, `$$…$$`, KaTeX, `math` com anotação TeX e `script[type="math/tex"]` | Equações em LaTeX |
 | `img` incorporada ou com caminho relativo, `figure` e SVG | Imagens; o SVG passa pela limpeza do [L4](EEVL-LECTURE-L4.md) |
 | `aside.notes`, `data-role="speaker-note"`, ou `.note` que o CSS da página esconde | Nota do professor |
-| Vídeo, áudio, `iframe`, `canvas` e imagem remota | Marca no slide, com o link quando há endereço HTTP(S) |
+| `iframe` ou parágrafo só com o link de um aplicativo do EEVL | [Aplicativo](EEVL-LECTURE-L5.md) |
+| Vídeo, áudio, demais `iframe`, `canvas` e imagem remota | Marca no slide, com o link quando há endereço HTTP(S) |
 
 Os identificadores de slides e objetos válidos são mantidos. Os demais vêm do título ou do tipo do objeto. Links internos acompanham a mudança.
 

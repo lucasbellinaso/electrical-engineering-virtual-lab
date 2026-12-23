@@ -6,10 +6,10 @@
  *   { mount(container, { scale }) -> { resize({ scale }), unmount() }, snapshot() -> Node }
  * A view exists only while its slide is on stage. Its session must live outside of it.
  * `drawShape` is drawLectureShape with its arrow head: (element, width, height).
- * `cropImage` is cropLectureImage.
+ * `cropImage` is cropLectureImage, and `mountApp` opens an EEVL application in its element.
  * snapshot() returns static content and must not start any computation.
  */
-export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null) {
+export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null) {
   const WIDTH = 960;
   const HEIGHT = 540;
   const NARROW = 640;
@@ -249,6 +249,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       container(id).replaceChildren();
       mounted.set(id, views[id].mount(container(id), { scale }));
     }
+    // An application opens on the first visit and stays, so that it keeps what was done in it.
+    for (const element of slides[index].querySelectorAll(':not(.object-ghost) > .object-content > [data-app]')) mountApp?.(element);
     choice.value = String(index);
     previous.setAttribute('aria-disabled', String(index === 0));
     next.setAttribute('aria-disabled', String(index === stages.length - 1));
