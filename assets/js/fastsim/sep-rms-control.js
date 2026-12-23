@@ -122,14 +122,16 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
           init(meas) {
             const expect = actuatorE.map((a) => expectedCmd(a, meas));
             let cmd = null, still = 0;
-            const memory = made.runner.memory(), need = Math.max(10, memory + 2);   // a fila de um atraso de N amostras só prova o regime depois de N passos iguais
+            const memory = made.runner.memory(), every = made.runner.period(), need = Math.max(10, (memory + 2) * every), limit = 4000 + 4 * need;
+            // a fila de um atraso de N amostras com período de `every` passos só prova o regime depois de (N + 2)·every passos iguais
             try {
-              for (let j = 0; j < 4000 + 4 * memory && still < need; j++) {
+              for (let j = 0; j < limit && still < need; j++) {
                 const next = made.runner.tick(0, j, values(meas)).map((v, i) => actuatorE[i].gain * v);
                 still = cmd && next.every((v, i) => Math.abs(v - cmd[i]) <= 1e-10 * (1 + Math.abs(v))) ? still + 1 : 0;
                 cmd = next;
               }
             } catch (e) { say('rms-control-engine', { component: actuatorE[0].id, reason: String(e.message ?? e) }); return null; }
+            if (still < need) { say('rms-control-engine', { component: actuatorE[0].id, reason: `as saídas não assentaram em ${limit} passos (regime não provado)` }); return null; }
             const bad = cmd.findIndex((v, i) => !(Math.abs(v - expect[i]) <= 1e-6 * (1 + Math.abs(expect[i]))));
             if (bad >= 0) { say('rms-control-init-command', { component: actuatorE[bad].id, value: cmd[bad], expected: expect[bad], unit: actuatorE[bad].kind === 'field' ? 'V' : 'N·m' }); return null; }
             actuatorE.forEach((a, i) => { hold[a.kind === 'field' ? 'efd' : 'pm'][a.machine] = commandOut(a, cmd[i], meas); });

@@ -227,6 +227,14 @@ test('revisão da #746 (2): atrasos discretos — o regime não é provado antes
     assert.ok(good.ok, `N=${N} ${JSON.stringify(good.diagnostics)}`);
     for (const v of good.signals['G.Efd']) near(v, good.signals['G.Efd'][0], 1e-9, `N=${N} trajetória constante`);
   }
+  // períodos múltiplos do passo: a fila de 20 amostras a 5 ms leva 100 ms para renovar o conteúdo
+  for (const Ts of [0.002, 0.005]) {
+    const bad = await run([...REGION, ...delay(2 * vf0, 20, {Ts})], {tStop: 0.15, step: 0.001});
+    assert.ok(!bad.ok && bad.diagnostics.some((d) => d.code === 'rms-control-init-command'), `Ts=${Ts} ${JSON.stringify(bad.diagnostics)}`);
+    const good = await run([...REGION, ...delay(vf0, 20, {Ts})], {tStop: 0.15, step: 0.001});
+    assert.ok(good.ok, `Ts=${Ts} ${JSON.stringify(good.diagnostics)}`);
+    for (const v of good.signals['G.Efd']) near(v, good.signals['G.Efd'][0], 1e-9, `Ts=${Ts} trajetória constante`);
+  }
   const noTs = await run([...REGION, ...delay(vf0, 20, {Ts: undefined})], o);
   assert.ok(!noTs.ok && noTs.diagnostics.some((d) => d.code === 'rms-control-engine' && typeof d.component === 'string' && d.reason), JSON.stringify(noTs.diagnostics));
   const badTs = await run([...REGION, ...delay(vf0, 20, {Ts: 0.0003})], o);

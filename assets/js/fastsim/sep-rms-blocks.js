@@ -20,7 +20,7 @@ export const isEngineBlock = (type) => !!BLOCKS[type] && !ENGINE_DENY.has(type);
  * @param {{id:string,out:string}[]} sensors sensores: a rede `out` recebe o valor medido
  * @param {{id:string,inp:string}[]} actuators atuadores: a rede `inp` é o comando
  * @param {number} dt passo do motor (o da RMS)
- * @returns {{runner: {tick:(t:number,k:number,values:number[])=>number[], memory:()=>number}|null, errors:string[], vector?:string[], component?:string}} `vector`: atuadores cujo sinal não é um real escalar
+ * @returns {{runner: {tick:(t:number,k:number,values:number[])=>number[], memory:()=>number, period:()=>number}|null, errors:string[], vector?:string[], component?:string}} `vector`: atuadores cujo sinal não é um real escalar
  */
 export function createBlockRunner(blocks, sensors, actuators, dt) {
   const parts = [...blocks.map((b) => ({ id: b.id, type: b.type, params: b.params, ports: b.ports })),
@@ -56,10 +56,12 @@ export function createBlockRunner(blocks, sensors, actuators, dt) {
     };
     return run.reduce((n, b) => n + count(b.state), 0);
   };
+  /** Maior período de amostragem dos blocos, em passos do motor: a fila de um atraso só avança a cada `period` passos. */
+  const period = () => run.reduce((n, b) => { let ts = 0; try { ts = Number(b.B.sampleTime?.(b.pb.params)) || 0; } catch { ts = 0; } return Math.max(n, Math.round(ts / dt) || 1); }, 1);
   return {
     errors: [],
     runner: {
-      memory,
+      memory, period,
       /** Um passo do motor: sensores -> saídas dos blocos na ordem do plano -> comandos dos atuadores (lidos antes de avançar o estado). */
       tick(t, k, values) {
         c.t = t; c.k = k;
