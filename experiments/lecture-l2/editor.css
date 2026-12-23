@@ -543,3 +543,10 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
 .ce-ctx-item { min-height: 34px; padding: 5px 10px; border-color: transparent; font-size: .88rem; font-weight: 500; text-align: start; }
 .workspace[data-file-over] { outline: 3px dashed #2380d5; outline-offset: -6px; }
 @media (pointer: coarse) { .ce-fitem, .ce-ctx-item { min-height: 44px; } }
+
+/* The preview of an image of the folder (assets/css/project-directory.css). */
+.eevl-image-viewer { --paper: #fff; --ink: #14253d; }
+/* The column is narrow: the icons of a row leave room for the name. */
+.fs-folder .eevl-directory-action { width: 22px; }
+.fs-folder .ce-frow .eevl-directory-actions { gap: 0; padding-right: 0; }
+.fs-folder .ce-frow:hover .ce-fitem { gap: 3px; padding-inline: 2px; }

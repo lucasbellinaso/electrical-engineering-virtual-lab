@@ -5,6 +5,7 @@ import { LECTURE_IMAGE_FRAME } from '../../assets/js/lecture/placement.js';
 import { imageMime } from '../../assets/js/project-directory.js?v=1.1.183';
 import { createFolderStore } from '../../assets/js/project-directory-store.js?v=1.1.183';
 import { createFolderPanel } from '../../assets/js/ui/folder-panel.js?v=1.1.183';
+import { folderActionText } from '../../assets/js/ui/folder-actions.js?v=1.1.183';
 import { openContextMenu } from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import { sha256Bytes } from '../../assets/js/virtual-files.js';
 import { readLectureImage } from './image-file.js';
@@ -178,7 +179,9 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
     dbName: database, sessionDb: 'eevl-fast-sim-files',
     onChoose(source, button) {
       const box = button.getBoundingClientRect();
-      openContextMenu({ x: box.x + 12, y: box.bottom, items: choices(source), label: source.name });
+      // An image can be seen first; in the context menu of a file the panel already offers that.
+      const look = lectureFileKind(source.name) === 'image' ? [{ id: 'file-preview', label: folderActionText(language(), 'preview'), run: () => void folder.preview(source) }] : [];
+      openContextMenu({ x: box.x + 12, y: box.bottom, items: [...choices(source), ...look], label: source.name });
     },
     dragType: TYPE, onDrag(source) { held = source; }, entryItems: source => choices(source), onRefresh: () => void follow(),
   });

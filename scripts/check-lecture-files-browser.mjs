@@ -91,6 +91,32 @@ try {
   assert.deepEqual(await ev("[...document.querySelectorAll('#folder-tree .ce-fitem')].map(x => x.dataset.path)"), ['figuras', 'conta.m', 'dados.csv', 'grande.csv', 'modelo.evlm', 'quebrado.evlm', 'rc.cir'], 'Só entram arquivos que o slide aceita');
   await page.shot('files-tab');
 
+  // An image is previewed before it goes to the slide, from the icons of its row and from its menu; other files have no preview.
+  await click('#folder-tree [data-path="figuras"].ce-fdir');
+  await page.wait(() => ev(`!!document.querySelector(${JSON.stringify(file('figuras/onda.svg'))})`), 'Subpasta');
+  const row = path => `.ce-frow[data-path="${path}"] .eevl-directory-action`;
+  const icons = path => ev(`[...document.querySelectorAll(${JSON.stringify(row(path))})].map(x => x.getAttribute('aria-label').split(' ')[0])`);
+  assert.deepEqual(await icons('figuras/onda.svg'), ['Visualizar', 'Renomear', 'Duplicar', 'Excluir']);
+  assert.deepEqual(await icons('dados.csv'), ['Renomear', 'Duplicar', 'Excluir']);
+  // A headless browser has no hover: the icons are clicked in the page, and they show with the pointer only where there is one.
+  const at = await center(file('figuras/onda.svg'));
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+  await settle();
+  if (await ev("matchMedia('(hover: hover)').matches")) assert.ok(await ev(`document.querySelector(${JSON.stringify(row('figuras/onda.svg'))}).offsetWidth > 0`), 'Os ícones aparecem com o mouse em cima');
+  await page.shot('files-icons');
+  await ev(`document.querySelector(${JSON.stringify(row('figuras/onda.svg'))}).click()`);
+  const shown = () => page.wait(() => ev("!!document.querySelector('.eevl-image-viewer[open] img[src]')?.naturalWidth"), 'Pré-visualização');
+  await shown();
+  await page.shot('files-preview');
+  await press('Escape');
+  await click(file('figuras/onda.svg'));
+  await click('.ce-ctx [data-id="file-preview"]');
+  await shown();
+  await press('Escape');
+  assert.deepEqual(await objects(), [], 'Visualizar não muda o slide');
+  await click('#folder-tree [data-path="figuras"].ce-fdir');
+  await page.wait(() => ev(`!document.querySelector(${JSON.stringify(file('figuras/onda.svg'))})`), 'Subpasta fechada');
+
   // Drag an image: it is a copy, where it was dropped, in one step.
   await click('#tab-slides'); await click('#add-blank'); await click('#tab-files');
   await click('#folder-tree [data-path="figuras"].ce-fdir');
