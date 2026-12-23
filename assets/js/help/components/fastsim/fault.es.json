@@ -44,7 +44,7 @@
       "kind": "señal (entrada)",
       "var": "signal",
       "unit": "",
-      "text": "Comando externo, solo con control = signal (escalar) o vector (vector de 4 elementos: A, B, C y tierra). Por encima de 0,5 aplica la falla; por debajo, inicia la eliminación.",
+      "text": "Comando externo, solo con control = signal (escalar) o vector (vector con un elemento por fase presente, en el orden A, B, C, y el de tierra al final: 4 elementos con ABC, 2 en un ramal de una fase). Por encima de 0,5 aplica la falla; por debajo, inicia la eliminación.",
       "example": "cmd=trip"
     }
   ],
@@ -52,7 +52,7 @@
   "common": {
     "params": {
       "control": {
-        "text": "time: aplica en t_on y elimina a partir de t_off. signal: el pin cmd aplica la falla de faultType mientras esté por encima de 0,5. vector: cmd = [A, B, C, tierra], un comando por camino; faultType no se lee.",
+        "text": "time: aplica en t_on y elimina a partir de t_off. signal: el pin cmd aplica la falla de faultType mientras esté por encima de 0,5. vector: cmd = [A, B, C, tierra], un comando por camino, solo con las fases presentes (en un ramal de la fase B, [B, tierra]); faultType no se lee.",
         "example": "time"
       },
       "faultType": {

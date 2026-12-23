@@ -44,7 +44,7 @@
       "kind": "signal (input)",
       "var": "signal",
       "unit": "",
-      "text": "External command, only with control = signal (scalar) or vector (4-element vector: A, B, C and ground). Above 0.5 it applies the fault; below, clearing starts.",
+      "text": "External command, only with control = signal (scalar) or vector (one element per phase present, in the order A, B, C, and the ground one last: 4 elements with ABC, 2 on a single-phase lateral). Above 0.5 it applies the fault; below, clearing starts.",
       "example": "cmd=trip"
     }
   ],
@@ -52,7 +52,7 @@
   "common": {
     "params": {
       "control": {
-        "text": "time: applied at t_on, cleared from t_off on. signal: pin cmd applies the fault of faultType while it is above 0.5. vector: cmd = [A, B, C, ground], one command per path; faultType is not read.",
+        "text": "time: applied at t_on, cleared from t_off on. signal: pin cmd applies the fault of faultType while it is above 0.5. vector: cmd = [A, B, C, ground], one command per path, only with the phases present (on a phase-B lateral, [B, ground]); faultType is not read.",
         "example": "time"
       },
       "faultType": {

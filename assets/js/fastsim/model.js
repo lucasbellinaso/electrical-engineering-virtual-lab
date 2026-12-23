@@ -352,7 +352,7 @@ function arcPaths(out, pre, dt) {
  * The path is a switch closed from `t_on` on. With clearing (`t_off` > `t_on`) the switch opens at `t_off` and hands its current over to a pair of antiparallel SCRs, gated only for the two
  * steps after `t_off`: the SCR of the present current direction latches and stops conducting at the next zero of that phase current, as an arc does. Opening only the switch would chop the
  * current of the line and source inductances and create an artificial overvoltage (tens of times the rated voltage). `dt`: the simulation step (width of the gate pulse).
- * `control`: time (t_on, t_off), signal (pin `cmd`, scalar: the fault `faultType` is applied while it is > 0.5) or vector (cmd = [A, B, C, ground]: one path per phase and one of resistance Rg
+ * `control`: time (t_on, t_off), signal (pin `cmd`, scalar: the fault `faultType` is applied while it is > 0.5) or vector (cmd = [A, B, C, ground], on a lateral only the phases it has: one path per phase and one of resistance Rg
  * to the ground, each with its own command and its own current zero; `faultType` is not read).
  * `Lf`, `Lg` ≥ 0: inductances in series with Rf (each phase) and with Rg (common return); 0 = none, no element.
  * It adds signal blocks, so it runs on the flat model before the signal graph is built (expandFaults).
@@ -363,14 +363,15 @@ export function faultBank(c, dt = DEFAULT_SIM.dt) {
   if (c.type !== 'fault') return [c];
   if (!returnPin(c.params)) c = { ...c, ports: { ...c.ports, n: '0' } };
   const p = c.params, lit = (k, d) => { const v = Number(p[k] === undefined || p[k] === '' ? d : p[k]); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
-  const type = String(p.faultType ?? 'abcg'), m = /^(?:(abc|ab|bc|ca)(g?)|([abc])g)$/.exec(type);
+  const control = String(p.control ?? 'time'), vector = control === 'vector';
+  if (!FAULT_CONTROLS.includes(control)) throw new Error(`fastsim: ${c.id}: control inválido (${control})`);
+  // the vector command names its own paths (every phase present and the ground): faultType, hidden in the editor, keeps whatever value it had and is not read
+  const type = vector ? 'abcg' : String(p.faultType ?? 'abcg'), m = /^(?:(abc|ab|bc|ca)(g?)|([abc])g)$/.exec(type);
   if (!m) throw new Error(`fastsim: ${c.id}: faultType inválido (${type})`);
   // on a lateral `abc` stands for all the phases it has; a fault on a phase that is not there is an error
   const there = [...phaseSet(p).toLowerCase()], phases = m[1] === 'abc' ? there : [...(m[1] ?? m[3])], grounded = Boolean(m[2] || m[3]), absent = phases.filter((k) => !there.includes(k));
   if (absent.length) throw new Error(`fastsim: ${c.id}: a falta ${type} envolve fases que o ramal não tem (phases = ${phaseSet(p)})`);
-  if (phases.length < 2 && !grounded && String(p.control ?? 'time') !== 'vector') throw new Error(`fastsim: ${c.id}: uma falta sem terra precisa de duas fases (phases = ${phaseSet(p)})`);
-  const control = String(p.control ?? 'time'), vector = control === 'vector';
-  if (!FAULT_CONTROLS.includes(control)) throw new Error(`fastsim: ${c.id}: control inválido (${control})`);
+  if (phases.length < 2 && !grounded) throw new Error(`fastsim: ${c.id}: uma falta sem terra precisa de duas fases (phases = ${phaseSet(p)})`);
   const Rf = lit('Rf', 0.01), Rg = lit('Rg', 0.01), Lf = lit('Lf', 0), Lg = lit('Lg', 0), earthPath = vector || grounded;
   if (!(Rf > 0)) throw new Error(`fastsim: ${c.id}: Rf deve ser > 0 (use um valor pequeno, como 1e-3, para uma falta franca)`);
   if (earthPath && !(vector ? Rg > 0 : Rg >= 0)) throw new Error(`fastsim: ${c.id}: Rg deve ser ${vector ? '> 0 no comando vetorial (é a resistência do caminho de terra)' : '≥ 0'}`);

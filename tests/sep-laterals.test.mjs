@@ -174,3 +174,13 @@ test('EMT: as faltas de um ramal e as mensagens de fase ausente', async () => {
   await assert.rejects(run(C('F', 'fault', {b: 'xb', n: '0'}, {phases: 'B', faultType: 'abc'})), /precisa de duas fases/);
   await assert.rejects(run(C('F', 'fault', {b: 'xb', n: '0'}, {phases: 'BA', faultType: 'abcg'})), /phases inválido/);
 });
+
+test('EMT: no comando vetorial de um ramal o faultType escondido não conta; nos outros modos a fase ausente é recusada', async () => {
+  const base = [grid('g'), C('D1', 'phase_tap', {...pick('ABC', 'g'), b2: 'qb'}, {phases: 'B'}), line('L', 'B', 'q', 'x'), C('R', 'resistor3ph', {b: 'xb', n: '0'}, {phases: 'B', R: 400}), C('ON', 'constant', {y: 'on'}, {value: '[1 1]'}), C('S', 'constant', {y: 's'}, {value: 1})];
+  const run = (params, cmd = 'on') => runModel(model([...base, C('F', 'fault', {b: 'xb', n: '0', ...(cmd && {cmd})}, {phases: 'B', Rf: 0.01, Rg: 0.01, ...params}), C('VM', 'voltmeter', {p: 'xb', n: '0', v: 'v'}), C('PR', 'probe', {u: 'v'}, {name: 'v'})], {simulation: {decimation: 1, tStop: 0.01, dt: 2e-5}}), {}, {loader});
+  const [bg, ...others] = await Promise.all(['bg', 'abcg', 'ag', 'ca'].map((faultType) => run({control: 'vector', faultType})));
+  assert.ok(Math.max(...bg.signals.v.map(Math.abs)) < 100);
+  for (const o of others) assert.deepEqual(Array.from(o.signals.v), Array.from(bg.signals.v));
+  await assert.rejects(run({control: 'time', faultType: 'ag', t_on: 0}, null), /fases que o ramal não tem/);
+  await assert.rejects(run({control: 'signal', faultType: 'ag'}, 's'), /fases que o ramal não tem/);
+});
