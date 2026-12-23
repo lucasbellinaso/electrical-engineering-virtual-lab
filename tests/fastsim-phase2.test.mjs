@@ -93,14 +93,17 @@ test('PMSM saliente: sem o limite de passo h < Rs/(2 L0 ωe² r²) que as deriva
 // Máquina de polos salientes no fim de uma linha π, em regime (docs/SEP-EMT-START.md). A ressonância das capacitâncias divergia com as derivadas atrasadas em qualquer passo; hoje só numa faixa estreita, avisada.
 test('polos salientes com linha π: estável fora da ressonância de meio ciclo por passo, e avisado nela', async () => {
   const abc = (n, s = '') => Object.fromEntries(['a', 'b', 'c'].map((k) => [k + s, n + k]));
-  const go = async (dt) => {
-    const log = [], r = await runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', simulation: { tStop: 0.05, dt, decimation: 1, steadyStart: true }, netlist: { components: [
+  const go = async (dt, tStop = 0.05) => {
+    const log = [], r = await runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', simulation: { tStop, dt, decimation: 1, steadyStart: true }, netlist: { components: [
       C('EQ', 'equivalent_grid', { ...abc('g'), n: '0' }, { Vn: 465, Scc: 3754435, xr: 4.846 }), C('LN', 'line', { ...abc('g'), ...abc('x', '2'), g: '0' }, { lineModel: 'pi', len: 2.837, R1: 0.1718, L1: 1.134e-3, R0: 0.5154, L0: 3.969e-3, C1: 8.381e-9, C0: 5.867e-9, sections: 1 }),
       C('M', 'pmsm', { ...abc('x'), shaft: 'sh' }, { Rs: 0.03476, Ls: 2.627e-3, Ld: 3.182e-3, Lq: 2.072e-3, p: 3, J: 11.32, B: 0, lambda: 0.9222 }), C('T', 'constant', { y: 't' }, { value: -431.2 }), C('Q', 'shaft_torque', { p: 'sh', u: 't' }, { gain: 1 })] } }, {}, { loader, onLog: (m) => log.push(m) });
-    return { te: r.signals['M.Te'], warned: log.some((m) => /^aviso: máquina M: .*ressonância perto de 40 kHz/.test(m)) };
+    return { te: r.signals['M.Te'], warned: log.some((m) => /^aviso: máquina M: .*ressonância perto de/.test(m)) };
   };
   for (const dt of [5e-6, 1e-5, 2e-5]) { const r = await go(dt); assert.equal(r.warned, false); r.te.forEach((v) => assert.ok(Math.abs(v - 431.2) < 1, `dt ${dt}: ${v}`)); }
   const r = await go(1.25e-5); assert.equal(r.warned, true); assert.ok(r.te.some((v) => !(Math.abs(v) < 1e4)), 'o aviso corresponde a uma divergência');
+  // bordas da faixa em 0,3 s: a 12,436 µs o rotor parado ainda é estável (raio 0,9998), e a divergência vem do giro
+  for (const dt of [1.2436e-5, 1.24363e-5, 1.37265e-5]) { const q = await go(dt, 0.3); assert.ok(q.te.some((v) => !(Math.abs(v) < 1e4)), `dt ${dt} diverge`); assert.equal(q.warned, true, `dt ${dt} sem aviso`); }
+  (await go(1.2435e-5, 0.3)).te.forEach((v) => assert.ok(Math.abs(v - 431.2) < 0.1, `dt 12,435 µs: ${v}`));
 });
 
 test('PMSM: Ld/Lq omitidos valem Ls; Ls inválido sem Ld e Lq é erro; fem ao quadrado (λ ωe) em vazio não muda com a saliência', async () => {

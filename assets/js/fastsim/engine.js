@@ -404,14 +404,19 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     const e = msolve(S, rhs);
     for (const q of coupled) for (let i = 0; i < q.n; i++) { const v = e[q.at + i][0]; ue[coupledIns[q.at + i]] = v; q.flux[i] += h * v; }
   };
-  /** A fem é constante no passo: uma ressonância da rede com meio ciclo por passo troca de sinal junto com ela e pode crescer. Aviso, com os rotores parados e as chaves na posição inicial. */
+  /**
+   * A fem é constante no passo: uma ressonância da rede com meio ciclo por passo troca de sinal junto com ela e pode crescer. Aviso, pelos modos de um passo com o rotor parado em 12 ângulos e as chaves na
+   * posição inicial. O giro do rotor alarga a faixa em cerca de um ângulo elétrico por passo: perto dela, a menos de dois, também há aviso.
+   */
   const warnCoupling = () => {
     const n = coupledIns.length, N = new Float64Array(n * n), at = 12;
     if (!n || E.net.nx > 150) return;
+    const turn = dt * Math.max(...E.inputs.map((q) => (q.kind === 'sine' ? q.w : 0)), ...coupled.map((q) => Math.abs(q.mo.m.motor.params.p * wmOf(q.k))));
     for (let s = 0; s < at; s++) {
       N.fill(0);
       for (const q of coupled) { q.mo.m.motor.linkage(Math.PI * s / at, q.N, q.L); for (let i = 0; i < q.n; i++) for (let j = 0; j < q.n; j++) N[(q.at + i) * n + q.at + j] = q.N[q.n * i + j]; }
-      if (st.e.coupledRadius(sw, coupledOuts, coupledIns, N, dt) > 1 + 1e-3) { log(`aviso: máquina ${coupled.map(({ mo }) => mo.m.id).join(', ')}: a rede tem uma ressonância perto de ${Number((0.5e-3 / dt).toPrecision(3))} kHz, metade da frequência do passo, e a simulação pode divergir; mude o dt (de preferência para menos)`); return; }
+      const { radius, gap } = st.e.coupledModes(sw, coupledOuts, coupledIns, N, dt);
+      if (radius > 1 + 1e-9 || gap <= 2 * turn) { log(`aviso: máquina ${coupled.map(({ mo }) => mo.m.id).join(', ')}: a rede tem uma ressonância perto de ${Number((0.5e-3 / dt).toPrecision(3))} kHz, metade da frequência do passo, e a simulação pode divergir; mude o dt (de preferência para menos)`); return; }
     }
   };
   const wmOf = (k, advance = false) => M ? (predictive && advance ? motors[k].speed.at(c.t + c.dt / 2) : ym[M.motors[k].wOut]) : 0;

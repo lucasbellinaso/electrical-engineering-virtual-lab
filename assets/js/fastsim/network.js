@@ -1273,15 +1273,17 @@ export function createNetwork(spec) {
         return { y, G };
       },
       /**
-       * Maior módulo dos autovalores de um passo quando as entradas `ins` seguem h·e = N·Δy das saídas `outs` (`N` por linhas, constante), na topologia de `sw`: acima de 1 o acoplamento diverge.
+       * Autovalores de um passo quando as entradas `ins` seguem h·e = N·Δy das saídas `outs` (`N` por linhas, constante), na topologia de `sw`, só os que trocam de sinal a cada passo ou quase (parte real negativa):
+       * `radius`, o maior módulo (acima de 1 o acoplamento diverge), e `gap`, a menor distância angular até o meio ciclo por passo (λ = −1) entre os pouco amortecidos.
        */
-      coupledRadius(sw, outs, ins, N, h) {
+      coupledModes(sw, outs, ins, N, h) {
         if (sw) loadSwitches(sw);
         const t = lookup(), m = outs.length, range = (n) => Array.from({ length: n }, (_, i) => i);
         const c0 = outs.map((o) => range(nx).map((j) => t.C[o * nx + j])), c1 = c0.map((row) => range(nx).map((j) => row.reduce((v, g, r) => v + (g ? g * t.Ad[r * nx + j] : 0), 0)));
         const G = c0.map((row, i) => ins.map((q) => row.reduce((v, g, r) => v + (g ? g * t.Bd[r * nb + q] : 0), t.D[outs[i] * nb + q])));
         const K = msolve(range(m).map((i) => range(m).map((k) => (i === k ? h : 0) - range(m).reduce((v, o) => v + N[i * m + o] * G[o][k], 0))), range(m).map((i) => range(nx).map((j) => range(m).reduce((v, o) => v + N[i * m + o] * (c1[o][j] - c0[o][j]), 0))));
-        return Math.max(...eigvals(range(nx).map((r) => range(nx).map((j) => K.reduce((v, row, k) => v + t.Bd[r * nb + ins[k]] * row[j], t.Ad[r * nx + j])))).map(([re, im]) => Math.hypot(re, im)));
+        const fast = eigvals(range(nx).map((r) => range(nx).map((j) => K.reduce((v, row, k) => v + t.Bd[r * nb + ins[k]] * row[j], t.Ad[r * nx + j])))).filter(([re, im]) => re < 0 && Math.hypot(re, im) > 0.9);
+        return { radius: Math.max(0, ...fast.map(([re, im]) => Math.hypot(re, im))), gap: Math.min(...fast.map(([re, im]) => Math.abs(Math.atan2(im, -re)))) };
       },
       /** Apenas observação ao fim do passo, sem alterar segmentos nem chaves. */
       project(x, u, out) { evalOut(lookup(), x, u, out); return out; },

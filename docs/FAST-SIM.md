@@ -734,8 +734,9 @@ indução. Excitação constante (ímã permanente ou campo independente), sem e
   não representa, `i₁` = corrente do **fim** do passo (afim em `ē`, resolvida junto) e `θ₁ = θe + ωe h`; o torque usa o `θe` do fim do passo. É o mesmo método da máquina de campo externo, abaixo. Alternativa descartada: recalcular a matriz 3×3 por faixa de ângulo (a chave de topologia ganharia o ângulo: topologias demais).
   **Estabilidade.** Não há limite de passo ligado a `Rs` e `ωe`. Até 2026-12 a fem vinha das derivadas do passo anterior, com o limite `h < Rs/(2 L0 ωe² r²)`, `r = ΔL/L0`, e divergência com capacitância nos
   terminais (linha π, cabo); `tests/fastsim-phase2.test.mjs` confere a solução em 5× aquele limite. Resta uma faixa: a fem é constante no passo, e uma ressonância da rede com cerca de meio ciclo por passo
-  (`ω h ≈ π`, largura proporcional a `r`) troca de sinal junto com ela e cresce. No início o motor calcula os autovalores de um passo com o rotor parado em 12 ângulos e, se algum passa de 1, escreve um
-  aviso que pede outro `dt`. Vale também para a máquina de campo externo. Precisão em regime (fonte trifásica,
+  (`ω h ≈ π`, largura proporcional a `r`) troca de sinal junto com ela e cresce. No início o motor calcula os modos de um passo com o rotor parado em 12 ângulos e as
+  chaves na posição inicial (redes com até 150 estados). Avisa, pedindo outro `dt`, se um modo que alterna de sinal tem módulo acima de 1, ou se fica a menos de `2 ωe h` do meio ciclo por passo, pois o giro do
+  rotor alarga a faixa em cerca de `ωe h`. Numa margem estreita em volta da faixa há aviso sem divergência. Vale também para a máquina de campo externo. Precisão em regime (fonte trifásica,
   velocidade fixa, `ωe dt` até 0,06): torque `Te` e correntes `id`, `iq` dentro de 0,1 % da solução dq algébrica, para `Ld < Lq` e `Ld > Lq`. Hipóteses: indutâncias constantes (sem saturação nem
   saturação cruzada), sem harmônicas de espaço, sem amortecimento.
 - **Máquina síncrona de campo externo (`wfsm`; a "Máquina síncrona" tem duas excitações no seletor por ícone: ímãs permanentes `pmsm` e campo externo `wfsm`).** Mesmo estator e as
