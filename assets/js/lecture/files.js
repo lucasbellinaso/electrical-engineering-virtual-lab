@@ -67,12 +67,15 @@ export function refreshLectureContent(before, fresh) {
   const { 'data-columns': widths, ...attrs } = before.attrs;
   const width = rows[0].children.length;
   // A table with joined cells no longer has the grid of the file: its cells take the format of new ones.
-  const even = old.every(({ children }) => children.length === old[0].children.length);
-  if (even) rows.forEach((row, at) => row.children.forEach((cell, column) => {
-    const own = old[at]?.children[column] ?? (at ? old[1]?.children[column] : null);
-    if (own) cell.attrs = { ...own.attrs, ...(cell.attrs.scope ? { scope: cell.attrs.scope } : {}) };
-    if (own && cell.tag !== own.tag) { cell.tag = own.tag; if (own.tag === 'td') delete cell.attrs.scope; }
-  }));
+  const even = old.every(({ children }) => children.length === old[0].children.length && children.every(({ attrs: own }) => !own.colspan && !own.rowspan));
+  if (even) rows.forEach((row, at) => {
+    if (old[at]) row.attrs = { ...old[at].attrs };
+    row.children.forEach((cell, column) => {
+      const own = old[at]?.children[column] ?? (at ? old[1]?.children[column] : null);
+      if (own) cell.attrs = { ...own.attrs, ...(cell.attrs.scope ? { scope: cell.attrs.scope } : {}) };
+      if (own && cell.tag !== own.tag) { cell.tag = own.tag; if (own.tag === 'td') delete cell.attrs.scope; }
+    });
+  });
   return { ...fresh, attrs: { ...attrs, ...(widths && even && old[0].children.length === width ? { 'data-columns': widths } : {}) },
     children: [...before.children.filter(({ tag }) => tag === 'caption'), ...fresh.children] };
 }
