@@ -90,6 +90,10 @@
       "Qmax": {
         "text": "Highest reactive power delivered in the pv role (var). Empty: no limit. At the limit the bus becomes PQ.",
         "example": "30e6"
+      },
+      "grounding": {
+        "text": "pin: the reference comes out at pin n (Sn in the one-line view), to be connected to ground (default, older drawings); solid: tied to ground inside, with no pin (a grid inserted in a SEP Region starts this way). The calculation is the same as with the pin connected to ground.",
+        "example": "solid"
       }
     },
     "notes": [

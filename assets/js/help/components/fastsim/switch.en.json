@@ -159,7 +159,7 @@
         "example": "0"
       },
       "poles": "Number of poles of the NO and NC: single-pole, double-pole, three-pole or four-pole (three phases and neutral). The extra poles appear as p2/n2, p3/n3, p4/n4, with the same command or, with “Pole command” = vector, one command per pole.",
-      "symbolStyle": "“Command”: «pin» (default, the signal enters through the g pin at the top) or «name» (no pin; the command is the signal written in “Signal”, drawn beside the symbol).",
+      "symbolStyle": "“Command”: «pin» (default, the signal enters through the g pin at the top) or «name» (no pin; the command is the signal written in “Signal”, drawn beside the symbol). The NO and NC switches also have \"own\" (timed): no pin and no signal, the contacts start in \"Initial state\" and change at the given instants; a switch inserted in a SEP Region starts this way.",
       "signal": {
         "text": "Name of the command signal with “Command” = «name»: the name of a net label or of a named meter (a letter, then letters, digits or _). Measurements such as I(X) or V(X) are not accepted here.",
         "example": "cmd"
@@ -176,6 +176,18 @@
       "flowState": {
         "text": "«State in the power flow» (NO and NC): auto = the state a constant command gives; closed or open = the chosen one, without reading the command. A command that changes in time requires the choice. Used by the power flow and the short circuit of the SEP region; the time simulation ignores it.",
         "example": "closed"
+      },
+      "contact0": {
+        "text": "With \"Command\" = \"own\": state of the contacts at the start, closed or open. It is also the state in the power flow, in automatic.",
+        "example": "closed"
+      },
+      "tFlip": {
+        "text": "With \"Command\" = \"own\": instant (s) at which the contacts change state. Negative: never.",
+        "example": "0.1"
+      },
+      "tBack": {
+        "text": "With \"Command\" = \"own\": instant (s), later than the operation, at which the contacts return to the initial state, as in a reclosing. Negative: never.",
+        "example": "-1"
       }
     },
     "equations": [

@@ -159,7 +159,7 @@
         "example": "0"
       },
       "poles": "Número de polos da NA e da NF: monopolar, bipolar, tripolar ou tetrapolar (três fases e neutro). Os polos extras aparecem como p2/n2, p3/n3, p4/n4, com o mesmo comando ou, com «Comando dos polos» = vetor, um comando por polo.",
-      "symbolStyle": "«Comando»: «pino» (padrão, o sinal entra pelo pino g em cima) ou «nome» (sem pino; o comando é o sinal escrito em «Sinal», desenhado ao lado do símbolo).",
+      "symbolStyle": "«Comando»: «pino» (padrão, o sinal entra pelo pino g em cima) ou «nome» (sem pino; o comando é o sinal escrito em «Sinal», desenhado ao lado do símbolo). Nas chaves NA e NF há também «próprio» (timed): sem pino e sem sinal, os contatos começam em «Estado inicial» e mudam nos instantes dados; é como a chave nasce numa Região SEP.",
       "signal": {
         "text": "Nome do sinal de comando com «Comando» = «nome»: o nome de um rótulo de rede ou de um medidor nomeado (letra, depois letras, dígitos ou _). Medidas como I(X) ou V(X) não são aceitas aqui.",
         "example": "cmd"
@@ -176,6 +176,18 @@
       "flowState": {
         "text": "«Estado no fluxo de potência» (NA e NF): auto = o estado que um comando constante impõe; closed ou open = o escolhido, sem ler o comando. Um comando que varia no tempo exige a escolha. Vale no fluxo de potência e no curto-circuito da Região SEP; a simulação temporal não o usa.",
         "example": "closed"
+      },
+      "contact0": {
+        "text": "Com «Comando» = «próprio»: estado dos contatos no início, closed (fechada) ou open (aberta). É também o estado no fluxo de potência, em automático.",
+        "example": "closed"
+      },
+      "tFlip": {
+        "text": "Com «Comando» = «próprio»: instante (s) em que os contatos mudam de estado. Negativo: nunca.",
+        "example": "0.1"
+      },
+      "tBack": {
+        "text": "Com «Comando» = «próprio»: instante (s), maior que o da manobra, em que os contatos voltam ao estado inicial, como num religamento. Negativo: nunca.",
+        "example": "-1"
       }
     },
     "equations": [

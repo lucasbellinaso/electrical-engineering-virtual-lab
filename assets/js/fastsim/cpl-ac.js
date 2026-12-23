@@ -155,16 +155,19 @@ export class AmpWindow {
     this.T = new Float64Array(this.cap); this.Fc = new Float64Array(this.cap); this.Fs = new Float64Array(this.cap);
     this.n = 1; this.first = 0;   // pontos guardados: números absolutos first … first+n−1 (ciclo no anel)
     this.t = 0; this.fc = 0; this.fs = 0; this.nextT = 0; this.lo = 0;
-    this.Vhat = 0; this.ready = false; this.truncated = false;
+    this.Vhat = 0; this.delta = 0; this.ready = false; this.truncated = false;
   }
   /** O passo resolve o semiciclo de frequência `f`? (dt ≤ 1/(8f)) */
   resolves(f) { return this.dt <= 1 / (8 * f); }
   /** Acrescenta a amostra (v, θ), que vale para o intervalo (t, t + dt], e recalcula V̂; `f` = frequência efetiva (Hz). */
-  push(v, theta, f) {
+  push(v, theta, f) { return this.add(v * Math.cos(theta), v * Math.sin(theta), f); }
+  /** Trifásico: o vetor (α, β) da tensão no eixo θ; `Vhat` e `delta` ficam os da sequência positiva. */
+  pushVector(al, be, theta, f) { const c = Math.cos(theta), s = Math.sin(theta); return this.add(0.5 * (al * c + be * s), 0.5 * (al * s - be * c), f); }
+  add(xc, xs, f) {
     // frequência efetiva que o passo não resolve (dt > 1/(8f)): mantém a nominal e registra a última rejeitada (`rejectedF`) para o diagnóstico
     if (!this.resolves(f)) { this.rejectedF = f; f = this.fNominal; }
     const dt = this.dt, W = 1 / (2 * f);
-    this.t += dt; this.fc += v * Math.cos(theta) * dt; this.fs += v * Math.sin(theta) * dt;
+    this.t += dt; this.fc += xc * dt; this.fs += xs * dt;
     if (this.t >= this.nextT - 1e-12 * dt) {   // fronteira: guarda (t, F)
       const j = (this.first + this.n) % this.cap;
       this.T[j] = this.t; this.Fc[j] = this.fc; this.Fs[j] = this.fs;
@@ -186,6 +189,7 @@ export class AmpWindow {
     const k0 = at(this.lo), k1 = at(this.lo + 1), span = this.T[k1] - this.T[k0], u = span > 0 ? Math.min(1, Math.max(0, (tw - this.T[k0]) / span)) : 0;
     const wc = this.fc - (this.Fc[k0] + u * (this.Fc[k1] - this.Fc[k0])), ws = this.fs - (this.Fs[k0] + u * (this.Fs[k1] - this.Fs[k0]));
     this.Vhat = 2 * Math.hypot(wc, ws) / W;
+    this.delta = Math.atan2(-ws, wc);   // v = V̂·cos(θ + δ)
     return this.Vhat;
   }
 }
@@ -201,8 +205,24 @@ function refInputs(p) {
   const mode = PQ_MODES.includes(p.pqmode) ? p.pqmode : 'pq';
   return [...(mode !== 'qonly' && on(p.extP) ? ['P'] : []), ...(mode === 'pq' || mode === 'qonly' ? (on(p.extQ) ? ['Q'] : []) : []), ...(mode === 'pf' && on(p.extFP) ? ['FP'] : [])];
 }
-/** Pinos de sinal de entrada do trifásico, de cima para baixo: `theta`, `P` (extP), `Q` (extQ), `FP` (extFP); os que a forma não usa não existem. */
-export function cplAc3Inputs(p) { return ['theta', ...(cplAc3Split(p) ? [] : refInputs(p))]; }   // com uma carga por fase não há controles externos de P, Q e FP: nem pinos
+/**
+ * `angle` = int no `cpl_ac3`: sem o pino `theta`. O núcleo acha o fasor da própria tensão na janela de meio ciclo (`AmpWindow`: `Vhat` e `delta`), contra um eixo que gira em `f`. No trifásico a janela
+ * anula a sequência negativa e a corrente é de sequência positiva, como no fluxo da Região SEP; nas cargas por fase, cada uma usa a tensão do seu ramo.
+ *
+ * A potência constante só vale para a fundamental. Fora dela (harmônicas, ressonâncias da linha, transitórios) a carga é a resistência de mesma potência aparente na tensão nominal `Vn` (`dampingConductance`),
+ * posta no circuito como resistor; a fonte de corrente desconta a parcela fundamental dele. Sem isso a potência constante, que tem resistência incremental negativa, excita as ressonâncias de uma linha pouco amortecida.
+ */
+export const internalAngle = (p) => p?.angle === 'int';
+/** Parâmetros do `cpl_ac3` com a tensão de referência do ZIP: com `angle` = int ela é a nominal de linha `Vn` (RMS), aqui em pico de fase. */
+export const cplAc3Params = (p = {}) => (internalAngle(p) && p.Vn !== undefined ? { ...p, V0: Number(p.Vn) * Math.sqrt(2 / 3) } : p);
+/** Condutância (S) entre a fase e o ponto comum que absorve |P + jQ| com a tensão de pico `V` (n = 3: trifásica; 1: um ramo); 0 = sem amortecimento. */
+export function dampingConductance(p, V, n) {
+  const mode = PQ_MODES.includes(p.pqmode) ? p.pqmode : 'pq', x = (k) => Math.abs(Number(p[k] ?? 0)) || 0, P = mode === 'qonly' ? 0 : x('P'), Q = mode === 'pq' || mode === 'qonly' ? x('Q') : 0;
+  const S = mode === 'pf' ? P / Math.max(FP_MIN, x('FP') || 1) : Math.hypot(P, Q), G = 2 * S / (n * V * V);
+  return Number.isFinite(G) && G > 0 ? G : 0;
+}
+/** Pinos de sinal de entrada do trifásico, de cima para baixo: `theta` (só com `angle` = ext), `P` (extP), `Q` (extQ), `FP` (extFP); os que a forma não usa não existem. */
+export function cplAc3Inputs(p) { return [...(internalAngle(p) ? [] : ['theta']), ...(cplAc3Split(p) ? [] : refInputs(p))]; }   // com uma carga por fase não há controles externos de P, Q e FP: nem pinos
 /** O `cpl_ac3` é formado por três cargas monofásicas? Sim em estrela (conn = 'Y') e no triângulo por fase (`perphase`); o triângulo sem `perphase` é o núcleo trifásico em dq. */
 export const cplAc3Split = (p) => p.conn === 'Y' || on(p.perphase);
 /**
@@ -211,7 +231,7 @@ export const cplAc3Split = (p) => p.conn === 'Y' || on(p.perphase);
  */
 export function cplAc1Inputs(p) {
   const src = ['internal', 'ext', 'nominal'].includes(p.ampsrc) ? p.ampsrc : 'internal';
-  return ['theta', ...(src === 'ext' ? ['amp'] : []), ...(src === 'internal' && on(p.extF) ? ['f'] : []), ...refInputs(p)];
+  return [...(internalAngle(p) ? [] : ['theta']), ...(src === 'ext' ? ['amp'] : []), ...(src === 'internal' && on(p.extF) ? ['f'] : []), ...refInputs(p)];
 }
 
 const RAD = Math.PI / 180, SQRT3 = Math.sqrt(3);
@@ -231,7 +251,7 @@ const SPLIT = Object.freeze({
  * modo que trocar a ligação de uma carga equilibrada não muda a potência nem os limites. Não há controles externos de P, Q e FP. Devolve null: o componente é substituído.
  */
 function expandSplit(c, tag, net, add) {
-  const p = c.params ?? {}, wye = p.conn === 'Y', perphase = on(p.perphase), ports = c.ports, { ratio, branches } = wye ? SPLIT.Y : SPLIT.delta;
+  const p = cplAc3Params(c.params), wye = p.conn === 'Y', perphase = on(p.perphase), ports = c.ports, { ratio, branches } = wye ? SPLIT.Y : SPLIT.delta;
   const what = wye ? 'a ligação em estrela (conn = Y)' : 'o triângulo por fase (perphase)', back = wye ? 'volte a conn = delta' : 'desligue perphase';
   if (refInputs(p).length) throw new Error(`fastsim: ${c.id}: ${what} não aceita controle externo de ${refInputs(p).join(', ')}; ${back}, desligue ${refInputs(p).map((x) => 'ext' + x).join(', ')} e troque de novo (as ligações do componente ficam como estão)`);
   if (['a', 'b', 'c', ...(wye ? ['n'] : [])].some((k) => ports[k] === undefined)) return c;   // a validação aponta a porta não conectada
@@ -239,15 +259,17 @@ function expandSplit(c, tag, net, add) {
   const slim = p.Slim === '' || p.Slim === undefined ? 0 : num('Slim') / 3;
   const scaled = wye ? {} : { Vmin: num('Vmin') * ratio, Imax: num('Imax') / ratio, ...(p.V0 === undefined ? {} : { V0: num('V0') * ratio }) };
   branches.forEach(([k, from, to, off]) => {
-    const t = `${tag}_${k}`, th = off === 0 ? ports.theta : net(`theta_${k}`);
-    if (off !== 0) {
+    const t = `${tag}_${k}`, th = internalAngle(p) ? undefined : off === 0 ? ports.theta : net(`theta_${k}`);
+    if (off !== 0 && !internalAngle(p)) {
       add({ id: `__cplth_${t}`, type: 'constant', params: { value: off }, ports: { y: net(`off_${k}`) } });
       add({ id: `__cplts_${t}`, type: 'sum', params: { signs: '++' }, ports: { u1: ports.theta, u2: net(`off_${k}`), y: th } });
     }
-    add({ id: `__cplvm_${t}`, type: 'voltmeter', params: {}, ports: { p: ports[from], n: ports[to], v: net(`v_${k}`) } });
+    add({ id: `__cplvm_${t}`, type: 'voltmeter', params: {}, ports: { p: ports[from], n: ports[to], v: net(`v_${k}`) }, recordAs: `${c.id}.v${k}` });
     const params = { ...p, ...scaled, Slim: String(slim), P: perphase ? num('P' + k) : num('P') / 3, Q: perphase ? num('Q' + k) : num('Q') / 3, ampsrc: 'internal', extP: false, extQ: false, extFP: false, extF: false };
-    for (const x of ['conn', 'perphase', 'Pa', 'Pb', 'Pc', 'Qa', 'Qb', 'Qc', 'pqform', 'view']) delete params[x];
-    add({ id: `__cplcore_${t}`, type: 'cpl_ac1_core', params, ports: { v: net(`v_${k}`), theta: th, i: net(`i_${k}`) } });
+    for (const x of ['conn', 'perphase', 'Pa', 'Pb', 'Pc', 'Qa', 'Qb', 'Qc', 'pqform', 'view', 'Vn']) delete params[x];
+    const G = internalAngle(p) ? dampingConductance(params, Number(params.V0), 1) : 0;
+    if (G > 0) { params.Gd = G; add({ id: `__cplgd_${t}`, type: 'resistor', params: { R: 1 / G }, ports: { p: ports[from], n: ports[to] } }); }
+    add({ id: `__cplcore_${t}`, type: 'cpl_ac1_core', params, ports: { v: net(`v_${k}`), ...(th === undefined ? {} : { theta: th }), i: net(`i_${k}`) } });
     add({ id: `__cplis_${t}`, type: 'icontrolled', params: { gain: 1 }, ports: { p: ports[from], n: ports[to], u: net(`i_${k}`) } });
   });
   return null;
@@ -272,13 +294,16 @@ export function expandCplAc(flat) {
     const tag = safe(c.id), net = (n) => `__cpl_${tag}_${n}`, three = c.type === 'cpl_ac3';
     if (three && cplAc3Split(c.params ?? {})) return expandSplit(c, tag, net, add);   // uma carga por fase: estrela com neutro ou triângulo por fase (Etapa Z2)
     if ((three ? ['a', 'b', 'c'] : ['a', 'an']).some((k) => c.ports[k] === undefined)) return c;   // a validação aponta a porta não conectada
-    const params = { ...(c.params ?? {}) };
+    const params = { ...(three ? cplAc3Params(c.params) : c.params ?? {}) };
     if (params.Slim === '' || params.Slim === undefined) params.Slim = '0';   // vazio = sem limite de potência aparente (0 no bloco)
+    const G = three && internalAngle(params) ? dampingConductance(params, Number(params.V0), 3) : 0;
+    if (G > 0) { params.Gd = G; for (const [k, p, n] of [['ab', 'a', 'b'], ['bc', 'b', 'c'], ['ca', 'c', 'a']]) add({ id: `__cplgd_${tag}_${k}`, type: 'resistor', params: { R: 3 / G }, ports: { p: c.ports[p], n: c.ports[n] } }); }
+    delete params.Vn;
     const inputs = three ? cplAc3Inputs(c.params ?? {}) : cplAc1Inputs(c.params ?? {});
     if (three) {
-      add({ id: `__cplvm_${tag}_ab`, type: 'voltmeter', params: {}, ports: { p: c.ports.a, n: c.ports.b, v: net('vab') } });
-      add({ id: `__cplvm_${tag}_bc`, type: 'voltmeter', params: {}, ports: { p: c.ports.b, n: c.ports.c, v: net('vbc') } });
-    } else add({ id: `__cplvm_${tag}`, type: 'voltmeter', params: {}, ports: { p: c.ports.a, n: c.ports.an, v: net('v') } });
+      add({ id: `__cplvm_${tag}_ab`, type: 'voltmeter', params: {}, ports: { p: c.ports.a, n: c.ports.b, v: net('vab') }, recordAs: `${c.id}.vab` });
+      add({ id: `__cplvm_${tag}_bc`, type: 'voltmeter', params: {}, ports: { p: c.ports.b, n: c.ports.c, v: net('vbc') }, recordAs: `${c.id}.vbc` });
+    } else add({ id: `__cplvm_${tag}`, type: 'voltmeter', params: {}, ports: { p: c.ports.a, n: c.ports.an, v: net('v') }, recordAs: `${c.id}.v` });
     const ports = three ? { vab: net('vab'), vbc: net('vbc'), iab: net('iab'), ibc: net('ibc'), ica: net('ica') } : { v: net('v'), i: net('i') };
     for (const k of inputs) if (c.ports[k] !== undefined) ports[k] = c.ports[k];
     add({ id: `__cplcore_${tag}`, type: three ? 'cpl_ac3_core' : 'cpl_ac1_core', params, ports });

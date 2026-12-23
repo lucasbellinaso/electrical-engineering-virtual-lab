@@ -305,7 +305,8 @@ export const SEP_COMPAT = Object.freeze([
   // Conversores (plano 6.4, decisão de 22/12/2026): UM botão com seletor de tipo no inspetor; interface de fronteira, acessível dentro e fora da região (`scope: 'boundary'`). Tipos validados: Agrupar e Separar (mux/demux com condutores ABC); os demais entram quando forem validados
   item('converters', 'buses', 'mux', {scope: 'boundary', variants: {mux: ALL, demux: ALL}}),
   item('equivalent_grid', 'buses', 'equivalent_grid', {scope: 'region'}),
-  item('vsine', 'generation', 'vsine', {symbol: 'source', variants: Object.fromEntries(['vsine', 'vsine2p', 'vsine3p', 'vsinec', 'vsine2pc', 'vsine3pc'].map((t) => [t, ALL]))}),
+  // só a fonte trifásica tem modelo no fluxo e no curto-circuito (sep-flow-network.js); as de uma e duas fases e as controladas valem na região EMT
+  item('vsine', 'generation', 'vsine', {symbol: 'source', variants: Object.fromEntries(['vsine', 'vsine2p', 'vsine3p', 'vsinec', 'vsine2pc', 'vsine3pc'].map((t) => [t, t === 'vsine3p' ? ALL : ['transient']]))}),
   item('induction_motor', 'generation', 'induction_motor', {symbol: 'machine'}),
   item('pmsm', 'generation', 'pmsm', {symbol: 'machine', variants: {pmsm: ALL, wfsm: ALL}}),
   item('line', 'lines', 'line', {scope: 'region'}),
@@ -315,8 +316,8 @@ export const SEP_COMPAT = Object.freeze([
   item('resistor', 'loads', 'resistor', {}),
   item('inductor', 'loads', 'inductor', {}),
   item('capacitor', 'loads', 'capacitor', {}),
-  // PR 589: um só componente de potência constante com seletor de tipo (CC, CA monofásica, CA trifásica). O CC não entra em fluxo CA.
-  item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: ALL, cpl_ac3: ALL}}),
+  // PR 589: um só componente de potência constante com seletor de tipo (CC, CA monofásica, CA trifásica). O CC e o monofásico não têm modelo no fluxo.
+  item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: ['transient'], cpl_ac3: ALL}}),
   item('switch', 'switching', 'switch', {variants: {switch: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_nc: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_spdt: ['transient', 'steady-state']}}),
   item('fault', 'switching', 'fault', {scope: 'region', analyses: ['transient', 'short-circuit']}),
   item('voltmeter', 'measurement', 'voltmeter', {}),
@@ -368,11 +369,11 @@ export const SEP_NEUTRAL = Object.freeze({
 const NEUTRAL_TYPES = new Set(Object.values(SEP_NEUTRAL).flat());
 /**
  * Componentes de circuito que NÃO são de SEP: dispositivos de chaveamento da eletrônica de potência, fontes controladas, amp-op, transformador monofásico e bobinas acopladas,
- * fontes CC, elementos não lineares, máquina CC e o controle de chaveamento (PWM, portadora, tempo morto). Ficam fora das análises fasoriais e de regime (fluxo de potência, regime permanente, curto-circuito, dinâmica RMS), em cinza com o motivo;
- * só a região EMT (`transient`) os admite. O que é de SEP (itens do catálogo, bancos trifásicos, fontes e correntes CA) continua habilitado.
+ * fontes CC, fontes de corrente CA (o fluxo não tem modelo delas), elementos não lineares, máquina CC e o controle de chaveamento (PWM, portadora, tempo morto). Ficam fora das análises fasoriais e de regime (fluxo de potência, regime permanente, curto-circuito, dinâmica RMS), em cinza com o motivo;
+ * só a região EMT (`transient`) os admite. O que é de SEP (itens do catálogo, bancos trifásicos, fonte trifásica de tensão) continua habilitado.
  */
 export const SEP_TRANSIENT_ONLY = Object.freeze(['diode', 'igbt', 'mosfet', 'thyristor', 'diode_curve', 'vcontrolled', 'icontrolled', 'opamp', 'transformer', 'transformer3', 'transformer4', 'transformer5', 'transformer6',
-  'vdc', 'idc', 'nl_resistor', 'sat_inductor', 'nl_capacitor', 'cinductor', 'dc_machine', 'pwm', 'carrier', 'deadtime']);
+  'isine', 'isine2p', 'isine3p', 'isinec', 'isine2pc', 'isine3pc', 'vdc', 'idc', 'nl_resistor', 'sat_inductor', 'nl_capacitor', 'cinductor', 'dc_machine', 'pwm', 'carrier', 'deadtime']);
 /**
  * Perfil SEP declarado por um componente personalizado (`sub.*`): quem o chama (a página) registra uma função `(type) => {analyses, representations} | null` que devolve só os perfis JÁ CONFERIDOS
  * (`editor/sep-profile.js`). Sem função registrada ou sem perfil, o tipo continua sem declaração (D5).
@@ -417,6 +418,13 @@ export const compatibilityInfo = (type, region, catalog = SEP_CATALOG) => ({...c
 export function compatibleVariants(type, region, catalog = SEP_CATALOG) {
   const it = catalogItemForType(type, catalog);
   return (it ? itemTypes(it) : [type]).filter((t) => compatibility(t, region, catalog).ok);
+}
+/** Variante trifásica de cada família, a que nasce numa região de desenho unifilar: nele todo componente de potência é trifásico. */
+const THREE_PHASE = Object.freeze(['vsine3p', 'vsine3pc', 'cpl_ac3']);
+/** Variante que o botão da paleta insere no contexto da região (null se nenhuma serve): a trifásica no desenho unifilar; fora dele, a primeira compatível. */
+export function defaultVariant(type, region, catalog = SEP_CATALOG) {
+  const list = compatibleVariants(type, region, catalog);
+  return (region && (region.drawing ?? 'uni') === 'uni' && list.find((t) => THREE_PHASE.includes(t))) || (list[0] ?? null);
 }
 
 /**

@@ -52,7 +52,7 @@ test('library by context: no global selector, region items with reasons; the cpl
   const conv = flat(sepLibrary(null, {known})), inReg = flat(sepLibrary({id: 'SEP1', analysis: 'power-flow'}, {known}));
   assert.equal(conv.sep_region.enabled, true);
   assert.deepEqual([inReg.sep_region.enabled, inReg.sep_region.reason], [false, 'no-nesting']);
-  assert.deepEqual(compatibleVariants('cpl_dc', {id: 'SEP1', analysis: 'power-flow'}), ['cpl_ac1', 'cpl_ac3']);
+  assert.deepEqual(compatibleVariants('cpl_dc', {id: 'SEP1', analysis: 'power-flow'}), ['cpl_ac3']);
   assert.deepEqual(compatibleVariants('cpl_dc', {id: 'SEP1', analysis: 'transient'}), ['cpl_dc', 'cpl_ac1', 'cpl_ac3']);
   for (const id of ['bus', 'equivalent_grid', 'line', 'fault']) assert.deepEqual([conv[id].enabled, conv[id].reason], [false, 'needs-region'], id);
   assert.deepEqual(['bus', 'equivalent_grid', 'line', 'fault'].map((id) => inReg[id].enabled), [true, true, true, false]);   // a falta não entra no fluxo de potência

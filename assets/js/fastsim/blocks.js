@@ -30,7 +30,7 @@ import { createSimpleCInstance } from './simple-c.js';
 import { isInheritTs } from './inherit-ts.js';
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
 import { zipConfig } from './zip.js';
-import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority } from './cpl-ac.js';
+import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority, internalAngle } from './cpl-ac.js';
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
@@ -2182,15 +2182,38 @@ function cplRefPowers(s, ins) {
   const get = (k, fallback) => { const j = s.at(k); return j < 0 ? fallback : ins[j][0]; };
   return [requestedPowers({ pqmode: s.pqmode, sigmaP: s.sigmaP, sigmaQ: s.sigmaQ }, { P: s.cP ?? get('P', 0), Q: s.cQ ?? get('Q', 0), FP: s.cFP ?? get('FP', 1) }), get];
 }
+/** Janela e frequência do ângulo interno (`angle` = int). */
+function cplOwnAngle(p, c) {
+  const f = Number(p.f ?? 60);
+  if (!(f > 0 && Number.isFinite(f))) throw new Error(`fastsim: ${c.id}: f inválido`);
+  try { return { f, Gd: Number(p.Gd) || 0, win: new AmpWindow(c.dt, f), neg: new AmpWindow(c.dt, f) }; } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); }
+}
 BLOCKS.cpl_ac3_core = {
   feedthrough: () => true, sampleTime: () => 0,
   widths: () => [1, 1, 1],
-  init: (p, c) => ({ ...cplRefSetup(p, c, ['vab', 'vbc', ...cplAc3Inputs(p)]), pqform: p.pqform === 'exact' ? 'exact' : 'aligned', i: new Float64Array(3), d: new Float64Array(3) }),
+  init: (p, c) => ({ ...cplRefSetup(p, c, ['vab', 'vbc', ...cplAc3Inputs(p)]), pqform: p.pqform === 'exact' ? 'exact' : 'aligned', i: new Float64Array(3), d: new Float64Array(3), ...(internalAngle(p) ? cplOwnAngle(p, c) : {}) }),
   output: (s, ins, outs) => {
+    if (s.win) {   // ângulo interno: o fasor de sequência positiva da janela no lugar da tensão instantânea
+      if (!s.win.ready) { for (const y of outs) y[0] = 0; return; }   // partida: só o resistor de amortecimento
+      const V = Math.sqrt(3) * s.win.Vhat, a = 2 * Math.PI * s.f * s.win.t + s.win.delta, [P, Q] = cplRefPowers(s, ins)[0];
+      cplAc3Currents({ vab: V * Math.cos(a + Math.PI / 6), vbc: V * Math.cos(a - Math.PI / 2), theta: a, P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, priority: s.priority, zip: s.zip }, s.i);
+      // desconta a corrente que o resistor de amortecimento já absorve da fundamental (sequências positiva e negativa)
+      const b = 2 * Math.PI * s.f * s.win.t + s.neg.delta, al = s.win.Vhat * Math.cos(a) + s.neg.Vhat * Math.cos(b), be = s.win.Vhat * Math.sin(a) - s.neg.Vhat * Math.sin(b), h = Math.sqrt(3) / 2;
+      s.i[0] -= s.Gd * al; s.i[1] -= s.Gd * (h * be - al / 2); s.i[2] -= s.Gd * (-h * be - al / 2);
+      deltaCurrents(s.i, s.d);
+      outs[0][0] = s.d[0]; outs[1][0] = s.d[1]; outs[2][0] = s.d[2];
+      return;
+    }
     const [[P, Q], get] = cplRefPowers(s, ins);
     cplAc3Currents({ vab: ins[0][0], vbc: ins[1][0], theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, pqform: s.pqform, priority: s.priority, zip: s.zip }, s.i);
     deltaCurrents(s.i, s.d);
     outs[0][0] = s.d[0]; outs[1][0] = s.d[1]; outs[2][0] = s.d[2];
+  },
+  update: (s, ins, c) => {
+    if (c.dry || !s.win) return;
+    const vab = ins[0][0], vbc = ins[1][0];   // α = va (soma nula), β = (vb − vc)/√3 = vbc/√3
+    const al = (2 * vab + vbc) / 3, be = vbc / Math.sqrt(3), axis = 2 * Math.PI * s.f * s.win.t;
+    s.win.pushVector(al, be, axis, s.f); s.neg.pushVector(al, -be, axis, s.f);
   },
 };
 /**
@@ -2206,20 +2229,21 @@ BLOCKS.cpl_ac1_core = {
     if (!(f > 0 && Number.isFinite(f))) throw new Error(`fastsim: ${c.id}: f inválido`);
     const Vnom = Number(p.Vnom ?? 311);
     if (ampsrc === 'nominal' && !(Vnom > 0 && Number.isFinite(Vnom))) throw new Error(`fastsim: ${c.id}: Vnom inválido`);
-    const s = { ...cplRefSetup(p, c, ['v', ...cplAc1Inputs(p)]), ampsrc, f, Vnom, extF: asOn(p.extF) && ampsrc === 'internal', warn: c.warn, warned: { rej: false, short: false }, win: ampsrc === 'internal' ? (() => { try { return new AmpWindow(c.dt, f); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); } })() : null, fEff: f };
+    const s = { ...cplRefSetup(p, c, ['v', ...cplAc1Inputs(p)]), ampsrc, f, Vnom, own: internalAngle(p), Gd: Number(p.Gd) || 0, extF: asOn(p.extF) && ampsrc === 'internal', warn: c.warn, warned: { rej: false, short: false }, win: ampsrc === 'internal' ? (() => { try { return new AmpWindow(c.dt, f); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); } })() : null, fEff: f };
     return s;
   },
   output: (s, ins, outs) => {
     const [[P, Q], get] = cplRefPowers(s, ins);
     const Vhat = s.ampsrc === 'ext' ? Math.max(0, get('amp', 0)) : s.ampsrc === 'nominal' ? s.Vnom : s.win.Vhat;
     if (s.win && !s.win.ready) { outs[0][0] = 0; return; }   // partida da estimativa interna: corrente zero até a janela encher
-    outs[0][0] = cplAc1Current({ Vhat, theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, priority: s.priority, zip: s.zip }).i;
+    const theta = s.own ? 2 * Math.PI * s.f * s.win.t + s.win.delta : get('theta', 0);
+    outs[0][0] = cplAc1Current({ Vhat, theta, P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, priority: s.priority, zip: s.zip }).i - (s.own ? s.Gd * Vhat * Math.cos(theta) : 0);   // o resistor de amortecimento já absorve a parcela dele
   },
   update: (s, ins, c) => {
     if (c.dry || !s.win) return;
     const j = s.at('f'), fin = s.extF && j >= 0 ? ins[j][0] : NaN, k = s.at('theta');
     s.fEff = effectiveFrequency(s.f, fin);
-    s.win.push(ins[0][0], k < 0 ? 0 : ins[k][0], s.fEff);
+    s.win.push(ins[0][0], s.own ? 2 * Math.PI * s.f * s.win.t : k < 0 ? 0 : ins[k][0], s.fEff);
     if (s.win.rejectedF && !s.warned.rej) { s.warned.rej = true; s.warn?.(`${c.id}: o passo dt = ${s.win.dt} s não resolve a frequência externa de ${s.win.rejectedF} Hz (dt ≤ 1/(8f) = ${1 / (8 * s.win.rejectedF)} s); a janela do estimador mantém a frequência nominal`); }
     if (s.win.truncated && !s.warned.trunc) { s.warned.trunc = true; s.warn?.(`${c.id}: a janela de meio ciclo excede o histórico guardado após uma mudança abrupta de frequência; a amplitude estimada é provisória`); }
     if (s.win.shortWindow && !s.warned.short) { s.warned.short = true; s.warn?.(`${c.id}: a janela de meio ciclo ficou insuficiente após uma mudança abrupta de frequência; a corrente é zero até a janela voltar a encher`); }

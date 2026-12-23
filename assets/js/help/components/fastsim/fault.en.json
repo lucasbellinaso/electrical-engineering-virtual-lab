@@ -82,6 +82,10 @@
       "t_off": {
         "text": "Instant clearing starts (s): each phase stops conducting at the next zero of its own current. A negative value, or one not above t_on, = the fault is never cleared.",
         "example": "-1"
+      },
+      "grounding": {
+        "text": "pin: the return of ground faults comes out at pin n (Fn in the one-line view), to be connected to ground (default, older drawings); solid: tied to ground inside, with no pin (a fault inserted in a SEP Region starts this way). The calculation is the same as with the pin connected to ground.",
+        "example": "solid"
       }
     },
     "notes": [

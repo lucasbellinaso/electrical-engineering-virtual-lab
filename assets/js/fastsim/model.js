@@ -9,10 +9,10 @@ import { createRegistry, fromJSON, computeNets, descriptorPorts } from '../edito
 import { resolvePuFields, puFieldsOf, regionsOf } from '../editor/region-pu-fields.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
-import { groupsOf, hasUniProfile, expandGroupPins } from '../editor/port-profile.js?v=1.1.183';
+import { groupsOf, hasUniProfile, expandGroupPins, returnPin } from '../editor/port-profile.js?v=1.1.183';
 import { clockPlan } from './clock.js';
 import { plateModelParams } from '../editor/transformer-nameplate.js?v=1.1.183';
-import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
+import { controlledStyle, timedSwitch, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
@@ -86,7 +86,7 @@ function portSpecsOf(type, params = {}) {
   switch (type) {
     case 'sum': return [...seq('u', String(params.signs ?? '+-').length).map(I), O('y')];
     case 'vcontrolled': case 'icontrolled': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('u')];   // `name` style: u is the written signal (toNetlist)
-    case 'switch': case 'switch_nc': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('g'),   // `name` style: g is the written signal (toNetlist)
+    case 'switch': case 'switch_nc': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, ...(timedSwitch(params) ? [] : [I('g')]),   // `name` style: g is the written signal (toNetlist); `timed`: no command input (timedContacts)
       ...seq('', poleCount(params) - 1).flatMap((_, k) => [{ id: `p${k + 2}`, dir: 'e' }, { id: `n${k + 2}`, dir: 'e' }])];
     case 'switch_spdt': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('g'), { id: 'q', dir: 'e' }];
     case 'product': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
@@ -108,7 +108,7 @@ function portSpecsOf(type, params = {}) {
     case 'gearbox': return ['p', 'n', ...(params.angle === 'planetary' || params.angle === 'split' ? ['q'] : [])].map((id) => ({ id, dir: 'm' }));   // `angle` = topology
     case 'gatedelay': return [I('u'), O('y')];   // internal block of the switches (switchBank)
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
-    case 'equivalent_grid': return ['a', 'b', 'c', 'n'].map((id) => ({ id, dir: 'e' }));   // Thévenin equivalent (gridBank)
+    case 'equivalent_grid': return ['a', 'b', 'c', ...(returnPin(params) ? ['n'] : [])].map((id) => ({ id, dir: 'e' }));   // Thévenin equivalent (gridBank)
     case 'line': return ['a', 'b', 'c', 'a2', 'b2', 'c2', ...(lineGroundPin(params) ? ['g'] : [])].map((id) => ({ id, dir: 'e' }));   // three-phase line (lineElements)
     case 'capacitor3ph': case 'inductor3ph': case 'resistor3ph': return [...shuntPins(params)].map((id) => ({ id, dir: 'e' }));   // three-phase R/L/C bank (shuntBank)
     case 'transformer3ph': return [...['A', 'B', 'C', 'N', 'a', 'b', 'c', 'n'], ...(String(params.windings) === '3' ? ['t1', 't2', 't3', 'tn'] : [])].map((id) => ({ id, dir: 'e' }));   // the editor drops N / n on a delta side; the model keeps them (optional, ignored there)
@@ -281,6 +281,7 @@ const phaseStep = (params, phases) => (phases === 2 ? Number(params.shift ?? 90)
 const SERIES_TAU = 1e-8;   // s
 export function gridBank(c) {
   if (c.type !== 'equivalent_grid') return [c];
+  if (!returnPin(c.params)) c = { ...c, ports: { ...c.ports, n: '0' } };
   const p = c.params, lit = (k, dflt) => { const raw = p[k] === undefined || p[k] === '' ? dflt : p[k], v = Number(raw); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
   const xr = lit('xr', 8);
   let g;
@@ -310,7 +311,7 @@ export function gridBank(c) {
  * `out` receives the components, whose ids are `pre` + tag; `dt`: the simulation step.
  */
 function arcPaths(out, pre, dt) {
-  const block = (tag, btype, params, ports, y = 'y') => { const id = `${pre}${tag}`; out.push({ id, type: btype, params, ports: { ...ports, [y]: `${id}.${y}` } }); return `${id}.${y}`; };
+  const block = (tag, btype, params, ports, y = 'y') => { const id = `${pre}${tag}`; out.push({ id, type: btype, params, ports: { ...ports, [y]: `${id}.${y}` }, recordAs: '' }); return `${id}.${y}`; };
   const minus = (tag, u1, u2) => block(tag, 'sum', { signs: '+-' }, { u1, u2 });
   let halfNet = null;
   const half = () => (halfNet ??= block('half', 'constant', { value: '0.5' }, {}));
@@ -351,6 +352,7 @@ const FAULT_CONTROLS = ['time', 'signal', 'vector'];
 const FAULT_ROFF = 1e9;   // Ω, open path: leakage of 10 µA at 10 kV
 export function faultBank(c, dt = DEFAULT_SIM.dt) {
   if (c.type !== 'fault') return [c];
+  if (!returnPin(c.params)) c = { ...c, ports: { ...c.ports, n: '0' } };
   const p = c.params, lit = (k, d) => { const v = Number(p[k] === undefined || p[k] === '' ? d : p[k]); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
   const type = String(p.faultType ?? 'abcg'), m = /^(?:(abc|ab|bc|ca)(g?)|([abc])g)$/.exec(type);
   if (!m) throw new Error(`fastsim: ${c.id}: faultType inválido (${type})`);
@@ -394,6 +396,7 @@ export function faultBank(c, dt = DEFAULT_SIM.dt) {
  */
 export function switchBank(c, dt = DEFAULT_SIM.dt) {
   if (c.type !== 'switch' && c.type !== 'switch_nc') return [c];
+  if (timedSwitch(c.params)) return timedContacts(c, dt);
   const { poles, poleControl, opening, ...params } = c.params, n = poleCount(c.params), vector = poleControl === 'vector' && n > 1, zero = opening === 'zero', contacts = switchContacts(c);
   if ((!vector && !zero) || !contacts.length || c.ports.g === undefined) return [c];   // incomplete wiring: validateFlat reports it
   const out = [], { block, greater, half, commanded } = arcPaths(out, `${c.id}.`, dt), nc = c.type === 'switch_nc';
@@ -410,6 +413,18 @@ export function switchBank(c, dt = DEFAULT_SIM.dt) {
   }
   for (const x of out) x.expanded = true;
   return out;
+}
+/** Switch with its own command (`symbolStyle` = timed): the contacts start as `contact0`, change at `tFlip` and return at `tBack` (> tFlip). An instant < 0 = never. The command becomes signal blocks at pin `g`, one for all the poles. */
+function timedContacts(c, dt) {
+  const { contact0, tFlip, tBack, symbolStyle, poleControl, ...params } = c.params, lit = (k, v) => { const x = v === undefined || v === '' ? -1 : Number(v); if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${v})`); return x; };
+  const t1 = lit('tFlip', tFlip), t2 = lit('tBack', tBack), start = (String(contact0 ?? 'closed') === 'closed') !== (c.type === 'switch_nc') ? 1 : 0, y = (k) => `${c.id}.cmd${k}.y`, out = [];
+  if (t2 >= 0 && !(t1 >= 0 && t2 > t1)) throw new Error(`fastsim: ${c.id}: tBack (${t2}) deve ser maior que tFlip (${t1}); use um valor negativo para não voltar`);
+  const block = (k, type, p, ports = {}) => { out.push({ id: `${c.id}.cmd${k}`, type, params: p, ports: { ...ports, y: y(k) }, expanded: true }); return y(k); };
+  const step = (k, t, to) => block(k, 'step', { t0: String(t), before: String(1 - to), after: String(to) });
+  // back: the first step falls to 1 − start at tFlip; the second, 0 → 1, adds or removes the difference
+  const g = t1 < 0 ? block('', 'constant', { value: String(start) }) : t2 < 0 ? step('', t1, 1 - start)
+    : block('', 'sum', { signs: start ? '++' : '+-' }, { u1: step('1', t1, 1 - start), u2: step('2', t2, 1) });
+  return [...out, ...switchBank({ ...c, params, ports: { ...c.ports, g }, expanded: true }, dt)];
 }
 /** The flat model with every `fault` (faultBank) and every switch with vector command or opening at the current zero (switchBank) replaced by elementary components. Their parameters come already evaluated in `resolved`, as in compileModel. */
 export function expandFaults(flat, resolved = {}) {
@@ -1248,8 +1263,8 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       sensorSig.set(c.id, s); scalarSigs.push(s);
       // a named meter (voltmeter `name` / `signs`, ammeter `arrow` / named `hall`) is also recorded under its signal name
       const named = METER_SIGNAL_PORT[c.type] && typeof c.params.name === 'string' && c.params.name !== '' && c.params.name !== c.id ? [c.params.name] : [];
-      const recName = named.length ? named[0] : c.id;
-      record([recName], s);
+      const recName = named.length ? named[0] : c.recordAs || c.id;
+      if (c.recordAs !== '') record([recName], s);   // `recordAs` of a sensor made by an expansion: its name in the results, or '' = inner detail, not recorded
       const fields = ANALYSIS_FIELDS.filter(([k]) => isOn(c.params[k])).map(([, f]) => f);
       if (fields.length && (c.type === 'voltmeter' || c.type === 'ammeter')) {
         analyses.push({ sig: s, name: recName, id: c.id, comp: c, fields });   // the period is read once the parameters can be evaluated (plan)

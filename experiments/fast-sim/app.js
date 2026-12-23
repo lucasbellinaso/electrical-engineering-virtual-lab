@@ -9,14 +9,15 @@ import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
 import {createDocument, fromJSON, emptyState, componentPorts, descriptorPorts, endpointPosition, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
+import {isDrawingType} from '../../assets/js/editor/drawing.js?v=1.1.183';
 import {whenActive} from '../../assets/js/fastsim/param-when.js';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {parseBundleDomain} from '../../assets/js/editor/conductors.js?v=1.1.183';
-import {hasUniProfile} from '../../assets/js/editor/port-profile.js?v=1.1.183';
+import {hasUniProfile, drawnPinMessage} from '../../assets/js/editor/port-profile.js?v=1.1.183';
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
-import {sepLibrary, compatibility, compatibleVariants, contextualSymbol, SEP_REGION_TYPE, setSepProfileProvider} from '../../assets/js/editor/regions.js?v=1.1.183';
+import {sepLibrary, compatibility, defaultVariant, contextualSymbol, SEP_REGION_TYPE, setSepProfileProvider} from '../../assets/js/editor/regions.js?v=1.1.183';
 import {sepProfileProviderFor} from '../../assets/js/editor/sep-profile.js?v=1.1.183';
 import {INSERT_DEFAULTS, uniParams, viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
@@ -255,7 +256,7 @@ const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.'
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
 /** Miniatura do item; `region` (a Região SEP ativa) dá a ela o símbolo do contexto, o mesmo que o componente terá no Canvas. */
 function previewSvg(name, region = null, reg = registry) {
-  const d = reg.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...INSERT_DEFAULTS[name], ...(region && hasUniProfile(name) && (compatibility(name, null).reason === 'needs-region' || viewForRegion(region) === 'uni') ? (viewForRegion(region) === 'uni' ? uniParams(name) : {view: 'conv'}) : {}), ...pv?.params}}, region ? {region} : undefined);
+  const d = reg.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...(region || compatibility(name, null).reason === 'needs-region' ? INSERT_DEFAULTS[name] : null), ...(region && hasUniProfile(name) && (compatibility(name, null).reason === 'needs-region' || viewForRegion(region) === 'uni') ? (viewForRegion(region) === 'uni' ? uniParams(name) : {view: 'conv'}) : {}), ...pv?.params}}, region ? {region} : undefined);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), m = 6;
   svg.setAttribute('viewBox', `${out.bbox.x - m} ${out.bbox.y - m} ${out.bbox.w + 2 * m} ${out.bbox.h + 2 * m}`);
   svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false'); svg.append(out.node);
@@ -328,8 +329,8 @@ function refreshSepContext() {
 function applyPaletteContext(region = activeRegionObj()) {
   for (const b of document.querySelectorAll('.ce-pal[data-type]:not([data-sep-item])')) {
     const type = b.dataset.type; if (!type || type === PROBE_ITEM || !registry.hasType(type)) continue;
-    // o botão é da FAMÍLIA: habilitado se há ao menos uma variante compatível; a ferramenta é armada com a primeira delas (miniatura e inserção coincidem)
-    const armed = type === SEP_REGION_TYPE ? (region ? null : type) : compatibleVariants(type, region)[0] ?? null;
+    // o botão é da FAMÍLIA: habilitado se há ao menos uma variante compatível; a ferramenta é armada com a primeira delas, ou com a trifásica no desenho unifilar (miniatura e inserção coincidem)
+    const armed = type === SEP_REGION_TYPE ? (region ? null : type) : defaultVariant(type, region);
     const c = armed ? {ok: true} : type === SEP_REGION_TYPE ? {ok: false, reason: 'no-nesting'} : compatibility(type, region);
     if (armed) b.dataset.armType = armed; else delete b.dataset.armType;
     if (!c.ok) setPalOff(b, reasonText(c.reason)); else if (b.getAttribute('aria-disabled') === 'true') setPalOn(b, tr('tip.' + type) !== 'tip.' + type ? tr('tip.' + type) : '');
@@ -703,7 +704,7 @@ function analysisFields(host) {
     }
     host.append(grp);
   }
-  typeSel.addEventListener('change', () => setAnalysisType(typeSel.value));
+  typeSel.addEventListener('change', () => { analysisPicked = true; setAnalysisType(typeSel.value); });
 }
 /** The pick lists follow the model: parameters for the DC sweep, signal outputs of the diagram for the AC input. */
 function fillAnLists() {
@@ -894,6 +895,15 @@ function syncExec() {
   const ct = $('#sim-continuous'); if (ct) ct.disabled = false;
   simulationSummary?.refresh();
 }
+/** Escolheu-se o tipo de simulação nesta visita? Sem escolha, um desenho que é só de Regiões SEP de fluxo ou curto-circuito roda como ponto de operação (`runSimulation`). */
+let analysisPicked = false, autoOp = false;   // autoOp: o ponto de operação foi escolhido aqui, não pela pessoa nem pelo arquivo
+/** Todo componente do desenho pertence a uma região que o ponto de operação resolve. */
+function onlyFlowRegions() {
+  const members = new Set(flowRegions().flatMap((r) => r.members));
+  return members.size > 0 && doc.state.components.every((c) => members.has(c.id) || c.type === SEP_REGION_TYPE || isDrawingType(c.type));
+}
+/** O erro do motor com os nomes das portas desenhadas (a porta agrupada, não cada fase). */
+const engineError = (msg) => tr('run.error', {message: drawnPinMessage(msg.message ?? '?', (id) => doc.getComponent(id))});
 function setAnalysisType(type) {
   if (FUTURE_ANALYSES.has(type)) { const sel0 = $('#sim-type'); if (sel0) sel0.value = an.type; return; }
   an.type = type; saveAn(); invalidateSimulationResults(); syncSimIcon();
@@ -1568,6 +1578,8 @@ async function runSimulation() {
   if (FUTURE_ANALYSES.has(an.type)) { const m = tr('an.futureTip'); say(m); log(m, 'warn'); return; }
   if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
+  if (an.type === 'tran' && !analysisPicked && onlyFlowRegions()) { setAnalysisType('op'); autoOp = true; log(tr('an.opAuto')); }
+  else if (an.type === 'op' && autoOp && !analysisPicked && !flowRegions().length) { setAnalysisType('tran'); autoOp = false; }   // a região passou ao modo EMT
   if (an.type === 'op' && !flowRegions().length) { const m = tr('an.opNeedsRegion'); say(m); log(m, 'warn'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   // a tab with an .evlm document runs what the document compiles to (assets/js/evlm/fastsim-run.js): the diagram's pending changes go into
@@ -1619,7 +1631,7 @@ async function runSimulation() {
     }
     else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names; }
     else if (msg.type === 'chunk') { if (liveRun) liveRun.push(msg); }
-    else if (msg.type === 'error') { fail(tr('run.error', {message: msg.message ?? '?'})); showReferenceError(msg); }
+    else if (msg.type === 'error') { fail(engineError(msg)); showReferenceError(msg); }
     else if (msg.type === 'result') {
       endRun();
       if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
@@ -1676,7 +1688,7 @@ function runRegionFlow(m) {
   w.onmessage = ({data}) => {
     if (worker !== w || id !== runId) return;
     if (data.type === 'log') log(data.text);
-    else if (data.type === 'error') { regionFlow.clear(); syncRegionFlow(); fail(tr('run.error', {message: data.message ?? '?'})); }
+    else if (data.type === 'error') { regionFlow.clear(); syncRegionFlow(); fail(engineError(data)); }
     else if (data.type === 'flowResult') {
       endRun(); regionFlow.set(data.results, signs);
       for (const r of data.results) for (const x of regionFlow.messages(r)) log(`${r.region}: ${x.text}`, x.severity === 'error' ? 'error' : 'warn');

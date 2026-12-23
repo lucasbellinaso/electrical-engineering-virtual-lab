@@ -95,7 +95,7 @@ function portsBox(registry, c) {
   const x = Math.min(...ps.map((p) => p.x)), y = Math.min(...ps.map((p) => p.y));
   return {x, y, w: Math.max(...ps.map((p) => p.x)) - x, h: Math.max(...ps.map((p) => p.y)) - y};
 }
-const CHAR = 5.9, LINE = 12, GAP = 5;
+const CHAR = 5.9, LINE = 12, GAP = 5, JOG = 20;
 const ARROWS = Object.freeze({'1,0': '→', '-1,0': '←', '0,1': '↓', '0,-1': '↑'});
 
 /**
@@ -116,11 +116,12 @@ export function flowLabelPlan(region, result, {state, registry, report = null, n
     const at = free([...solid, ...out, ...wires]) ?? free([...solid, ...out]) ?? free(out) ?? boxes[0];
     out.push({kind, key, lines, ...at});
   };
-  /** Sentido de saída de uma porta: o do fio ligado a ela; sem fio, o da própria porta. */
+  /** Sentido de saída de uma porta: o do fio ligado a ela, sem contar um desvio curto junto ao pino; sem fio, o da própria porta. */
   const outward = (p) => {
-    for (const w of state.wires) for (const [e, near] of [[w.from, (pts) => [pts[0], pts[1]]], [w.to, (pts) => [pts.at(-1), pts.at(-2)]]]) {
+    for (const w of state.wires) for (const [e, near] of [[w.from, (pts) => pts], [w.to, (pts) => [...pts].reverse()]]) {
       if (e.componentId !== p.componentId || e.portId !== p.id) continue;
-      const [a, b] = near(wirePoints(state, registry, w) ?? [p.position, p.position]), dx = b.x - a.x, dy = b.y - a.y;
+      const pts = near(wirePoints(state, registry, w) ?? [p.position, p.position]), far = (k) => Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].y - pts[k].y);
+      const at = Math.max(0, pts.slice(1).findIndex((_, k) => far(k) > JOG)), [a, b] = [pts[at], pts[at + 1]], dx = b.x - a.x, dy = b.y - a.y;
       if (dx || dy) return Math.abs(dx) >= Math.abs(dy) ? {x: Math.sign(dx), y: 0} : {x: 0, y: Math.sign(dy)};
     }
     return p.dir;

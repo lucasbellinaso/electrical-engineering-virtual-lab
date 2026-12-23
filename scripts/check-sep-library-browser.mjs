@@ -52,11 +52,12 @@ try {
 
   // a linha nasce sem pino nem desenho de aterramento: a referência é interna
   assert.deepEqual(await ev(`${T}.doc.ports('${id.line}').map((p)=>p.id)`), ['P', 'Q'], 'linha sem pino de terra');
-  // alimentador: rede -> barra -> linha -> falta, com os retornos da rede e da falta à terra
-  await ev(`(()=>{const s=${T}.stack,G=(x,y)=>s.addComponent({type:'ground',position:{x,y}});
+  for (const [t, p] of [['equivalent_grid', 'S'], ['fault', 'F']]) assert.deepEqual(await ev(`${T}.doc.ports('${id[t]}').map((q)=>q.id)`), [p], `${t} sem pino de terra`);
+  // alimentador: rede -> barra -> linha -> falta, que nascem com o retorno à terra por dentro
+  await ev(`(()=>{const s=${T}.stack;
     const w=(a,p,b,q)=>{const pa=${T}.doc.ports(a).find((r)=>r.id===p).position,pb=${T}.doc.ports(b).find((r)=>r.id===q).position;s.addWire({from:{componentId:a,portId:p},to:{componentId:b,portId:q},vertices:pa.x===pb.x||pa.y===pb.y?[]:[{x:pa.x,y:pb.y}]});};
     w('${id.equivalent_grid}','S','${id.busbar}','T1');w('${id.busbar}','T4','${id.line}','P');w('${id.line}','Q','${id.fault}','F');
-    const g1=G(100,320),g3=G(680,320);w('${id.equivalent_grid}','Sn',g1,'p');w('${id.fault}','Fn',g3,'p');return true})()`);
+    return true})()`);
   await sleep(200);
   if (shots) { await ev(`document.querySelector('.fs-cat[data-cat="sep"]').scrollIntoView();true`); await shot('sep-library-uni'); }
   await ev("window.__fastSimLastResult=null;document.querySelector('#run-sim').click();true");

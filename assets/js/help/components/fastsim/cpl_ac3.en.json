@@ -36,7 +36,7 @@
       "kind": "signal input",
       "var": "grid angle",
       "unit": "rad",
-      "text": "Grid angle $\\theta$ (on the left, always present). With $v_a=V\\cos\\omega t$ we have $\\theta=\\omega t$: the $d$ axis lies at $\\theta$ measured from phase a and the $q$ axis leads by $90^\\circ$ (convention of the `abc2dq` and `dq2abc` blocks). There is no internal PLL.",
+      "text": "Grid angle $\\theta$ (on the left, always present). With $v_a=V\\cos\\omega t$ we have $\\theta=\\omega t$: the $d$ axis lies at $\\theta$ measured from phase a and the $q$ axis leads by $90^\\circ$ (convention of the `abc2dq` and `dq2abc` blocks). There is no internal PLL. It does not exist with `angle` = `int`.",
       "example": "theta=th"
     },
     {
@@ -204,10 +204,19 @@
       "Qc": {
         "text": "Reactive power of the load of phase c (in `Y`) or between phases ca (in `delta`), in var, magnitude (direction from `qdir`); with `perphase`.",
         "example": "300"
+      },
+      "angle": {
+        "text": "Source of the grid angle. `ext` (default): pin `theta`, such as the output of a PLL. `int`: the component measures the phasor of the fundamental voltage itself, with no `theta` pin (a load inserted in a SEP Region starts this way). The power flow does not use the angle.",
+        "example": "int"
+      },
+      "Vn": {
+        "text": "Rated **line, RMS** voltage in volts, only with `angle` = `int`. It is the reference $V_0$ of the ZIP model and sets the resistance that damps the load outside the fundamental.",
+        "example": "13800"
       }
     },
     "notes": [
       "Implementation: two line voltmeters (vab, vbc), a block that computes the reference currents with the Clarke/Park functions shared with the `abc2dq`/`dq2abc` blocks (`transforms.js`), and three controlled current sources in delta. For this reason the current **responds one step after the voltage**, like any controlled source: the phase error is $\\omega\\,dt$ (≈ 0.2° with dt = 10 µs at 60 Hz), which appears as a $Q$ error of about $P\\,\\omega\\,dt$.",
+      "**Own angle** (`angle` = `int`): over a half-cycle window at frequency `f`, the load measures the phasor of the fundamental voltage and takes $P$ and $Q$ on it. In `delta` without per-phase loads the phasor is the positive-sequence one; in `Y` and per phase, each load uses the voltage of its own branch. Until the first window fills, only the damping resistance conducts. Constant power holds only for the fundamental: outside it (harmonics, line resonances, transients) the load is the resistance that takes $|S|$ at voltage `Vn`, already subtracted from the fundamental current. Without it, the negative incremental resistance of constant power would make the resonance of a lightly damped line grow. This is the choice for network loads; to study a converter with a PLL, use `ext`.",
       "**Per-phase delta** (`delta` with `perphase`): three single-phase loads between phases ab, bc and ca, each with its own $P$ and $Q$. `V0`, `Vmin` and `Imax` are still phase quantities (peak phase-to-neutral voltage and peak line current): each load uses $\\sqrt3\\,V_0$, $\\sqrt3\\,V_{min}$ and $I_{max}/\\sqrt3$, so a balanced load has the same currents in `Y` and in `delta`. When unbalanced, a line current can reach $2I_{max}/\\sqrt3$. The angle of each load comes from $\\theta$ assuming positive sequence: if the grid voltages are unbalanced in angle, the $P$ and $Q$ of each load have the corresponding error.",
       "Unbalance and harmonics: the model is balanced positive-sequence; with unbalanced or distorted voltages the current follows the projection $V_d$ (aligned) or $\\underline v/|\\underline v|^2$ (exact).",
       "There is no `mode` signal nor the constant-voltage modes in this version: the three-phase AC component limits only by current and apparent power.",

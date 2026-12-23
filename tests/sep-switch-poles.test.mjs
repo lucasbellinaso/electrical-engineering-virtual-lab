@@ -44,7 +44,7 @@ test('portas, perfil unifilar e parâmetros; o caso simples não é expandido', 
     assert.deepEqual(ids({poles: '3', view: 'uni', symbolStyle: 'name', signal: 's'}, type), ['P', 'Q']);
     for (const poles of ['1', '2']) assert.deepEqual(ids({poles, view: 'uni'}, type), ids({poles}, type));
     assert.deepEqual(neutralCarry(type, {poles: '4'}, {poles: '4', view: 'uni'}), {p4: 'Pn', n4: 'Qn'}); assert.deepEqual(neutralCarry(type, {poles: '3'}, {poles: '3', view: 'uni'}), {});
-    assert.deepEqual(reg.getType(type).params.poleControl.when, {poles: ['2', '3', '4']});
+    assert.deepEqual(reg.getType(type).params.poleControl.when, {poles: ['2', '3', '4'], symbolStyle: ['pin', 'name']});
   }
   assert.equal(reg.getType('switch_spdt').params.opening, undefined);
   const c = {id: 'S', type: 'switch', params: {poles: '3'}, ports: pins()}, flat = {components: [c], nets: []};
