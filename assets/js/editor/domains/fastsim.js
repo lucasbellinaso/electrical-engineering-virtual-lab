@@ -1363,8 +1363,7 @@ function plateDerive(p, changed) {
   // written into the electrical fields now (a component that came from text may never have had them); a plate that is not plain numbers cannot be converted: an explicit error, never the defaults
   const leaving = (changed === 'inputMode' && p.inputMode === 'electrical') || (p.inputMode === 'plate' && ((changed === 'windings' && String(p.windings) === '3') || (changed === 'view' && p.view !== 'uni')));
   if (leaving) {
-    if (String(p.windings) === '3') return p.inputMode === 'plate' ? {set: {inputMode: 'electrical'}} : {};   // the plate does not describe three windings: nothing to convert
-    const r = plateModelParams(p, fmtNum);
+    const r = plateModelParams(p, fmtNum);   // windings 1 and 2 keep what the plate gave them when a third winding is added; the tertiary starts at its own defaults
     return r.ok ? {set: {...r.set, ...(p.inputMode === 'plate' ? {inputMode: 'electrical'} : {})}} : {error: `${r.error}; converta a placa em números antes de sair do modo de placa`};
   }
   if (p.inputMode !== 'plate' || !PLATE_FIELDS.includes(changed)) return {};

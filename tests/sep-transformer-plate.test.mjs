@@ -33,7 +33,7 @@ test('derive: modo elétrico, campo alheio ou valor em digitação não derivam;
   assert.match(d.derive({...base, zpct: '8*'}, 'zpct').error, /zpct/);   // expressão: recusada (senão o modelo oculto ficaria desatualizado)
   assert.match(d.derive({...base, Snom: 'Sn'}, 'Snom').error, /Snom/);
   assert.ok(d.derive({...base, zpct: '0'}, 'zpct').error);
-  assert.deepEqual(d.derive({...base, windings: '3'}, 'windings'), {set: {inputMode: 'electrical'}});
+  assert.equal(d.derive({...base, windings: '3'}, 'windings').set.inputMode, 'electrical');
   assert.equal(d.derive({...base, view: 'conv'}, 'view').set.inputMode, 'electrical');
 });
 
@@ -128,9 +128,34 @@ test('sair do modo placa materializa os valores elétricos (a física não muda)
   assert.equal(conv.set.inputMode, 'electrical'); assert.equal(conv.set.n2, ref.n2);
   assert.match(d.derive({...stale, Snom: 'Sn'}, 'inputMode').error, /Snom/);
   assert.match(d.derive({...base, view: 'conv', zpct: 'x'}, 'view').error, /zpct/);
-  assert.deepEqual(d.derive({...stale, windings: '3'}, 'inputMode'), {});
+  // 2 -> 3 enrolamentos: os enrolamentos 1 e 2 guardam os valores da placa (antes só voltava inputMode, e n2 caía para 1 etc.); placa simbólica é erro
+  const to3 = d.derive({...stale, inputMode: 'plate', windings: '3'}, 'windings');
+  assert.equal(to3.set.inputMode, 'electrical'); for (const k of ['n1', 'n2', 'r1', 'r2', 'll1', 'll2', 'lm', 'rpar']) assert.equal(to3.set[k], ref[k], k);
+  assert.match(d.derive({...stale, inputMode: 'plate', windings: '3', Snom: 'Sn'}, 'windings').error, /Snom/);
   const three = plateModel({}, {windings: '3'});
   for (const k of ['t1', 't2', 't3']) three.netlist.components.find((c) => c.id === 'T').ports[k] = 'st' + k;
   for (const k of ['t1', 't2', 't3']) three.netlist.components.push(C('Rt' + k, 'resistor', {p: 'st' + k, n: '0'}, {R: '1e9'}));
   await assert.rejects(resolveAll(three, {}, {loader}), /windings = 2/);
+});
+
+// pelo fluxo real de edição (commands.setParam): componente que veio com a placa e os elétricos nos padrões
+import {createDocument} from '../assets/js/editor/document.js';
+import {createCommandStack} from '../assets/js/editor/commands.js';
+test('edição real: 2 -> 3 enrolamentos, elétrico e convencional mantêm a física da placa (literal) e recusam a simbólica', () => {
+  const mk = (extra = {}) => {
+    const doc = createDocument({domain: 'fastsim', registry: reg}), st = createCommandStack(doc);
+    const id = st.addComponent({type: 'transformer3ph', position: {x: 100, y: 100}, params: {...PL, view: 'uni', conn1: 'Y', conn2: 'Y', ...extra}});
+    return {doc, st, id};
+  };
+  const ref = d.derive({...base, ...PL, conn1: 'Y', conn2: 'Y'}, 'zpct').set;
+  for (const [name, value] of [['windings', '3'], ['inputMode', 'electrical'], ['view', 'conv']]) {
+    const {doc, st, id} = mk();
+    st.setParam(id, name, value);
+    const p = doc.getComponent(id).params;
+    assert.equal(p.inputMode, 'electrical', name);
+    for (const k of ['n1', 'n2', 'r1', 'll1', 'lm', 'rpar']) assert.equal(p[k], ref[k], `${name}: ${k}`);
+  }
+  const {doc, st, id} = mk({Snom: 'Sn'});
+  assert.throws(() => st.setParam(id, 'windings', '3'), /Snom/);
+  assert.equal(doc.getComponent(id).params.windings, '2', 'a troca recusada não muda nada');
 });
