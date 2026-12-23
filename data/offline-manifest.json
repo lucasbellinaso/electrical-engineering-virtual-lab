@@ -2156,6 +2156,7 @@
         "assets/js/graphics/truetype-outline.js",
         "assets/js/help/shell.js",
         "assets/js/i18n.js",
+        "assets/js/math-notation/greek.js",
         "assets/js/offline.js",
         "assets/js/power-systems/load-flow.js",
         "assets/js/power-systems/nodal-flow.js",

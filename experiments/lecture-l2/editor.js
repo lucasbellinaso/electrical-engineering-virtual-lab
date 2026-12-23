@@ -18,7 +18,7 @@ import {
 } from '../../assets/js/lecture/slide-layout.js';
 import { isLectureTextBox, lectureTextBox } from '../../assets/js/lecture/text.js';
 import { lectureBoxType, lectureLineBounds, lectureLoneEquation, toggleBoxList } from '../../assets/js/lecture/text-box.js';
-import { setLectureAlign, setLectureFont } from '../../assets/js/lecture/rich-text.js';
+import { appendLectureText, setLectureAlign, setLectureFont } from '../../assets/js/lecture/rich-text.js';
 import { createLectureCanvas, makeElement, paintTheme, TITLE } from './canvas.js';
 import { createThemePanel } from './theme-panel.js';
 import { createTextPanel } from './text-panel.js';
@@ -27,6 +27,7 @@ import { createCropDialog } from './crop-dialog.js';
 import { createInlineEdit } from './inline-edit.js';
 import { alignOfKey } from './font-choice.js';
 import { listOfKey } from './rich-edit.js';
+import { createSymbols, typeInField } from './symbols.js';
 import { createToolbar } from './toolbar.js';
 import { createImportDialog } from './import-dialog.js';
 import { createBackgroundDialog } from './background-dialog.js';
@@ -108,7 +109,10 @@ const canvas = createLectureCanvas({
   },
 });
 
+const symbols = createSymbols({ label, language: () => SUPPORTED_LANGUAGES.indexOf(language), insert: insertSymbol });
+symbols.bind(get('add-symbols'));
 const inlineEdit = createInlineEdit({
+  bindSymbols: symbols.bind,
   sheet: get('sheet'), label, math, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(),
   find: (draft, id) => id === undefined ? changeSlide(draft) : changeObject(draft, id),
   onClose(id, refocus) {
@@ -614,6 +618,27 @@ function writeInArea(list = null) {
   return true;
 }
 
+/** A special character goes to the caret of the text or of the field in use, to the end of the selected text or to a new box. */
+function insertSymbol(text, place) {
+  if (inlineEdit.open) { inlineEdit.insert(text); return; }
+  if (place?.matches?.('.inspector textarea, #slide-title, #lesson-title, .inspector input[data-field="alt"]')) { typeInField(place, text); return; }
+  const object = currentObject();
+  if (object?.id === TITLE) { edit(draft => setLectureTitle(changeSlide(draft), currentSlide().title + text)); return; }
+  if (object && !['pre', 'img'].includes(object.content.tag) && (object.content.tag !== 'table' || cellPath)) {
+    editor.endGroup();
+    let written = false;
+    edit(draft => { written = appendLectureText(lectureNodeAt(changeObject(draft).content, cellPath ?? []), text); });
+    if (written) return;
+  }
+  const id = freeArea(true) ?? nextLectureId(lesson, 'texto');
+  if (edit(draft => {
+    const slide = changeSlide(draft);
+    const area = slide.objects.find(item => item.id === id);
+    if (area) appendLectureText(area.content, text);
+    else slide.objects.push({ id, content: lectureTextBox([paragraph(text)]) });
+  })) selectObject(id);
+}
+
 function bindTitle(id, property) {
   const element = get(id);
   // In a layout the title can stay empty: its area is not presented.
@@ -675,6 +700,7 @@ bindSplitter({
 });
 
 function translate() {
+  symbols.close();
   document.documentElement.lang = language;
   get('language').value = language;
   for (const element of document.querySelectorAll('[data-label]')) element.textContent = label(element.dataset.label);

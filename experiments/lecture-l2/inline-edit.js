@@ -4,6 +4,7 @@ import { readLectureStyle, writeLectureStyle } from '../../assets/js/lecture/fon
 import { richLinesOf, richPlainText, setRichLines } from '../../assets/js/lecture/rich-text.js';
 import { setLectureTitle } from '../../assets/js/lecture/slide-layout.js';
 import { makeElement } from './canvas.js';
+import { typeInField } from './symbols.js';
 import { alignOfKey } from './font-choice.js';
 import { createRichEdit } from './rich-edit.js';
 
@@ -11,11 +12,11 @@ import { createRichEdit } from './rich-edit.js';
  * Editing over the slide, opened by a double click or Enter. Text boxes, cells and labels are edited as they look. A title, a block of code and an equation alone use a text field. With an equation, the field stays below the
  * object, so the drawing can be followed while typing.
  */
-export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onClose, onState, onAlign }) {
+export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onClose, onState, onAlign, bindSymbols }) {
   const field = document.createElement('textarea');
   field.className = 'inline-edit';
   field.hidden = true;
-  const rich = createRichEdit({ label, math, onChange: writeRich, onMove: () => { if (target) place(); }, onState, onMath: editMath });
+  const rich = createRichEdit({ label, math, onChange: writeRich, onMove: () => { if (target) place(); }, onState, onMath: editMath, bindSymbols });
   const layer = makeElement('div', 'rich-layer object-content');
   layer.append(rich.host);
   layer.hidden = rich.bar.hidden = true;
@@ -238,6 +239,7 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
   }
   const leave = event => {
     if (equation && layer.contains(event.relatedTarget)) { closeMath(true); return; }
+    if (event.relatedTarget?.closest?.('[data-keeps-text]')) return;
     if (![layer, rich.bar, mathBox].some(part => part.contains(event.relatedTarget))) close(false);
   };
   for (const part of [field, rich.host, rich.bar, mathBox]) {
@@ -254,6 +256,12 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     /** Type of the chosen lines of the box that is open, null for a mixture, undefined without a box. */
     get listType() { return target?.rich ? rich.type : undefined; },
     list: type => rich.list(type),
+    /** Writes at the caret of what is open: the text, the LaTeX, the code or the title. */
+    insert(text) {
+      if (equation) typeInField(latexField, text);
+      else if (target.rich) rich.insert(text);
+      else typeInField(field, text);
+    },
     title(value, clears = false) {
       target = { id: null, below: false, sign: '', clears };
       field.setAttribute('aria-label', label('slide-title'));

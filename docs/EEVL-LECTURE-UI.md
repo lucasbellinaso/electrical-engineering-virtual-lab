@@ -61,6 +61,14 @@ Um duplo clique em uma equação, com o texto aberto ou não, mostra o LaTeX em 
 
 Dinheiro continua texto, como em "R$ 10 e R$ 20": o cifrão que abre não vem depois de letra ou número nem antes de espaço, e o que fecha não vem depois de espaço nem antes de número. `\$` escreve um cifrão que nunca abre uma equação.
 
+### Caracteres especiais
+
+O botão π, à esquerda do ∑ na barra superior e também na barra do texto, abre os [caracteres especiais](../experiments/lecture-l2/symbols.js): letras gregas, operadores, relações, setas, conjuntos e lógica, e símbolos de engenharia. As letras gregas são as do [mesmo catálogo](../assets/js/math-notation/greek.js) do EEVL Scripts.
+
+O caractere entra no cursor do que está em edição, sem fechá-lo: texto, célula, rótulo, título, LaTeX ou campo do painel. Com um objeto só selecionado, vai para o fim do texto. Sem seleção, cria uma caixa de texto. A lista fica aberta para vários cliques seguidos. No teclado, as setas percorrem os caracteres, e Enter insere e devolve o foco ao texto. Escape fecha primeiro a lista.
+
+### Peças inteiras
+
 Equações e código são peças inteiras. Um clique seleciona a peça, e outro clique, ou Enter, a abre. O código abre como texto, com os sinais, e se fecha com Enter ou quando o cursor sai. Ao digitar `` `x` ``, o texto vira código. O texto de um link é editável, e o endereço muda no painel lateral. A colagem insere só o texto puro.
 
 O navegador só digita e move o cursor. As marcas, linhas e exclusões são feitas no [modelo de texto](../assets/js/lecture/rich-text.js), e a página é redesenhada a partir dele. O HTML da área editável não é lido como marcação.
@@ -121,6 +129,8 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-text-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-box-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-style-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-equation-browser.mjs
+node --test tests/math-symbols.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-symbols-browser.mjs
 node --test tests/lecture-font.test.mjs
 node --test tests/lecture-objects.test.mjs tests/lecture-background.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-menu-browser.mjs

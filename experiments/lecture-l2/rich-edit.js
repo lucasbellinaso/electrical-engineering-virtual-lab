@@ -33,7 +33,7 @@ export function listOfKey(event) {
  * Editable text that already looks formatted. The page only types and moves the caret: marks, lines, deletion and paste
  * change the units of rich-text.js, which are shown again here. Nothing is read as HTML.
  */
-export function createRichEdit({ label, math, onChange, onMove, onState, onMath }) {
+export function createRichEdit({ label, math, onChange, onMove, onState, onMath, bindSymbols }) {
   const host = makeElement('div', 'rich-edit');
   host.contentEditable = 'true';
   host.setAttribute('role', 'textbox');
@@ -580,6 +580,9 @@ export function createRichEdit({ label, math, onChange, onMove, onState, onMath 
     if (boxed) for (const [action, icon] of LIST_ACTIONS) {
       add(() => list(action), { list: action }, `list-${action}`).append(strokeIcon(icon, { className: 'tool-icon' }));
     }
+    const symbols = add(() => {}, {}, 'symbols');
+    symbols.append(makeElement('span', 'tool-glyph', 'π'));
+    bindSymbols(symbols);
     add(addMath, { mathInsert: '' }, 'insert-math').append(strokeIcon('sigma', { className: 'tool-icon' }));
     bar.setAttribute('aria-label', label('format'));
     fonts = createFontChoice({ label, onChoose: font });
@@ -589,6 +592,8 @@ export function createRichEdit({ label, math, onChange, onMove, onState, onMath 
 
   return {
     host, bar, key, list,
+    /** Writes at the caret, over the selection. */
+    insert(text) { sync(); type(text); },
     /** Opens the equation that is selected, if there is one. */
     openEquation: () => { if (state.lines[state.start.line].units[state.start.offset]?.node?.attrs['data-math']) openAtom(); },
     /** Type of the chosen lines: null for lines of different types, undefined for a text that is not in a box. */

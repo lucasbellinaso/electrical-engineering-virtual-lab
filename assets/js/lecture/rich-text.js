@@ -477,6 +477,16 @@ export function openRichNode({ lines }, { line, offset }) {
   return { ...next, start: { line, offset: offset + signs }, end: { line, offset: offset + source.length - signs } };
 }
 
+/** Writes at the end of an object, with the marks of its last text. Returns false when it has no text of its own. */
+export function appendLectureText(content, text) {
+  const lines = richLinesOf(content);
+  if (!lines) return false;
+  const last = lines.at(-1);
+  const marks = last.units.at(-1)?.marks.filter(mark => !mark.startsWith(LINK)) ?? [];
+  setRichLines(content, lines.with(-1, { ...last, units: [...last.units, ...lectureUnits(text, marks)] }));
+  return true;
+}
+
 /** The word around a point, without the spaces beside it. */
 export function richWordAt({ lines }, { line, offset }) {
   const { units } = lines[line];
