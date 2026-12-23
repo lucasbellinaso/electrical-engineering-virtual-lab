@@ -20,7 +20,7 @@ export const isEngineBlock = (type) => !!BLOCKS[type] && !ENGINE_DENY.has(type);
  * @param {{id:string,out:string}[]} sensors sensores: a rede `out` recebe o valor medido
  * @param {{id:string,inp:string}[]} actuators atuadores: a rede `inp` é o comando
  * @param {number} dt passo do motor (o da RMS)
- * @returns {{runner: {tick:(t:number,k:number,values:number[])=>number[], memory:()=>number, period:()=>number}|null, errors:string[], vector?:string[], component?:string}} `vector`: atuadores cujo sinal não é um real escalar
+ * @returns {{runner: {tick:(t:number,k:number,values:number[])=>number[], memory:()=>number, period:()=>number, snapshot:()=>number[]}|null, errors:string[], vector?:string[], component?:string}} `vector`: atuadores cujo sinal não é um real escalar
  */
 export function createBlockRunner(blocks, sensors, actuators, dt) {
   const parts = [...blocks.map((b) => ({ id: b.id, type: b.type, params: b.params, ports: b.ports })),
@@ -40,6 +40,7 @@ export function createBlockRunner(blocks, sensors, actuators, dt) {
     let state;
     try { state = B.init(b.params, { id: b.id, dt, tStop: Infinity, clock: undefined, variable: false, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost: null, S0: b.S0, A: b.A, warn: () => {} }); }
     catch (e) { return { runner: null, errors: [String(e.message ?? e)], component: b.id }; }
+    if (state?.ms) return { runner: null, errors: [`o método ${state.ms} do integrador avança por estágios no motor completo do FastSim e não vale aqui; use tustin, euler ou preditivo`], component: b.id };
     inst.push({ B, state, ins: b.inSig.map((i) => sigs[i]), outs: b.outSig.map((i) => sigs[i]), type: b.type, id: b.id, pb: b });
   }
   const sensorSig = sensors.map((s) => inst.find((b) => b.id === '__s_' + s.id).outs[0]);
@@ -56,12 +57,24 @@ export function createBlockRunner(blocks, sensors, actuators, dt) {
     };
     return run.reduce((n, b) => n + count(b.state), 0);
   };
+  /** Os números de estado dos blocos (conteúdo de vetores e valores fracionários): iguais em dois instantes = estados estacionários. Inteiros (contadores, índices) ficam de fora. */
+  const snapshot = () => {
+    const seen = new WeakSet(), out = [], walk = (v, d) => {
+      if (typeof v === 'number') { if (Number.isFinite(v) && !Number.isInteger(v)) out.push(v); return; }
+      if (v === null || typeof v !== 'object' || seen.has(v) || d > 6) return;
+      seen.add(v);
+      if (ArrayBuffer.isView(v)) { for (const q of v) out.push(q); return; }
+      for (const q of Object.values(v)) walk(q, d + 1);
+    };
+    for (const b of run) walk(b.state, 0);
+    return out;
+  };
   /** Maior período de amostragem dos blocos, em passos do motor: a fila de um atraso só avança a cada `period` passos. */
   const period = () => run.reduce((n, b) => { let ts = 0; try { ts = Number(b.B.sampleTime?.(b.pb.params)) || 0; } catch { ts = 0; } return Math.max(n, Math.round(ts / dt) || 1); }, 1);
   return {
     errors: [],
     runner: {
-      memory, period,
+      memory, period, snapshot,
       /** Um passo do motor: sensores -> saídas dos blocos na ordem do plano -> comandos dos atuadores (lidos antes de avançar o estado). */
       tick(t, k, values) {
         c.t = t; c.k = k;

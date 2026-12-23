@@ -240,3 +240,25 @@ test('revisão da #746 (2): atrasos discretos — o regime não é provado antes
   const badTs = await run([...REGION, ...delay(vf0, 20, {Ts: 0.0003})], o);
   assert.ok(!badTs.ok && badTs.diagnostics.some((d) => d.code === 'rms-control-engine'), JSON.stringify(badTs.diagnostics));
 });
+
+test('revisão da #746 (3): método do bloco não congela o integrador (rampa analítica); estado interno que evolui atrás de zona morta não prova regime', async () => {
+  const vf0 = await vf0Of(), o = {tStop: 0.2, step: 0.001};
+  const chain = (src, integ, dz = {start: -1, end: 1}) => [C('K0', 'constant', {y: 'u0'}, {value: src}), C('I', 'integrator', {u: 'u0', y: 'xi'}, integ), C('DZ', 'deadzone', {u: 'xi', y: 'dz'}, dz),
+    C('F0', 'constant', {y: 'vf0'}, {value: vf0}), C('S', 'sum', {u1: 'vf0', u2: 'dz', y: 'vf'}, {signs: '++'}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})];
+  // o método do integrador é ajuste da simulação (simulation.integration), nunca do bloco: método por estágios no bloco não congela o integrador no motor da RMS
+  const ramp = (method) => [C('ST', 'step', {y: 'u0'}, {t0: 0.05, before: 0, after: 0.5 * vf0}), C('I', 'integrator', {u: 'u0', y: 'xi'}, {x0: 0, method}),
+    C('F0', 'constant', {y: 'vf0'}, {value: vf0}), C('S', 'sum', {u1: 'vf0', u2: 'xi', y: 'vf'}, {signs: '++'}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})];
+  for (const method of ['rk4', 'heun', 'tustin']) {
+    const r = await run([...REGION, ...ramp(method)], {tStop: 0.15, step: 0.001});
+    assert.ok(r.ok, method + JSON.stringify(r.diagnostics));
+    const E = r.signals['G.Efd'], k = r.time.findIndex((x) => x >= 0.15 - 1e-12);
+    near(E[k] / E[0], 1 + 0.5 * (0.15 - 0.05), 3e-3, `${method}: rampa analítica Vf0 (1 + 0,5 (t − t0))`);   // comando = Vf0 + ∫ 0,5 Vf0 dt
+  }
+  // entrada constante 1 e integrador euler em zero atrás da zona morta [-1, 1]: a saída fica em zero por ~1 s, mas o estado cresce
+  const hidden = await run([...REGION, ...chain(1, {x0: 0, method: 'euler'})], o);
+  assert.ok(!hidden.ok && hidden.diagnostics.some((d) => d.code === 'rms-control-engine' && /estados internos/.test(d.reason)), JSON.stringify(hidden.diagnostics));
+  // entrada nula: o integrador está parado de verdade e a partida é aceita
+  const still = await run([...REGION, ...chain(0, {x0: 0, method: 'euler'})], o);
+  assert.ok(still.ok, JSON.stringify(still.diagnostics));
+  for (const v of still.signals['G.Efd']) near(v, still.signals['G.Efd'][0], 1e-9, 'trajetória constante');
+});

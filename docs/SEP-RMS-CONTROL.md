@@ -34,7 +34,8 @@ a cada passo o motor lê os sensores (tensão e velocidade no fim do passo anter
 zero) até o passo seguinte. Por isso a malha fechada tem **um passo de atraso** em relação ao controlador compilado, que é contínuo e resolvido junto com a
 rede; a simulação avisa disso (`rms-control-sampled`, aviso, não erro) e, com o passo pequeno diante da menor constante de tempo do regulador, o resultado se
 aproxima do compilado. Os instantes do motor são pontos de parada da integração (Tustin e ode45), sem criar amostras extras na saída.
-Partida: o motor roda parado nas medidas iniciais até as saídas assentarem; elas têm de igualar o que o fluxo exige (senão `rms-control-init-command`,
+Os integradores desses blocos usam sempre a regra trapezoidal (Tustin): o método de integração é ajuste da simulação do FastSim, não do bloco, e os métodos por estágios não existem aqui.
+Partida: o motor roda parado nas medidas iniciais até as saídas assentarem; elas têm de igualar o que o fluxo exige, por (memória + 2) × período de amostragem passos seguidos, e os estados internos (vetores e valores fracionários) têm de estar parados em seguida: um integrador atrás de zona morta ou saturação mantém a saída em repouso enquanto cresce, e então a partida é recusada (`rms-control-engine`); contadores e índices inteiros não são conferidos (senão `rms-control-init-command`,
 com o valor entregue e o esperado, como no controlador compilado). Continuam recusados PWM, tempo de comutação, arquivos, scripts e código C
 (`rms-control-unsupported`) e o que o motor não aceita (`rms-control-engine`, com o motivo). Grupos compilados e grupos do motor de blocos podem coexistir
 no mesmo modelo; cada máquina continua com um só atuador de campo e um de torque.
