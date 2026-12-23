@@ -19,7 +19,7 @@ import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, norm
 import { BLOCKS, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs } from './blocks.js';
 import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
 import { createNetwork } from './network.js';
-import { PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
+import { INTERNAL_CURRENT, PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { expandPowerMeters } from './meter-expand.js';
 import { expandCplAc } from './cpl-ac.js';
 import { capacitanceFromQ, inductanceFromQ, resistanceFromP } from '../editor/shunt-equivalents.js?v=1.1.183';
@@ -846,6 +846,7 @@ export function validateFlat(flat, { flow = false } = {}) {
       if (p.dir === 'out') info.drivers.push(`${c.id}.${p.id}`);
       else if (p.dir === 'in') info.sinks.push(`${c.id}.${p.id}`);
     }
+    if (c.terminalNet) netInfo.get(c.terminalNet)?.drivers.push(`${c.id}.iTerminal`);   // read by a probe (withProbes)
     if (c.type === 'shaft_torque' && c.ports.p === undefined && c.ports.p2 === undefined) errors.push(`${c.id}.p: porta não conectada`);
     // with several poles a spare one may stay open, but at least one must be wired
     if (CONTACTS[c.type] && poleCount(c.params) > 1 && !switchContacts(c).length) errors.push(`${c.id}.p: porta não conectada`);
@@ -1104,6 +1105,12 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
         const w = `${tag}_theta_w`;
         extra.push({ id: `${tag}_theta_w`, type: 'speed_sensor', params: {}, ports: { p: net, w } }, { id: `${tag}_theta`, type: 'integrator', params: {}, ports: { u: w, y: sig } }); rec(v, sig);
       } else if (v === 'T' && dir === 'th') { extra.push({ id: `${tag}_T`, type: 'temp_sensor', params: {}, ports: { p: net, T: sig } }); rec(v, sig); }
+      else if (v === 'i' && ci >= 0 && INTERNAL_CURRENT.includes(comps[ci].type) && ['p', 'n'].includes(pid)) {   // read inside the engine, positive p -> n: no sensor, so the circuit does not change
+        const inner = comps[ci].terminalNet ?? `__mt_${safe(comps[ci].id)}_${ci}`;
+        comps[ci] = { ...comps[ci], terminalNet: inner };
+        if (pid === 'p') rec(v, inner);
+        else { extra.push({ id: `${tag}_i`, type: 'gain', params: { K: -1 }, ports: { u: inner, y: sig } }); rec(v, sig); }
+      }
       else if (flows.includes(v)) series(dir === 'e' ? 'ammeter' : dir === 'm' ? 'torque_meter' : 'heat_meter', dir === 'e' ? 'i' : dir === 'm' ? 'T' : 'q', v);
     }
   };
@@ -1199,9 +1206,13 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const blocks = [];
   const thetaSig = new Map();
   const scalarSigs = [];
-  const sensorSig = new Map();
+  const sensorSig = new Map(), terminalSig = new Map();
   const analyses = [];   // period analyses asked on the meters (voltmeter / ammeter properties): {sig, name, id, period, fields}
   for (const c of comps.values()) {
+    if (c.terminalNet) {   // terminal current of an inductor read by a probe (withProbes)
+      const s = newSig(`${c.id}.iTerminal`, undefined);
+      sigOfNet.set(c.terminalNet, s); scalarSigs.push(s); terminalSig.set(c.id, s);
+    }
     // command inputs left open read 0 (a constant block feeds the pin)
     for (const pin of COMMAND_PINS[c.type] ?? []) {
       if (c.ports[pin] !== undefined || !c.specs.some((s) => s.id === pin)) continue;
@@ -1422,6 +1433,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         let a = node(c, 'p');
         if (rs > 0) { E.elements.push({ id: `${id}_Rs`, kind: 'R', a, b: `${id}.x`, value: rs }); a = `${id}.x`; }
         E.elements.push({ id, kind: 'L', a, b: node(c, 'n'), value: num(c, 'L'), i0: num(c, 'i0'), ...(rpi ? { rpar: rpi } : {}) });
+        if (terminalSig.has(id)) E.sensors.push({ sig: terminalSig.get(id), probe: `${id}.iTerminal` });
         if (wantsInternalCurrent(c)) { E.probes.push({ id: `${id}.iL`, type: 'i', element: id }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.iL` }); }
         break;
       }
@@ -1493,6 +1505,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         E.elements.push({ id, kind: 'NR', a: node(c, 'a'), b: node(c, 'k'), x: tb.x, y: tb.y, gmin: num(c, 'gmin') }); break;
       }
       case 'sat_inductor': { const tb = tableOf(c, 'i', 'lambda', opts.scriptHost); E.elements.push({ id, kind: 'NL', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, i0: num(c, 'i0'), ...(passive(c, 'rpar') ? { rpar: passive(c, 'rpar') } : {}) });
+        if (terminalSig.has(id)) E.sensors.push({ sig: terminalSig.get(id), probe: `${id}.iTerminal` });
         if (wantsInternalCurrent(c)) { E.probes.push({ id: `${id}.iL`, type: 'i', element: id }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.iL` }); }
         break; }
       case 'nl_capacitor': { const tb = tableOf(c, 'v', 'q', opts.scriptHost); E.elements.push({ id, kind: 'NC', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, v0: num(c, 'v0'), ...(passive(c, 'rser') ? { rser: passive(c, 'rser') } : {}) }); break; }
