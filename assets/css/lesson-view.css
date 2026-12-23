@@ -164,3 +164,15 @@
   color: var(--blue);
   font-size: 12px;
 }
+
+/* The slide is printed with the application in the state that it has. */
+@media print {
+  :root[data-lesson-view] {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  :root[data-lesson-view] * {
+    scrollbar-width: none;
+  }
+}

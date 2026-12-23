@@ -85,7 +85,8 @@ blocos opacos dependem da decisão 17 da seção 12.1.
 
 O [L5](EEVL-LECTURE-L5.md) insere no slide os aplicativos do catálogo. Três deles oferecem o
 [modo compacto](LESSON-VIEW.md), por partes e no idioma da aula; os demais aparecem com a página inteira.
-Conteúdo externo entra como link. O instantâneo e a sessão compartilhada continuam pendentes.
+Conteúdo externo entra como link. Na impressão, o próprio navegador mostra o estado do aplicativo aberto. O instantâneo nas miniaturas e a
+sessão compartilhada continuam pendentes.
 
 ## 4. Inventário da infraestrutura existente do EEVL
 

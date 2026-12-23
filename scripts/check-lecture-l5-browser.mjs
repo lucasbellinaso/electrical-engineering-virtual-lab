@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
+import { inflateSync } from 'node:zlib';
 import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { lectureAppContent } from '../assets/js/lecture/app.js';
@@ -24,6 +25,7 @@ const reports = [];
 const queries = new Map();
 let prying = false;
 let busy = false;
+let painted = false;
 const ticks = { frame: 0, timer: 0 };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const server = http.createServer(async (request, response) => {
@@ -35,6 +37,11 @@ const server = http.createServer(async (request, response) => {
   // An application that never stops drawing nor counting.
   if (busy && pathname.endsWith('/entropy-coding/index.html')) {
     response.writeHead(200, { 'content-type': 'text/html' }).end(`<script>let count = 0; (function draw() { if (++count % 6 === 0) fetch('/tick?frame'); requestAnimationFrame(draw); })(); setInterval(() => fetch('/tick?timer'), 100);</script>`);
+    return;
+  }
+  // An application that changes from green to pink: the paper must have the last state.
+  if (painted && pathname.endsWith('/entropy-coding/index.html')) {
+    response.writeHead(200, { 'content-type': 'text/html' }).end(`<style>* { print-color-adjust: exact; } div { height: 200px; }</style><div style="background: #00ff80"></div><script>setTimeout(() => { document.querySelector('div').style.background = '#ff0080'; }, 300);</script>`);
     return;
   }
   if (pathname === '/report') { reports.push(decodeURIComponent(search)); response.writeHead(204).end(); return; }
@@ -238,8 +245,8 @@ try {
   const { data } = await page.cdp('Page.printToPDF', { preferCSSPageSize: true, printBackground: true });
   assert.equal((Buffer.from(data, 'base64').toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length, 3);
   await page.cdp('Emulation.setEmulatedMedia', { media: 'print' });
-  assert.equal(await ev("getComputedStyle(document.querySelector('#app-2 .app-frame')).display"), 'none');
-  assert.notEqual(await ev("getComputedStyle(document.querySelector('#app-2 a')).display"), 'none');
+  // On paper the open application takes the place of its title and address.
+  assert.deepEqual(await ev("['.app-frame', 'a'].map(part => getComputedStyle(document.querySelector('#app-2 ' + part)).visibility)"), ['visible', 'hidden']);
   await page.cdp('Emulation.setEmulatedMedia', { media: '' });
   await page.size(390, 844, true);
   await page.wait(() => ev("document.documentElement.hasAttribute('data-lecture-flow')"), 'Celular');
@@ -261,6 +268,23 @@ try {
   assert.deepEqual(sources, ['dft-spectrum/index.html', 'dft-spectrum/index.html', 'entropy-coding/index.html?lesson=1&lang=pt-BR&theme=light']);
   await writeFile(file, buildLecturePage(lesson, { site }));
   console.log('OK: o modo compacto só é pedido a quem o oferece, mesmo que a aula diga outra coisa.');
+
+  // The PDF has the state of an application that was opened, also from a slide that is not on the stage, and the address of the others.
+  painted = true;
+  await open();
+  await page.wait(async () => await state('app-1') === 'open', 'Aplicativo para imprimir');
+  await page.sleep(600);
+  await click('[data-next]');
+  const paper = Buffer.from((await page.cdp('Page.printToPDF', { preferCSSPageSize: true, printBackground: true })).data, 'base64');
+  const drawing = [...paper.toString('latin1').matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)].map(([, body]) => {
+    try { return inflateSync(Buffer.from(body, 'latin1')).toString('latin1'); } catch { return ''; }
+  }).join('\n');
+  assert.deepEqual([/\b1 0 \.50\d* rg/.test(drawing), /\b0 1 \.50\d* rg/.test(drawing)], [true, false]);
+  await page.cdp('Emulation.setEmulatedMedia', { media: 'print' });
+  assert.equal(await ev("getComputedStyle(document.querySelector('#app-2 a')).visibility + document.querySelectorAll('#app-2 .app-frame').length"), 'visible0');
+  await page.cdp('Emulation.setEmulatedMedia', { media: '' });
+  painted = false;
+  console.log('OK: o PDF mostra o último estado do aplicativo aberto; o que não foi aberto fica com título e endereço.');
 
   // Off the stage the browser stops an application that draws all the time, and it goes on when the slide returns.
   busy = true;

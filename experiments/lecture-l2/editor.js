@@ -394,7 +394,7 @@ function appPanel(panel, object) {
     if (box.checked) attrs['data-app-view'] = 'compact';
     else delete attrs['data-app-view'];
   }));
-  compact.append(box, ` ${label('app-compact')}`);
+  compact.append(box, label('app-compact'));
   compact.hidden = true;
   panel.append(field, problem, compact, actions, makeElement('p', 'hint', label('app-hint')));
   // An assistant can write the identifier and the address: both must be of the same application.
