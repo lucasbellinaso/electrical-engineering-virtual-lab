@@ -79,6 +79,29 @@ O navegador só digita e move o cursor. As marcas, linhas e exclusões são feit
 
 O título do slide, um bloco de código e um parágrafo só com uma equação usam um campo de texto. Na equação, o campo mostra só o LaTeX e fica abaixo do desenho.
 
+## Formas
+
+O botão Adicionar forma abre, abaixo dele, a [galeria](../experiments/lecture-l2/insert-gallery.js) com quatro grupos: básicas, triângulos, setas em bloco e linhas. Ela também abre por "Inserir forma…", no botão direito do slide, e pelo menu Inserir em tela estreita. As setas percorrem as formas, Enter insere e Escape fecha. O botão Adicionar seta continua inserindo o conector direto.
+
+As propriedades trocam a forma e a direção e mantêm o texto, as cores e o tamanho. Os itens da galeria ficam no [catálogo](../assets/js/lecture/shape-catalog.js), e o desenho de cada ícone é o mesmo do slide.
+
+## Tabelas
+
+O botão Adicionar tabela, ou "Inserir tabela…" no botão direito, mostra uma grade de até 8 linhas por 10 colunas. O tamanho é escolhido passando o mouse, arrastando o dedo ou com as setas e Enter. A tabela ocupa a área vazia do layout, quando há uma, com a primeira linha como cabeçalho e a primeira célula aberta para escrever.
+
+| Ação | Como |
+| --- | --- |
+| Escrever | Duplo clique na célula, ou Enter com a tabela selecionada |
+| Próxima célula, anterior | Tab, Shift+Tab. Na última, Tab cria uma linha. |
+| Inserir e excluir linha ou coluna | Botões das propriedades ou botão direito na célula |
+| Fonte, alinhamento e cor de fundo | Propriedades. "Aplicar formatação a" escolhe a célula, a linha, a coluna ou a tabela inteira. |
+| Cabeçalho, bordas, cor e espessura das bordas | Propriedades, para a tabela inteira |
+| Largura das colunas | Arrastar a linha entre duas colunas, ou o campo em porcentagem. Escape cancela o arraste e Alt desliga a grade. |
+
+Cada ação é um passo do histórico. A coluna nova recebe a aparência da vizinha. A caixa da tabela só cresce com as linhas quando não há mais espaço nela. Se a tabela não tem todas as bordas, o editor mostra as células com um tracejado enquanto ela está selecionada.
+
+Não há células unidas, altura de linha, bordas por célula, alinhamento vertical nem seleção de várias células arrastando. As células não têm listas. Sem JavaScript, a tabela aparece com larguras automáticas e sem as cores escolhidas.
+
 ## Mover, redimensionar e girar
 
 | Ação | Ponteiro | Teclado |
@@ -169,6 +192,8 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-symbols-browser.mjs
 node --test tests/lecture-font.test.mjs
 node --test tests/lecture-objects.test.mjs tests/lecture-background.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-menu-browser.mjs
+node --test tests/lecture-shape.test.mjs tests/lecture-table.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-shapes-table-browser.mjs
 node --test tests/lecture-guides.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-guides-browser.mjs
 node --test tests/lecture-layouts.test.mjs

@@ -9,6 +9,7 @@ import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapePr
 import { isLectureReference, LECTURE_NUMBERING, lectureNumbers, resolveLectureNode } from './numbering.js';
 import { isLectureAddress, LECTURE_SOURCE_FIELDS } from './sources.js';
 import { isLectureShapeBlocks, isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
+import { LECTURE_CELL_ATTRIBUTES, LECTURE_TABLE_ATTRIBUTES, lectureTableProblem } from './table.js';
 import { LECTURE_NO_IMAGE, LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
 
 export const LECTURE_VERSION = 1;
@@ -27,7 +28,7 @@ const CHILDREN = {
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
 const ATTRIBUTES = {
-  a: ['href', 'data-ref'], aside: ['data-role'], code: ['data-math', 'data-number', 'id'], div: ['aria-label', 'data-role', 'data-app', 'data-app-view', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], th: ['scope'],
+  a: ['href', 'data-ref'], aside: ['data-role'], code: ['data-math', 'data-number', 'id'], div: ['aria-label', 'data-role', 'data-app', 'data-app-view', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], table: LECTURE_TABLE_ATTRIBUTES, td: LECTURE_CELL_ATTRIBUTES, th: ['scope', ...LECTURE_CELL_ATTRIBUTES],
 };
 const NO_TEXT = new Set(['aside', 'blockquote', 'br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
 const VOID = new Set(['br', 'img']);
@@ -137,6 +138,10 @@ function validateNode(node, allowed, path, context, depth = 0, inLink = false) {
   if (isLectureApp(node)) {
     const problem = lectureAppProblem(node);
     if (problem) throw new LectureFormatError('invalid-app', `${path}.${problem.name}`, problem.message);
+  }
+  if (['table', 'td', 'th'].includes(tag)) {
+    const problem = lectureTableProblem(node);
+    if (problem) throw new LectureFormatError('invalid-table', `${path}.${problem.name}`, problem.message);
   }
   if (tag === 'pre') requireValue(children.length === 1 && children[0]?.tag === 'code', 'invalid-code', path,
     'Um bloco pre contém exatamente um elemento code.');

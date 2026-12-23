@@ -217,7 +217,7 @@ try {
     await escape();
     assert.equal((await contents()).length, index + 1);
   }
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   const all = (await contents()).toSorted();
   const shapeBox = await boxes('[data-object="forma-1"]');
   const start = await boxes('#blocks .stage-object:not(.object-ghost)');

@@ -10,7 +10,7 @@ import { isLectureLine, isLectureShape } from '../../assets/js/lecture/shape.js'
 import { lectureBounds, turnLectureLayout } from '../../assets/js/lecture/placement.js';
 import { lectureBackgroundImage, pruneLectureImages, setLectureBackground } from '../../assets/js/lecture/background.js';
 import { addLectureCopy, adoptLectureContent, arrangeLectureObjects, centerLectureLayout, duplicateLectureSlide } from '../../assets/js/lecture/objects.js';
-import { editLectureTable } from '../../assets/js/lecture/table.js';
+import { editLectureTable, lectureCellPaths, newLectureTable, nextLectureCell, setLectureColumns, setLectureHeading } from '../../assets/js/lecture/table.js';
 import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
 import { lectureNumbers, resolveLectureSlide } from '../../assets/js/lecture/numbering.js';
 import { isReferencesSlide, removeLectureSlide, repairLectureEquations, setLectureNumbering, syncLectureReferences } from '../../assets/js/lecture/numbering-edit.js';
@@ -42,7 +42,10 @@ import { findLectureApp, isLectureApp, lectureAppLink } from '../../assets/js/le
 import { createImportDialog } from './import-dialog.js';
 import { createBackgroundDialog } from './background-dialog.js';
 import { createObjectClipboard } from './clipboard.js';
+import { closeFloating, isFloatingOf } from './floating.js';
+import { openShapeGallery, openTableGrid } from './insert-gallery.js';
 import { createLayoutGallery, layoutPreview } from './layout-gallery.js';
+import { createTablePanel } from './table-panel.js';
 import { createMenus } from './menus.js';
 import { createNotesPanel } from './notes-panel.js';
 import { createRulers } from './rulers.js';
@@ -96,7 +99,12 @@ let rulers = null;
 const toolbar = createToolbar({ onLayout: () => { if (!rulers) return; canvas.fit(); showView(); } });
 prepareOfflineMath(document);
 const math = createLectureMath(document);
-const textPanel = createTextPanel({ label, math, editSources: () => openSources(), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive });
+const tablePanel = createTablePanel({
+  label, say, labeledInput, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), refresh: () => inspector(), widthsOf: id => canvas.widthsOf(id),
+  change: action => changeTable(action),
+  setHeading: on => changeCells((content, path) => setLectureHeading(content, path, on)),
+});
+const textPanel = createTextPanel({ label, cells: tablePanel.cells, math, editSources: () => openSources(), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive });
 const shapePanel = createShapePanel({ label, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive, say });
 const cropDialog = createCropDialog({ label });
 const appDialog = createAppDialog({ label, say, language: () => language, lessonLanguage: () => lesson.lang });
@@ -126,6 +134,10 @@ const canvas = createLectureCanvas({
   onOffer(id, kind) {
     selectObject(id);
     insertions[kind]();
+  },
+  onColumns(id, sizes) {
+    editor.endGroup();
+    edit(draft => setLectureColumns(changeObject(draft, id).content, sizes));
   },
   onLayout(id, layout, focus, direction) {
     edit(draft => {
@@ -192,11 +204,24 @@ const inlineEdit = createInlineEdit({
   bindSymbols: symbols.bind,
   sheet: get('sheet'), label, math, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(),
   find: (draft, id) => id === undefined ? changeSlide(draft) : changeObject(draft, id),
-  onClose(id, refocus) {
-    inspector();
+  onClose(id, refocus, next) {
+    // What was pressed in the properties stays there to receive the click. The fields are already up to date.
+    if (!next?.closest?.('#object-properties')) inspector();
     if (refocus) canvas.focus(id ?? TITLE);
   },
   onState: showLists,
+  // Tab goes through the cells, and after the last one there is a new row.
+  onTab(id, cell, step) {
+    const { content } = currentSlide().objects.find(object => object.id === id);
+    let next = nextLectureCell(content, cell, step);
+    if (!next && step > 0) {
+      selectObject(id, [cell[0], cell[1], 0]);
+      changeTable('row-below');
+      next = cellPath;
+    }
+    selectObject(id, next ?? cell);
+    editText(id, next ?? cell);
+  },
   onAlign: align => changeStyle(content => setLectureAlign(content, align), TITLE),
 });
 
@@ -256,6 +281,10 @@ function editText(id, cell) {
   const object = currentSlide().objects.find(item => item.id === id);
   if (object && isLectureApp(object.content)) { changeApp(object); return; }
   // Several texts, or an image: continue in the properties.
+  if (object?.content.tag === 'table' && !cell) {
+    [cell] = lectureCellPaths(object.content);
+    if (cell) selectObject(id, cell);
+  }
   if (object && !inlineEdit.object(object, cell)) showProperties();
 }
 
@@ -537,6 +566,7 @@ function inspector() {
   else {
     const find = (draft, id) => changeObject(draft, id);
     if (isLectureShape(object.content)) shapePanel(panel, object, find);
+    if (object.content.tag === 'table') tablePanel.panel(panel, object, cellPath, find);
     textPanel.panel(panel, object, cellPath, find, naturalSide(object));
   }
 
@@ -1003,7 +1033,7 @@ get('add-blank').append(layoutPreview('blank'));
 get('add-slide').addEventListener('click', () => addSlide());
 get('add-blank').addEventListener('click', () => addSlide('blank'));
 for (const [id, change] of [['choose-layout', false], ['change-layout', true]]) get(id).addEventListener('click', event => {
-  if (gallery.opened) gallery.close();
+  if (isFloatingOf(event.currentTarget)) closeFloating();
   else openGallery(change, event.currentTarget);
 });
 get('earlier').addEventListener('click', () => reorder(-1));
@@ -1037,13 +1067,35 @@ function setList(type) {
 // The open text keeps the focus and the selection.
 for (const id of ['add-list', 'add-numbered']) get(id).addEventListener('mousedown', event => { if (inlineEdit.listType !== undefined) event.preventDefault(); });
 const paragraph = (...children) => ({ tag: 'p', attrs: {}, children });
-function addShape(prefix, shape, width, height) {
+function addShape({ attrs, width, height }) {
   const { objects } = currentSlide();
   const step = objects.filter(({ content }) => isLectureShape(content)).length % 8 * 24;
   const layer = Math.max(0, ...objects.map(({ layout }) => layout?.layer ?? 0));
-  addObject(prefix, { tag: 'div', attrs: { 'data-shape': shape }, children: [] }, slideId, { x: 280 + step, y: 120 + step, width, height, layer });
+  addObject(isLectureLine(attrs['data-shape']) ? 'seta' : 'forma', { tag: 'div', attrs: { ...attrs }, children: [] }, slideId, { x: 280 + step, y: 120 + step, width, height, layer });
 }
-/** The same insertions in the toolbar and in the menu of the slide. */
+/** A table goes to the empty area of the slide or to the end of its objects, ready to be written from the first cell. */
+function addTable(rows, columns) {
+  const content = newLectureTable(rows, columns);
+  const area = freeArea(false);
+  const id = area ?? nextLectureId(lesson, 'tabela');
+  editor.endGroup();
+  if (!edit(draft => {
+    const { objects } = changeSlide(draft);
+    if (area) objects.find(object => object.id === area).content = content;
+    else objects.push({ id, content });
+  })) return;
+  themes.show(false);
+  editText(id, null);
+}
+/** Opens a gallery below its button or, from the menu of the slide, where the menu was. On a narrow screen the button is in a menu that closes. */
+function openInsert(open, id, onChoose, at) {
+  const button = get(id);
+  const anchor = at === undefined ? toolbar.compact ? get('insert-menu') : button : null;
+  if (anchor && isFloatingOf(anchor)) { closeFloating(); return; }
+  const box = get('sheet').getBoundingClientRect();
+  open({ label, onChoose, anchor, expands: anchor === button ? button : null, returnFocus: anchor ?? get('workspace'), ...(anchor ? {} : at ?? { x: box.x + 24, y: box.y + 24 }) });
+}
+/** The same insertions in the toolbar and in the menu of the slide, which gives the point where it was opened, or null. */
 const insertions = {
   text: () => { if (!writeInArea()) addObject('texto', lectureTextBox([paragraph(label('added-text'))])); },
   list: () => setList('ul'),
@@ -1054,13 +1106,14 @@ const insertions = {
   code: () => addObject('codigo', { tag: 'pre', attrs: {}, children: [
     { tag: 'code', attrs: {}, children: [label('added-code')] },
   ] }),
-  shape: () => addShape('forma', 'box', 220, 96),
-  arrow: () => addShape('seta', 'arrow', 220, 16),
+  shape: at => openInsert(openShapeGallery, 'add-shape', addShape, at),
+  arrow: () => addShape({ attrs: { 'data-shape': 'arrow' }, width: 220, height: 16 }),
+  table: at => openInsert(openTableGrid, 'add-table', addTable, at),
   reference: () => openReferences(),
   image: () => get('image-file').click(),
   app: () => void appDialog.open(content => addObject(isLectureApp(content) ? 'aplicativo' : 'link', content)),
 };
-for (const [kind, insert] of Object.entries(insertions)) get(`add-${kind}`).addEventListener('click', insert);
+for (const [kind, insert] of Object.entries(insertions)) get(`add-${kind}`).addEventListener('click', () => insert());
 get('image-file').addEventListener('change', event => {
   const [file] = event.target.files;
   event.target.value = '';
@@ -1137,21 +1190,29 @@ function arrange(where) {
   if (edit(draft => { for (const [at, layout] of layouts) changeObject(draft, at).layout = layout; })) canvas.focus(id);
 }
 
-function changeTable(action) {
+/** Changes the cells of the selected table. `change(content, path)` returns the new place of the selected cell. */
+function changeCells(change) {
+  inlineEdit.close();
   const [id, before] = [objectId, cellPath];
-  const rows = content => content.children.reduce((sum, { tag, children }) => sum + (tag === 'caption' ? 0 : children.length), 0);
+  const count = content => content.children.reduce((sum, { tag, children }) => sum + (tag === 'caption' ? 0 : children.length), 0);
+  const { layout: place } = currentObject();
+  const natural = place ? canvas.naturalHeight(id, place.width) : 0;
   let cell = before;
+  editor.endGroup();
   cellPath = null;
   edit(draft => {
     const { content, layout } = changeObject(draft, id);
-    const count = rows(content);
-    cell = editLectureTable(content, before, action);
-    // The box of a placed table follows the number of rows.
-    if (layout) layout.height = Math.round(layout.height * rows(content) / count);
+    const rows = count(content);
+    cell = change(content, before);
+    if (!layout) return;
+    // The box of a placed table follows the number of rows. In a box with room, as an area of the layout, the rows use the room first.
+    const grown = count(content) / rows;
+    layout.height = Math.round(layout.height > natural + 8 ? Math.max(layout.height, natural * grown) : layout.height * grown);
   });
   selectObject(id, cell);
   canvas.focus(id);
 }
+const changeTable = action => changeCells((content, path) => editLectureTable(content, path, action));
 
 const clipboard = createObjectClipboard({
   selected: copyOf,
@@ -1251,7 +1312,7 @@ const menus = createMenus({
     changeApp: () => changeApp(currentObject()),
     table: changeTable,
     properties: showProperties,
-    insert: kind => insertions[kind](),
+    insert: (kind, at) => insertions[kind](at),
     go(id) {
       if (id !== slideId) goToSlide(id);
       return { index: lesson.slides.indexOf(currentSlide()), count: lesson.slides.length, single: isOnlySlide(), generated: isReferencesSlide(currentSlide()) };

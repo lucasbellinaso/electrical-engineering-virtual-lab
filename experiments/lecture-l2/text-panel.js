@@ -15,7 +15,7 @@ const FORMATS = [
 ];
 
 /** Text fields of the selected object: Markdown with buttons, over the nodes of the native format. */
-export function createTextPanel({ label, math, edit, editSources, endGroup, labeledInput, bindLive }) {
+export function createTextPanel({ label, cells, math, edit, editSources, endGroup, labeledInput, bindLive }) {
   function apply(field, [name, , before, after]) {
     const { selectionStart: start, selectionEnd: end, value } = field;
     if (Object.hasOwn(LECTURE_MARK_SIGNS, name)) {
@@ -87,6 +87,8 @@ export function createTextPanel({ label, math, edit, editSources, endGroup, labe
     const { content, generated } = object;
     const isTable = content.tag === 'table';
     const path = cellPath ?? [];
+    // The font and the alignment reach the part of the table that was chosen.
+    const targets = draft => { const target = find(draft, object.id).content; return cellPath && isTable ? cells(target, cellPath) : [lectureNodeAt(target, path)]; };
     let last = null;
     // A list or an alignment is of the lines of the field that is in use or, before that, of the whole object.
     let used = null;
@@ -104,7 +106,7 @@ export function createTextPanel({ label, math, edit, editSources, endGroup, labe
           const [start, end] = [used?.selectionStart, used?.selectionEnd];
           const part = used && start !== end && (end < used.value.length || start > (used.dataset.kind === 'box' ? lectureLineBounds(used.value)[0] : 0));
           endGroup();
-          if (!part) { edit(draft => setLectureFont(lectureNodeAt(find(draft, object.id).content, path), key, value)); return; }
+          if (!part) { edit(draft => { for (const target of targets(draft)) setLectureFont(target, key, value); }); return; }
           const next = fontLectureSelection(used.value, start, end, key, value, used.dataset.kind === 'box' ? lectureLineBounds : undefined);
           used.focus();
           used.value = next.value;
@@ -114,7 +116,7 @@ export function createTextPanel({ label, math, edit, editSources, endGroup, labe
         },
         align(value) {
           endGroup();
-          if (used?.dataset.kind !== 'box' || !onField(value)) edit(draft => { setLectureAlign(lectureNodeAt(find(draft, object.id).content, path), value); });
+          if (used?.dataset.kind !== 'box' || !onField(value)) edit(draft => { for (const target of targets(draft)) setLectureAlign(target, value); });
         },
       }));
     }
@@ -126,10 +128,7 @@ export function createTextPanel({ label, math, edit, editSources, endGroup, labe
       panel.append(makeElement('p', 'hint', label('generated-hint')), button);
       return;
     }
-    if (isTable && cellPath === null) {
-      panel.append(makeElement('p', 'hint', label('table-hint')));
-      return;
-    }
+    if (isTable && cellPath === null) return;
     if (isLectureTextBox(content) && richLinesOf(content)) {
       // The type of all the lines. The buttons below change some of them.
       const field = makeElement('label');

@@ -49,7 +49,7 @@ try {
   await click('#new-lesson');
   await click('#add-text');
   const textTop = (await center('[data-object="texto-1"]')).y;
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   assert.equal((await center('[data-object="texto-1"]')).y, textTop, 'A forma não ocupa espaço no fluxo');
   assert.equal(await ev("document.activeElement.dataset.object"), 'forma-1');
   await press('ArrowRight', 39);
@@ -63,7 +63,7 @@ try {
   await drag('.selection [data-resize="se"]', 40, 32);
   assert.deepEqual(await layout(), { x: 280, y: 120, width: 260, height: 128 });
   assert.equal(await ev("document.querySelector('[data-object=\"forma-1\"] [data-shape] > svg').getAttribute('width')"), '260');
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   await set(field('shape'), 'ellipse');
   await set(field('x'), '620');
   await set(field('y'), '300');
@@ -95,7 +95,7 @@ try {
   const grip = await center('.selection [data-end]');
   assert.ok(Math.hypot(tip.x - grip.x, tip.y - grip.y) < 1, JSON.stringify({ tip, grip }));
   // Inside an unfilled shape the object below can be selected. On its line, the shape is.
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   // In a new slide the text starts below the space of the title, and not at zero.
   const textY = await ev("document.querySelector('[data-object=\"texto-1\"]').offsetTop");
   for (const [name, value] of [['x', 0], ['y', textY], ['width', 300], ['height', 60]]) await set(field(name), String(value));
@@ -109,7 +109,7 @@ try {
   // The shape is a text box: a double click inside an unfilled shape that was selected writes in it, with paragraphs and lists.
   const click2 = async (x, y, count) => { for (const type of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: count }); };
   const key = async (name, code) => { for (const type of ['keyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode: code, ...(name === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); };
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   for (const [name, value] of [['x', 600], ['y', 400], ['width', 300], ['height', 120]]) await set(field(name), String(value));
   const middle = await center('[data-object="forma-4"]');
   await click2(middle.x, middle.y, 1);

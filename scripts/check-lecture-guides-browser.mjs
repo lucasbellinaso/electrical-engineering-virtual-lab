@@ -99,7 +99,7 @@ try {
   await event('mouseMoved', { x: 700, y: 20 });
   assert.deepEqual(await pointer(), [null, null]);
   // The extension of the selected object, also while it moves.
-  await mouse('#add-shape');
+  await mouse('#add-shape'); await mouse('[data-choice="rectangle"]');
   await set('x', 57); await set('y', 62); await set('width', 200); await set('height', 100);
   await settle();
   const extent = async () => {

@@ -139,7 +139,7 @@ try {
   await click('#redo');
   assert.equal(await field(), written);
   // A label of a shape takes one too.
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   await press('Enter');
   await type('Ganho ');
   await press('=', ALT);

@@ -203,14 +203,14 @@ try {
   assert.equal(await field(), '- Primeiro\nConclusão');
   assert.equal(await ev("document.querySelectorAll('.stage-object[data-object]').length"), 2);
   await click('#undo');
-  // A cell and a label have no lists: their bar has only the marks.
-  await click('#add-shape');
+  // The text of a shape is a text box too, with lists.
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   await press('Enter');
-  assert.equal(await ev("document.querySelectorAll('.rich-bar [data-list]').length"), 0);
+  assert.equal(await ev("document.querySelectorAll('.rich-bar [data-list]').length"), 4);
   await type('- a');
   await press('Enter');
   await type('b');
-  assert.equal(await field(), '- a\nb');
+  assert.equal(await field(), '- a\n- b');
   await press('Escape');
   await click('#undo');
   await click('#undo');

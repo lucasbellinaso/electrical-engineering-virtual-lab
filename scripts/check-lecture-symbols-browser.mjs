@@ -103,7 +103,7 @@ try {
   await palette();
   await symbol('∠');
   assert.equal(await field(), '∠ **θ≤** 45γ!');
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   await palette();
   await symbol('∿');
   assert.equal(await ev("document.querySelector('[data-object=\"forma-1\"] [data-shape]').textContent.trim()"), '∿');

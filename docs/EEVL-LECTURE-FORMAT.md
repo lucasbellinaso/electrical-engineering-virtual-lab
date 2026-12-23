@@ -62,7 +62,11 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
   - `data-align`: `left`, `center`, `right` ou `justify`, em `p`, `h3`, `li`, células, legendas, formas e no `h2`. Um subitem sem o atributo segue o item que o contém.
 - **Níveis de lista.** A sublista fica dentro do `li` do item que a abre: `<li>Item<ul><li>Subitem</li></ul></li>`. Marcadores (`ul`) e números (`ol`) podem ser combinados, até 9 níveis. Os três primeiros níveis têm marcas próprias (•, ◦, ▪ e 1, a, i). Depois de um parágrafo, a numeração recomeça em 1.
 - **Código e equações.** Use `pre > code` para um bloco com quebras e recuos literais. `code[data-math="inline"]` ou `code[data-math="display"]` guarda LaTeX como texto. O editor desenha as equações ao salvar, conforme o [L4](EEVL-LECTURE-L4.md).
-- **Tabela.** Use `table`, `caption` opcional, `thead` opcional e `tbody`, com `tr`, `th` e `td`. `th` aceita `scope="row"` ou `scope="col"`.
+- **Tabela.** Use `table`, `caption` opcional, `thead` opcional e `tbody`, com `tr`, `th` e `td`. `th` aceita `scope="row"` ou `scope="col"`. A aparência usa só listas fechadas, sem CSS no arquivo:
+  - `data-borders`, na `table`: `all` (padrão), `outer`, `inner`, `horizontal`, `rules` (três linhas: topo, abaixo do cabeçalho e fim) ou `none`.
+  - `data-stroke`, na `table`: cor das bordas, uma cor do tema ou `#rrggbb` (padrão `line`). `data-stroke-width`: `1` (padrão), `2`, `3`, `4` ou `6`.
+  - `data-columns`, na `table`: larguras relativas positivas, uma por coluna, separadas por espaço, como em `data-columns="2 1 1"`. Sem o atributo, o conteúdo define as larguras.
+  - `data-fill`, em `td` e `th`: cor de fundo, uma cor do tema, `#rrggbb` ou `none`. A cor do texto acompanha o fundo.
 - **Imagem.** Use `img` ou `figure` com `img` e `figcaption`. Forneça `alt`, inclusive `alt=""` para imagem decorativa. `src` aceita caminho relativo dentro do projeto para PNG, APNG, JPEG, GIF, WebP ou SVG. PNG, JPEG, GIF, WebP e SVG também podem ser incorporados como dados Base64. Caminhos relativos usam barras `/`, sem parâmetros, fragmentos ou escapes percentuais. O recorte opcional usa os atributos `data-crop*` do [L4c](EEVL-LECTURE-L4C.md).
 - **Formas e setas.** `div` com `data-shape`, rótulo opcional e layout obrigatório. Os atributos estão no [L4](EEVL-LECTURE-L4.md#formas-e-setas).
 - **Aplicativo do EEVL.** `div` com `data-app` e um único link para o aplicativo no site. As regras estão no [L5](EEVL-LECTURE-L5.md).

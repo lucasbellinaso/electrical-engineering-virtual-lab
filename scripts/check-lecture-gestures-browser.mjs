@@ -55,7 +55,7 @@ try {
   // The first press on an object that is not selected already drags it.
   await open();
   await click('#add-text');
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   await place({ x: 500, y: 200, width: 200, height: 100 });
   await set('[data-field="fill"]', 'surface');
   await mouse('mousePressed', { x: (await rect('#sheet')).x + 300, y: (await rect('#sheet')).y + 500 });
@@ -300,7 +300,7 @@ try {
   await drag('[data-object="seta-1"]', 0, 100, { modifiers: ALT });
   near({ ...await layout() }, { x: arrow.x, y: arrow.y + 100, width: arrow.width }, 'Seta pelo corpo', 1);
   // The inside of a shape without fill leaves the object below within reach, and its line is easy to press.
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   const shape = await rect('[data-object="forma-1"]');
   assert.equal(await hit({ x: shape.x + shape.width / 4, y: shape.y + 6 }), 'forma-1');
   assert.notEqual(await hit({ x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 }), 'forma-1');

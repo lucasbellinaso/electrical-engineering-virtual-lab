@@ -467,7 +467,7 @@ Meta: criar aulas como no PowerPoint, sem programar. Primeira versão simples
 | **Recorte** de imagens, figuras e quadros, retangular e por forma geométrica | **Novo**; ver 9.1.3 |
 | **Inserir simulador** (integral ou parte, nível de interação, sessão) | **Novo**; ver 9.1.2 |
 | Formas, setas, desenhos | **Reutilizável** (`drawing.js`) |
-| Tabelas | **Nova**; **pós-MVP** |
+| Tabelas | **Implementado** no editor; ver [Tabelas](EEVL-LECTURE-UI.md#tabelas) |
 | Notas do professor | **Nova** no documento; exibição no Presenter |
 | Animações e revelação progressiva | **Nova**; mapeia em *fragments* do motor |
 | Anotações durante a apresentação | **Reutilizável** (`assets/js/annotations/`) |

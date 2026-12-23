@@ -36,7 +36,14 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content code[data-number]:not([data-number=""])::after { content: attr(data-number); justify-self: end; font-family: var(--lecture-font); font-size: .9em; }
 .object-content :is(sub, sup) { line-height: 0; }
 .object-content table { border-collapse: collapse; width: 100%; font: inherit; }
-.object-content :is(th, td) { border: 1px solid var(--lecture-line); padding: 6px 9px; text-align: start; }
+.object-content :is(table, th, td) { border: 0 solid var(--table-stroke, var(--lecture-line)); }
+.object-content table[data-columns] { table-layout: fixed; }
+.object-content table:is(:not([data-borders]), [data-borders="all"], [data-borders="inner"]) :is(th, td) { border-width: var(--table-weight, 1px); }
+.object-content table[data-borders="inner"] { border-style: hidden; }
+.object-content table[data-borders="outer"] { border-width: var(--table-weight, 1px); }
+.object-content table[data-borders="horizontal"] :is(th, td) { border-block-width: var(--table-weight, 1px); }
+.object-content table[data-borders="rules"], .object-content table[data-borders="rules"] > thead { border-block: var(--table-weight, 1px) solid var(--table-stroke, var(--lecture-line)); }
+.object-content :is(th, td) { padding: 6px 9px; text-align: start; }
 .object-content :is(th, td):empty::before { content: "\\200b"; }
 .object-content th { background: var(--lecture-surface); }
 .object-content :is(aside, blockquote) { border-inline-start: 4px solid var(--lecture-line); color: var(--lecture-muted); padding-inline-start: 10px; }

@@ -71,7 +71,7 @@ try {
   // Object: menu, copies and history.
   await open();
   await click('#add-text');
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   // Without a fill, the inside of a shape is not part of it.
   await set('[data-field="fill"]', 'surface');
   assert.deepEqual(await menuAt('[data-object="texto-1"] p'), ['edit', 'reference', 'cut', 'copy', 'paste-', 'duplicate', 'delete', 'ul', 'ol', 'front', 'forward', 'backward-', 'back-',
@@ -155,8 +155,8 @@ try {
   // Depth and place.
   await open();
   await click('#add-text');
-  await click('#add-shape');
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   const top = async () => ev(`document.querySelector('[data-object="forma-1"]').style.zIndex + ' ' + document.querySelector('[data-object="forma-2"]').style.zIndex`);
   await set('[data-field="fill"]', 'surface');
   await menuAt('[data-object="forma-2"]');
@@ -190,7 +190,7 @@ try {
   console.log('OK: ordem em profundidade, centralização e volta à posição automática.');
 
   // Slide and miniatures.
-  assert.deepEqual(await menuAt(await spot(900, 500)), ['paste-', 'text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'shape', 'arrow', 'app',
+  assert.deepEqual(await menuAt(await spot(900, 500)), ['paste-', 'text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'table', 'shape', 'arrow', 'app',
     'new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'delete-slide-', 'layout', 'background', 'numbering', 'theme', 'rulers', 'guides']);
   assert.equal(await selected(), null);
   await page.shot('menu-slide');

@@ -3,6 +3,7 @@ import { cropLectureImage } from '../../assets/js/lecture/crop.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { lecturePlayer } from '../../assets/js/lecture/player.js';
 import { paintLectureShape } from '../../assets/js/lecture/shape.js';
+import { paintLectureTable } from '../../assets/js/lecture/table.js';
 
 // Beside the applications, as on the site or in a local copy of it, the preview uses them. The saved file uses the site.
 const site = location.protocol.startsWith('http') ? new URL('../../', location.href).href : EEVL_SITE;
@@ -46,7 +47,7 @@ export function createPresentation({ label, onClose }) {
       page.documentElement.lang = model.lang;
       page.title = model.title;
       page.body.replaceChildren(...[...source.body.children].filter(element => element.localName !== 'script').map(element => page.importNode(element, true)));
-      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, site, LECTURE_COMPACT_APPS));
+      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, site, LECTURE_COMPACT_APPS), paintLectureTable);
       player.show(index);
 
       const back = page.createElement('button');

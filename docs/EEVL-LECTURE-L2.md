@@ -30,4 +30,4 @@ node scripts/build-lecture-l2-offline.mjs lecture-editor.bundle.js eevl-lecture-
 
 ## Limites da etapa
 
-Imagens vinculadas permanecem no arquivo e aparecem como marcadores no inspetor visual. A edição de tabelas cobre o texto das células existentes, com a estrutura preservada. O [L4](EEVL-LECTURE-L4.md) acrescenta texto formatado e equações desenhadas. Importação de HTML livre, edição estrutural de tabelas e apresentação do palco seguem as demais etapas.
+Imagens vinculadas permanecem no arquivo e aparecem como marcadores no inspetor visual. A criação e a formatação de tabelas estão na [interface do editor](EEVL-LECTURE-UI.md#tabelas). O [L4](EEVL-LECTURE-L4.md) acrescenta texto formatado e equações desenhadas. Importação de HTML livre, edição estrutural de tabelas e apresentação do palco seguem as demais etapas.

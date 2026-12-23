@@ -7,6 +7,7 @@ import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureApp } from '../../assets/js/lecture/app.js';
 import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
+import { LECTURE_CELL_ATTRIBUTES, LECTURE_COLUMN_MIN, LECTURE_TABLE_ATTRIBUTES, moveLectureColumn, paintLectureTable } from '../../assets/js/lecture/table.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
 import {
   alignLectureBox, alignLectureResize, LECTURE_IMAGE_FRAME, LECTURE_RESIZE_HANDLES, lectureBounds, lectureCenter, lectureGuides, resizeLectureLayout,
@@ -71,7 +72,10 @@ export function contentView(node, label, path = []) {
   if (node.attrs['data-number']) element.dataset.number = node.attrs['data-number'];
   if (node.tag === 'th' && node.attrs.scope) element.scope = node.attrs.scope;
   if (node.tag === 'td' || node.tag === 'th') element.dataset.cell = JSON.stringify(path);
+  const own = { table: LECTURE_TABLE_ATTRIBUTES, td: LECTURE_CELL_ATTRIBUTES, th: LECTURE_CELL_ATTRIBUTES }[node.tag] ?? [];
+  for (const name of own) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   node.children.forEach((child, index) => element.append(contentView(child, label, [...path, index])));
+  if (node.tag === 'table') paintLectureTable(element);
   return element;
 }
 
@@ -159,7 +163,7 @@ function createSelection(label) {
   };
 }
 
-export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, guides, onSelect, onLayout, onEdit, onOffer, onView }) {
+export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, guides, onSelect, onLayout, onColumns, onEdit, onOffer, onView }) {
   let views = new Map();
   let selected;
   let cell;
@@ -278,8 +282,85 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
 
   function placeSelection() {
     const view = views.get(selected);
+    placeColumns(view);
     if (view) selection.place(stateOf(view, selected), { line: view.line, scale: scaleOf(), area: slideArea(), turning: gesture?.kind === 'rotate' });
     onView();
+  }
+
+  // The lines between the columns of the selected table are dragged. The keyboard has the width of the column in the properties.
+  let columns = null;
+  const columnGrips = [];
+  const tableOf = view => view?.element.querySelector(':scope > .object-content > table') ?? null;
+  /** Widths of the columns as they are, in units of the slide, or null. */
+  function widthsOf(id) {
+    const table = tableOf(views.get(id));
+    const row = table && [...table.rows].reduce((most, line) => line.cells.length > (most?.cells.length ?? 0) ? line : most, null);
+    return row ? [...row.cells].map(cell => cell.offsetWidth) : null;
+  }
+  function placeColumns(view) {
+    const table = tableOf(view);
+    const sizes = table && widthsOf(selected);
+    const count = sizes ? sizes.length - 1 : 0;
+    while (columnGrips.length > count) columnGrips.pop().remove();
+    while (columnGrips.length < count) {
+      const grip = makeElement('div', 'column-grip');
+      const index = columnGrips.push(grip) - 1;
+      grip.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0 || gesture || columns) return;
+        event.preventDefault();
+        columns = { index, grip, pointer: event.pointerId, start: point(event), id: selected, sizes: null };
+        grip.setPointerCapture(event.pointerId);
+      });
+      // The open text keeps the focus.
+      grip.addEventListener('mousedown', event => event.preventDefault());
+      grip.addEventListener('pointermove', dragColumn);
+      grip.addEventListener('pointerup', () => finishColumn(true));
+      for (const name of ['pointercancel', 'lostpointercapture']) grip.addEventListener(name, () => finishColumn(false));
+      grip.title = label('table-drag');
+      selection.element.append(grip);
+    }
+    if (!count) return;
+    const body = view.element.querySelector(':scope > .object-content');
+    let left = view.element.clientLeft + table.offsetLeft - body.scrollLeft;
+    const top = Math.max(0, view.element.clientTop + table.offsetTop - body.scrollTop);
+    const caption = table.caption?.offsetHeight ?? 0;
+    columnGrips.forEach((grip, index) => {
+      left += sizes[index];
+      grip.style.left = `${left}px`;
+      grip.style.top = `${top + caption}px`;
+      grip.style.height = `${Math.max(0, Math.min(view.element.offsetHeight - top, table.offsetHeight) - caption)}px`;
+    });
+  }
+  function dragColumn(event) {
+    if (columns?.pointer !== event.pointerId) return;
+    const view = views.get(columns.id);
+    const { start, index } = columns;
+    const now = point(event);
+    const { x } = rotateLecturePoint({ x: now.x - start.x, y: now.y - start.y }, -(view.live?.rotation ?? 0));
+    if (!columns.sizes && Math.abs(x) < 2) return;
+    columns.sizes ??= widthsOf(columns.id);
+    columns.next = moveLectureColumn(columns.sizes, index, event.altKey ? x : snap(x, 4), LECTURE_COLUMN_MIN);
+    const table = tableOf(view);
+    columns.before ??= [table.getAttribute('data-columns')];
+    table.setAttribute('data-columns', columns.next.join(' '));
+    paintLectureTable(table);
+    columns.grip.toggleAttribute('data-active', true);
+    placeSelection();
+  }
+  function finishColumn(keep) {
+    if (!columns) return;
+    const { id, sizes, next, before, grip } = columns;
+    columns = null;
+    grip.removeAttribute('data-active');
+    if (!sizes) return;
+    skipClick();
+    if (keep && next.some((size, at) => size !== sizes[at])) { onColumns(id, next); return; }
+    const table = tableOf(views.get(id));
+    if (!table) return;
+    if (before[0] === null) table.removeAttribute('data-columns');
+    else table.setAttribute('data-columns', before[0]);
+    paintLectureTable(table);
+    placeSelection();
   }
 
   function showSelection() {
@@ -455,20 +536,20 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     });
   }
   window.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || !gesture?.started) return;
+    if (event.key !== 'Escape' || (!gesture?.started && !columns)) return;
     event.preventDefault();
     event.stopPropagation();
     finish(false);
+    finishColumn(false);
   }, { capture: true });
   window.addEventListener('pointerdown', event => { pressed = event.target; }, { capture: true });
   // The edge of the selection is over the border of the object: a double click there writes, as in the rest of the object.
   selection.grips.get('move').addEventListener('dblclick', () => { if (selected) onEdit(selected, null); });
   // An empty shape lets the click through to what is below, but a double click inside the shape that was selected writes in it.
   const insideShape = (view, { clientX, clientY }) => {
-    const box = view?.shape && !view.line ? view.element.getBoundingClientRect() : null;
-    if (!box) return false;
-    const [x, y] = [(clientX - box.x) / box.width * 2 - 1, (clientY - box.y) / box.height * 2 - 1];
-    return view.shape.dataset.shape === 'ellipse' ? x * x + y * y <= 1 : Math.abs(x) <= 1 && Math.abs(y) <= 1;
+    const outline = view?.shape && !view.line ? view.shape.querySelector(':scope > svg > [data-hit]') : null;
+    const matrix = outline?.getScreenCTM();
+    return !!matrix && outline.isPointInFill(new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse()));
   };
   let chosenShape = null;
   sheet.addEventListener('click', event => {
@@ -657,6 +738,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   return {
     fit,
     layoutOf,
+    widthsOf,
     slideArea,
     /** Upright box around the selected object, in the units of the slide. */
     selectedBounds() {

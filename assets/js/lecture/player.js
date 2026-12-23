@@ -5,11 +5,11 @@
  * `views` maps object ids to embedded components:
  *   { mount(container, { scale }) -> { resize({ scale }), unmount() }, snapshot() -> Node }
  * A view exists only while its slide is on stage. Its session must live outside of it.
- * `drawShape` is drawLectureShape with its arrow head: (element, width, height).
- * `cropImage` is cropLectureImage, and `mountApp` opens an EEVL application in its element.
+ * `drawShape` is drawLectureShape with its parts: (element, width, height).
+ * `cropImage` is cropLectureImage, and `mountApp` opens an EEVL application in its element. `drawTable` is drawLectureTable: (table).
  * snapshot() returns static content and must not start any computation.
  */
-export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null) {
+export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null, drawTable = null) {
   const WIDTH = 960;
   const HEIGHT = 540;
   const NARROW = 640;
@@ -163,6 +163,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   }
   const stages = slides.map(prepare);
   for (const image of main.querySelectorAll('img[data-crop]')) cropImage?.(image);
+  for (const table of main.querySelectorAll('table')) drawTable?.(table);
 
   const bar = make('nav', 'lecture-bar');
   bar.setAttribute('aria-label', barText);

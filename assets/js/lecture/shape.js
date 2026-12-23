@@ -1,13 +1,14 @@
 // Shapes and arrows of a lesson: <div data-shape="box" ...>label</div>, placed by the layout of the object.
 // Names and defaults follow the drawings of the EEVL Canvas (editor/drawing.js).
 import { annotationArrowHead } from '../annotations/geometry.js?v=1.1.183';
-import { LECTURE_THEME_COLORS } from './theme.js';
+import { isLectureColor, LECTURE_FILL_COLORS, lectureInkOver } from './fill.js';
 
 const ENDS = Object.freeze(['none', 'open', 'closed', 'dot']);
-export const LECTURE_SHAPE_COLORS = LECTURE_THEME_COLORS;
+export const LECTURE_SHAPE_COLORS = LECTURE_FILL_COLORS;
+const DIRECTIONS = Object.freeze(['right', 'left', 'down', 'up', 'right-down', 'right-up', 'left-down', 'left-up']);
 export const LECTURE_SHAPE_OPTIONS = Object.freeze({
-  shape: Object.freeze(['box', 'ellipse', 'arrow', 'line']),
-  direction: Object.freeze(['right', 'left', 'down', 'up', 'right-down', 'right-up', 'left-down', 'left-up']),
+  shape: Object.freeze(['box', 'ellipse', 'diamond', 'triangle', 'right-triangle', 'block-arrow', 'double-arrow', 'quad-arrow', 'chevron', 'arrow', 'line']),
+  direction: DIRECTIONS,
   'stroke-style': Object.freeze(['solid', 'dashed', 'dotted', 'none']),
   'arrow-start': ENDS,
   'arrow-end': ENDS,
@@ -21,7 +22,25 @@ export const LECTURE_SHAPE_DEFAULTS = Object.freeze({
 });
 export const LECTURE_SHAPE_ATTRIBUTES = Object.freeze(['shape', ...Object.keys(LECTURE_SHAPE_DEFAULTS)].map(name => `data-${name}`));
 
-const isColor = value => LECTURE_SHAPE_COLORS.includes(value) || /^#[0-9a-f]{6}$/i.test(value);
+/**
+ * Where each shape can point to. The first one is what it does without data-direction. In a right triangle it is the corner of the
+ * right angle, and in a double arrow 'right' is horizontal and 'down' is vertical.
+ */
+export const LECTURE_SHAPE_DIRECTIONS = Object.freeze({
+  arrow: DIRECTIONS, line: DIRECTIONS, 'block-arrow': DIRECTIONS,
+  triangle: Object.freeze(['up', 'right', 'down', 'left']),
+  'right-triangle': Object.freeze(['left-down', 'right-down', 'left-up', 'right-up']),
+  'double-arrow': Object.freeze(['right', 'down']),
+  chevron: Object.freeze(['right', 'left', 'up', 'down']),
+});
+export const lectureShapeDirection = attrs => attrs['data-direction'] ?? LECTURE_SHAPE_DIRECTIONS[attrs['data-shape']]?.[0] ?? 'right';
+
+/** Another shape in the same place, with the same colors. A direction that it does not have is left out. */
+export function changeLectureShape(attrs, shape) {
+  attrs['data-shape'] = shape;
+  if (attrs['data-direction'] && !LECTURE_SHAPE_DIRECTIONS[shape]?.includes(attrs['data-direction'])) delete attrs['data-direction'];
+}
+
 export const isLectureShape = node => typeof node === 'object' && Object.hasOwn(node.attrs, 'data-shape');
 export const isLectureLine = shape => shape === 'line' || shape === 'arrow';
 
@@ -37,10 +56,12 @@ export function lectureShapeProblem(attrs) {
     } else if (Object.hasOwn(LECTURE_SHAPE_RANGES, name)) {
       const [low, high] = LECTURE_SHAPE_RANGES[name];
       if (!/^\d+(?:\.\d+)?$/.test(value) || Number(value) < low || Number(value) > high) return problem(`Use um número de ${low} a ${high}.`);
-    } else if (!isColor(value) && !(name === 'fill' && value === 'none')) {
+    } else if (!isLectureColor(value) && !(name === 'fill' && value === 'none')) {
       return problem(`Use uma cor do tema (${LECTURE_SHAPE_COLORS.join(', ')})${name === 'fill' ? ', none' : ''} ou #rrggbb.`);
     }
   }
+  const directions = LECTURE_SHAPE_DIRECTIONS[attrs['data-shape']];
+  if (directions && !directions.includes(lectureShapeDirection(attrs))) return { name: 'data-direction', message: `Use ${directions.join(', ')}.` };
   return null;
 }
 
@@ -67,10 +88,67 @@ export function lectureLineLayout(start, end) {
 }
 
 /**
- * Draws a shape inside its element, for a box of width x height. Can be called again after a change of size.
+ * Outline of a shape with straight sides, in a box of width x height: { points, text }, or null for the others.
+ * `text` is the box of the label, [left, top, right, bottom].
  * Its source is embedded in the saved file: it must not use anything outside its own body.
  */
-export function drawLectureShape(element, width, height, arrowHead) {
+export function lectureShapeOutline(shape, direction, width, height) {
+  const mirror = (points, back, over) => points.map(([x, y]) => [back ? width - x : x, over ? height - y : y]);
+  const boxOf = ([[x1, y1], [x2, y2]]) => [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
+  if (shape === 'diamond') {
+    return { points: [[width / 2, 0], [width, height / 2], [width / 2, height], [0, height / 2]], text: [width / 4, height / 4, 3 * width / 4, 3 * height / 4] };
+  }
+  if (shape === 'quad-arrow') {
+    const side = Math.min(width, height);
+    const [x, y, half, wing, head] = [width / 2, height / 2, side * .14, side * .26, side * .22];
+    return { points: [
+      [x - half, y - half], [x - half, head], [x - wing, head], [x, 0], [x + wing, head], [x + half, head], [x + half, y - half],
+      [width - head, y - half], [width - head, y - wing], [width, y], [width - head, y + wing], [width - head, y + half], [x + half, y + half],
+      [x + half, height - head], [x + wing, height - head], [x, height], [x - wing, height - head], [x - half, height - head], [x - half, y + half],
+      [head, y + half], [head, y + wing], [0, y], [head, y - wing], [head, y - half],
+    ], text: [head, y - half, width - head, y + half] };
+  }
+  const words = direction.split('-');
+  if (shape === 'right-triangle') {
+    const turned = points => mirror(points, words.includes('right'), words.includes('up'));
+    return { points: turned([[0, height], [0, 0], [width, height]]), text: boxOf(turned([[0, height / 2], [width / 2, height]])) };
+  }
+  if (shape === 'block-arrow' && words.length === 2) {
+    // From one corner to the other: drawn to the right and down.
+    const [head, half] = [.62, .14];
+    const points = [[1, 1 - head], [1, 1], [1 - head, 1], [1 - head / 2 - half, 1 - head / 2 + half], [0, 2 * half], [2 * half, 0], [1 - head / 2 + half, 1 - head / 2 - half]]
+      .map(([x, y]) => [x * width, y * height]);
+    return { points: mirror(points, words.includes('left'), words.includes('up')), text: [width / 4, height / 4, 3 * width / 4, 3 * height / 4] };
+  }
+  // The others are drawn to the right, along the length, and then turned.
+  const upright = direction === 'up' || direction === 'down';
+  const [length, breadth] = upright ? [height, width] : [width, height];
+  const turn = points => mirror(points.map(([along, across]) => upright ? [across, along] : [along, across]), direction === 'left', direction === 'up');
+  const half = breadth / 2;
+  if (shape === 'triangle') return { points: turn([[0, 0], [length, half], [0, breadth]]), text: boxOf(turn([[0, breadth / 4], [length / 2, 3 * breadth / 4]])) };
+  if (shape === 'chevron') {
+    const notch = Math.min(breadth, length) * .4;
+    return { points: turn([[0, 0], [length - notch, 0], [length, half], [length - notch, breadth], [0, breadth], [notch, half]]), text: boxOf(turn([[notch, 0], [length - notch, breadth]])) };
+  }
+  if (shape === 'block-arrow') {
+    const neck = length - Math.min(breadth, length) * .6;
+    return { points: turn([[0, breadth / 4], [neck, breadth / 4], [neck, 0], [length, half], [neck, breadth], [neck, 3 * breadth / 4], [0, 3 * breadth / 4]]),
+      text: boxOf(turn([[0, breadth / 4], [(neck + length) / 2, 3 * breadth / 4]])) };
+  }
+  if (shape === 'double-arrow') {
+    const head = Math.min(breadth * .6, length * .35);
+    return { points: turn([[0, half], [head, 0], [head, breadth / 4], [length - head, breadth / 4], [length - head, 0], [length, half],
+      [length - head, breadth], [length - head, 3 * breadth / 4], [head, 3 * breadth / 4], [head, breadth]]), text: boxOf(turn([[head / 2, breadth / 4], [length - head / 2, 3 * breadth / 4]])) };
+  }
+  return null;
+}
+
+/**
+ * Draws a shape inside its element, for a box of width x height. Can be called again after a change of size.
+ * `parts` are the functions of this drawing that are also used elsewhere: { arrowHead, outlineOf, inkOver }.
+ * Its source is embedded in the saved file: it must not use anything outside its own body.
+ */
+export function drawLectureShape(element, width, height, { arrowHead, outlineOf, inkOver }) {
   const document = element.ownerDocument;
   const data = name => element.getAttribute(`data-${name}`);
   const color = value => value[0] === '#' ? value : `var(--lecture-${value})`;
@@ -95,11 +173,18 @@ export function drawLectureShape(element, width, height, arrowHead) {
     if (dashed && pattern === 'dotted') node.setAttribute('stroke-dasharray', `0 ${2 * weight}`);
     svg.append(node);
   };
-  if (shape === 'box' || shape === 'ellipse') {
+  const solid = shape !== 'arrow' && shape !== 'line';
+  // The label stays inside the shape.
+  let room = null;
+  if (solid) {
     const inset = pattern === 'none' ? 0 : Math.min(weight / 2, width / 2, height / 2);
     const [w, h] = [width - 2 * inset, height - 2 * inset];
     const radius = Math.min(Number(data('corner-radius') ?? 8), w / 2, h / 2);
-    const outline = attributes => shape === 'box' ? make('rect', { x: inset, y: inset, width: w, height: h, rx: radius, ...attributes })
+    // The two shapes that do not point to the right by themselves.
+    const drawn = outlineOf(shape, data('direction') ?? ({ triangle: 'up', 'right-triangle': 'left-down' }[shape] ?? 'right'), w, h);
+    room = drawn && [drawn.text[1] + inset, width - inset - drawn.text[2], height - inset - drawn.text[3], drawn.text[0] + inset];
+    const path = drawn && `M ${drawn.points.map(point => point.map(value => Math.round((value + inset) * 100) / 100).join(' ')).join(' L ')} Z`;
+    const outline = attributes => drawn ? make('path', { d: path, ...attributes }) : shape === 'box' ? make('rect', { x: inset, y: inset, width: w, height: h, rx: radius, ...attributes })
       : make('ellipse', { cx: width / 2, cy: height / 2, rx: w / 2, ry: h / 2, ...attributes });
     paint(outline({}), fill === 'none' ? 'none' : color(fill));
     // A thin line is hard to press: this one is wider and is not painted.
@@ -124,6 +209,8 @@ export function drawLectureShape(element, width, height, arrowHead) {
       }
     }
   }
+  if (room) element.style.setProperty('padding', room.map(value => `${Math.round((value + 3) * 100) / 100}px`).join(' '));
+  else element.style.removeProperty('padding');
   let label = element.querySelector(':scope > .shape-label');
   // Paragraphs and lists make the label a block.
   const blocks = !!element.querySelector(':scope > :is(p, h3, ul, ol)');
@@ -134,22 +221,14 @@ export function drawLectureShape(element, width, height, arrowHead) {
     element.append(label);
   }
   if (label) {
-    // Readable text over a solid fill. A light or absent fill keeps the color of the theme.
-    let ink = 'var(--lecture-text)';
-    if ((shape === 'box' || shape === 'ellipse') && fill !== 'none' && opacity >= .6) {
-      if (['accent', 'text', 'heading', 'muted'].includes(fill)) ink = 'var(--lecture-background)';
-      else if (fill[0] === '#') {
-        const [r, g, b] = [1, 3, 5].map(at => (parseInt(fill.slice(at, at + 2), 16) / 255) ** 2.2);
-        ink = .2126 * r + .7152 * g + .0722 * b > .18 ? '#111111' : '#ffffff';
-      }
-    }
-    label.style.setProperty('color', ink);
+    label.style.setProperty('color', solid && fill !== 'none' && opacity >= .6 ? inkOver(fill) : 'var(--lecture-text)');
   }
   element.querySelector(':scope > svg')?.remove();
   element.prepend(svg);
 }
 
-export const paintLectureShape = (element, width, height) => drawLectureShape(element, width, height, annotationArrowHead);
+export const paintLectureShape = (element, width, height) => drawLectureShape(element, width, height,
+  { arrowHead: annotationArrowHead, outlineOf: lectureShapeOutline, inkOver: lectureInkOver });
 
 /** Source of a function (element, width, height) for the presentation engine. */
-export const lectureShapeSource = () => `(element, width, height) => (${drawLectureShape})(element, width, height, ${annotationArrowHead})`;
+export const lectureShapeSource = () => `(element, width, height) => (${drawLectureShape})(element, width, height, { arrowHead: ${annotationArrowHead}, outlineOf: ${lectureShapeOutline}, inkOver: ${lectureInkOver} })`;

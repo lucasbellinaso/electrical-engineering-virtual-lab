@@ -118,7 +118,7 @@ try {
   await page.shot('estilo-painel');
 
   // A shape, the title and a cell.
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   await press('Enter');
   await type('Fonte');
   assert.equal(await pressed('.rich-bar'), 'center');
@@ -128,7 +128,7 @@ try {
   await page.sleep(50);
   await choose(SIZE, '16');
   await press('Escape');
-  assert.deepEqual([await css('[data-object="forma-1"] [data-shape]', 'fontSize'), await css('[data-object="forma-1"] .shape-label', 'textAlign')], ['16px', 'left']);
+  assert.deepEqual([await css('[data-object="forma-1"] [data-shape]', 'fontSize'), await css('[data-object="forma-1"] .shape-label > p', 'textAlign')], ['16px', 'left']);
   await ev("(() => { const x = document.querySelector('#slide-title'); x.value = 'Circuitos'; x.dispatchEvent(new Event('input')); })()");
   await click('#current-title');
   await choose('#object-properties [data-font-choice="size"]', '54');

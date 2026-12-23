@@ -57,10 +57,10 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
     ...viewItems(),
   ].filter(Boolean);
 
-  const slideItems = ({ full, single, generated }) => [
+  const slideItems = ({ full, single, generated }, at) => [
     item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
     SEPARATOR,
-    ...['text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'shape', 'arrow', 'app'].map(kind => item(kind, () => actions.insert(kind))),
+    ...['text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'table', 'shape', 'arrow', 'app'].map(kind => item(kind, () => actions.insert(kind, at))),
     SEPARATOR,
     ...newItems(),
     slideCopy(generated),
@@ -80,7 +80,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
     const state = actions.point(target, event.target.closest('[data-cell]'));
     return {
       label: label(state.object ? 'object' : 'stage'), returnFocus: state.element ?? workspace,
-      items: state.object ? objectItems(state) : slideItems(state),
+      items: state.object ? objectItems(state) : slideItems(state, event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : null),
     };
   }, {
     keyboardAt(target) {

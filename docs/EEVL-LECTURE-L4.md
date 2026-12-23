@@ -47,12 +47,18 @@ Uma equação com erro fica sublinhada no slide, com a mensagem do KaTeX no insp
 
 | Atributo | Valor | Padrão |
 | --- | --- | --- |
-| `data-shape` | `box`, `ellipse`, `arrow` ou `line` | obrigatório |
-| `data-direction` | Setas e linhas: `right`, `left`, `down`, `up` ou diagonais como `right-down` | `right` |
+| `data-shape` | `box`, `ellipse`, `diamond`, `triangle`, `right-triangle`, `block-arrow`, `double-arrow`, `quad-arrow`, `chevron`, `arrow` ou `line` | obrigatório |
+| `data-direction` | `arrow`, `line` e `block-arrow`: `right`, `left`, `down`, `up` ou diagonais como `right-down` | `right` |
+| | `chevron`: `right`, `left`, `up` ou `down` | `right` |
+| | `triangle`: para onde aponta, `up`, `right`, `down` ou `left` | `up` |
+| | `right-triangle`: canto do ângulo reto, `left-down`, `right-down`, `left-up` ou `right-up` | `left-down` |
+| | `double-arrow`: `right` (horizontal) ou `down` (vertical) | `right` |
 | `data-stroke`, `data-fill` | Cor do tema (`accent`, `text`, `surface` e outras) ou `#rrggbb`; `data-fill` aceita `none` | `accent`, `none` |
 | `data-stroke-width`, `data-stroke-style` | 1 a 32; `solid`, `dashed`, `dotted` ou `none` | `3`, `solid` |
 | `data-arrow-start`, `data-arrow-end` | `none`, `open`, `closed` ou `dot` | `none`, `open` |
 | `data-corner-radius`, `data-opacity` | 0 a 256; 0 a 1 | `8`, `1` |
+
+`arrow` é o conector, uma linha entre dois pontos. `block-arrow` é uma forma: tem preenchimento, texto, tamanho e giro. Um retângulo de cantos retos tem `data-corner-radius="0"`, e um círculo é uma `ellipse` com largura e altura iguais. O texto fica na parte larga da forma.
 
 Os nomes e padrões seguem `editor/drawing.js`, do Canvas do EEVL. A forma exige os cinco atributos de layout e não ocupa espaço no fluxo do slide. O rótulo é texto comum, com as mesmas marcas e equações. Uma seta liga cantos opostos da sua caixa; nas direções horizontais e verticais, passa pelo meio.
 

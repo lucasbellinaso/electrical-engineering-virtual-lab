@@ -13,7 +13,7 @@ import { createRichEdit } from './rich-edit.js';
  * Editing over the slide, opened by a double click or Enter. Text boxes, cells and labels are edited as they look. A title, a block of code and an equation alone use a text field. With an equation, the field stays below the
  * object, so the drawing can be followed while typing.
  */
-export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onClose, onState, onAlign, bindSymbols, references }) {
+export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onClose, onState, onTab, onAlign, bindSymbols, references }) {
   const field = document.createElement('textarea');
   field.className = 'inline-edit';
   field.hidden = true;
@@ -223,7 +223,7 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     place();
   }
 
-  function close(refocus) {
+  function close(refocus, next = null) {
     if (!target || closing) return;
     closing = true;
     const { id } = target;
@@ -235,7 +235,7 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     for (const element of sheet.querySelectorAll('[data-editing]')) element.removeAttribute('data-editing');
     field.hidden = layer.hidden = rich.bar.hidden = loneBox.hidden = true;
     endGroup();
-    onClose(id, refocus);
+    onClose(id, refocus, next);
     onState();
     closing = false;
   }
@@ -261,6 +261,13 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     const command = event.ctrlKey || event.metaKey;
     const side = target.id === null && alignOfKey(event);
     if (side) { event.preventDefault(); onAlign(side); place(); return; }
+    if (event.key === 'Tab' && target.cell && !command && !event.altKey && !rich.bar.contains(event.target)) {
+      event.preventDefault();
+      const { id, cell } = target;
+      close(false);
+      onTab(id, cell, event.shiftKey ? -1 : 1);
+      return;
+    }
     if (event.key === 'Escape' || (event.key === 'Enter' && (target.id === null || command))) { event.preventDefault(); close(true); }
     else if (command && !event.altKey && event.key.toLowerCase() === 's') {
       event.preventDefault();
@@ -271,7 +278,7 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
   const leave = event => {
     if (equation && layer.contains(event.relatedTarget)) { closeMath(true); return; }
     if (event.relatedTarget?.closest?.('[data-keeps-text]')) return;
-    if (![field, loneBox, layer, rich.bar, mathBox].some(part => part.contains(event.relatedTarget))) close(false);
+    if (![field, loneBox, layer, rich.bar, mathBox].some(part => part.contains(event.relatedTarget))) close(false, event.relatedTarget);
   };
   for (const part of [field, rich.host, rich.bar, mathBox, loneBox]) {
     if (part !== mathBox) part.addEventListener('keydown', keydown);
@@ -284,6 +291,7 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
 
   return {
     get open() { return !!target; },
+    close: () => close(false),
     /** Type of the chosen lines of the box that is open, null for a mixture, undefined without a box. */
     get listType() { return target?.rich ? rich.type : undefined; },
     list: type => rich.list(type),

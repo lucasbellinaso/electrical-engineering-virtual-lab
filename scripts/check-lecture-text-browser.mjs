@@ -282,7 +282,7 @@ try {
   await press('5', ALT | SHIFT);
   assert.match(await html('#blocks th'), /<s>/);
   await press('Escape');
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   await press('Enter');
   await type('Servidor');
   await press('a', CTRL);
