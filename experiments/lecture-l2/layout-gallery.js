@@ -1,6 +1,6 @@
 import { LECTURE_LAYOUTS } from '../../assets/js/lecture/layouts.js';
-import { placeMenu } from '../../assets/js/ui/figures/context-menu.js?v=1.1.57';
 import { makeElement } from './canvas.js';
+import { closeFloating, openFloating } from './floating.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const LINES = { title: 1, subtitle: 1, heading: 1, content: 4 };
@@ -38,69 +38,23 @@ export function layoutPreview(id) {
  * open({ anchor | x, y, title, current, returnFocus, onChoose(id) })
  */
 export function createLayoutGallery({ label }) {
-  let opened = null;
-
-  function close(refocus = true) {
-    if (!opened) return;
-    const { panel, anchor, returnFocus, stop } = opened;
-    opened = null;
-    stop();
-    panel.remove();
-    anchor?.setAttribute('aria-expanded', 'false');
-    if (refocus) returnFocus?.focus({ preventScroll: true });
-  }
-
-  function open({ anchor = null, x = 0, y = 0, title, current = null, returnFocus = anchor, onChoose }) {
-    close(false);
-    const panel = makeElement('div', 'layout-gallery');
-    panel.setAttribute('role', 'menu');
-    panel.setAttribute('aria-label', title);
-    const heading = makeElement('div', 'layout-gallery-title', title);
-    heading.setAttribute('aria-hidden', 'true');
-    const grid = makeElement('div', 'layout-grid');
-    grid.setAttribute('role', 'none');
-    const buttons = Object.keys(LECTURE_LAYOUTS).map(id => {
-      const button = makeElement('button', 'layout-choice');
-      button.type = 'button';
-      button.dataset.layout = id;
-      button.setAttribute('role', current === null ? 'menuitem' : 'menuitemradio');
-      if (current !== null) button.setAttribute('aria-checked', String(id === current));
-      button.tabIndex = -1;
-      button.append(layoutPreview(id), makeElement('span', '', label(`layout-${id}`)));
-      button.addEventListener('click', () => { close(); onChoose(id); });
-      return button;
-    });
-    grid.append(...buttons);
-    panel.append(heading, grid);
-    document.body.append(panel);
-    const { width, height } = panel.getBoundingClientRect();
-    const place = placeMenu({ x, y, w: width, h: height, vw: document.documentElement.clientWidth, vh: document.documentElement.clientHeight,
-      anchorRect: anchor?.getBoundingClientRect() ?? null });
-    panel.style.left = `${place.left}px`;
-    panel.style.top = `${place.top}px`;
-    anchor?.setAttribute('aria-expanded', 'true');
-
-    panel.addEventListener('keydown', event => {
-      event.stopPropagation();
-      if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); close(); return; }
-      const at = buttons.indexOf(document.activeElement);
-      const columns = buttons.filter(({ offsetTop }) => offsetTop === buttons[0].offsetTop).length;
-      const next = { ArrowLeft: at - 1, ArrowRight: at + 1, ArrowUp: at - columns, ArrowDown: at + columns, Home: 0, End: buttons.length - 1 }[event.key];
-      if (next === undefined) return;
-      event.preventDefault();
-      buttons[next]?.focus();
-    });
-    panel.addEventListener('contextmenu', event => event.preventDefault());
-    const outside = event => { if (!panel.contains(event.target) && !anchor?.contains(event.target)) close(false); };
-    const resize = () => close(false);
-    document.addEventListener('pointerdown', outside, true);
-    window.addEventListener('resize', resize);
-    opened = { panel, anchor, returnFocus, stop() {
-      document.removeEventListener('pointerdown', outside, true);
-      window.removeEventListener('resize', resize);
-    } };
-    (buttons.find(({ dataset }) => dataset.layout === current) ?? buttons[0]).focus({ preventScroll: true });
-  }
-
-  return { open, close, get opened() { return !!opened; } };
+  return {
+    open({ current = null, onChoose, ...place }) {
+      const grid = makeElement('div', 'layout-grid');
+      grid.setAttribute('role', 'none');
+      const buttons = Object.keys(LECTURE_LAYOUTS).map(id => {
+        const button = makeElement('button', 'layout-choice');
+        button.type = 'button';
+        button.dataset.layout = id;
+        button.setAttribute('role', current === null ? 'menuitem' : 'menuitemradio');
+        if (current !== null) button.setAttribute('aria-checked', String(id === current));
+        button.tabIndex = -1;
+        button.append(layoutPreview(id), makeElement('span', '', label(`layout-${id}`)));
+        button.addEventListener('click', () => { closeFloating(); onChoose(id); });
+        return button;
+      });
+      grid.append(...buttons);
+      openFloating({ ...place, className: 'layout-gallery', content: [grid], buttons, first: buttons.find(({ dataset }) => dataset.layout === current) });
+    },
+  };
 }

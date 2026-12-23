@@ -12,10 +12,12 @@ import {
 import { LECTURE_THEME_FIELDS } from '../assets/js/lecture/theme.js';
 
 const NAMES = Object.keys(LECTURE_LAYOUTS);
-const p = (...children) => ({ tag: 'p', attrs: {}, children });
+const block = (tag, ...children) => ({ tag: 'div', attrs: { 'data-role': 'text' }, children: [{ tag, attrs: {}, children }] });
+const p = (...children) => block('p', ...children);
+const textOf = ({ children }) => children[0]?.children?.[0] ?? '';
 const lesson = layout => { const data = newLecture('pt-BR', 'Aula'); data.slides = []; addLectureSlide(data, layout); return data; };
-const areas = slide => slide.objects.filter(({ area }) => area).map(({ area, content }) => [area, content.children[0] ?? '']);
-const texts = slide => slide.objects.flatMap(({ content }) => content.children).sort();
+const areas = slide => slide.objects.filter(({ area }) => area).map(({ area, content }) => [area, textOf(content)]);
+const texts = slide => slide.objects.map(({ content }) => textOf(content)).sort();
 const write = (slide, ...values) => slide.objects.forEach((object, index) => { if (values[index]) object.content = p(values[index]); });
 const slideBox = ({ x, y, width, height }) => ({ x: x + LECTURE_LAYOUT_ORIGIN.x, y: y + LECTURE_LAYOUT_ORIGIN.y, width, height });
 const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -54,15 +56,16 @@ test('Lecture layouts: aula nova começa pela capa e cada slide novo tem só ár
   // Every area and empty title is hidden in the file, and has no text.
   const html = serializeLecture(data);
   assert.equal(html.match(/<h2 [^>]*hidden><\/h2>|<h2 hidden><\/h2>/g).length, 7);
-  assert.equal(html.match(/data-area=/g).length, html.match(/data-area="[a-z]+"[^>]* hidden><\/(?:p|h3)>/g).length);
+  assert.equal(html.match(/data-area=/g).length, html.match(/data-area="[a-z]+"[^>]* hidden>\n      <(?:p><\/p|h3><\/h3)>/g).length);
 });
 
 test('Lecture layouts: uma área é vazia só quando não tem conteúdo nenhum', () => {
   const area = content => isLecturePlaceholder({ area: 'content', content });
   assert.equal(area(p()), true);
   assert.equal(area(p('  ')), true);
-  assert.equal(area({ tag: 'ul', attrs: {}, children: [{ tag: 'li', attrs: {}, children: [] }] }), true);
+  assert.equal(area(block('ul', { tag: 'li', attrs: {}, children: [] })), true);
   assert.equal(area(p('x')), false);
+  assert.equal(area({ ...p(), children: [...p().children, ...block('ul', { tag: 'li', attrs: {}, children: ['x'] }).children] }), false);
   assert.equal(area({ tag: 'img', attrs: { src: 'a.png', alt: '' }, children: [] }), false);
   assert.equal(area({ tag: 'table', attrs: {}, children: [{ tag: 'tbody', attrs: {}, children: [] }] }), false);
   assert.equal(isLecturePlaceholder({ content: p() }), false, 'Sem função de área, o parágrafo é do autor');
@@ -75,7 +78,7 @@ test('Lecture layouts: nenhuma troca perde conteúdo, e a ida e volta devolve as
     setLectureTitle(slide, 'Título');
     write(slide, 'A', 'B', 'C', 'D');
     slide.objects.push({ id: 'livre', content: p('Livre'), layout: { x: 5, y: 7, width: 90, height: 40, layer: 3, rotation: 15 } },
-      { id: 'nota', content: { tag: 'aside', attrs: { 'data-role': 'speaker-note' }, children: [p('N')] } });
+      { id: 'nota', content: { tag: 'aside', attrs: { 'data-role': 'speaker-note' }, children: p('N').children } });
     const before = structuredClone(slide);
     applyLectureLayout(data, slide.id, to);
     validateLecture(data);
@@ -123,7 +126,7 @@ test('Lecture layouts: subtítulo e parágrafo trocam de função, e outros cont
   assert.deepEqual(areas(slide), [['subtitle', 'Sub']]);
   slide.objects[0] = { ...slide.objects[0], area: 'content', content: { tag: 'img', attrs: { src: 'a.png', alt: '' }, children: [] } };
   applyLectureLayout(data, slide.id, 'cover');
-  assert.deepEqual(slide.objects.map(({ area, content }) => `${area} ${content.tag}`), ['subtitle p', 'content img']);
+  assert.deepEqual(slide.objects.map(({ area, content }) => `${area} ${content.tag}`), ['subtitle div', 'content img']);
   assert.deepEqual(slideBox(slide.objects[1].layout), { ...LECTURE_LAYOUTS.cover.rest });
 });
 
@@ -206,7 +209,7 @@ test('Lecture layouts: recusa layout, função e posição fora do formato', () 
   assert.throws(invalid(slide => { slide.titleLayout.width = 0; }), { code: 'invalid-layout' });
   assert.throws(invalid(slide => { slide.title = 'x'; delete slide.titleLayout; }), { code: 'invalid-layout' });
   assert.throws(invalid(slide => { delete slide.layout; }), { code: 'invalid-text' });
-  assert.throws(invalid(slide => { slide.objects[0].content = { tag: 'aside', attrs: { 'data-role': 'speaker-note' }, children: [p('n')] }; }), { code: 'invalid-area' });
+  assert.throws(invalid(slide => { slide.objects[0].content = { tag: 'aside', attrs: { 'data-role': 'speaker-note' }, children: p('n').children }; }), { code: 'invalid-area' });
 });
 
 test('Lecture layouts: qualquer tema funciona com qualquer layout, sem mudar posições', () => {
@@ -221,7 +224,7 @@ test('Lecture layouts: qualquer tema funciona com qualquer layout, sem mudar pos
 
 /** Heading of each content, by the side of the slide: 'left' or 'right'. */
 const sides = slide => Object.fromEntries(slide.objects.filter(object => !isLecturePlaceholder(object))
-  .map(({ content, layout }) => [content.children[0], layout.x + LECTURE_LAYOUT_ORIGIN.x < 480 ? 'left' : 'right']));
+  .map(({ content, layout }) => [textOf(content), layout.x + LECTURE_LAYOUT_ORIGIN.x < 480 ? 'left' : 'right']));
 
 test('Lecture layouts: com áreas vazias, cada conteúdo fica na sua coluna e com o seu cabeçalho', () => {
   const filled = [['USA', null, 'Brasil', 'Brasília'], ['USA', 'Washington', 'Brasil', null], [null, 'Washington', 'Brasil', 'Brasília'],
@@ -233,7 +236,7 @@ test('Lecture layouts: com áreas vazias, cada conteúdo fica na sua coluna e co
       const [slide] = data.slides;
       write(slide, ...values);
       const before = sides(slide);
-      const ids = Object.fromEntries(slide.objects.filter(object => !isLecturePlaceholder(object)).map(o => [o.content.children[0], o.id]));
+      const ids = Object.fromEntries(slide.objects.filter(object => !isLecturePlaceholder(object)).map(o => [textOf(o.content), o.id]));
       for (const layout of path) {
         applyLectureLayout(data, slide.id, layout);
         validateLecture(data);
@@ -242,7 +245,7 @@ test('Lecture layouts: com áreas vazias, cada conteúdo fica na sua coluna e co
         assert.equal(written, !paired, `${values} ${path} ${layout}`);
         if (paired) assert.deepEqual(sides(slide), before, `${values} ${path}`);
       }
-      for (const [text, id] of Object.entries(ids)) assert.equal(slide.objects.find(o => o.id === id).content.children[0], text);
+      for (const [text, id] of Object.entries(ids)) assert.equal(textOf(slide.objects.find(o => o.id === id).content), text);
     }
   }
   // A lesson that never had columns: a content stays with the heading that it follows.
@@ -277,7 +280,7 @@ test('Lecture layouts: aula antiga com mais subtítulos que colunas troca de lay
   for (const [pairs, layout] of [3, 4].flatMap(pairs => ['cover', 'title-content', 'title-only', 'blank', 'comparison'].map(layout => [pairs, layout]))) {
     const data = newLecture('pt-BR', 'Aula');
     data.slides = [{ id: 'slide-1', title: 'Teste', objects: Array.from({ length: pairs * 2 }, (_, index) => ({
-      id: `bloco-${index + 1}`, content: { tag: index % 2 ? 'p' : 'h3', attrs: {}, children: [`t${index}`] },
+      id: `bloco-${index + 1}`, content: block(index % 2 ? 'p' : 'h3', `t${index}`),
     })) }];
     const editor = createLectureEditor(data);
     editor.change(draft => applyLectureLayout(draft, 'slide-1', layout));

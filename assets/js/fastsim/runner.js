@@ -3,6 +3,7 @@
  * funções dos blocos de script -> compilação -> simulação -> post. Ver docs/FAST-SIM.md seções 3 a 6.
  * @module fastsim/runner
  */
+import { withFiles } from './signal-file.js?v=1.1.183';
 import { compileScript, loadModule, createScriptContext, runMain, bindFunction } from '../script/exec/function-module.js';
 import { lowerEquations } from './equation.js';
 import { makeMatrix } from '../script/runtime/value.js';
@@ -199,14 +200,23 @@ async function initStage(flat, params, { loader, log }) {
 }
 
 /** Stage 4 of a run: post of the root and of the submodel instances over the simulated signals `sim` ({t, signals, times}). Adds what post defined to `init.vars`. */
-async function postStage(flat, init, sim, { loader, log, continuous = false }) {
+async function postStage(flat, init, sim, { loader, log, continuous = false, scenario = '' }) {
   const { vars, scopes, scopeVars } = init;
   let output = [], figureOps = [], figures = [];
+  const files = {};      // what the scripts wrote (writematrix, writetable, csvwrite, dlmwrite), for the page to hand to the person
+  /** Runs one post script and keeps the files it wrote: the parts already sent and what is left at the end. */
+  const runScript = async (code, inputs) => {
+    const ctx = createScriptContext(), r = await runMain(await loadModule(code, { loader }), ctx, { inputs });
+    for (const m of ctx.messages) if (m.type === 'files-out') Object.assign(files, m.files);
+    Object.assign(files, ctx.conductor.fileSess?.take() ?? {});
+    return r;
+  };
   const postVars = {};   // what post defined (not the variables and signals it received)
   if (!continuous && flat.scripts.post && flat.scripts.post.trim()) {
     const pin = {};
     for (const [k, v] of Object.entries(vars)) if (typeof v === 'number' || Array.isArray(v)) pin[k] = v;
     pin.t = sim.t;
+    if (!('scenario' in vars)) pin.scenario = String(scenario);   // the name of the scenario that ran ('' = none), to name a file or a title
     for (const [name, val] of Object.entries(sim.signals)) {
       const id = name.replace(/[^A-Za-z0-9_]/g, '_');
       if (!IDENT.test(id)) continue;
@@ -214,7 +224,7 @@ async function postStage(flat, init, sim, { loader, log, continuous = false }) {
     }
     const cp = compileScript(flat.scripts.post, { knownVariables: Object.keys(pin), name: 'post' });
     if (!cp.ok) throw new Error(fmtErrors('post', cp.errors));
-    const rp = await runMain(await loadModule(cp.code, { loader }), createScriptContext(), { inputs: pin });
+    const rp = await runScript(cp.code, pin);
     if (!rp.ok) throw new Error(fmtErrors('post', [rp.error]));
     output = rp.output.map((l) => (typeof l === 'string' ? l : l.warning ?? ''));
     for (const l of output) log(l);
@@ -238,14 +248,14 @@ async function postStage(flat, init, sim, { loader, log, continuous = false }) {
     const label = `post (${sc.tag.replace(/\/$/, '')})`;
     const cp = compileScript(sc.post, { knownVariables: Object.keys(pin), name: label });
     if (!cp.ok) throw new Error(fmtErrors(label, cp.errors));
-    const rp = await runMain(await loadModule(cp.code, { loader }), createScriptContext(), { inputs: pin });
+    const rp = await runScript(cp.code, pin);
     if (!rp.ok) throw new Error(fmtErrors(label, [rp.error]));
     for (const l of rp.output) { const t = typeof l === 'string' ? l : l.warning ?? ''; output.push(t); log(t); }
     if (rp.figureOps.length) { figureOps = [...figureOps, ...rp.figureOps]; figures = [{ type: 'fig', ops: figureOps, current: figureOps.findLast((o) => o.op === 'set')?.id ?? 0 }]; }
   }
   for (const k of Object.keys(sim.signals)) if (k.startsWith('__m')) delete sim.signals[k];   // internal meters of the `measure` option: only V_<id>, I_<id>, W_<id>, T_<id> are shown
   for (const k of Object.keys(sim.times ?? {})) if (!(k in sim.signals)) { delete sim.times[k]; delete sim.rates[k]; }
-  return { output, figureOps, figures, postVars };
+  return { output, figureOps, figures, postVars, ...(Object.keys(files).length ? { files } : {}) };
 }
 
 /**
@@ -375,9 +385,9 @@ async function runChecks(flat, init, sim, extra, { loader }) {
  * @param {{loader?:Function, onProgress?:(f:number)=>void, onLog?:(s:string)=>void, signal?:{aborted:boolean}, onChunk?:Function, chunkSignals?:string[]|((recorded:string[])=>string[]), chunkMs?:number}} [opts]
  *   `chunkSignals` pode ser função dos nomes gravados (modo ao vivo)
  */
-export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
+export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null, scenario = '' } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
   const log = (s) => { if (onLog) onLog(String(s)); };
-  const chk = validateModel(model);
+  const chk = validateModel(withFiles(model, params));
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
   const flat = lowerEquations(inject ? injectSine(chk.flat, inject) : chk.flat);   // `inject`: AC sweep input (see analysis.js)
 
@@ -413,9 +423,9 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   /* 4) post, then the checks */
   const { vars } = init;
   const checkSignals = takeCheckSignals(sim, hidden);
-  const { output, figureOps, figures, postVars } = await postStage(flat, init, sim, { loader, log, continuous });
+  const { output, figureOps, figures, postVars, files } = await postStage(flat, init, sim, { loader, log, continuous, scenario });
   const checks = checksOn ? await runChecks(flat, init, sim, checkSignals, { loader }) : [];
-  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo, checks };
+  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo, checks, ...(files ? { files } : {}) };
 }
 export { flattenModel };
 
@@ -425,7 +435,7 @@ export { flattenModel };
  * simulated. Used by the algebraic analyses (power flow of a drawn SEP region, sep-flow.js).
  */
 export async function resolveComponents(model, params = {}, { loader, onLog } = {}) {
-  const chk = validateModel(model, undefined, { flow: true });
+  const chk = validateModel(withFiles(model, params), undefined, { flow: true });
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
   const flat = lowerEquations(chk.flat);
   const { resolved } = await initStage(flat, params, { loader, log: (s) => { if (onLog) onLog(String(s)); } });
@@ -436,15 +446,15 @@ export async function resolveComponents(model, params = {}, { loader, onLog } = 
  * Runs only the init (role `init`) or only the post (role `post`, over the signals of an earlier run: `result` = {t, signals, times}) of a model,
  * for the ▶ of the script tabs. Answers what a normal run would show for that script: {output, vars, initVars, postVars, instances, figures, figureOps}.
  */
-export async function runScriptRole(model, role, params = {}, { loader, onLog, result = null } = {}) {
+export async function runScriptRole(model, role, params = {}, { loader, onLog, result = null, scenario = '' } = {}) {
   const log = (s) => { if (onLog) onLog(String(s)); };
-  const chk = validateModel(model);
+  const chk = validateModel(withFiles(model, params));
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
   const flat = lowerEquations(chk.flat);
   const init = await initStage(flat, params, { loader, log });
   const base = { initVars: { ...init.vars }, instances: init.instances, output: [], figures: [], figureOps: [], postVars: {} };
   if (role !== 'post') return { ...base, vars: init.vars };
   if (!result?.t) throw new Error('post: no simulation result');
-  const post = await postStage(flat, init, { t: result.t, signals: result.signals ?? {}, times: result.times ?? {} }, { loader, log });
+  const post = await postStage(flat, init, { t: result.t, signals: result.signals ?? {}, times: result.times ?? {} }, { loader, log, scenario });
   return { ...base, ...post, vars: init.vars };
 }

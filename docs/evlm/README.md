@@ -75,6 +75,7 @@ model nome                                    ← o modelo principal; as portas 
   constants ... end                           ← valores fixos, fora da janela do bloco
   parameters ... end                          ← valores e campos da janela do bloco
   states ... end                              ← estados iniciais dos blocos script
+  scenarios ... end                           ← conjuntos de valores dos parâmetros, só no modelo principal
   probes ... end                              ← pontas de prova
   ```evls init ... ```                        ← script de inicialização
   ```evls functions ... ```                   ← funções usadas pelos blocos script/nlss
@@ -160,6 +161,22 @@ Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group
 
 **Parâmetro liberado** (`open=true`): num modelo aberto protegido no FastSim, o leitor pode mudar o valor. Não muda a simulação. `simulation = transient(..., open=true)`
 libera do mesmo modo o tempo, o passo e o método. Vale só no modelo principal ([Modo protegido](../FAST-SIM.md#modo-protegido)). Um EEVL anterior a esta versão recusa o argumento.
+
+**Cenários** (`scenarios`, só no modelo principal): conjuntos de valores dos parâmetros para o mesmo circuito. O modelo simula com os valores de `parameters`; abrir um cenário no
+FastSim troca esses valores ([FAST-SIM.md](../FAST-SIM.md#cenários)). Não muda o circuito nem a simulação de quem lê o arquivo sem abrir um cenário.
+
+```
+  scenarios
+    sol    = scenario(label='Sol pleno', values={G: 1000, controle: 'pi'})
+    sombra = scenario(label='Sombra', values={G: 50, controle: 'mrac'}, tStop=0.2, save=true)
+    semR3  = scenario(label='Sem R3', values={G: 1000, controle: 'pi'}, disabled=['R3', 'Filtro'])   % componentes e grupos fora da simulação
+  end
+```
+
+- `values`: número, texto, `true`, `false` ou matriz, sem depender de outros parâmetros (**E123**). Um nome que não é parâmetro é ignorado, com aviso (**W212**).
+- `disabled`: componentes e grupos de componentes fora da simulação nesse cenário; nos que não os citam, estão na simulação. Um nome que não existe é ignorado, com aviso (**W212**).
+- Um valor que um cenário não diz e outro diz é o que está em `parameters` (ou em `simulation`, para `tStop`). O FastSim completa os cenários com esses valores ao abrir o arquivo.
+- `tStop`: o tempo total desse cenário. `save=true`: grava os resultados num CSV ao simular. `label`: o nome mostrado.
 
 **Parâmetro estrutural** (`structural=true`): muda a topologia, como o número de fases `N` de um `for`. Mudar o valor monta a
 netlist de novo; os outros parâmetros só mudam valores e não reconstroem o modelo. Um `for` só pode usar parâmetros estruturais.
@@ -281,6 +298,7 @@ end
 - **Escopo dos submodelos:** um `model` vale no modelo que o contém e nos que estão dentro dele; o mais interno ganha. Dois modelos podem ter,
   cada um, uma peça `celula` diferente. No FastSim, que tem uma lista só, a que se repete aparece com o nome do modelo que a contém
   (`boost_celula`); o texto não muda. Dois submodelos de mesmo nome no mesmo modelo são erro.
+- **group='MRAC'**: grupo de componentes, que se habilitam e desabilitam juntos na tela e nos cenários; não muda a simulação. Se um submodelo tem um parâmetro `group`, vale o parâmetro.
 - **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: só blocos de sinal com uma entrada
   e uma saída. Os dois nomes são reservados em todos os componentes.
 
@@ -382,6 +400,9 @@ end
 - Instâncias `conv.<modelo>` usam o modelo do outro arquivo; mudanças lá valem para todas.
 - `files` traz `.h`, `.c` e `.wasm` de fora; `#include "limit.h"` e `blackbox(file='observer.wasm')` os acham pelo `name=`. Um nome
   se resolve primeiro numa cerca do próprio modelo, depois em `files`.
+- **Tabela no próprio modelo:** uma cerca ` ```csv file=sol.csv ` do modelo principal guarda um arquivo de sinais. `from_file(y=u, file='sol.csv')` lê esse arquivo; com
+  `file=entrada`, lê o que o parâmetro de texto `entrada` diz (`entrada = param('sol.csv', choices=['sol.csv', 'sombra.csv'])`), que um cenário pode trocar. Arquivo que
+  não existe é **E106**; tabela que não é numérica, **E123**.
 - Links: `https://...`, `github:dono/repo@versão/caminho` (público, ou privado com `auth='github'`) e link público do Google Drive.
   `raw.githubusercontent.com` funciona direto no navegador, sem GitHub Pages.
 - `@main` acompanha a última versão; `@v1.2` ou um commit congela, e aí `sha256=` trava o arquivo testado. A página escreve

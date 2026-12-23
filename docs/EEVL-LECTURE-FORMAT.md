@@ -17,11 +17,20 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
   <h1>Resposta de um circuito RC</h1>
   <section id="degrau">
     <h2>Entrada em degrau</h2>
-    <p id="objetivo">Compare a forma da curva em <a href="#medicao">medição</a>.</p>
+    <div data-role="text" id="objetivo">
+      <p>Compare a forma da curva em <a href="#medicao">medição</a>:</p>
+      <ul>
+        <li>o valor inicial</li>
+        <li>o tempo de subida</li>
+      </ul>
+      <p>Anote os dois valores.</p>
+    </div>
   </section>
   <section id="medicao">
     <h2>Medição da tensão</h2>
-    <p id="equacao">A constante de tempo é <code data-math="inline">\tau = RC</code>.</p>
+    <div data-role="text" id="equacao">
+      <p>A constante de tempo é <code data-math="inline">\tau = RC</code>.</p>
+    </div>
   </section>
 </main>
 </body>
@@ -38,18 +47,34 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 | Rotação opcional | `data-layout-rotation`, junto dos cinco atributos de layout: graus no sentido horário, em torno do centro da caixa. `x`, `y`, largura e altura descrevem a caixa antes do giro. Sem o atributo, a rotação é zero. Linhas e setas não aceitam rotação: elas são definidas pelas duas pontas. |
 | Layout de slide opcional | `data-layout` no `section`, posição no `h2` e `data-area` nos objetos. Só nesse caso o título pode ficar vazio, e as coordenadas partem de um ponto fixo. Veja [Layouts](EEVL-LECTURE-LAYOUTS.md#formato). |
 | Tema opcional | Atributos `data-theme-*` no `main` ou no `section`. Os campos e valores estão em [Temas](EEVL-LECTURE-L2B.md). |
+| Numeração opcional | `data-number-*` no `main`, `data-section` no `section`, `id` e `data-number` nas equações, `a[data-ref]` e fontes bibliográficas. Veja [Numeração e referências](EEVL-LECTURE-NUMBERING.md#formato). |
+| Guias opcionais | `data-guides-x` (verticais, de 0 a 960) e `data-guides-y` (horizontais, de 0 a 540) no `main`: posições decimais separadas por espaço, a partir do canto superior esquerdo do slide, como em `data-guides-x="120 480"`. Servem só a quem edita e valem para todos os slides. |
 | Imagem de fundo opcional | `img` com `data-role="background"`, `alt=""`, `hidden`, `id` e `src`, dentro do `main` e depois dos slides. O tema a cita em `data-theme-image`. Veja [Temas](EEVL-LECTURE-L2B.md#imagem-de-fundo). |
 
 ## Objetos e marcação
 
-- **Texto e listas.** `p`, `h3`, `blockquote`, `ul` e `ol`. Use `strong`, `em`, `u` (sublinhado), `s` (tachado), `sub`, `sup`, `br`, `code` e `a` dentro de trechos de texto. O link aceita HTTP, HTTPS ou `#id` local.
-- **Níveis de lista.** A sublista fica dentro do `li` do item que a abre: `<li>Item<ul><li>Subitem</li></ul></li>`. Marcadores (`ul`) e números (`ol`) podem ser combinados. Os três primeiros níveis têm marcas próprias (•, ◦, ▪ e 1, a, i). No editor, cada linha é um item: `- ` é marcador, `1. ` é número, o recuo define o nível, Tab e Shift+Tab o alteram e Enter cria o próximo item (até 9 níveis).
+- **Caixa de texto.** Todo texto comum fica em `<div data-role="text" id="…">`, com ao menos um bloco: `p`, `h3` (subtítulo), `ul` ou `ol`, em qualquer ordem e quantidade. Uma lista não é um objeto: ela fica dentro da caixa, junto dos parágrafos. `blockquote` (citação) e a nota do professor têm os mesmos blocos.
+- **Marcas no texto.** Use `strong`, `em`, `u` (sublinhado), `s` (tachado), `sub`, `sup`, `br`, `code` e `a` dentro dos blocos. O link aceita HTTP, HTTPS ou `#id` local. Uma [referência numerada](EEVL-LECTURE-NUMBERING.md) usa `data-ref`.
+- **Fonte, tamanho e alinhamento.** Só valores das listas do [módulo de fonte](../assets/js/lecture/font.js), sem CSS no arquivo. Sem o atributo, o texto segue o tema.
+  - `data-font`: `sans`, `serif`, `mono`, `arial`, `calibri`, `verdana`, `trebuchet-ms`, `times-new-roman`, `georgia`, `cambria` ou `courier-new`. São fontes do computador, cada uma com alternativas livres de medidas próximas.
+  - `data-size`: 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88 ou 96, na unidade do slide de 960 × 540, igual ao ponto de um slide largo do PowerPoint.
+  - Os dois valem no objeto inteiro (caixa, citação, nota, forma, tabela, figura), em `td`, `th`, `caption`, `figcaption` e no `h2` do slide, ou em parte do texto, com `<span data-font="georgia" data-size="40">`.
+  - `data-align`: `left`, `center`, `right` ou `justify`, em `p`, `h3`, `li`, células, legendas, formas e no `h2`. Um subitem sem o atributo segue o item que o contém.
+- **Níveis de lista.** A sublista fica dentro do `li` do item que a abre: `<li>Item<ul><li>Subitem</li></ul></li>`. Marcadores (`ul`) e números (`ol`) podem ser combinados, até 9 níveis. Os três primeiros níveis têm marcas próprias (•, ◦, ▪ e 1, a, i). Depois de um parágrafo, a numeração recomeça em 1.
 - **Código e equações.** Use `pre > code` para um bloco com quebras e recuos literais. `code[data-math="inline"]` ou `code[data-math="display"]` guarda LaTeX como texto. O editor desenha as equações ao salvar, conforme o [L4](EEVL-LECTURE-L4.md).
-- **Tabela.** Use `table`, `caption` opcional, `thead` opcional e `tbody`, com `tr`, `th` e `td`. `th` aceita `scope="row"` ou `scope="col"`.
+- **Tabela.** Use `table`, `caption` opcional, `thead` opcional e `tbody`, com `tr`, `th` e `td`. `th` aceita `scope="row"` ou `scope="col"`. A aparência usa só listas fechadas, sem CSS no arquivo:
+  - `data-borders`, na `table`: `all` (padrão), `outer`, `inner`, `horizontal`, `rules` (três linhas: topo, abaixo do cabeçalho e fim) ou `none`.
+  - `data-stroke`, na `table`: cor das bordas, uma cor do tema ou `#rrggbb` (padrão `line`). `data-stroke-width`: `1` (padrão), `2`, `3`, `4` ou `6`.
+  - `data-columns`, na `table`: larguras relativas positivas, uma por coluna, separadas por espaço, como em `data-columns="2 1 1"`. Sem o atributo, o conteúdo define as larguras.
+  - `data-fill`, em `td` e `th`: cor de fundo, uma cor do tema, `#rrggbb` ou `none`. A cor do texto acompanha o fundo.
+  - `data-valign`, em `td` e `th`: `top`, `middle` (padrão) ou `bottom`.
+  - `data-height`, em `tr`: altura da linha, de 1 a 2000 na unidade do slide. A linha nunca fica menor que o texto.
+  - `colspan` e `rowspan`, em `td` e `th`: células mescladas, de 1 a 100. Uma célula mesclada não se sobrepõe a outra e não passa do `thead` para o `tbody` nem do fim da tabela. Uma linha toda coberta por mesclagens é um `tr` vazio. `data-columns` conta as colunas da grade.
+  - A altura de uma tabela posicionada é a soma das suas linhas, e não a de `data-layout-height`.
 - **Imagem.** Use `img` ou `figure` com `img` e `figcaption`. Forneça `alt`, inclusive `alt=""` para imagem decorativa. `src` aceita caminho relativo dentro do projeto para PNG, APNG, JPEG, GIF, WebP ou SVG. PNG, JPEG, GIF, WebP e SVG também podem ser incorporados como dados Base64. Caminhos relativos usam barras `/`, sem parâmetros, fragmentos ou escapes percentuais. O recorte opcional usa os atributos `data-crop*` do [L4c](EEVL-LECTURE-L4C.md).
 - **Formas e setas.** `div` com `data-shape`, rótulo opcional e layout obrigatório. Os atributos estão no [L4](EEVL-LECTURE-L4.md#formas-e-setas).
 - **Aplicativo do EEVL.** `div` com `data-app` e um único link para o aplicativo no site. As regras estão no [L5](EEVL-LECTURE-L5.md).
-- **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden>…</aside>`. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
+- **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden><p>…</p></aside>`. São as [anotações do apresentador](EEVL-LECTURE-UI.md#anotações-do-apresentador) do slide. Ao abrir, o editor junta várias notas de um slide em uma, na ordem de leitura, e retira a posição delas. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
 
 ## Leitura, validação e salvamento
 

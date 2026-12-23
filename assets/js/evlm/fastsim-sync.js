@@ -15,6 +15,7 @@
  * a port's, a probe's) joined, and the position of a symbol the automatic layout draws. The text is never rebuilt from the model.
  * @module evlm/fastsim-sync
  */
+import { tableText } from '../fastsim/signal-file.js?v=1.1.183';
 import { EvlmEditError } from './edit.js';
 import { toNetlist, portSpecs } from '../fastsim/model.js';
 import { STRING_PARAMS, createFastSimRegistry, subKeyOf, subTypeName, renameSubmodel } from '../fastsim/submodel.js';
@@ -23,7 +24,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { isVisualBlock, groupNetsOf } from '../fastsim/visual-blocks.js?v=1.1.183';
 import { groupsOf, hiddenPhysicalPins } from '../editor/port-profile.js?v=1.1.183';
-import { instanceLine, drawingLine, junctionValue, labelValue, blockValue, literalText, quote, textMap, exprText, modelLines, SIDE_WORD, testedCall } from './fastsim-print.js';
+import { instanceLine, drawingLine, junctionValue, labelValue, blockValue, fileText, literalText, quote, textMap, exprText, modelLines, SIDE_WORD, testedCall, scenarioCall } from './fastsim-print.js';
 
 /** Parameters the view derives from the text (pin lists, code, function name): changed only in the text. */
 const DERIVED = new Set(['nin', 'nout', 'inNames', 'outNames', 'parNames', 'fn', 'cSource', 'cWasm', 'cStamp']);
@@ -39,6 +40,7 @@ const MESSAGES = {
     merge: 'A ligação em {what} junta {a} e {b}, redes que o texto usa pelo nome (terra, porta ou ponta de prova); para juntá-las, edite o texto (aba Texto).',
     buses: 'Dois barramentos do diagrama dividem um condutor (Separar ligado a Separar), e o texto não tem nome para essa rede; ligue os barramentos por um feixe ou use os pinos convencionais.',
     arrayWire: '{id}: as ligações de uma instância de array vêm da linha do for; edite-as no texto.',
+    arrayGroup: '{id}: uma instância de array não muda de grupo sozinha; use group=... na linha do for, no texto.',
     arrayFlag: '{id}: uma instância de array não é desabilitada sozinha; use disabled=true na linha do for, no texto.',
     name: '{id}: o nome de um componente novo tem de ser um nome livre do .evlm (letras, números e _).',
     level: 'O submodelo {key} não está no texto: as mudanças dentro dele não podem ser escritas.',
@@ -56,6 +58,7 @@ const MESSAGES = {
     merge: 'The connection at {what} joins {a} and {b}, nets the text uses by name (ground, port or probe); to join them, edit the text (Text tab).',
     buses: 'Two buses of the diagram share one conductor (Split wired to Split), and the text has no name for that net; join the buses with a bundle or use the conventional pins.',
     arrayWire: '{id}: the connections of an array instance come from the line of the for; edit them in the text.',
+    arrayGroup: '{id}: an array instance does not change its group on its own; write group=... in the line of the for, in the text.',
     arrayFlag: '{id}: an array instance is not disabled on its own; write disabled=true in the line of the for, in the text.',
     name: '{id}: the name of a new component must be a free .evlm name (letters, digits and _).',
     level: 'Submodel {key} is not in the text: changes inside it cannot be written.',
@@ -73,6 +76,7 @@ const MESSAGES = {
     merge: 'La conexión en {what} une {a} y {b}, redes que el texto usa por nombre (tierra, puerto o sonda); para unirlas, edite el texto (pestaña Texto).',
     buses: 'Dos barras del diagrama comparten un conductor (Separar conectado a Separar), y el texto no tiene nombre para esa red; una las barras con un haz o use los pines convencionales.',
     arrayWire: '{id}: las conexiones de una instancia de array vienen de la línea del for; edítelas en el texto.',
+    arrayGroup: '{id}: una instancia de array no cambia de grupo sola; escriba group=... en la línea del for, en el texto.',
     arrayFlag: '{id}: una instancia de array no se deshabilita sola; escriba disabled=true en la línea del for, en el texto.',
     name: '{id}: el nombre de un componente nuevo debe ser un nombre libre del .evlm (letras, números y _).',
     level: 'El submodelo {key} no está en el texto: los cambios dentro de él no se pueden escribir.',
@@ -142,6 +146,8 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     else steps.push(['addLine', { model: key, section: 'drawings', line }]);
   }
   for (const [id, c] of bc) if (isDrawingType(c.type) && !ec.has(id) && sources[`drawing:${id}`]) steps.push(['removeLine', { model: key, key: `drawing:${id}` }]);
+  // a mark of the instances of an array is in the line of the for: it can be written when all of them have it alike
+  const marks = new Map(), mark = (id, name, value) => marks.set(`${name} ${sources[id].span[0]}`, { id, name, value });
   for (const [id, c] of ec) {
     if (isDrawingType(c.type) || (stored && isLabel(c))) continue;   // a net label of a stored drawing is a line of its wires (below)
     const b = bc.get(id);
@@ -149,15 +155,22 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     if (isAuto(b)) { if (!same(pos(b), pos(c))) notes.push(say(lang, 'auto', { id })); continue; }
     const moved = !same(pos(b), pos(c));
     if (moved) steps.push(['move', { id, model: key, ...pos(c) }]);
-    if ((b.disabled === true) !== (c.disabled === true)) { if (sources[id]?.index) refused.push(say(lang, 'arrayFlag', { id })); else steps.push(['setFlag', { id, model: key, name: 'disabled', on: c.disabled === true }]); }
+    if ((b.disabled === true) !== (c.disabled === true)) { if (sources[id]?.index) mark(id, 'disabled', c.disabled === true); else steps.push(['setFlag', { id, model: key, name: 'disabled', on: c.disabled === true }]); }
+    if ((b.group ?? '') !== (c.group ?? '')) { if (sources[id]?.index) mark(id, 'group', c.group ?? ''); else steps.push(['setFlag', { id, model: key, name: 'group', on: !!c.group, value: quote(c.group ?? '') }]); }
     // another type (the editor keeps the parameters both types have and maps the pins): the line is written again, with its nets
     if (b.type !== c.type || profilePins(b) !== profilePins(c)) { if (sources[id]?.index) refused.push(say(lang, 'type', { id })); else retyped.push(c); continue; }
     const changed = Object.keys({ ...b.params, ...c.params }).filter((k) => !same(b.params?.[k], c.params?.[k]));
     const desc = FASTSIM_MODEL_TYPES[c.type] ?? null, irc = irModel?.components.find((x) => x.name === textName(id));
     for (const k of changed) {
       if (id.startsWith('PORT_') || DERIVED.has(k) || (k === 'args' && c.type === 'simple_c') || (desc && !desc.params?.[k] && subKeyOf(c.type) === null)) { refused.push(say(lang, 'derived', { id, name: k })); continue; }
-      steps.push(['setParam', { id, model: key, name: k, value: valueText(desc?.params?.[k], k, c.params[k], irc?.params?.[k]?.expr) }]);
+      if (c.type === 'from_file' && k === 'fileData' && !c.params[k] && !sources[id]?.index) { steps.push(['setFlag', { id, model: key, name: k, on: false }]); continue; }   // its table went to the files of the model
+      steps.push(['setParam', { id, model: key, name: k, value: c.type === 'from_file' && k === 'file' ? fileText(c.params[k]) : valueText(desc?.params?.[k], k, c.params[k], irc?.params?.[k]?.expr) }]);
     }
+  }
+  for (const { id, name, value } of marks.values()) {
+    const all = [...ec.values()].filter((c) => sources[c.id]?.index && sources[c.id].span[0] === sources[id].span[0]);
+    if (all.some((c) => (name === 'group' ? c.group ?? '' : c.disabled === true) !== value)) refused.push(say(lang, name === 'group' ? 'arrayGroup' : 'arrayFlag', { id }));
+    else steps.push(['setFlag', { id, model: key, name, on: !!value, all: true, ...(name === 'group' ? { value: quote(value) } : {}) }]);
   }
   for (const [id, b] of bc) if (!ec.has(id) && !isDrawingType(b.type) && named(id)) removed.push(id);
   // a component that left with one name and came back with another, the same type, place and parameters: the editor renamed it
@@ -350,6 +363,8 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const valueOf = (p) => (isObj(p) && 'value' in p ? p.value : p);
 const oneLine = (t) => String(t).replace(/\s*\n\s*/g, ' ');
 const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** The choices of a parameter: texts in quotes, the ones of a number as they are. */
+const choicesText = (p) => `[${p.choices.map((c) => (typeof valueOf(p) === 'string' && /^'/.test(valueOf(p)) ? quote(c) : c)).join(', ')}]`;
 /** A run setting as the text writes it (the printer's form). */
 const simValue = (v) => (typeof v === 'string' ? (IDENT_RE.test(v) ? v : quote(v)) : literalText(v));
 
@@ -368,7 +383,7 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
     for (const k of Object.keys(bmap ?? {})) if (!(k in (emap ?? {}))) steps.push(['removeStatement', { model: key, section, name: k }]);
   };
   named('parameters', base.parameters, ed.parameters,
-    (k, p) => `${k} = param(${[literalText(valueOf(p)), ...(p?.unit ? [`unit=${quote(p.unit)}`] : []), ...(p?.description ? [`label=${quote(oneLine(p.description))}`] : []), ...(p?.open === true ? ['open=true'] : [])].join(', ')})`,
+    (k, p) => `${k} = param(${[literalText(valueOf(p)), ...(p?.unit ? [`unit=${quote(p.unit)}`] : []), ...(p?.description ? [`label=${quote(oneLine(p.description))}`] : []), ...(p?.choices?.length ? [`choices=${choicesText(p)}`] : []), ...(p?.open === true ? ['open=true'] : [])].join(', ')})`,
     (b, p, k) => {
       const args = {}, drop = [];
       if (JSON.stringify(valueOf(b)) !== JSON.stringify(valueOf(p))) {
@@ -379,6 +394,7 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
       }
       if ((b?.unit ?? '') !== (p?.unit ?? '')) { if (p?.unit) args.unit = quote(p.unit); else drop.push('unit'); }
       if ((b?.description ?? '') !== (p?.description ?? '')) { if (p?.description) args.label = quote(oneLine(p.description)); else drop.push('label'); }
+      if (JSON.stringify(b?.choices ?? []) !== JSON.stringify(p?.choices ?? [])) { if (p?.choices?.length) args.choices = choicesText(p); else drop.push('choices'); }
       if ((b?.open === true) !== (p?.open === true)) { if (p.open) args.open = 'true'; else drop.push('open'); }   // released to the reader of a protected model
       return Object.keys(args).length || drop.length ? { args, drop } : null;
     });
@@ -399,6 +415,9 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
     const b = String(base.scripts?.[w] ?? '').replace(/\s+$/, ''), e = String(ed.scripts?.[w] ?? '').replace(/\s+$/, '');
     if (b !== e) steps.push(['setFence', { model: key, lang: 'evls', target: w, code: e }]);
   }
+  if (key === view.root) for (const f of new Set([...Object.keys(base.files ?? {}), ...Object.keys(ed.files ?? {})])) {
+    if (base.files?.[f] !== ed.files?.[f]) steps.push(['setFence', { model: key, lang: 'csv', file: f, code: tableText(ed.files?.[f]) }]);
+  }
   if (key === view.root || isObj(ed.simulation) && Object.keys(ed.simulation).length) {
     const bs = isObj(base.simulation) ? base.simulation : {}, es = isObj(ed.simulation) ? ed.simulation : {};
     if (JSON.stringify(bs) !== JSON.stringify(es)) {
@@ -416,6 +435,14 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
     if (JSON.stringify(base[f] ?? {}) === JSON.stringify(ed[f] ?? {})) continue;
     const t = textMap(ed[f]);
     if (t) steps.push(['setTop', { model: key, name: f, value: `text(${t})` }]);
+  }
+  if (key === view.root) {
+    const of = (m) => new Map((m.scenarios ?? []).map((s) => [s.name, scenarioCall(s)])), bs = of(base), es = of(ed);
+    for (const n of bs.keys()) if (!es.has(n)) steps.push(['removeStatement', { model: key, section: 'scenarios', name: n }]);
+    for (const [n, call] of es) {
+      if (!bs.has(n)) steps.push(['addLine', { model: key, section: 'scenarios', line: `${n} = ${call}` }]);
+      else if (bs.get(n) !== call) steps.push(['setStatement', { model: key, section: 'scenarios', name: n, value: call }]);
+    }
   }
   const tested = testedCall(ed.tested);
   if (tested && tested !== testedCall(base.tested)) steps.push(['setTop', { model: key, name: 'tested', value: tested }]);

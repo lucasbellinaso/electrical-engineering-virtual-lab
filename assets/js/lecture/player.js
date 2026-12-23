@@ -5,11 +5,11 @@
  * `views` maps object ids to embedded components:
  *   { mount(container, { scale }) -> { resize({ scale }), unmount() }, snapshot() -> Node }
  * A view exists only while its slide is on stage. Its session must live outside of it.
- * `drawShape` is drawLectureShape with its arrow head: (element, width, height).
- * `cropImage` is cropLectureImage, and `mountApp` opens an EEVL application in its element.
+ * `drawShape` is drawLectureShape with its parts: (element, width, height).
+ * `cropImage` is cropLectureImage, and `mountApp` opens an EEVL application in its element. `drawTable` is drawLectureTable: (table).
  * snapshot() returns static content and must not start any computation.
  */
-export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null) {
+export function lecturePlayer(document, views = {}, drawShape = null, cropImage = null, mountApp = null, drawTable = null) {
   const WIDTH = 960;
   const HEIGHT = 540;
   const NARROW = 640;
@@ -66,6 +66,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     // The natural space of the title stays in the flow, as with the objects.
     const ghost = make('div', 'title-ghost', title.textContent || '\u200b');
     ghost.setAttribute('aria-hidden', 'true');
+    for (const name of ['data-font', 'data-size']) if (title.hasAttribute(name)) ghost.setAttribute(name, title.getAttribute(name));
     blocks.append(ghost);
     return layout;
   }
@@ -87,6 +88,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     let bottom = placed && !title.hidden ? extent(placed) : 0;
     let fixed = !!placed?.rotation;
     if (section.dataset.layout) sheet.dataset.layout = section.dataset.layout;
+    const { numberSlides, numberCover } = main.dataset;
+    if (numberSlides && !(numberCover && section.dataset.layout === 'cover')) sheet.dataset.slideNumber = numberSlides === 'n' ? String(index + 1) : `${index + 1}/${slides.length}`;
     for (const element of objects) {
       // Teacher notes and empty areas of the layout stay hidden, outside the stage.
       if (element.localName === 'aside' || element.hidden) continue;
@@ -160,6 +163,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   }
   const stages = slides.map(prepare);
   for (const image of main.querySelectorAll('img[data-crop]')) cropImage?.(image);
+  for (const table of main.querySelectorAll('table')) drawTable?.(table);
 
   const bar = make('nav', 'lecture-bar');
   bar.setAttribute('aria-label', barText);
@@ -178,7 +182,16 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   full.dataset.fullscreen = '';
   const choice = make('select');
   choice.setAttribute('aria-label', goText);
-  stages.forEach(({ name }, index) => choice.add(new window.Option(`${index + 1}. ${name}`, String(index))));
+  let group = choice;
+  let sections = 0;
+  stages.forEach(({ name, section }, index) => {
+    if (section.dataset.section) {
+      group = make('optgroup');
+      group.label = `${++sections} · ${section.dataset.sectionTitle}`;
+      choice.append(group);
+    }
+    group.append(new window.Option(`${index + 1}. ${name}`, String(index)));
+  });
   const name = make('span', 'lecture-name', main.querySelector('h1').textContent);
   name.setAttribute('aria-hidden', 'true');
   const position = make('span', 'lecture-position');
@@ -194,11 +207,21 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const container = id => document.getElementById(id);
   const viewsOf = index => Object.keys(views).filter(id => slides[index].contains(container(id)));
 
+  /** A table has the height of its rows, which is only known on the page: the slide grows with it. */
+  function makeRoom({ sheet }) {
+    const blocks = sheet.querySelector('.blocks');
+    const ends = [...blocks.querySelectorAll('.stage-object[data-positioned] > .object-content > table')].map(({ parentNode: { parentNode: object } }) =>
+      extent({ y: object.offsetTop, width: object.offsetWidth, height: object.offsetHeight, rotation: parseFloat(object.style.rotate) || 0 }));
+    const bottom = Math.max(0, ...ends);
+    if (bottom > parseFloat(blocks.style.minHeight)) blocks.style.setProperty('min-height', `${bottom}px`);
+  }
+
   function fit() {
     const { section, frame, sheet, fixed } = stages[active];
     // Shapes point at places of the slide, and a rotated object needs its box: on a narrow screen it keeps its layout, and can be zoomed.
     const flow = window.innerWidth < NARROW && !fixed;
     root.toggleAttribute('data-lecture-flow', flow);
+    if (!flow) makeRoom(stages[active]);
     const place = value => {
       sheet.style.setProperty('transform', `scale(${value})`);
       frame.style.setProperty('width', `${WIDTH * value}px`);
@@ -274,12 +297,55 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   }
 
   const LOCAL = 'input, select, textarea, [contenteditable], [tabindex="0"], [data-lecture-view]';
+  // Black or white screen, as in the presentation programs. Any key or click brings the slide back.
+  let blank = null;
+  function uncover() {
+    blank.remove();
+    blank = null;
+  }
+  function cover(color) {
+    blank = make('div', 'lecture-blank');
+    for (const [name, value] of [['position', 'fixed'], ['inset', '0'], ['z-index', '2147483647'], ['background', color]]) blank.style.setProperty(name, value);
+    blank.addEventListener('click', uncover);
+    // Only what is inside the element in full screen is shown.
+    (document.fullscreenElement ?? document.body).append(blank);
+  }
+  // A slide number followed by Enter.
+  let typed = '';
+  let typedAt = 0;
+
   function onKey(event) {
+    if (blank) {
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      uncover();
+      return;
+    }
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.(LOCAL)) return;
     const { key } = event;
+    const letter = key.toLowerCase();
+    if (/^[0-9]$/.test(key)) {
+      typed = event.timeStamp - typedAt < 2000 ? typed + key : key;
+      typedAt = event.timeStamp;
+      return;
+    }
+    const number = event.timeStamp - typedAt < 2000 ? typed : '';
+    typed = '';
+    if (letter === 'b' || letter === 'w' || key === '.' || key === ',') {
+      event.preventDefault();
+      cover(letter === 'w' || key === ',' ? '#fff' : '#000');
+      return;
+    }
     if (event.shiftKey && key !== ' ') return;
-    if (key === ' ' && event.target.closest?.('button, a, summary')) return;
-    const page = key === 'PageDown' || (key === ' ' && !event.shiftKey) ? 1 : key === 'PageUp' || key === ' ' ? -1 : 0;
+    // Space and Enter press the control with the focus, unless a slide number was typed before.
+    if ((key === ' ' || (key === 'Enter' && !number)) && event.target.closest?.('button, a, summary')) return;
+    if (key === 'Enter' && number) {
+      event.preventDefault();
+      show(Math.max(0, Math.min(Number(number), stages.length) - 1));
+      return;
+    }
+    const page = key === 'PageDown' || key === 'ArrowDown' || key === 'Enter' || letter === 'n' || (key === ' ' && !event.shiftKey) ? 1
+      : key === 'PageUp' || key === 'ArrowUp' || key === 'Backspace' || letter === 'p' || key === ' ' ? -1 : 0;
     const section = slides[active];
     let index;
     if (page) {
@@ -363,9 +429,11 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     // One page per slide, down to half size. The measure needs all slides in the 960 px layout.
     const flow = root.hasAttribute('data-lecture-flow');
     root.removeAttribute('data-lecture-flow');
-    for (const { section, sheet } of stages) {
+    for (const stage of stages) {
+      const { section, sheet } = stage;
       const { hidden } = section;
       section.hidden = false;
+      makeRoom(stage);
       sheet.style.setProperty('--lecture-print', String(Math.max(.5, Math.min(1, (HEIGHT - 1) / sheet.offsetHeight))));
       section.hidden = hidden;
     }

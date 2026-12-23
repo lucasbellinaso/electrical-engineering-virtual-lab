@@ -1,7 +1,9 @@
 import {
-  isLectureLine, LECTURE_SHAPE_COLORS, LECTURE_SHAPE_DEFAULTS, LECTURE_SHAPE_OPTIONS, LECTURE_SHAPE_RANGES,
+  changeLectureShape, isLectureLine, LECTURE_SHAPE_DEFAULTS, LECTURE_SHAPE_DIRECTIONS, LECTURE_SHAPE_OPTIONS, LECTURE_SHAPE_RANGES, lectureShapeDirection,
 } from '../../assets/js/lecture/shape.js';
 import { makeElement } from './canvas.js';
+import { createColorField } from './color-field.js';
+import { shapeDirectionLabel } from './insert-gallery.js';
 
 /** Fields of a shape or arrow. Defaults are not written to the file. */
 export function createShapePanel({ label, edit, endGroup, labeledInput, bindLive, say }) {
@@ -28,24 +30,10 @@ export function createShapePanel({ label, edit, endGroup, labeledInput, bindLive
     const plain = (name, options = LECTURE_SHAPE_OPTIONS[name]) => choice(name,
       options.map(id => [id, label(`${name.startsWith('arrow') ? 'end' : name}-${id}`)]), read(name), value => write(name, value));
 
-    function color(name) {
-      const value = read(name);
-      const custom = value[0] === '#';
-      const field = choice(name, [
-        ...(name === 'fill' ? [['none', label('shape-none')]] : []),
-        ...LECTURE_SHAPE_COLORS.map(id => [id, `${label('theme')}: ${label(`theme-${id}`)}`]), ['custom', label('shape-custom')],
-      ], custom ? 'custom' : value, next => write(name, next === 'custom' ? '#d9480f' : next));
-      if (!custom) return [field];
-      const picker = makeElement('input');
-      picker.type = 'color';
-      picker.value = value.toLowerCase();
-      picker.dataset.field = `${name}-custom`;
-      picker.setAttribute('aria-label', `${label(`shape-${name}`)} · ${label('shape-custom')}`);
-      picker.addEventListener('input', () => write(name, picker.value, { group: `${object.id}:${name}`, preserveFields: true }));
-      picker.addEventListener('change', endGroup);
-      field.append(picker);
-      return [field];
-    }
+    const color = name => createColorField({
+      label, name, title: label(`shape-${name}`), value: read(name), endGroup, reopen, extra: name === 'fill' ? [['none', label('shape-none')]] : [],
+      write: (value, live) => write(name, value, live ? { group: `${object.id}:${name}`, preserveFields: true } : undefined),
+    });
 
     function number(name, step) {
       const { field, element } = labeledInput(label(`shape-${name}`), read(name), { type: 'number', key: name });
@@ -58,8 +46,17 @@ export function createShapePanel({ label, edit, endGroup, labeledInput, bindLive
       return field;
     }
 
-    const kinds = line ? ['arrow', 'line'] : ['box', 'ellipse'];
-    panel.append(plain('shape', kinds), ...color('stroke'), ...(line ? [] : color('fill')),
+    const shape = attrs['data-shape'];
+    const kinds = LECTURE_SHAPE_OPTIONS.shape.filter(id => isLectureLine(id) === line);
+    const kind = choice('shape', kinds.map(id => [id, label(`shape-${id}`)]), shape, value => edit(draft => changeLectureShape(find(draft, object.id).content.attrs, value)));
+    // The ends of a line are moved on the slide.
+    const directions = line ? [] : LECTURE_SHAPE_DIRECTIONS[shape] ?? [];
+    const pointing = directions.length ? [choice('direction', directions.map(id => [id, shapeDirectionLabel(label, shape, id)]), lectureShapeDirection(attrs), value => edit(draft => {
+      const target = find(draft, object.id).content.attrs;
+      if (value === directions[0]) delete target['data-direction'];
+      else target['data-direction'] = value;
+    }))] : [];
+    panel.append(kind, ...pointing, color('stroke'), ...(line ? [] : [color('fill')]),
       plain('stroke-style', LECTURE_SHAPE_OPTIONS['stroke-style'].filter(id => !line || id !== 'none')));
     const numbers = makeElement('div', 'dimensions');
     numbers.append(number('stroke-width', '0.5'), number('opacity', '0.05'));

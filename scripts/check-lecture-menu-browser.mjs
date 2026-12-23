@@ -40,12 +40,14 @@ try {
   const menuAt = async at => {
     if (typeof at === 'string') at = await center(at);
     await mouse('mousePressed', at, 'right');
+    await page.sleep(90);
     await mouse('mouseReleased', at, 'right');
     return items();
   };
   const choose = async id => {
     const at = await center(`.s-ctx [data-id="${id}"]`);
     await mouse('mousePressed', at);
+    await page.sleep(90);
     await mouse('mouseReleased', at);
     await settle();
     assert.equal(await ev("document.querySelector('.s-ctx')"), null);
@@ -69,10 +71,10 @@ try {
   // Object: menu, copies and history.
   await open();
   await click('#add-text');
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   // Without a fill, the inside of a shape is not part of it.
   await set('[data-field="fill"]', 'surface');
-  assert.deepEqual(await menuAt('[data-object="texto-1"] p'), ['edit', 'cut', 'copy', 'paste-', 'duplicate', 'delete', 'front', 'forward', 'backward-', 'back-',
+  assert.deepEqual(await menuAt('[data-object="texto-1"] p'), ['edit', 'reference', 'cut', 'copy', 'paste-', 'duplicate', 'delete', 'ul', 'ol', 'front', 'forward', 'backward-', 'back-',
     'center-x', 'center-y', 'automatic-', 'properties']);
   assert.equal(await selected(), 'texto-1');
   await page.shot('menu-objeto');
@@ -111,7 +113,7 @@ try {
 
   // The keys of the selected object, through the clipboard of the system.
   const shape = await center('[data-object="forma-1"]');
-  await mouse('mousePressed', shape); await mouse('mouseReleased', shape);
+  await mouse('mousePressed', shape); await page.sleep(90); await mouse('mouseReleased', shape);
   const [picked, x] = [await selected(), await field('x')];
   await keys.duplicate();
   assert.equal((await objects()).length, 4);
@@ -135,7 +137,7 @@ try {
   assert.equal((await objects()).length, 1);
   assert.equal(await field('x'), x);
   await ev(`(() => { const data = new DataTransfer(); data.setData('text/plain', 'Linha 1\\nLinha <b>2</b>'); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
-  assert.equal(await ev("document.querySelector('[data-object^=\"texto-\"] p').innerHTML"), 'Linha 1<br>Linha &lt;b&gt;2&lt;/b&gt;');
+  assert.equal(await ev("document.querySelector('[data-object^=\"texto-\"] [data-role]').innerHTML"), '<p>Linha 1</p><p>Linha &lt;b&gt;2&lt;/b&gt;</p>');
   await ev(`(() => { const data = new DataTransfer(); data.setData('application/x-eevl-lecture-object', JSON.stringify({ id: 'x', content: { tag: 'script', attrs: {}, children: ['alert(1)'] } })); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
   assert.equal((await objects()).length, 2);
   assert.equal(await ev("document.querySelector('#status').dataset.error"), 'true');
@@ -153,8 +155,8 @@ try {
   // Depth and place.
   await open();
   await click('#add-text');
-  await click('#add-shape');
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   const top = async () => ev(`document.querySelector('[data-object="forma-1"]').style.zIndex + ' ' + document.querySelector('[data-object="forma-2"]').style.zIndex`);
   await set('[data-field="fill"]', 'surface');
   await menuAt('[data-object="forma-2"]');
@@ -188,16 +190,16 @@ try {
   console.log('OK: ordem em profundidade, centralização e volta à posição automática.');
 
   // Slide and miniatures.
-  assert.deepEqual(await menuAt(await spot(900, 500)), ['paste-', 'text', 'list', 'numbered', 'equation', 'code', 'image', 'shape', 'arrow', 'app',
-    'new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'delete-slide-', 'layout', 'background', 'theme']);
+  assert.deepEqual(await menuAt(await spot(900, 500)), ['paste-', 'text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'table', 'shape', 'arrow', 'app',
+    'new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'delete-slide-', 'layout', 'background', 'numbering', 'theme', 'rulers', 'guides']);
   assert.equal(await selected(), null);
   await page.shot('menu-slide');
   await choose('numbered');
-  assert.equal(await ev("document.querySelectorAll('[data-object=\"lista-1\"] ol').length"), 1);
+  assert.equal(await ev("document.querySelectorAll('[data-object=\"texto-2\"] ol').length"), 1);
   await menuAt(await spot(900, 500));
   await choose('duplicate-slide');
-  assert.deepEqual([await slides(), await current(), await objects()], [['slide-1', 'slide-2'], 'slide-2', ['texto-2', 'forma-3', 'forma-4', 'lista-2']]);
-  assert.deepEqual(await menuAt('[data-slide="slide-1"]'), ['new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'slide-up-', 'slide-down', 'layout', 'background', 'delete-slide']);
+  assert.deepEqual([await slides(), await current(), await objects()], [['slide-1', 'slide-2'], 'slide-2', ['texto-3', 'forma-3', 'forma-4', 'texto-4']]);
+  assert.deepEqual(await menuAt('[data-slide="slide-1"]'), ['new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'slide-up-', 'slide-down', 'layout', 'background', 'section', 'delete-slide']);
   await page.shot('menu-miniatura');
   assert.equal(await current(), 'slide-1');
   await choose('new-slide');
@@ -224,7 +226,7 @@ try {
   assert.deepEqual([await items(), await focused()], [[], 'forma-1']);
   await ev("document.querySelector('#workspace').focus()");
   await press('ContextMenu', 93);
-  assert.equal((await items()).at(-1), 'theme');
+  assert.equal((await items()).at(-1), 'guides');
   await press('Escape', 27);
   await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   const hold = async (selector, time) => {

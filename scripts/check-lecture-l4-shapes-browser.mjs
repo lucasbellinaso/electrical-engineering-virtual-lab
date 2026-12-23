@@ -49,7 +49,7 @@ try {
   await click('#new-lesson');
   await click('#add-text');
   const textTop = (await center('[data-object="texto-1"]')).y;
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   assert.equal((await center('[data-object="texto-1"]')).y, textTop, 'A forma não ocupa espaço no fluxo');
   assert.equal(await ev("document.activeElement.dataset.object"), 'forma-1');
   await press('ArrowRight', 39);
@@ -59,10 +59,11 @@ try {
   await set(field('text-1'), 'Cliente **NFS** $\\tau$', 'input');
   await page.wait(() => ev("!!document.querySelector('[data-object=\"forma-1\"] .shape-label svg')"), 'Equação no rótulo');
   assert.equal(await css('[data-object="forma-1"] .shape-label', 'color'), await css('#sheet', 'background-color'));
-  await drag('.selection [data-resize="se"]', 40, 20);
-  assert.deepEqual(await layout(), { x: 280, y: 120, width: 260, height: 116 });
+  // Beyond the reach of the center of the slide, where the side would align.
+  await drag('.selection [data-resize="se"]', 40, 32);
+  assert.deepEqual(await layout(), { x: 280, y: 120, width: 260, height: 128 });
   assert.equal(await ev("document.querySelector('[data-object=\"forma-1\"] [data-shape] > svg').getAttribute('width')"), '260');
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   await set(field('shape'), 'ellipse');
   await set(field('x'), '620');
   await set(field('y'), '300');
@@ -75,8 +76,8 @@ try {
   await set(field('x'), '410');
   await set(field('y'), '228');
   // The end crosses to the left and up, and the direction follows it.
-  await drag('.selection [data-end]', -300, -100);
-  assert.deepEqual(await layout(), { x: 330, y: 136, width: 80, height: 100 });
+  await drag('.selection [data-end]', -300, -88);
+  assert.deepEqual(await layout(), { x: 330, y: 148, width: 80, height: 88 });
   assert.equal(await ev("document.querySelector('[data-object=\"seta-1\"] [data-shape]').dataset.direction"), 'left-up');
   await click('#undo');
   await drag('.selection [data-end]', 0, 104);
@@ -94,7 +95,7 @@ try {
   const grip = await center('.selection [data-end]');
   assert.ok(Math.hypot(tip.x - grip.x, tip.y - grip.y) < 1, JSON.stringify({ tip, grip }));
   // Inside an unfilled shape the object below can be selected. On its line, the shape is.
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   // In a new slide the text starts below the space of the title, and not at zero.
   const textY = await ev("document.querySelector('[data-object=\"texto-1\"]').offsetTop");
   for (const [name, value] of [['x', 0], ['y', textY], ['width', 300], ['height', 60]]) await set(field(name), String(value));
@@ -104,6 +105,29 @@ try {
   assert.equal(await hit(at.inside), 'texto-1');
   assert.equal(await hit(at.line), 'forma-3');
   console.log('OK: formas e setas por ponteiro e teclado, direção, rótulo, estilo e seleção do que está abaixo.');
+
+  // The shape is a text box: a double click inside an unfilled shape that was selected writes in it, with paragraphs and lists.
+  const click2 = async (x, y, count) => { for (const type of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: count }); };
+  const key = async (name, code) => { for (const type of ['keyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode: code, ...(name === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); };
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
+  for (const [name, value] of [['x', 600], ['y', 400], ['width', 300], ['height', 120]]) await set(field(name), String(value));
+  const middle = await center('[data-object="forma-4"]');
+  await click2(middle.x, middle.y, 1);
+  await click2(middle.x, middle.y, 2);
+  await page.wait(() => ev("document.activeElement.classList.contains('rich-edit')"), 'Texto da forma aberto com duplo clique no interior');
+  await page.cdp('Input.insertText', { text: 'Título' });
+  await key('Enter', 13);
+  await click('#add-list');
+  await page.cdp('Input.insertText', { text: 'um' });
+  await key('Enter', 13);
+  await page.cdp('Input.insertText', { text: 'dois' });
+  await key('Escape', 27);
+  await page.wait(() => ev("!!document.querySelector('[data-object=\"forma-4\"] .shape-label ul li:nth-child(2)')"), 'Lista na forma');
+  assert.equal(await ev("document.querySelector('[data-object=\"forma-4\"] .shape-label').localName"), 'div');
+  assert.equal(await ev("document.querySelector('[data-object=\"forma-4\"] .shape-label').innerText.replace(/\\s+/g, ' ')"), 'Título um dois');
+  await page.shot('forma-com-lista');
+  await click('#undo');
+  console.log('OK: texto da forma como caixa de texto, com duplo clique no interior da forma vazia.');
 
   const malicious = join(folder, 'circuito.svg');
   await writeFile(malicious, `<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "x">]>

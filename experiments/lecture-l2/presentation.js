@@ -1,8 +1,9 @@
-import { EEVL_SITE, mountLectureApp } from '../../assets/js/lecture/app.js';
+import { EEVL_SITE, LECTURE_COMPACT_APPS, mountLectureApp } from '../../assets/js/lecture/app.js';
 import { cropLectureImage } from '../../assets/js/lecture/crop.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { lecturePlayer } from '../../assets/js/lecture/player.js';
 import { paintLectureShape } from '../../assets/js/lecture/shape.js';
+import { paintLectureTable } from '../../assets/js/lecture/table.js';
 
 // Beside the applications, as on the site or in a local copy of it, the preview uses them. The saved file uses the site.
 const site = location.protocol.startsWith('http') ? new URL('../../', location.href).href : EEVL_SITE;
@@ -46,7 +47,7 @@ export function createPresentation({ label, onClose }) {
       page.documentElement.lang = model.lang;
       page.title = model.title;
       page.body.replaceChildren(...[...source.body.children].filter(element => element.localName !== 'script').map(element => page.importNode(element, true)));
-      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, site));
+      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, site, LECTURE_COMPACT_APPS), paintLectureTable);
       player.show(index);
 
       const back = page.createElement('button');
@@ -57,7 +58,11 @@ export function createPresentation({ label, onClose }) {
       back.setAttribute('aria-label', back.title);
       back.addEventListener('click', close);
       page.querySelector('.lecture-bar').append(back);
-      page.addEventListener('keydown', event => { if (event.key === 'Escape' && !page.fullscreenElement) close(); });
+      // The player uses Escape to leave a blank screen. F5 starts over instead of loading the editor again.
+      page.addEventListener('keydown', event => {
+        if (event.key === 'F5' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); if (!event.shiftKey) player.show(0); }
+        if (event.key === 'Escape' && !event.defaultPrevented && !page.fullscreenElement) close();
+      });
       // The frame has the address of the editor: a link to a slide or object must not load it.
       page.addEventListener('click', event => {
         const link = event.target.closest?.('a[href^="#"]');

@@ -1,11 +1,13 @@
 import {language, setLanguage, t, storage, configureLanguagePicker} from './i18n.js';
 import {setupOfflineButton} from './offline.js';
 import {setupCiteButton} from './cite-button.js';
+import {lessonView} from './lesson-view.js';
 export const siteRoot = new URL('../../', import.meta.url);
 export let config = {};
 const system = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(value) { document.documentElement.dataset.theme = value === 'auto' ? (system.matches ? 'dark' : 'light') : value; }
 export function setupTheme() {
+  if (lessonView?.theme) { applyTheme(lessonView.theme); return; }
   let theme = storage.get('eevl-theme') || 'auto';
   if (!['auto','light','dark'].includes(theme)) theme = 'auto';
   applyTheme(theme); system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
@@ -26,7 +28,8 @@ export async function initialize() {
   document.querySelector('#language')?.addEventListener('change', e => { setLanguage(e.target.value).catch(() => { e.target.value = language; alert(t('loadError')); }); });
   try { const res = await fetch(new URL('data/config.json',siteRoot)); if (res.ok) config = await res.json(); } catch { /* A repository link is optional. */ }
   document.querySelectorAll('[data-repository]').forEach(a => { if (config.repositoryUrl && /^https:\/\/github\.com\//.test(config.repositoryUrl)) { a.href = config.repositoryUrl; a.target = '_blank'; a.rel = 'noopener noreferrer'; } else a.hidden = true; });
-  registerPWA();
+  // An update reloads the page, which would lose what was done during the lesson.
+  if (!lessonView) registerPWA();
   setupOfflineButton();
   setupCiteButton({before: document.querySelector('.offline-button') || document.querySelector('#language')}).catch(() => {});
 }

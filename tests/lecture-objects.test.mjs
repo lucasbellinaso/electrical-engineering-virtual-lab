@@ -5,11 +5,12 @@ import { addLectureCopy, arrangeLectureObjects, centerLectureLayout, duplicateLe
 import { canEditLectureTable, editLectureTable } from '../assets/js/lecture/table.js';
 
 const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
+const text = (...children) => node('div', [node('p', children)], { 'data-role': 'text' });
 const box = (x, y, layer = 0) => ({ x, y, width: 100, height: 50, layer });
 const lesson = () => ({ version: 1, lang: 'pt-BR', title: 'Aula', slides: [
   { id: 'slide-1', title: 'A', objects: [
-    { id: 'texto-1', content: node('p', ['Veja ', node('a', ['a nota'], { href: '#nota' }), ' e ', node('a', ['o slide'], { href: '#slide-1' })]), layout: box(10, 20) },
-    { id: 'nota', content: node('p', ['Nota']) },
+    { id: 'texto-1', content: text('Veja ', node('a', ['a nota'], { href: '#nota' }), ' e ', node('a', ['o slide'], { href: '#slide-1' })), layout: box(10, 20) },
+    { id: 'nota', content: text('Nota') },
   ] },
   { id: 'slide-2', title: 'B', objects: [] },
 ] });
@@ -26,7 +27,7 @@ test('Lecture objetos: a cópia tem ID próprio, não cobre outra e mantém só 
   validateLecture(data);
   const other = { ...lesson(), slides: [{ id: 'inicio', title: 'C', objects: [] }] };
   addLectureCopy(other, 'inicio', source);
-  assert.deepEqual(other.slides[0].objects[0].content.children, ['Veja ', 'a nota', ' e ', 'o slide']);
+  assert.deepEqual(other.slides[0].objects[0].content.children[0].children, ['Veja ', 'a nota', ' e ', 'o slide']);
   validateLecture(other);
 });
 
@@ -34,9 +35,9 @@ test('Lecture objetos: o slide duplicado aponta para as próprias cópias', () =
   const data = lesson();
   assert.equal(duplicateLectureSlide(data, 'slide-1'), 'slide-3');
   assert.deepEqual(data.slides.map(({ id }) => id), ['slide-1', 'slide-3', 'slide-2']);
-  const [text, note] = data.slides[1].objects;
-  assert.deepEqual([text.content.children[1].attrs.href, text.content.children[3].attrs.href], [`#${note.id}`, '#slide-3']);
-  assert.equal(data.slides[0].objects[0].content.children[1].attrs.href, '#nota');
+  const [first, note] = data.slides[1].objects;
+  assert.deepEqual([first.content.children[0].children[1].attrs.href, first.content.children[0].children[3].attrs.href], [`#${note.id}`, '#slide-3']);
+  assert.equal(data.slides[0].objects[0].content.children[0].children[1].attrs.href, '#nota');
   validateLecture(data);
 });
 

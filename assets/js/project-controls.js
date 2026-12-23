@@ -1,3 +1,4 @@
+import {reloadConfirmed} from './ui/reload-guard.js?v=1.1.183';
 import {encodeProject,decodeProject,saveProject,createProjectSaveGuard} from './project-files.js';
 import {createSessionStore} from './project-sessions.js?v=1.1.136';
 import {newRecoveryKey,packRecovery,listRecoveries} from './project-recovery.js';
@@ -40,7 +41,7 @@ export function createProjectControls({container,application,filename,read,resto
  const showRecoveries=()=>{el('recoverySelect').replaceChildren();recoveries.forEach((item,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent=item.updatedAt?new Intl.DateTimeFormat(undefined,{dateStyle:'short',timeStyle:'medium'}).format(item.updatedAt)+' · '+item.key.slice(-6):translate('projectRecoveryOlder');el('recoverySelect').append(option);});el('recovery').hidden=!recoveries.length;};
  el('restore').addEventListener('click',()=>{if(!confirmDiscard())return;const selected=recoveries[Number(el('recoverySelect').value)];let data;try{data=decodeProject(selected.text,application,validate);}catch{show('projectRecoveryInvalid');return;}saveGuard.invalidate();restore(data);handle=null;saved=null;el('recovery').hidden=true;pending=false;show('projectRecovered');enqueue(()=>store.write(ownKey,packRecovery(encodeProject(application,data))));});
  el('dismiss').addEventListener('click',()=>{const selected=recoveries[Number(el('recoverySelect').value)];enqueue(()=>store.remove(selected.key)).then(()=>{recoveries=recoveries.filter(x=>x.key!==selected.key);showRecoveries();});});
- window.addEventListener('beforeunload',event=>{if(dirty()){event.preventDefault();event.returnValue='';}});
+ window.addEventListener('beforeunload',event=>{if(!reloadConfirmed()&&dirty()){event.preventDefault();event.returnValue='';}});
  async function initialize(){try{
   store=createSessionStore(window.indexedDB,'eevl-project-sessions:'+new URL('../../',import.meta.url).pathname);
   recoveries=await listRecoveries(store,application);showRecoveries();

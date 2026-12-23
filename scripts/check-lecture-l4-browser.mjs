@@ -57,7 +57,7 @@ try {
 
   await click('#add-text');
   await set(field('kind'), 'ul', 'change');
-  await set(field('text-1'), 'primeiro\n*segundo*\n$x^2$');
+  await set(field('text-1'), '- primeiro\n- *segundo*\n- $x^2$');
   await drawn('[data-object="texto-2"]', 1);
   assert.equal(await ev("document.querySelectorAll('[data-object=\"texto-2\"] ul > li').length"), 3);
   console.log('OK: formatação por botões, atalho e Markdown, listas e HTML mostrado como texto.');

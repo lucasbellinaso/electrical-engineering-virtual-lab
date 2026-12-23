@@ -8,6 +8,7 @@
  * components whose pins depend on parameters (the FastSim passes assets/js/fastsim/model.js); without it those pins are not checked.
  * @module evlm/validate
  */
+import { parseSignalText } from './csv-table.js';
 import { parseEvlm } from './parser.js';
 import { elaborateModels, findCycles, isDescriptorCall, duplicateModels, uniqueModelNames } from './resolve-models.js';
 import { formatExpr } from './format.js';
@@ -56,6 +57,8 @@ const MESSAGES = {
     duplicateName: 'O nome {name} já foi usado na linha {line}.', undefinedName: 'Nome não definido: {name}.', undefinedFunction: 'Função não definida: {name}.',
     noSource: 'A rede de sinal {net} não tem origem: nenhum bloco escreve nela.', badChoice: '{value} não é opção de {arg}: use {choices}.',
     unknownFile: 'Arquivo não encontrado: {file}. Declare em files ou numa cerca com file={file}.', unknownSignal: 'Sinal não encontrado: {name}.',
+    badTable: '{file}: {message}.', fileParamName: 'O nome de arquivo \'{name}\' é também o de um parâmetro e seria lido como o parâmetro. Use o parâmetro sem aspas ou dê outro nome ao arquivo.', groupText: 'group precisa ser um texto, como group=\'MRAC\'.', groupName: 'O grupo {name} tem o nome de um componente; o nome de um grupo não pode ser o de um componente.', scenarioOff: '{name}: {param} não é componente nem grupo de componentes; o cenário ignora esse nome.', scenarioOffList: '{name}: disabled precisa ser uma lista de nomes, como [\'MRAC\', \'R3\'].',
+    scenarioTop: 'scenarios só vale no modelo principal.', scenarioValues: '{name}: values precisa ser um mapa, como {G: 50, ctrl: \'pi\'}.', scenarioValue: '{name}: o valor de {param} precisa ser um número, um texto, true, false ou uma matriz.', scenarioParam: '{name}: {param} não é parâmetro deste modelo; o cenário ignora esse valor.', scenarioTime: '{name}: tStop precisa ser um número maior que zero.',
     unknownPort: '{name} não é porta deste modelo.', unknownComponentRef: '{name} não é componente da netlist.', unknownPinRef: '{comp} não tem o pino {pin}.',
     twoSources: 'A rede de sinal {net} tem duas saídas: {first} e {second}.', mixedDomains: 'A rede {net} mistura {a} ({first}) e {b} ({second}).',
     vectorScalar: 'A rede {net} leva um vetor ({from}) a um pino escalar ({to}).', noReference: 'A rede elétrica {net} não chega ao gnd: ligue o circuito à referência.',
@@ -122,6 +125,8 @@ const MESSAGES = {
     duplicateName: 'The name {name} is already used on line {line}.', undefinedName: 'Undefined name: {name}.', undefinedFunction: 'Undefined function: {name}.',
     noSource: 'The signal net {net} has no source: no block writes it.', badChoice: '{value} is not an option of {arg}: use {choices}.',
     unknownFile: 'File not found: {file}. Declare it in files or in a fence with file={file}.', unknownSignal: 'Signal not found: {name}.',
+    badTable: '{file}: {message}.', fileParamName: 'The file name \'{name}\' is also the name of a parameter and would be read as the parameter. Use the parameter without quotes or give the file another name.', groupText: 'group must be a text, such as group=\'MRAC\'.', groupName: 'The group {name} has the name of a component; a group cannot be named as a component.', scenarioOff: '{name}: {param} is neither a component nor a group of components; the scenario ignores that name.', scenarioOffList: '{name}: disabled must be a list of names, such as [\'MRAC\', \'R3\'].',
+    scenarioTop: 'scenarios belongs in the main model only.', scenarioValues: '{name}: values must be a map, such as {G: 50, ctrl: \'pi\'}.', scenarioValue: '{name}: the value of {param} must be a number, a text, true, false or a matrix.', scenarioParam: '{name}: {param} is not a parameter of this model; the scenario ignores that value.', scenarioTime: '{name}: tStop must be a number greater than zero.',
     unknownPort: '{name} is not a port of this model.', unknownComponentRef: '{name} is not a netlist component.', unknownPinRef: '{comp} has no pin {pin}.',
     twoSources: 'The signal net {net} has two outputs: {first} and {second}.', mixedDomains: 'The net {net} mixes {a} ({first}) and {b} ({second}).',
     vectorScalar: 'The net {net} takes a vector ({from}) to a scalar pin ({to}).', noReference: 'The electrical net {net} does not reach gnd: connect the circuit to the reference.',
@@ -188,6 +193,8 @@ const MESSAGES = {
     duplicateName: 'El nombre {name} ya se usó en la línea {line}.', undefinedName: 'Nombre no definido: {name}.', undefinedFunction: 'Función no definida: {name}.',
     noSource: 'La red de señal {net} no tiene origen: ningún bloque escribe en ella.', badChoice: '{value} no es una opción de {arg}: use {choices}.',
     unknownFile: 'Archivo no encontrado: {file}. Declárelo en files o en un bloque de código con file={file}.', unknownSignal: 'Señal no encontrada: {name}.',
+    badTable: '{file}: {message}.', fileParamName: 'El nombre de archivo \'{name}\' es también el de un parámetro y se leería como el parámetro. Use el parámetro sin comillas o dé otro nombre al archivo.', groupText: 'group debe ser un texto, como group=\'MRAC\'.', groupName: 'El grupo {name} tiene el nombre de un componente; un grupo no puede llamarse como un componente.', scenarioOff: '{name}: {param} no es un componente ni un grupo de componentes; el escenario ignora ese nombre.', scenarioOffList: '{name}: disabled debe ser una lista de nombres, como [\'MRAC\', \'R3\'].',
+    scenarioTop: 'scenarios solo va en el modelo principal.', scenarioValues: '{name}: values debe ser un mapa, como {G: 50, ctrl: \'pi\'}.', scenarioValue: '{name}: el valor de {param} debe ser un número, un texto, true, false o una matriz.', scenarioParam: '{name}: {param} no es un parámetro de este modelo; el escenario ignora ese valor.', scenarioTime: '{name}: tStop debe ser un número mayor que cero.',
     unknownPort: '{name} no es un puerto de este modelo.', unknownComponentRef: '{name} no es un componente de la netlist.', unknownPinRef: '{comp} no tiene el pin {pin}.',
     twoSources: 'La red de señal {net} tiene dos salidas: {first} y {second}.', mixedDomains: 'La red {net} mezcla {a} ({first}) y {b} ({second}).',
     vectorScalar: 'La red {net} lleva un vector ({from}) a un pin escalar ({to}).', noReference: 'La red eléctrica {net} no llega a gnd: conecte el circuito a la referencia.',
@@ -226,6 +233,7 @@ const CODE = {
   tooManyPositional: 'E105', duplicateName: 'E105', undefinedName: 'E106', undefinedFunction: 'E106', noSource: 'E106', badChoice: 'E106',
   unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117', badConductors: 'E117', conductorsSize: 'E118', conductorsMismatch: 'E118', badConductorRef: 'E118',
+  scenarioTop: 'E102', scenarioValues: 'E123', scenarioValue: 'E123', scenarioTime: 'E123', scenarioParam: 'W212', groupText: 'E123', groupName: 'E123', fileParamName: 'E123', badTable: 'E123', scenarioOffList: 'E123', scenarioOff: 'W212',
   systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseIssue: 'E122', baseNote: 'W208', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
   modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204', instanceChoiceIgnored: 'W209', tooManyVersions: 'E117', nestedVariants: 'W210', symbolIgnored: 'W211',
@@ -359,6 +367,15 @@ function evaluate(n, env) {
   }
 }
 /** Value of an expression with `env(name)`, or undefined when it needs something only the simulation knows (init variables, signals). */
+/** A value of a scenario as the parameters table keeps it (a number, true/false, a matrix as rows, a text in quotes), or undefined when it is not written as one. */
+export function scenarioLiteral(node) {
+  if (node?.type === 'string') return `'${node.value.replace(/'/g, "''")}'`;
+  if (node?.type === 'name') return node.name === 'true' ? true : node.name === 'false' ? false : undefined;
+  if (namesOf(node).size) return undefined;
+  const v = tryEval(node, () => undefined);
+  if (typeof v === 'number') return Number.isNaN(v) ? undefined : v;
+  return Array.isArray(v) && v.length ? (Array.isArray(v[0]) ? v : [v]) : undefined;
+}
 export const tryEval = (n, env) => { try { return evaluate(n, env); } catch (e) { if (e instanceof NotEvaluable) return undefined; throw e; } };
 
 /* ----------------------------- validator ----------------------------- */
@@ -463,6 +480,7 @@ class ModelCheck {
     this.reservedWords = new Set(this.model.items.filter((i) => i.type === 'reserved').flatMap((i) => `${i.head ?? ''}\n${i.text ?? ''}`.match(/[A-Za-z_]\w*/g) ?? []));
     this.files = new Set();
     for (const f of this.fences) if (f.attrs?.file) this.files.add(String(f.attrs.file));
+    for (const f of this.fences) if (f.lang === 'csv' && f.attrs?.file) { try { parseSignalText(f.text); } catch (e) { this.add('badTable', f, { file: String(f.attrs.file), message: e.message }); } }
     const scope = [this.model, ...this.parents];
     for (const m of scope) {
       for (const it of m.items) {
@@ -664,6 +682,20 @@ class ModelCheck {
       }
       case 'constants': case 'states': call.args.forEach((a) => this.checkExpr(a)); break;
       case 'requirements': call.args.forEach((a) => this.checkExpr(a)); break;
+      case 'scenarios': {
+        if (!this.top) { this.add('scenarioTop', s); break; }
+        const values = kw('values'), time = kw('tStop');
+        if (values && values.type !== 'map') this.add('scenarioValues', values, { name: s.name });
+        else for (const e of values?.entries ?? []) {
+          if (scenarioLiteral(e.value) === undefined) this.add('scenarioValue', e.value, { name: s.name, param: e.key });
+          else if (!this.params.has(e.key)) this.add('scenarioParam', e.value, { name: s.name, param: e.key });
+        }
+        const off = kw('disabled'), names = off?.type === 'list' ? off.rows.flat() : [];
+        if (off && (off.type !== 'list' || names.some((x) => x.type !== 'string' && x.type !== 'name'))) this.add('scenarioOffList', off, { name: s.name });
+        else for (const x of names) (this.scenarioOffRefs ??= []).push({ node: x, name: s.name, param: x.type === 'string' ? x.value : x.name });
+        if (time && !(scenarioLiteral(time) > 0)) this.add('scenarioTime', time, { name: s.name });
+        break;
+      }
       case 'ports': {
         for (const k of call.kwargs) if (k.name === 'when' || k.name === 'size' || k.name === 'initial' || k.name === 'V_base') this.checkExpr(k.value);
         const size = kw('size') ? tryEval(kw('size'), this.env()) : 1;
@@ -882,7 +914,9 @@ class ModelCheck {
     const misplaced = !component(call.callee) && !this.submodels.has(call.callee) && ModelCheck.sectionOf(call.callee);
     if (misplaced) { once(() => this.add('wrongSection', call, { name: call.callee, section: 'netlist', target: misplaced })); return null; }
     if (call.args.length) once(() => this.add('positionalPin', call.args[0], { type: call.callee }));
-    const universal = (k) => { if (Object.hasOwn(UNIVERSAL_ARGS, k.name)) { once(() => this.checkExpr(k.value)); return true; } return false; };
+    const ownGroup = !!this.submodels.get(call.callee)?.items.some((i) => i.type === 'section' && i.name === 'parameters' && callsOf(i.statements).some((p) => p.name === 'group'));   // a submodel's parameter of that name comes first
+    { const g = kwv('group'); if (!ownGroup && g?.type === 'string' && g.value.trim()) { (this.groups ??= new Set()).add(g.value.trim()); (this.groupNodes ??= new Map()).has(g.value.trim()) || this.groupNodes.set(g.value.trim(), g); } }
+    const universal = (k) => { if (k.name === 'group') { if (ownGroup) return false; once(() => { if (k.value.type !== 'string') this.add('groupText', k.value); }); return true; } if (Object.hasOwn(UNIVERSAL_ARGS, k.name)) { once(() => this.checkExpr(k.value)); return true; } return false; };
     const lang = NETLIST_LANGUAGE_COMPONENTS[call.callee];
     const cat = component(call.callee), sub = this.submodels.get(call.callee);
     const lib = call.callee.includes('.') && this.libraries.has(call.callee.split('.')[0]);
@@ -937,6 +971,7 @@ class ModelCheck {
       const own = PROGRAMMABLE.has(call.callee) && (k.name === 'args' || k.name === 'parameters') ? EFFECTIVE_TS : undefined;
       if (ext.params?.includes(k.name)) { once(() => this.checkExpr(k.value, own)); continue; }
       if (ext.fn && k.name === 'fn') { once(() => { this.refs.add(plain(k.value)); if (!this.functions.has(plain(k.value))) this.add('undefinedFunction', k.value, { name: plain(k.value) ?? formatExpr(k.value), did: closest(plain(k.value) ?? '', [...this.functions]) ?? undefined }); }); continue; }
+      if (call.callee === 'from_file' && k.name === 'file' && !(kwv('fileData') && kwv('fileData').value !== '')) { once(() => this.checkTable(k.value)); continue; }
       if (ext.file && k.name === 'file') { once(() => this.checkFile(k.value)); continue; }
       if (cat && Object.hasOwn(cat.params, k.name)) { once(() => this.checkParamValue(call.callee, cat.params[k.name], k, own)); continue; }
       if (ext.aliases?.[k.name] && cat?.params[ext.aliases[k.name]]) { once(() => this.checkParamValue(call.callee, cat.params[ext.aliases[k.name]], k)); continue; }
@@ -1042,6 +1077,16 @@ class ModelCheck {
     if (bus?.value.callee !== 'bus' || member === undefined) return;
     const fields = bus.value.kwargs.map((k) => k.name);
     if (!fields.includes(member)) once(() => this.add('unknownSignal', node, { name: `${head}.${member}`, did: closest(member, fields) ?? undefined }));
+  }
+  /** The file a from_file reads: its name, or a parameter that holds it (its value and its choices are files of the model). */
+  checkTable(v) {
+    const name = v.type === 'string' ? v.value : plain(v), p = this.params.get(name);
+    // the model keeps `file` as a text: a literal that is also the name of a parameter would be read as that parameter when it runs
+    if (p && v.type === 'string') { this.add('fileParamName', v, { name }); return; }
+    if (!p) { this.checkFile(v); return; }
+    this.refs.add(name);
+    const list = p.value.kwargs.find((x) => x.name === 'choices')?.value;
+    for (const x of [p.value.args[0], ...(list?.type === 'list' ? list.rows.flat() : [])]) if (x?.type === 'string') this.checkFile(x);
   }
   checkFile(v) {
     const f = v.type === 'string' ? v.value : plain(v);
@@ -1197,6 +1242,8 @@ class ModelCheck {
       } else if (r.kind !== 'probe') this.checkExpr(n);
     }
     this.checkRegions();
+    for (const [name, node] of this.groupNodes ?? []) if (this.components.has(name) || this.expandedName(name)) this.add('groupName', node, { name });
+    for (const r of this.scenarioOffRefs ?? []) if (!this.components.has(r.param) && !this.groups?.has(r.param) && !this.expandedName(r.param)) this.add('scenarioOff', r.node, { name: r.name, param: r.param });
     for (const s of this.layoutRefs) if (!this.components.has(s.name) && !this.ports.has(s.name) && !this.expandedName(s.name)) this.add('unknownComponentRef', s, { name: s.name, did: closest(s.name, [...this.components.keys()]) ?? undefined });
     const joints = new Set(callsOf(this.statementsOf('wires')).filter((s) => s.value.callee !== 'wire').map((s) => s.name));
     for (const a of this.wireRefs) {

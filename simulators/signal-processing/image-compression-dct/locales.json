@@ -87,7 +87,12 @@
     "errIMAGE_SIZE": "A imagem deve ter de 8 a 512 pixels em cada lado.",
     "errIMAGE_DATA": "Os pixels da imagem devem estar entre 0 e 255.",
     "errBLOCK": "Bloco fora da imagem.",
-    "errGeneric": "Não foi possível executar o experimento com esses parâmetros."
+    "errGeneric": "Não foi possível executar o experimento com esses parâmetros.",
+    "part-images": "Imagens",
+    "part-rate": "Taxa e distorção",
+    "part-block": "Bloco 8 × 8",
+    "part-basis": "Base da DCT",
+    "part-equations": "Equações"
   },
   "en": {
     "eyebrow": "EEVL / DIGITAL SIGNAL PROCESSING / v1.0.0",
@@ -177,7 +182,12 @@
     "errIMAGE_SIZE": "The image must have 8 to 512 pixels on each side.",
     "errIMAGE_DATA": "Image pixels must be between 0 and 255.",
     "errBLOCK": "Block outside the image.",
-    "errGeneric": "The experiment could not run with these parameters."
+    "errGeneric": "The experiment could not run with these parameters.",
+    "part-images": "Images",
+    "part-rate": "Rate and distortion",
+    "part-block": "8 × 8 block",
+    "part-basis": "DCT basis",
+    "part-equations": "Equations"
   },
   "es": {
     "eyebrow": "EEVL / PROCESAMIENTO DIGITAL DE SEÑALES / v1.0.0",
@@ -267,6 +277,11 @@
     "errIMAGE_SIZE": "La imagen debe tener de 8 a 512 píxeles por lado.",
     "errIMAGE_DATA": "Los píxeles de la imagen deben estar entre 0 y 255.",
     "errBLOCK": "Bloque fuera de la imagen.",
-    "errGeneric": "No fue posible ejecutar el experimento con estos parámetros."
+    "errGeneric": "No fue posible ejecutar el experimento con estos parámetros.",
+    "part-images": "Imágenes",
+    "part-rate": "Tasa y distorsión",
+    "part-block": "Bloque 8 × 8",
+    "part-basis": "Base de la DCT",
+    "part-equations": "Ecuaciones"
   }
 }

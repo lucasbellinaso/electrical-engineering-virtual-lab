@@ -55,7 +55,7 @@ try {
   // The first press on an object that is not selected already drags it.
   await open();
   await click('#add-text');
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   await place({ x: 500, y: 200, width: 200, height: 100 });
   await set('[data-field="fill"]', 'surface');
   await mouse('mousePressed', { x: (await rect('#sheet')).x + 300, y: (await rect('#sheet')).y + 500 });
@@ -115,7 +115,8 @@ try {
   }
   await drag('.selection [data-resize="se"]', 80, 0, { modifiers: SHIFT });
   const kept = await layout();
-  assert.ok(kept.width > 230 && Math.abs(kept.width / kept.height - 2) < .01, JSON.stringify(kept));
+  // As in the Canvas: the shape gets as wide as it is tall.
+  assert.ok(kept.width > 230 && kept.width === kept.height, JSON.stringify(kept));
   await click('#undo');
   await ev("document.querySelector('.selection [data-resize=\"se\"]').focus()");
   await press('ArrowRight', 39);
@@ -279,15 +280,19 @@ try {
   await page.size(1440, 940);
   await open('?example=sistemas-arquivos');
   const cell = '[data-object="mapa-nfs"] tbody td:nth-child(3)';
-  for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, await center(cell));
+  for (const type of ['mousePressed', 'mouseReleased']) { await mouse(type, await center(cell)); await page.sleep(90); }
   assert.equal(await ev(`document.querySelector('${cell}').hasAttribute('data-cell-selected')`), true);
-  for (const count of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, await center(cell), 0, count);
+  for (const count of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) { await mouse(type, await center(cell), 0, count); await page.sleep(90); }
   // A cell is edited formatted on the slide.
   assert.equal(await ev("document.querySelector('.rich-layer').hidden"), false);
   await press('Escape', 27);
   assert.deepEqual(await history(), [true, true]);
-  // Dragging from a cell moves the table and does not select the cell.
+  // Dragging from a cell chooses the cells and leaves the table where it is. The border moves it.
   await drag('[data-object="mapa-nfs"] tbody tr:nth-child(2) td:nth-child(2)', 0, 60, { modifiers: ALT });
+  assert.equal(await ev("document.querySelector('[data-object=\"mapa-nfs\"]').hasAttribute('data-positioned')"), false);
+  assert.ok(await ev("document.querySelectorAll('[data-object=\"mapa-nfs\"] [data-cell-selected]').length") > 1);
+  const border = await ev("(() => { const r = document.querySelector('.selection').getBoundingClientRect(); return { x: r.x + r.width / 4, y: r.y }; })()");
+  await drag(border, 0, 60, { modifiers: ALT });
   assert.equal(await ev("document.querySelector('[data-object=\"mapa-nfs\"]').hasAttribute('data-positioned')"), true);
   assert.equal(await selected(), 'mapa-nfs');
   await click('#undo');
@@ -300,7 +305,7 @@ try {
   await drag('[data-object="seta-1"]', 0, 100, { modifiers: ALT });
   near({ ...await layout() }, { x: arrow.x, y: arrow.y + 100, width: arrow.width }, 'Seta pelo corpo', 1);
   // The inside of a shape without fill leaves the object below within reach, and its line is easy to press.
-  await click('#add-shape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
   const shape = await rect('[data-object="forma-1"]');
   assert.equal(await hit({ x: shape.x + shape.width / 4, y: shape.y + 6 }), 'forma-1');
   assert.notEqual(await hit({ x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 }), 'forma-1');

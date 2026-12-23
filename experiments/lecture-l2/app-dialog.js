@@ -1,5 +1,6 @@
 import { findLectureApp, lectureAppContent, lectureAppTitle } from '../../assets/js/lecture/app.js';
 import { makeElement } from './canvas.js';
+import { lectureTextBox } from '../../assets/js/lecture/text.js';
 
 const get = id => document.getElementById(id);
 const plain = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -55,9 +56,9 @@ export function createAppDialog({ label, language, lessonLanguage, say }) {
     try { url = new URL(address.value.trim()); } catch { url = null; }
     if (!url || !/^https?:$/.test(url.protocol)) { address.setCustomValidity(label('app-address-error')); address.reportValidity(); return; }
     const app = findLectureApp(url.href, apps);
-    const content = app ? lectureAppContent(app, lessonLanguage()) : { tag: 'p', attrs: {}, children: [
+    const content = app ? lectureAppContent(app, lessonLanguage()) : lectureTextBox([{ tag: 'p', attrs: {}, children: [
       { tag: 'a', attrs: { href: url.href }, children: [name.value.trim() || url.hostname + (url.pathname === '/' ? '' : url.pathname)] },
-    ] };
+    ] }]);
     finish(content);
   });
   address.addEventListener('input', () => address.setCustomValidity(''));

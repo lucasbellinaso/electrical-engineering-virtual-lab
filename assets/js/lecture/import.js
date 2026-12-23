@@ -4,6 +4,8 @@ import { findLectureApp, lectureAppContent } from './app.js';
 import { LECTURE_VERSION, LectureFormatError, validateLecture } from './document.js';
 import { readOuterTags } from './html.js';
 import { cleanLectureSvg } from './svg.js';
+import { LECTURE_SPAN_MAX } from './table.js';
+import { isLectureList, isPlainTextBox, LECTURE_TEXT_BLOCKS, lectureTextBox } from './text.js';
 
 const TEXT = 3;
 const ELEMENT = 1;
@@ -373,50 +375,60 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
   function table(element) {
     const caption = element.caption;
     const rows = [...element.rows];
-    const grid = [];
-    let spans = false;
-    rows.forEach((row, at) => {
-      grid[at] ??= [];
+    const inHead = row => row.parentNode === element.tHead;
+    const taken = rows.map(() => []);
+    let changed = false;
+    const lines = rows.map((row, at) => {
+      const end = inHead(row) ? rows.filter(inHead).length : rows.length;
       let column = 0;
-      for (const cell of row.cells) {
-        while (grid[at][column]) column++;
-        const scope = ['row', 'col'].includes(cell.scope) ? { scope: cell.scope } : {};
-        const content = node(cell.localName, trimEnds(inline(cell.childNodes)), cell.localName === 'th' ? scope : {});
-        const [width, height] = [Math.min(cell.colSpan, 100), Math.min(cell.rowSpan || 1, rows.length - at)];
-        if (width > 1 || height > 1) spans = true;
-        // Joined cells are not part of the format: the text stays in the first one.
-        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-          grid[at + y] ??= [];
-          grid[at + y][column + x] = x || y ? node(cell.localName) : content;
-        }
+      return node('tr', [...row.cells].map(cell => {
+        while (taken[at][column]) column++;
+        const wanted = [cell.colSpan, cell.rowSpan || end - at];
+        let width = Math.min(wanted[0], LECTURE_SPAN_MAX);
+        const height = Math.min(wanted[1], end - at, LECTURE_SPAN_MAX);
+        // A joined cell does not go over another one.
+        for (let x = 1; x < width; x++) if (taken[at][column + x]) width = x;
+        if (width < wanted[0] || height < Math.min(wanted[1], end - at)) changed = true;
+        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) taken[at + y][column + x] = true;
         column += width;
-      }
+        return node(cell.localName, trimEnds(inline(cell.childNodes)), {
+          ...(cell.localName === 'th' && ['row', 'col'].includes(cell.scope) ? { scope: cell.scope } : {}), ...(width > 1 ? { colspan: String(width) } : {}), ...(height > 1 ? { rowspan: String(height) } : {}),
+        });
+      }));
     });
-    if (spans) note('table-span', caption?.textContent ?? rows[0]?.textContent ?? '');
-    const width = Math.max(0, ...grid.map(row => row.length));
-    const lines = grid.map(row => node('tr', Array.from({ length: width }, (_, column) => row[column] ?? node('td')))).filter(row => row.children.length);
-    let heads = element.tHead ? element.tHead.rows.length : 0;
-    if (!heads && lines.length > 1 && lines[0].children.every(cell => cell.tag === 'th')) heads = 1;
+    if (changed) note('table-span', caption?.textContent ?? rows[0]?.textContent ?? '');
+    const width = Math.max(0, ...taken.map(row => row.length));
+    // A row without cells only counts where a joined cell comes down to it.
+    const kept = at => taken[at].length > 0;
+    // Every row has the same width, as in a table of the editor.
+    taken.forEach((row, at) => { if (kept(at)) for (let column = 0; column < width; column++) if (!row[column]) lines[at].children.push(node('td')); });
+    const heading = rows.filter((row, at) => inHead(row) && kept(at)).length;
+    const written = lines.filter((_, at) => kept(at));
+    let heads = heading;
+    if (!heads && written.length > 1 && written[0].children.every(({ tag, attrs }) => tag === 'th' && !attrs.rowspan)) heads = 1;
     const parts = [];
     if (caption && caption.textContent.trim()) parts.push(node('caption', trimEnds(inline(caption.childNodes))));
-    if (heads) parts.push(node('thead', lines.slice(0, heads)));
-    if (lines.length > heads) parts.push(node('tbody', lines.slice(heads)));
+    if (heads) parts.push(node('thead', written.slice(0, heads)));
+    if (written.length > heads) parts.push(node('tbody', written.slice(heads)));
     return node('table', parts);
   }
 
-  const PREFIX = { p: 'texto', h3: 'subtitulo', ul: 'lista', ol: 'lista', pre: 'codigo', table: 'tabela', img: 'imagem', figure: 'figura', div: 'aplicativo', blockquote: 'citacao', aside: 'nota' };
+  const PREFIX = { p: 'texto', h3: 'subtitulo', ul: 'texto', ol: 'texto', pre: 'codigo', table: 'tabela', img: 'imagem', figure: 'figura', div: 'aplicativo', blockquote: 'citacao', aside: 'nota' };
 
   /** Objects of a slide, in reading order. Containers without a meaning in the format are opened. */
   function blocks(nodes, objects) {
     let run = [];
     const add = (content, element) => {
-      if (!accepted(content)) {
+      if (!accepted(LECTURE_TEXT_BLOCKS.includes(content.tag) ? lectureTextBox([content]) : content)) {
         const text = element ? excerpt(element.textContent) : '';
         note('simplified', text);
         content = node('p', [element ? plainText(element).replace(/\s+/g, ' ').trim() : '']);
       }
       const original = element?.id || null;
-      objects.push({ id: takeId(original, PREFIX[content.tag], original), content });
+      const last = objects.at(-1)?.content;
+      // A list goes in the same box as the paragraph that introduces it.
+      if (isLectureList(content.tag) && !original && last && isPlainTextBox(last) && last.children.at(-1).tag === 'p') { last.children.push(content); return; }
+      objects.push({ id: takeId(original, PREFIX[content.tag], original), content: LECTURE_TEXT_BLOCKS.includes(content.tag) ? lectureTextBox([content]) : content });
     };
     const flush = () => {
       const text = trimEnds(inline(run));
@@ -483,7 +495,7 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
         blocks(child.childNodes, temporary);
         for (const { id, content } of temporary) {
           ids.delete(id);
-          inner.push(['p', 'ul', 'ol'].includes(content.tag) ? content : node('p', content.tag === 'h3' ? content.children : [textOf(content)]));
+          inner.push(...(isPlainTextBox(content) ? content.children : [node('p', [textOf(content)])]));
         }
         if (inner.length) add(node('blockquote', inner), child);
       } else if (tag === 'img') add(image(child), child);

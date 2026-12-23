@@ -484,6 +484,12 @@ function bundleMismatchReason(a, b) {
  */
 const NOT_DISABLED = new Set(['ground', 'mech_ground', 'thermal_ground', 'port']);
 export const canDisable = (d, c = null) => !!d && !d.drawing && !d.annotation && !d.region && !d.netLabel && !d.tie && d.status !== 'visual-only' && !NOT_DISABLED.has(d.type) && !(c && (d.type === 'mux' || d.type === 'demux') && c.params?.as === 'bundle');
+/**
+ * A component can be in one group (component field `group: 'MRAC'`): parts that go in and out of the simulation together (docs/FAST-SIM.md, "Grupos de
+ * componentes"). Only what can be disabled can be in one. The group itself has no state: it is on or off as its components are.
+ */
+export const MAX_GROUP_NAME = 60;
+export const isGroupName = (v) => typeof v === 'string' && v.trim() === v && v !== '' && v.length <= MAX_GROUP_NAME && !/[\n\r]/.test(v);
 /** Ports of a net that count for its rule: a disabled component drives nothing, so another source can take its place while it is out. */
 const disabledIds = (state) => new Set(state.components.filter((c) => c.disabled === true).map((c) => c.id));
 const livePorts = (nets, n, off) => (off.size ? n.ports.filter((p) => !off.has(p.componentId)) : n.ports).map((p) => nets._portDescriptors.get(p.componentId).get(p.portId));
@@ -517,7 +523,7 @@ export function emptyState(domain = null, meta = {}) {
 
 /** Next free id with deterministic counter. Returns {id, n}. */
 export function nextId(state, kind, prefix) {
-  const taken = kind === 'component' ? new Set(state.components.map((c) => c.id))
+  const taken = kind === 'component' ? new Set([...state.components.map((c) => c.id), ...state.components.map((c) => c.group).filter(Boolean)])
     : kind === 'wire' ? new Set(state.wires.map((w) => w.id)) : new Set(state.junctions.map((j) => j.id));
   let n = kind === 'component' ? (state.counters.component[prefix] ?? 0) : state.counters[kind];
   do n++; while (taken.has(prefix + n));
@@ -766,6 +772,7 @@ export function validateState(state, registry) {
     if (typeof c.mirror !== 'boolean') fail('invalid-component', `${c.id}: mirror deve ser booleano.`);
     if (own(c, 'tilt') && (typeof c.tilt !== 'boolean' || (c.tilt && !TILTABLE.has(d.type)))) fail('invalid-component', `${c.id}: tilt (45°) só vale para ${[...TILTABLE].join(', ')}.`);
     if (own(c, 'disabled') && (typeof c.disabled !== 'boolean' || (c.disabled && !canDisable(d, c)))) fail('invalid-component', `${c.id}: disabled só vale para componentes do circuito.`);
+    if (own(c, 'group') && (!isGroupName(c.group) || !canDisable(d, c))) fail('invalid-component', `${c.id}: grupo inválido.`);
     if (!isObj(c.params)) fail('invalid-param', `${c.id}: params deve ser objeto.`);
     if (own(c, 'display')) checkDisplay(c.display, c.id);
     const full = resolveParams(d, c.params);

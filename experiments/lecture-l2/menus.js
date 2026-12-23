@@ -1,4 +1,4 @@
-import { canEditLectureTable, LECTURE_TABLE_ACTIONS } from '../../assets/js/lecture/table.js';
+import { canEditLectureTable, canSplitLectureCells, LECTURE_TABLE_ACTIONS, lectureMergeProblem } from '../../assets/js/lecture/table.js';
 import { bindContextMenu, openContextMenu } from '../../assets/js/ui/figures/context-menu.js?v=1.1.57';
 
 const SEPARATOR = { separator: true };
@@ -8,22 +8,29 @@ const EDITING = '.inline-edit, .rich-layer, .rich-bar';
  * Menus of the right button, of the menu key (or Shift+F10) and of a long press: on an object, on the slide and on a miniature.
  * `actions` are the operations of the editor. While a text is being edited, the menu of the browser stays.
  */
-export function createMenus({ workspace, slideList, sheet, label, actions }) {
+export function createMenus({ workspace, slideList, sheet, rulers, label, actions }) {
   const item = (id, onSelect, options = {}) => ({ id, label: label(`menu-${id}`), onSelect, ...options });
 
-  function objectItems({ object, cell, text, app, croppable, orders, automatic, full, empty }) {
+  function objectItems({ object, cell, end, text, app, reference, numbered, croppable, orders, automatic, full, empty, list }) {
     const table = object.content.tag === 'table' && cell;
     return [
       text && item('edit', actions.editText, { hint: 'Enter' }),
       app && { id: 'change-app', label: label('app-change'), onSelect: actions.changeApp, hint: 'Enter' },
+      reference && item('reference', actions.reference),
+      numbered !== undefined && item('number-equation', actions.numberEquation, { checked: numbered }),
       item('cut', actions.cut, { hint: 'Ctrl+X' }),
       item('copy', actions.copy, { hint: 'Ctrl+C' }),
       item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
       item('duplicate', actions.duplicate, { hint: 'Ctrl+D' }),
-      item('delete', actions.remove, { hint: 'Delete' }),
+      // With a cell chosen, the key takes only its text.
+      item('delete', actions.remove, table ? { label: label('menu-table-delete') } : { hint: 'Delete' }),
       SEPARATOR,
+      ...(list === undefined ? [] : [item('ul', () => actions.list('ul'), { hint: 'Ctrl+Shift+8', checked: list === 'ul' }),
+        item('ol', () => actions.list('ol'), { hint: 'Ctrl+Shift+7', checked: list === 'ol' }), SEPARATOR]),
       ...(table ? [...LECTURE_TABLE_ACTIONS.map(action =>
-        item(action, () => actions.table(action), { disabled: !canEditLectureTable(object.content, cell, action) })), SEPARATOR] : []),
+        item(action, () => actions.table(action), { disabled: !canEditLectureTable(object.content, cell, action, end ?? cell) })), SEPARATOR,
+      item('cells-join', actions.joinCells, { disabled: !!lectureMergeProblem(object.content, cell, end ?? cell), disabledTip: label(`table-join-${lectureMergeProblem(object.content, cell, end ?? cell) ?? 'one'}`) }),
+      item('cells-split', actions.splitCells, { disabled: !canSplitLectureCells(object.content, cell, end ?? cell) }), SEPARATOR] : []),
       ...['front', 'forward', 'backward', 'back'].map(where => item(where, () => actions.arrange(where), { disabled: !orders[where] })),
       SEPARATOR,
       item('center-x', () => actions.center('x')),
@@ -38,27 +45,45 @@ export function createMenus({ workspace, slideList, sheet, label, actions }) {
   }
 
   const newItems = () => [item('new-slide', () => actions.newSlide()), item('choose-slide', actions.chooseSlide), item('blank-slide', () => actions.newSlide('blank'))];
+  const slideCopy = generated => item('duplicate-slide', actions.duplicateSlide, { disabled: generated });
 
-  const slideItems = ({ full, single }) => [
+  const viewItems = () => {
+    const { rulers: withRulers, guides } = actions.view();
+    return [item('rulers', () => actions.toggle('rulers'), { checked: withRulers }), item('guides', () => actions.toggle('guides'), { checked: guides })];
+  };
+  const guideItems = guide => [
+    guide && item('remove-guide', () => actions.removeGuide(guide), { hint: 'Delete' }),
+    guide && SEPARATOR,
+    ...['x', 'y'].map(axis => item(`add-guide-${axis}`, () => actions.addGuide(axis))),
+    item('clear-guides', actions.clearGuides, { disabled: !actions.view().any }),
+    SEPARATOR,
+    ...viewItems(),
+  ].filter(Boolean);
+
+  const slideItems = ({ full, single, generated }, at) => [
     item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
     SEPARATOR,
-    ...['text', 'list', 'numbered', 'equation', 'code', 'image', 'shape', 'arrow', 'app'].map(kind => item(kind, () => actions.insert(kind))),
+    ...['text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'table', 'shape', 'arrow', 'app'].map(kind => item(kind, () => actions.insert(kind, at))),
     SEPARATOR,
     ...newItems(),
-    item('duplicate-slide', actions.duplicateSlide),
+    slideCopy(generated),
     item('delete-slide', actions.deleteSlide, { disabled: single }),
     SEPARATOR,
     item('layout', actions.layout),
     item('background', actions.background),
+    item('numbering', actions.numbering),
     item('theme', actions.theme),
+    SEPARATOR,
+    ...viewItems(),
   ];
 
-  bindContextMenu(workspace, '.stage-object, .sheet-title, .selection, .workspace', (target, event) => {
+  bindContextMenu(workspace, '.stage-object, .sheet-title, .selection, .slide-guide, .workspace', (target, event) => {
     if (event.target.closest(EDITING)) return null;
+    if (target.matches('.slide-guide')) return { label: label('menu-guides'), items: guideItems(actions.guideAt(target)) };
     const state = actions.point(target, event.target.closest('[data-cell]'));
     return {
       label: label(state.object ? 'object' : 'stage'), returnFocus: state.element ?? workspace,
-      items: state.object ? objectItems(state) : slideItems(state),
+      items: state.object ? objectItems(state) : slideItems(state, event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : null),
     };
   }, {
     keyboardAt(target) {
@@ -67,21 +92,26 @@ export function createMenus({ workspace, slideList, sheet, label, actions }) {
     },
   });
 
+  for (const ruler of rulers) bindContextMenu(ruler, '.ruler, .ruler-guide', target => ({
+    label: label('menu-rulers'), returnFocus: workspace, items: guideItems(actions.guideAt(target)),
+  }));
+
   function miniature(id) {
     // The slide of the menu is the current one: the miniature is drawn again, and takes the focus.
-    const { index, count } = actions.go(id);
+    const { index, count, single, generated } = actions.go(id);
     return {
       label: label('slides'), returnFocus: slideList.querySelector(`[data-slide="${id}"]`),
       items: [
         ...newItems(),
-        item('duplicate-slide', actions.duplicateSlide),
+        slideCopy(generated),
         SEPARATOR,
         item('slide-up', () => actions.moveSlide(-1), { disabled: index === 0, hint: 'Ctrl+↑' }),
         item('slide-down', () => actions.moveSlide(1), { disabled: index === count - 1, hint: 'Ctrl+↓' }),
         SEPARATOR,
         item('layout', actions.layout),
         item('background', actions.background),
-        item('delete-slide', actions.deleteSlide, { disabled: count === 1 }),
+        item('section', actions.section),
+        item('delete-slide', actions.deleteSlide, { disabled: single }),
       ],
     };
   }

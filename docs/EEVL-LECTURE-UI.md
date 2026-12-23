@@ -17,9 +17,23 @@ A página ocupa a altura da janela, e a escala do slide considera largura e altu
 | 1366 × 768 | Barra com 113 px, em duas linhas | Barra com 53 px, em uma linha |
 | 390 × 844 | Slide a partir de 717 px | Slide a partir de 102 px, inteiro |
 
+## Links
+
+Um endereço de Internet escrito numa caixa de texto, numa forma ou numa célula (`http://`, `https://` ou `www.`) vira link ao sair da edição. A pontuação que vem depois fica de fora. Editar o endereço atualiza o link. No editor, o link tem só a aparência; na apresentação e na página do aluno, abre em outra aba. Para mostrar outro texto no lugar do endereço, use a marca de link do Markdown no painel ([marcas](EEVL-LECTURE-L4.md#marcas)).
+
 ## Apresentar
 
-O botão Apresentar, ou F5, abre a aula no slide atual, com as alterações ainda não salvas. Escape ou o botão ✕ volta ao editor no slide em que a apresentação parou. O histórico e as alterações pendentes permanecem.
+O botão Apresentar, ou Shift+F5, abre a aula no slide atual, com as alterações ainda não salvas. F5 abre no primeiro slide. Escape ou o botão ✕ volta ao editor no slide em que a apresentação parou. O histórico e as alterações pendentes permanecem. Ctrl+M, ou o botão + abaixo da coluna, cria um slide depois do atual. Excluir um slide, pelo botão, pelo menu ou com Delete na coluna, pede confirmação.
+
+Durante a apresentação, e também na página do aluno:
+
+| Teclas | Ação |
+|---|---|
+| → ↓ Page Down, Espaço, Enter, N | Avança (um slide alto é lido até o fim antes) |
+| ← ↑ Page Up, Shift+Espaço, Backspace, P | Volta |
+| Home, End | Primeiro e último slide |
+| número e Enter | Vai para o slide |
+| B ou . / W ou , | Tela preta / branca; outra tecla ou clique retorna |
 
 A [apresentação](../experiments/lecture-l2/presentation.js) monta a mesma página do aluno, lê seu conteúdo como dado inerte e o coloca em um quadro vazio. O motor roda a partir do editor. Nenhum script da página é executado, e a CSP do editor não muda. Imagens vinculadas por caminho não aparecem nessa prévia.
 
@@ -27,22 +41,89 @@ A [apresentação](../experiments/lecture-l2/presentation.js) monta a mesma pág
 
 Um duplo clique, ou Enter com o objeto selecionado, abre a [edição sobre o slide](../experiments/lecture-l2/inline-edit.js). O duplo clique seleciona a palavra, e Enter seleciona tudo. Escape fecha e mantém o que foi escrito. Um objeto com vários textos continua no painel lateral.
 
-Parágrafos, subtítulos, listas, células e rótulos de forma aparecem [já formatados](../experiments/lecture-l2/rich-edit.js), sem as marcas do painel lateral. Uma barra junto do texto traz negrito, itálico, sublinhado e tachado e, nas listas, marcador, número e nível.
+Caixas de texto, células e rótulos de forma aparecem [já formatados](../experiments/lecture-l2/rich-edit.js), sem as marcas do painel lateral. Uma barra junto do texto traz negrito, itálico, sublinhado e tachado e, nas caixas de texto, marcador, número e nível.
+
+### Listas dentro da caixa de texto
+
+Uma caixa de texto mistura parágrafos, marcadores e numeração. Os botões de lista da barra superior, da barra do texto, do painel e do menu de contexto mudam o tipo das linhas do cursor ou da seleção, e de todas as linhas quando a caixa está só selecionada. Se as linhas já são daquele tipo, voltam a ser parágrafos. Sem caixa selecionada, o botão começa uma caixa com um marcador, na área livre do layout quando há uma.
+
+### Fonte, tamanho e alinhamento
+
+A barra do texto e o painel têm as listas de fonte e de tamanho e os quatro alinhamentos. No texto aberto, a fonte e o tamanho valem para a seleção, ou para o que for digitado a seguir, e o alinhamento vale para as linhas escolhidas. Com tudo escolhido, ou com o objeto só selecionado, a escolha é guardada no objeto, e os marcadores acompanham o tamanho. "Do tema" desfaz a escolha, e "—" indica mais de um valor. Células, rótulos de forma e o título do slide têm as mesmas opções; as do título ficam no painel, e os atalhos de alinhamento valem também nele.
+
+As fontes são as do computador de quem abre a aula. Quando a escolhida não existe, a página usa uma alternativa de medidas próximas, e as quebras de linha podem mudar.
 
 | Teclas | Ação |
 | --- | --- |
+| Alt+= | Equação no cursor |
 | Ctrl+B, Ctrl+I, Ctrl+U | Negrito, itálico, sublinhado |
 | Alt+Shift+5, Ctrl+Shift+X | Tachado |
-| Tab, Shift+Tab | Nível do item |
-| Enter | Quebra de linha ou próximo item; em um item vazio, sobe um nível |
-| Backspace no início do item | Sobe um nível ou junta com o item anterior |
+| Ctrl+Shift+8, Ctrl+Shift+7 | Marcadores, numeração |
+| Ctrl+Shift+L, E, R, J | Alinhar à esquerda, centralizar, alinhar à direita, justificar |
+| `- ` ou `1. ` no início de um parágrafo | Começa a lista; Ctrl+Z devolve os caracteres |
+| Tab, Shift+Tab | Nível do item. Em um parágrafo, Tab sai do texto |
+| Enter | Próximo parágrafo ou item; em um item vazio, sobe um nível e depois sai da lista |
+| Shift+Enter | Quebra de linha no mesmo parágrafo ou item |
+| Backspace no início da linha | Tira o marcador e, de novo, junta com a linha anterior |
 | Ctrl+Z, Ctrl+Y | Desfazer e refazer na edição aberta |
 
-Equações e código no meio do texto são peças inteiras. Um clique seleciona a peça, e outro clique, ou Enter, abre seu texto com os sinais. A peça se fecha com Enter ou quando o cursor sai. Ao digitar `$x$` ou `` `x` ``, o texto vira equação ou código. O texto de um link é editável, e o endereço muda no painel lateral. A colagem insere só o texto puro.
+### Equações no texto
+
+Ao digitar o segundo cifrão de `$x$`, o texto vira uma equação na linha. Com `$$x$$`, ela fica centralizada, em linha própria, dentro da mesma caixa. Ctrl+Z logo depois devolve o que foi digitado. O botão ∑ da barra do texto e Alt+= inserem uma equação no cursor; o texto selecionado vira o LaTeX dela.
+
+Um duplo clique em uma equação, com o texto aberto ou não, mostra o LaTeX em um campo abaixo do desenho, que muda enquanto se digita. Os botões "Em linha" e "Centralizada" trocam o tipo. Enter ou Escape voltam ao texto. Um LaTeX com erro é explicado no campo e continua no texto. Sem LaTeX, a equação some.
+
+Dinheiro continua texto, como em "R$ 10 e R$ 20": o cifrão que abre não vem depois de letra ou número nem antes de espaço, e o que fecha não vem depois de espaço nem antes de número. `\$` escreve um cifrão que nunca abre uma equação.
+
+### Numeração e referências
+
+O botão [1] insere uma referência no cursor, e a caixa Numerar fica abaixo do LaTeX de uma equação centralizada. A janela Numeração reúne números de slides, seções, equações e fontes bibliográficas. Veja [Numeração e referências](EEVL-LECTURE-NUMBERING.md).
+
+### Caracteres especiais
+
+O botão π, à esquerda do ∑ na barra superior e também na barra do texto, abre os [caracteres especiais](../experiments/lecture-l2/symbols.js): letras gregas, operadores, relações, setas, conjuntos e lógica, e símbolos de engenharia. As letras gregas são as do [mesmo catálogo](../assets/js/math-notation/greek.js) do EEVL Scripts.
+
+O caractere entra no cursor do que está em edição, sem fechá-lo: texto, célula, rótulo, título, LaTeX ou campo do painel. Com um objeto só selecionado, vai para o fim do texto. Sem seleção, cria uma caixa de texto. A lista fica aberta para vários cliques seguidos. No teclado, as setas percorrem os caracteres, e Enter insere e devolve o foco ao texto. Escape fecha primeiro a lista.
+
+### Peças inteiras
+
+Equações e código são peças inteiras. Um clique seleciona a peça, e outro clique, ou Enter, a abre. O código abre como texto, com os sinais, e se fecha com Enter ou quando o cursor sai. Ao digitar `` `x` ``, o texto vira código. O texto de um link é editável, e o endereço muda no painel lateral. A colagem insere só o texto puro, exceto o de um trecho copiado no próprio editor, que mantém a formatação, as equações e as referências.
 
 O navegador só digita e move o cursor. As marcas, linhas e exclusões são feitas no [modelo de texto](../assets/js/lecture/rich-text.js), e a página é redesenhada a partir dele. O HTML da área editável não é lido como marcação.
 
 O título do slide, um bloco de código e um parágrafo só com uma equação usam um campo de texto. Na equação, o campo mostra só o LaTeX e fica abaixo do desenho.
+
+## Formas
+
+O botão Adicionar forma abre, abaixo dele, a [galeria](../experiments/lecture-l2/insert-gallery.js) com cinco grupos: básicas, quadriláteros, triângulos, setas em bloco e linhas. Ela também abre por "Inserir forma…", no botão direito do slide, e pelo menu Inserir em tela estreita. As setas percorrem as formas, Enter insere e Escape fecha. O botão Adicionar seta continua inserindo o conector direto.
+
+As propriedades trocam a forma e a direção e mantêm o texto, as cores e o tamanho. Os itens da galeria ficam no [catálogo](../assets/js/lecture/shape-catalog.js), e o desenho de cada ícone é o mesmo do slide.
+
+## Tabelas
+
+O botão Adicionar tabela, ou "Inserir tabela…" no botão direito, mostra uma grade de até 8 linhas por 10 colunas. O tamanho é escolhido passando o mouse, arrastando o dedo ou com as setas e Enter. A tabela ocupa a área vazia do layout, quando há uma, com a primeira linha como cabeçalho e a primeira célula aberta para escrever.
+
+| Ação | Como |
+| --- | --- |
+| Escrever | Duplo clique na célula, ou Enter com a tabela selecionada |
+| Próxima célula, anterior | Tab, Shift+Tab. Na última, Tab cria uma linha. |
+| Escolher várias células | Arrastar com o mouse, Shift+clique ou Shift+setas. No toque, arrastar o ponto no canto da célula escolhida. |
+| Célula ao lado | Setas, com uma célula escolhida. Escape volta à tabela inteira. |
+| Mover a tabela | Arrastar a borda ou, com a tabela inteira escolhida, as setas |
+| Mesclar, desfazer a mesclagem | Propriedades ou botão direito. Os textos ficam um abaixo do outro na célula mesclada e continuam nela ao desfazer. |
+| Inserir e excluir linha ou coluna | Propriedades ou botão direito. Excluir vale para todas as linhas ou colunas da seleção. Uma célula mesclada que é atravessada cresce ou diminui. |
+| Fonte, alinhamento horizontal e vertical, cor de fundo | Propriedades. "Aplicar formatação a" escolhe as células selecionadas, as suas linhas ou colunas, ou a tabela inteira. |
+| Cabeçalho, bordas, cor e espessura das bordas | Propriedades, para a tabela inteira |
+| Largura das colunas | Arrastar a linha entre duas colunas, ou o campo em porcentagem, que é o da primeira coluna escolhida |
+| Altura das linhas | Arrastar a linha de baixo, ou o campo, que vale para as linhas escolhidas |
+| Altura da tabela | Arrastar as alças de cima ou de baixo, ou o campo Altura. As linhas mudam na mesma proporção. |
+| Apagar | Delete limpa o texto das células escolhidas. Com a tabela inteira escolhida, exclui a tabela. |
+
+Cada ação é um passo do histórico. Escape cancela um arraste, e Alt desliga o passo de quatro unidades. A coluna e a linha novas recebem a aparência da vizinha. Uma linha nunca fica menor que o texto, e o contorno da tabela acompanha as linhas. Se a tabela não tem todas as bordas, o editor mostra as células com um tracejado enquanto ela está selecionada.
+
+Células do cabeçalho e do corpo não podem ser mescladas entre si. Se a primeira linha tem uma célula que desce para a seguinte, as duas viram cabeçalho juntas. Ao importar HTML, as mesclagens são mantidas; só as que se sobrepõem são ajustadas, com aviso.
+
+Não há bordas por célula. Copiar com várias células escolhidas copia a tabela inteira. As células não têm listas. Sem JavaScript, a tabela aparece com larguras automáticas e sem as cores escolhidas.
 
 ## Mover, redimensionar e girar
 
@@ -52,13 +133,42 @@ O título do slide, um bloco de código e um parágrafo só com uma equação us
 | Redimensionar | Oito alças. O lado oposto fica no lugar, também em um objeto girado. | Setas na alça do canto inferior direito |
 | Girar | Alça redonda acima do objeto, ou abaixo dele quando não há espaço | Setas na alça; Shift vai ao próximo múltiplo de 15° |
 
-- **Shift** ao mover mantém a horizontal ou a vertical, e ao girar encaixa em 15°. Em um canto, preserva a proporção; nas imagens ela já é preservada, e Shift a libera.
-- **Alt** desativa as guias e a grade de quatro unidades. As guias tracejadas indicam o centro do slide e os lados e centros dos outros objetos.
+- **Shift** ao mover mantém a horizontal ou a vertical, e ao girar encaixa em 15°. Em uma forma, a largura fica igual à altura, para um quadrado ou um círculo. Nas pontas de linhas e setas, a direção vai de 45° em 45°. Nos demais objetos, preserva a proporção em um canto; nas imagens ela já é preservada, e Shift a libera.
+- **Ctrl**, ou Cmd no Mac, encaixa em uma grade de 10 unidades, contada do canto do slide, ao mover, redimensionar e arrastar pontas. Uma guia próxima tem preferência; com Alt, só a grade vale. É a mesma lógica dos [desenhos do Canvas](VISUAL-EDITOR.md). No Mac, Ctrl+clique abre o menu, e o arraste usa Cmd.
+- **Encaixe.** Ao mover e ao redimensionar, os lados do objeto encaixam nas guias da aula, nas bordas e no centro do slide e nos lados e centros dos outros objetos. Ao mover, o centro do objeto também encaixa. Uma linha tracejada indica o alinhamento. As pontas de linhas e setas seguem a mesma regra. Um objeto girado fora dos ângulos retos só encaixa ao ser movido.
+- **Alt** desativa o encaixe e a grade de quatro unidades.
 - **Escape** durante o gesto o cancela. Cada gesto conta como uma ação no histórico.
 - Um clique fora dos objetos tira a seleção. Linhas e setas têm só as duas pontas.
 - Um objeto pode ir até a borda do slide, inclusive sobre o título.
 
 A geometria está no [módulo de posicionamento](../assets/js/lecture/placement.js), sem DOM. A rotação fica no atributo opcional `data-layout-rotation` da [convenção](EEVL-LECTURE-FORMAT.md) e aparece também no campo Rotação. Em tela estreita, um slide com objeto girado mantém o layout em escala, como o das formas. As miniaturas são esquemáticas e não mostram a rotação. Versões anteriores do editor recusam aulas que usam esse atributo.
+
+## Réguas e guias
+
+As réguas contam a partir do canto superior esquerdo do slide, na unidade dele, 960 × 540. Elas mostram a posição do ponteiro e a extensão do objeto selecionado. Os campos X e Y das propriedades partem da área de conteúdo, em (43, 38) nos slides com layout, e por isso são menores que os valores da régua.
+
+| Ação | Ponteiro | Teclado e menus |
+| --- | --- | --- |
+| Criar | Arrastar da régua de cima (guia horizontal) ou da esquerda (guia vertical) | "Adicionar guia", no menu Mais e no botão direito da régua |
+| Mover | Arrastar a linha, em uma parte livre do slide ou na margem, ou a marca dela na régua. Perto do centro, encaixa nele; Alt desativa. | Setas na guia; Shift amplia o passo |
+| Remover | Arrastar de volta à régua ou para fora do slide | Delete, ou "Excluir guia" no botão direito |
+| Mostrar e ocultar | | "Réguas" e "Guias", no menu Mais e no menu do slide |
+
+As guias são da aula: valem para todos os slides, são salvas no arquivo e entram no histórico. Não aparecem nas miniaturas, na apresentação, na página do aluno nem no PDF. Guias ocultas não atraem os objetos. Mostrar e ocultar é uma escolha do navegador. Até 900 px de largura, as réguas começam ocultas.
+
+A guia aparece por cima dos objetos, mas o ponteiro continua sendo deles. Quando um objeto cobre a guia, ela é arrastada pela marca na régua.
+
+O [módulo de guias](../assets/js/lecture/guides.js) não usa DOM; as [réguas](../experiments/lecture-l2/rulers.js) cuidam do ponteiro e do desenho.
+
+## Anotações do apresentador
+
+O [campo abaixo do slide](../experiments/lecture-l2/notes-panel.js) guarda as anotações do slide atual, com as [marcas](EEVL-LECTURE-L4.md#marcas) do painel lateral: listas, equações, negrito e referências. A borda de cima ajusta a altura, também com as setas; dois cliques voltam à altura inicial. "Anotações do apresentador", no menu Mais, mostra ou oculta o campo. Em janelas com menos de 540 px de altura, ele começa oculto.
+
+O que se escreve até sair do campo é um passo do histórico. Duplicar o slide copia as anotações. Elas não aparecem no slide, nas miniaturas, na apresentação nem no PDF.
+
+**As anotações vão no arquivo da aula**, ocultas. Quem recebe o HTML pode lê-las no código da página. O Lecture ainda não tem modo apresentador; quando tiver, as anotações serão mostradas nele.
+
+Uma nota escrita fora do editor pode ter uma estrutura sem marca correspondente. Ela aparece só para leitura, com um botão que a converte em texto simples.
 
 ## Menu de contexto e teclas do objeto
 
@@ -67,7 +177,8 @@ O botão direito, a tecla de menu, Shift+F10 ou um toque longo abrem o [menu](..
 | Lugar | Ações |
 | --- | --- |
 | Objeto | Editar texto, recortar, copiar, colar, duplicar, excluir, ordem em profundidade, centralizar, voltar à posição automática e propriedades. Em imagem incorporada, recortar a imagem. Em [aplicativo](EEVL-LECTURE-L5.md), trocar o aplicativo. Em célula de tabela, inserir e excluir linha e coluna. |
-| Slide | Colar, inserir cada tipo de objeto, novo slide, novo slide com layout ou em branco, duplicar, excluir, layout, plano de fundo e tema |
+| Slide | Colar, inserir cada tipo de objeto ou uma referência, novo slide, novo slide com layout ou em branco, duplicar, excluir, layout, plano de fundo, tema, réguas e guias |
+| Guia ou régua | Excluir a guia, adicionar guia vertical ou horizontal, excluir todas, réguas e guias |
 | Miniatura | Novo slide, novo slide com layout ou em branco, duplicar, mover, layout, plano de fundo e excluir. No toque, segure e solte no mesmo lugar; segurar e arrastar reordena. |
 
 Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D e Delete agem no objeto selecionado quando o foco está no slide, e não nos campos. Ctrl+V também cola imagem ou texto puro de outro programa, e objetos de outra aba do editor. Colar pelo menu usa o último objeto copiado nesta aba. O conteúdo colado passa pela validação do formato, e um link sem destino na aula vira texto.
@@ -95,8 +206,20 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-usability-browser.mjs
 node --test tests/lecture-placement.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-gestures-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-text-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-box-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-style-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-equation-browser.mjs
+node --test tests/lecture-numbering.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-numbering-browser.mjs
+node --test tests/math-symbols.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-symbols-browser.mjs
+node --test tests/lecture-font.test.mjs
 node --test tests/lecture-objects.test.mjs tests/lecture-background.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-menu-browser.mjs
+node --test tests/lecture-shape.test.mjs tests/lecture-table.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-shapes-table-browser.mjs
+node --test tests/lecture-guides.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-guides-browser.mjs
 node --test tests/lecture-layouts.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-layouts-browser.mjs
 ```
