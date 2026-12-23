@@ -11,7 +11,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {canonicalSet, bundleDomain, parseBundleDomain} from '../conductors.js?v=1.1.183';
 import {neutralCarry} from '../port-profile.js?v=1.1.183';
-import {lineHasShunt} from '../line-parameters.js?v=1.1.183';
+import {lineGroundPin, lineHasShunt} from '../line-parameters.js?v=1.1.183';
 import {evalConstant} from '../../fastsim/sample-rate.js';
 import {cplAc1Inputs, cplAc3Inputs} from '../../fastsim/cpl-ac.js';
 import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js?v=1.1.183';
@@ -212,17 +212,17 @@ def('equivalent_grid', {prefix: 'EQ', cat: 'variant', W: 60, H: 80, ports: gridL
   params: {Vn: num('13800', 'V'), Scc: num('250e6', 'VA'), xr: num('8', ''), f: num('60', 'Hz'), phase: num('0', '°'), z0z1: {...num('1', ''), since: true}, xr0: {...num('-1', ''), since: true}, ...GRID_FLOW, ...VIEW}});
 // Three-phase line of lumped parameters (Etapa C5): `sections` π cells with full 3×3 R, L and C matrices, given by sequence values per km (`input` = sequence: transposed line) or as matrices per km
 // (`input` = matrix: untransposed). `lineModel` = series drops the capacitances and the pin `g`; impedance is the total R + jX (Ω or pu) without length, drawn as a small box on the wire in the grouped profile:
-// it is what "line impedance" of a grouped wire of a SEP region inserts (editor/series-insert.js). Compiled by lineElements (model.js); matrices checked in line-parameters.js.
+// it is what "line impedance" of a grouped wire of a SEP region inserts (editor/series-insert.js). `grounding` = solid ties the return of the capacitances to ground inside the part (no pin); pin (default, older drawings) brings it out as `g`. Compiled by lineElements (model.js); matrices checked in line-parameters.js.
 const lineLayout = (p) => {
-  const pi = lineHasShunt(p), g = (id, x, y = 50) => ({id, kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x, y}});
+  const pin = lineGroundPin(p), h = pin || !lineHasShunt(p) ? 50 : 20, g = (id, x, y = h) => ({id, kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x, y}});
   if (p.view === 'uni' && p.lineModel === 'impedance') return {W: 40, H: 20, ports: [g('P', 0, 10), g('Q', 40, 10)]};
-  if (p.view === 'uni') return {W: 100, H: 100, ports: [g('P', 0), g('Q', 100), ...(pi ? [port('e', 'G', 50, 100)] : [])]};
-  return {W: 100, H: 100, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k)), ...['a2', 'b2', 'c2'].map((id, k) => port('e', id, 100, 20 + 30 * k)), ...(pi ? [port('e', 'g', 50, 100)] : [])]};
+  if (p.view === 'uni') return {W: 100, H: 2 * h, ports: [g('P', 0), g('Q', 100), ...(pin ? [port('e', 'G', 50, 100)] : [])]};
+  return {W: 100, H: 100, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k)), ...['a2', 'b2', 'c2'].map((id, k) => port('e', id, 100, 20 + 30 * k)), ...(pin ? [port('e', 'g', 50, 100)] : [])]};
 };
 {
   const perKm = {lineModel: ['pi', 'series']}, seq = {input: ['sequence'], ...perKm}, mat = {input: ['matrix'], ...perKm}, total = {lineModel: ['impedance']}, pi = {lineModel: ['pi']}, by = (d, u, when) => ({...num(d, u), since: true, when});
   def('line', {prefix: 'LN', cat: 'variant', W: 100, H: 100, ports: lineLayout({}).ports, layout: lineLayout, portCarry: (b, a) => neutralCarry('line', b, a), val: ['len', 'km'],
-    params: {lineModel: {type: 'enum', options: ['pi', 'series', 'impedance'], default: 'pi', since: true}, input: {type: 'enum', options: ['sequence', 'matrix'], default: 'sequence', since: true, when: perKm}, len: {...num('50', 'km'), since: true, when: perKm},
+    params: {lineModel: {type: 'enum', options: ['pi', 'series', 'impedance'], default: 'pi', since: true}, grounding: {type: 'enum', options: ['pin', 'solid'], default: 'pin', since: true, when: pi}, input: {type: 'enum', options: ['sequence', 'matrix'], default: 'sequence', since: true, when: perKm}, len: {...num('50', 'km'), since: true, when: perKm},
       R1t: by('', 'Ω', total), X1t: by('', 'Ω', total), R0t: by('', 'Ω', total), X0t: by('', 'Ω', total), fX: by('60', 'Hz', total),
       R1: by('0.1', 'Ω/km', seq), L1: by('1.2e-3', 'H/km', seq), C1: by('10e-9', 'F/km', {...seq, ...pi}), R0: by('0.35', 'Ω/km', seq), L0: by('3.6e-3', 'H/km', seq), C0: by('6e-9', 'F/km', {...seq, ...pi}),
       Rm: by('[0.18 0.08 0.08; 0.08 0.18 0.08; 0.08 0.08 0.18]', 'Ω/km', mat), Lm: by('[2e-3 0.9e-3 0.7e-3; 0.9e-3 2e-3 0.9e-3; 0.7e-3 0.9e-3 2e-3]', 'H/km', mat),

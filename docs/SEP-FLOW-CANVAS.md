@@ -49,7 +49,7 @@ As barras, ilhas e bases são as da seção anterior. O cálculo é feito por co
 
 - **Transformador:** cada enrolamento liga os mesmos nós da simulação temporal (`transformerBank`), com relógio, tap, três enrolamentos e núcleo acoplado (`lm0`). Δ e neutro isolado bloqueiam a sequência zero sem artifício.
 - **Neutros:** aterrados, isolados ou ligados por um resistor, indutor ou capacitor monofásico. Uma parte sem caminho para a terra recebe a média das três tensões igual a zero; a corrente dessa referência é nula, então nada mais muda.
-- **Linha:** matrizes 3×3 completas, também não transpostas, com o retorno `g`.
+- **Linha:** matrizes 3×3 completas, também não transpostas, com o retorno `g` (ou a terra, com `grounding` = solid).
 - **Elementos monofásicos:** `resistor`, `inductor` e `capacitor` entre fases, neutro e terra de uma mesma barra.
 - **Carga `cpl_ac3`:** em Y e em Δ por fase são três cargas monofásicas. Em Δ sem carga por fase, o modelo é o de potência trifásica total com corrente de sequência positiva;
   no EMT esse núcleo, com tensão desequilibrada, também produz uma pequena corrente de sequência negativa e harmônicos, que o fluxo não representa.

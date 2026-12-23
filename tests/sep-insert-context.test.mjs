@@ -63,6 +63,7 @@ test('região por fase, fora de região e região sobreposta: o tipo e os parâm
 test('um item exclusivo da região segue nascendo no perfil da região (barra, linha, falta, rede equivalente)', () => {
   for (const [representation, view] of [['single', 'uni'], ['abc', 'conv']]) for (const type of ['equivalent_grid', 'line', 'fault']) {
     const k = scene({...EMT, representation, drawing: view});
-    assert.equal(k.doc.getComponent(insert(k, type, IN)).params.view, view, `${type} ${representation}`);
+    const c = k.doc.getComponent(insert(k, type, IN)); assert.equal(c.params.view, view, `${type} ${representation}`);
+    if (type === 'line') { assert.equal(c.params.grounding, 'solid'); assert.ok(!k.doc.ports(c.id).some((p) => /^g$/i.test(p.id)), 'a linha nasce sem pino de terra'); }
   }
 });

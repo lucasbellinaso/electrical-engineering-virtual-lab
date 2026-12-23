@@ -11,6 +11,8 @@ import {regionMessage} from '../region-messages.js?v=1.1.183';
 const langOf = () => globalThis.document?.documentElement?.lang || 'pt-BR';
 /** Perfil de portas de uma região: representação `single` (unifilar) -> `uni`; qualquer outra, ou fora de região, `conv`. */
 /** Perfil de portas dos componentes que nascem na região: o Desenho dela (`uni` por padrão). */
+/** Parâmetros com que um tipo nasce na inserção quando diferem do padrão, que é o dos desenhos já salvos: a linha tem a referência de terra interna, sem pino nem desenho de aterramento. */
+export const INSERT_DEFAULTS = {line: {grounding: 'solid'}};
 export const viewForRegion = (region) => (region ? (region.drawing ?? 'uni') : 'conv');
 export const isRegion = (c) => c?.type === SEP_REGION_TYPE;
 /** O banco trifásico que a paleta insere no lugar do elemento monofásico numa região unifilar. */
@@ -62,14 +64,14 @@ export function createRegionTools(doc, stack) {
   }
   /**
    * Parâmetros de inserção do tipo `type` (já o de `insertTypeFor`) em `point`: um item exclusivo da região nasce no perfil de portas dela (unifilar ou por fase), igual ao da prévia;
-   * um item compartilhado com perfil unifilar (transformador, fontes, máquinas, bancos) nasce `uni` dentro de uma região unifilar e fica como estava (sem `view`) nos demais contextos.
+   * um item compartilhado com perfil unifilar (transformador, fontes, máquinas, bancos) nasce `uni` dentro de uma região unifilar e fica como estava (sem `view`) nos demais contextos. Soma os `INSERT_DEFAULTS` do tipo.
    */
   function insertParams(type, point) {
     if (!hasUniProfile(type)) return {};
     const region = targetRegion(point);
     if (!region) return {};
     const view = viewForRegion(region);
-    return view === 'uni' ? uniParams(type) : exclusive(type) ? {view} : {};
+    return view === 'uni' ? {...uniParams(type), ...INSERT_DEFAULTS[type]} : exclusive(type) ? {view, ...INSERT_DEFAULTS[type]} : {};
   }
   /** Item exclusivo (barra, linha, falta, rede equivalente) que não ficou em região alguma: lança `EditorError` e a inserção é desfeita. */
   function assertInserted(type, assigned) {
