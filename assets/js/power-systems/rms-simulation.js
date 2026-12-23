@@ -54,6 +54,8 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
         // ZIP load: the admittance follows the bus voltage during the run (zipShunt). Below zipVmin·V0 every part behaves as constant impedance.
         const v0=b.v0??1;
         if(!(v0>0)||!Array.isArray(b.zip?.p)||!Array.isArray(b.zip?.q))throw new RangeError('Invalid ZIP load: '+b.id);
+        // the load flow has no floor: a start below it would give the dynamics a different load than the flow solved (an artificial transient)
+        if(mag/v0<zipVmin)throw new RangeError('RMS ZIP load starts below zipVmin·V0 ('+(mag/v0).toFixed(4)+' < '+zipVmin+'): '+b.id+'; lower zipVmin or fix the operating point');
         zips.push({id:b.id,p:b.p,q:b.q,zp:b.zip.p,zq:b.zip.q,v0,vmin:zipVmin,mag});
         continue;
       }

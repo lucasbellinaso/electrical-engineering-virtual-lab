@@ -15,8 +15,8 @@ está em `AVAILABLE_ANALYSES`.
    **Carga ZIP** (`loadModel = zip`): as cargas da barra viram um ZIP só (frações de P e de Q ponderadas pela potência de cada uma; mesma V0 exigida,
    `rms-load-zip-v0`). A admitância da barra segue a tensão: Y(V) = −conj(S(V))/|V|² com S(V) = S₀(z·u² + i·u + p), u = |V|/V0, resolvida por
    iteração de ponto fixo junto com a rede (tolerância 1e-13). Abaixo de u = `zipVmin` (0,7) todas as partes viram impedância constante, S = S(zipVmin)·(u/zipVmin)²,
-   a prática usual de estabilidade (evita o colapso numérico da potência constante); a lei vale também na partida. Saídas `<barra>.Pload` e `.Qload` (W, var).
-   Carga com `law` e carga na barra da máquina são recusadas (`rms-load-model`, `rms-load-on-machine-bus`); misturas de sinais opostos, `rms-load-zip-mix`.
+   a prática usual de estabilidade (evita o colapso numérico da potência constante). O fluxo inicial não tem piso, então uma partida abaixo de `zipVmin·V0` é recusada (erro `zipVmin`), para não haver transitório artificial sem evento. Saídas `<barra>.Pload` e `.Qload` (W, var).
+   Carga com `law` e carga na barra da máquina são recusadas (`rms-load-model`, `rms-load-on-machine-bus`); cargas da mesma barra que se cancelam em V0 (indutiva + capacitiva) com partes que dependem da tensão, ou frações fora de [0, 1], são recusadas (`rms-load-zip-mix`).
 4. Faltas `fault` com `control = time` e tipo `abc`/`abcg` são eventos: admitância 1/(Rf + jωLf) na barra de `t_on` a `t_off`
    (`t_off` ≤ `t_on` = nunca limpa). Outro tipo, controle por sinal/vetor e duas faltas na mesma barra são recusados.
 5. Chaves com comando próprio (`switch`/`switch_nc` no estilo `timed`) são eventos de ramo: os contatos começam em `contact0`, mudam em `tFlip`

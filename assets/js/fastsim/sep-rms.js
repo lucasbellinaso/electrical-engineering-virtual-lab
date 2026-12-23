@@ -70,6 +70,9 @@ export function solveRegionRms(comps, region, options = {}) {
       const v0 = loads.filter((l) => l.zip).map((l) => l.V0.value), P = loads.reduce((s, l) => s + l.p.value, 0), Q = loads.reduce((s, l) => s + l.q.value, 0);
       if (v0.some((v) => Math.abs(v - v0[0]) > 1e-9 * v0[0])) { say('rms-load-zip-v0', 'error', { bus: b.id }); continue; }
       const mix = (k, T) => [0, 1, 2].map((j) => (T === 0 ? (j === 2 ? 1 : 0) : loads.reduce((s, l) => s + l[k].value * (l.zip ? l.zip[k][j] : j === 2 ? 1 : 0), 0) / T));
+      // cargas que se cancelam na tensão nominal (indutiva e capacitiva) com partes que dependem da tensão: sem coeficientes absolutos o ZIP da barra perderia essa potência
+      const cancels = (k, T) => Math.abs(T) <= 1e-9 * loads.reduce((s, l) => s + Math.abs(l[k].value), 0) && loads.some((l) => l.zip && l.zip[k][2] < 1 - 1e-12 && l[k].value !== 0);
+      if (cancels('p', P) || cancels('q', Q)) { say('rms-load-zip-mix', 'error', { bus: b.id }); continue; }
       const zp = mix('p', P), zq = mix('q', Q);
       if ([...zp, ...zq].some((f) => f < -1e-12 || f > 1 + 1e-12)) { say('rms-load-zip-mix', 'error', { bus: b.id }); continue; }
       b.zip = { p: zp.map((f) => Math.max(0, f)), q: zq.map((f) => Math.max(0, f)) }; b.V0 = { value: v0[0], unit: 'Vline' };

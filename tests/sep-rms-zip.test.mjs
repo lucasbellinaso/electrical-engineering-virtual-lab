@@ -67,3 +67,35 @@ test('ZIP: recusa com o motivo quando as cargas da mesma barra têm V0 diferente
   const r = await run([...base, ...two], {}, [...MEM, 'CQ']);
   assert.ok(!r.ok && r.diagnostics.some((d) => d.code === 'rms-load-zip-v0'), JSON.stringify(r.diagnostics));
 });
+
+test('revisão da #763: cargas que se cancelam em V0 com partes ZIP são recusadas; mistura de sinais válida soma as leis', async () => {
+  const two = (q2, p2) => [C('CA', 'cpl_ac3', {...abc('l'), theta: 'thCA'}, {pqmode: 'pq', P: 2e6, Q: 5e5, Imax: 1e5, Vmin: 100, ...ZIP(0, 0, 1, 0)}), C('KCA', 'constant', {y: 'thCA'}, {}),
+    C('CB', 'cpl_ac3', {...abc('l'), theta: 'thCB'}, {pqmode: 'pq', P: p2, Q: q2, Imax: 1e5, Vmin: 100, ...ZIP(0, 0, 0, 0)}), C('KCB', 'constant', {y: 'thCB'}, {})];
+  const M = [...MEM.filter((m) => m !== 'CP'), 'CA', 'CB'];
+  for (const q2 of [-5e5, -4.99e5]) {   // exato e aproximado (a segunda parcela é potência constante, a primeira impedância constante)
+    const r = await run([...base, ...two(q2, 1e6)], {tStop: 0.2}, M);
+    assert.ok(!r.ok && r.diagnostics.some((d) => d.code === 'rms-load-zip-mix'), `Q2=${q2} ${JSON.stringify(r.diagnostics)}`);
+  }
+  // mistura de sinais cujos coeficientes ficam em [0, 1] é exata: Q = 5e5 (Z e P meio a meio) − 1e5 (P) = 4e5
+  const ok = [C('CA', 'cpl_ac3', {...abc('l'), theta: 'thCA'}, {pqmode: 'pq', P: 2e6, Q: 5e5, Imax: 1e5, Vmin: 100, ...ZIP(0, 0, 0.5, 0)}), C('KCA', 'constant', {y: 'thCA'}, {}),
+    C('CB', 'cpl_ac3', {...abc('l'), theta: 'thCB'}, {pqmode: 'pq', P: 0, Q: -1e5, Imax: 1e5, Vmin: 100, ...ZIP(0, 0, 0, 0)}), C('KCB', 'constant', {y: 'thCB'}, {})];
+  const r = await run([...base, ...ok], {tStop: 0.6}, M);
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const bus = Object.keys(r.signals).find((k) => k.endsWith('.V') && k !== 'G.Vt' && r.signals[k.replace('.V', '.Pload')]);
+  for (let k = 0; k < r.time.length; k += 20) {
+    const u = Math.max(r.signals[bus][k] / 13800, 0.7), f = r.signals[bus][k] / 13800 < 0.7 ? (r.signals[bus][k] / 13800 / 0.7) ** 2 : 1;
+    near(r.signals[bus.replace('.V', '.Qload')][k] / (f * (5e5 * (0.5 * u * u + 0.5) - 1e5)), 1, 1e-6, 'Q = soma das leis');
+  }
+});
+
+test('revisão da #763: partida abaixo do piso zipVmin é recusada; com o piso mais baixo o equilíbrio sem evento é plano nos dois métodos', async () => {
+  const v0 = V0 / 0.6, pconst = ZIP(0, 0, 0, 0), noFault = base.map((c) => (c.id === 'F' ? {...c, params: {...c.params, t_on: 9, t_off: 9.1}} : c));
+  const cfg = {...pconst, V0: v0}, bad = await run([...noFault, ...zipLoad(cfg)], {tStop: 0.3});
+  assert.ok(!bad.ok && bad.diagnostics.some((d) => d.code === 'rms-failed' && /zipVmin/.test(d.reason)), JSON.stringify(bad.diagnostics));
+  for (const m of [{}, {method: 'ode45', maxStep: 0.002}]) {
+    const r = await run([...noFault, ...zipLoad(cfg)], {tStop: 0.5, zipVmin: 0.5, ...m});
+    assert.ok(r.ok, JSON.stringify(r.diagnostics));
+    const bus = Object.keys(r.signals).find((k) => k.endsWith('.V') && k !== 'G.Vt' && r.signals[k.replace('.V', '.Pload')]);
+    for (const k of ['G.delta', bus, bus.replace('.V', '.Pload')]) for (const v of r.signals[k]) near(v, r.signals[k][0], 1e-6 * (1 + Math.abs(r.signals[k][0])), `${k} plano`);
+  }
+});
