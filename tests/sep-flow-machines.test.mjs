@@ -121,20 +121,23 @@ function fundamental(x, dt, t0, {n, order, off}) {
   for (let i = 0; i < m; i++) { let p = i; for (let k = i; k < m; k++) if (Math.abs(A[k][i]) > Math.abs(A[p][i])) p = k; [A[i], A[p]] = [A[p], A[i]]; for (let k = 0; k < m; k++) if (k !== i) { const f = A[k][i] / A[i][i]; for (let j = i; j <= m; j++) A[k][j] -= f * A[i][j]; } }
   return c.make(A[at][m] / A[at][at] / Math.SQRT2, A[at + 1][m] / A[at + 1][at + 1] / Math.SQRT2);
 }
-async function emt(type, params, faultType, fit, {T0, dt}) {
-  const parts = [GRID, machine(type, params)], pre = await study(parts), st = el(pre, 'M').machine, slip = st.slip ?? 0, v = pre.buses[0].phases;
+async function emt(type, params, faultType, fit, {T0, dt, extra = []}) {
+  const parts = [GRID, ...extra, machine(type, params)], pre = await study(parts), st = el(pre, 'M').machine, slip = st.slip ?? 0, v = pre.buses[0].phases;
   const F = faultType && C('F', 'fault', {...abc('g'), n: '0'}, {faultType, Rf: 0.05, Rg: 0, t_on: T0}), r = F ? await study([...parts, F], {analysis: 'short-circuit'}) : pre; assert.ok(r.ok, JSON.stringify(r.diagnostics));
   const start = type === 'induction_motor' ? {} : {theta0: v[0].angle - st.angle - 180, w0: W / params.p}, m = machine(type, {...params, ...start}, 'm');
-  const all = [GRID, m, C('J', 'inertia', {p: 'sh'}, {J: 1e8, w0: (1 - slip) * W / params.p}), ...(type === 'wfsm' ? [C('VF', 'vdc', {p: 'f', n: '0'}, {V: params.Rf * params.flowIf})] : []), ...(F ? [F] : []),
+  const all = [GRID, ...extra, m, C('J', 'inertia', {p: 'sh'}, {J: 1e8, w0: (1 - slip) * W / params.p}), ...(type === 'wfsm' ? [C('VF', 'vdc', {p: 'f', n: '0'}, {V: params.Rf * params.flowIf})] : []), ...(F ? [F] : []),
     ...PH.flatMap((k) => [C(`A${k}`, 'ammeter', {p: `g${k}`, n: `m${k}`, i: `i${k}`}), C(`P${k}`, 'probe', {u: `i${k}`}, {name: `i${k}`}), C(`V${k}`, 'voltmeter', {p: `g${k}`, n: '0', v: `v${k}`}), C(`Q${k}`, 'probe', {u: `v${k}`}, {name: `v${k}`})])];
   const {signals} = await runModel(model(all, {simulation: {decimation: 1, tStop: T0 + fit.off + fit.n / 60 + 0.01, dt}}), {}, {loader});
   return {r, I: PH.map((k) => c.abs(fundamental(signals[`i${k}`], dt, T0, fit))), V: PH.map((k) => fundamental(signals[`v${k}`], dt, T0, fit))};
 }
 const ROUND = {...PM, Lq: 0, B: 0}, SLOW = {...IM, Rr: 0.02, B: 0, flowPm: 3000}, STEADY = {n: 2, order: 0, off: 0};
-for (const [name, type, params, T0, dt, fit, tol] of [['indução', 'induction_motor', SLOW, 20, 5e-5, {n: 9, order: 3, off: 0.045}, 0.025], ['ímãs', 'pmsm', ROUND, 1, 2e-5, {n: 6, order: 1, off: 0.15}, 0.003], ['campo externo', 'wfsm', WF, 6, 2e-5, {n: 9, order: 3, off: 0.1}, 0.025]]) {
+for (const [name, type, params, T0, dt, fit, tol, extra] of [['indução', 'induction_motor', SLOW, 20, 5e-5, {n: 9, order: 3, off: 0.045}, 0.025], ['ímãs', 'pmsm', ROUND, 1, 2e-5, {n: 6, order: 1, off: 0.15}, 0.003], ['campo externo', 'wfsm', WF, 6, 2e-5, {n: 9, order: 3, off: 0.1}, 0.025],
+  // saliência transitória: Xq/X'd de 1,75 nos ímãs e de 2 no campo externo
+  ['ímãs salientes', 'pmsm', {...PM, B: 0}, 1, 2e-5, {n: 6, order: 1, off: 0.15}, 0.003], ['campo externo saliente', 'wfsm', {...WF, Lq: 8.5e-3}, 6, 2e-5, {n: 9, order: 3, off: 0.1}, 0.025],
+  ['ímãs salientes com cargas RL e capacitor', 'pmsm', {...PM, B: 0}, 1, 2e-5, {n: 6, order: 1, off: 0.15}, 0.004, [C('RR', 'resistor3ph', abc('g'), {R: 12}), C('LL', 'inductor3ph', abc('g'), {L: 0.05, rpar: 1e5}), C('CC', 'capacitor3ph', abc('g'), {C: 60e-6})]]]) {
   test(`${name}: pré-falta e correntes de falta iguais ao EMT`, async () => {
-    const pre = await emt(type, params, null, STEADY, {T0, dt}), t = el(pre.r, 'M').terminals[0].phases, b = pre.r.buses[0].phases;
+    const pre = await emt(type, params, null, STEADY, {T0, dt, extra}), t = el(pre.r, 'M').terminals[0].phases, b = pre.r.buses[0].phases;
     PH.forEach((_, k) => { near(pre.I[k] / t[k].I, 1, 2e-3, `I ${pre.I[k]} ${t[k].I}`); near(c.abs(pre.V[k]) / b[k].V, 1, 1e-3); near(Math.sin(c.arg(pre.V[k]) - b[k].angle / DEG), 0, 1e-3); });
-    for (const faultType of ['abcg', 'ag', 'bc']) { const q = await emt(type, params, faultType, fit, {T0, dt}), i = el(q.r, 'M').terminals[0].phases, top = Math.max(...i.map((x) => x.I)); PH.forEach((_, k) => near((q.I[k] - i[k].I) / top, 0, tol, `${faultType} ${PH[k]}: EMT ${q.I[k]}, cálculo ${i[k].I}`)); }
+    for (const faultType of ['abcg', 'ag', 'bc']) { const q = await emt(type, params, faultType, fit, {T0, dt, extra}), i = el(q.r, 'M').terminals[0].phases, top = Math.max(...i.map((x) => x.I)); PH.forEach((_, k) => near((q.I[k] - i[k].I) / top, 0, tol, `${faultType} ${PH[k]}: EMT ${q.I[k]}, cálculo ${i[k].I}`)); }
   });
 }

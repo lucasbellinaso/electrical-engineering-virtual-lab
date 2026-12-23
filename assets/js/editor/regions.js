@@ -419,12 +419,12 @@ export function compatibleVariants(type, region, catalog = SEP_CATALOG) {
   const it = catalogItemForType(type, catalog);
   return (it ? itemTypes(it) : [type]).filter((t) => compatibility(t, region, catalog).ok);
 }
-/** Variante trifásica de cada família, a que nasce numa região de desenho unifilar: nele todo componente de potência é trifásico. */
-const THREE_PHASE = Object.freeze(['vsine3p', 'vsine3pc', 'cpl_ac3']);
-/** Variante que o botão da paleta insere no contexto da região (null se nenhuma serve): a trifásica no desenho unifilar; fora dele, a primeira compatível. */
+/** Variante de cada família que nasce numa região de desenho unifilar: a trifásica, porque nele todo componente de potência é trifásico, e a máquina síncrona de campo externo, a dos geradores. */
+const SEP_VARIANT = Object.freeze(['vsine3p', 'vsine3pc', 'cpl_ac3', 'wfsm']);
+/** Variante que o botão da paleta insere no contexto da região (null se nenhuma serve): a de `SEP_VARIANT` no desenho unifilar; fora dele, a primeira compatível. */
 export function defaultVariant(type, region, catalog = SEP_CATALOG) {
   const list = compatibleVariants(type, region, catalog);
-  return (region && (region.drawing ?? 'uni') === 'uni' && list.find((t) => THREE_PHASE.includes(t))) || (list[0] ?? null);
+  return (region && (region.drawing ?? 'uni') === 'uni' && list.find((t) => SEP_VARIANT.includes(t))) || (list[0] ?? null);
 }
 
 /**

@@ -9,6 +9,7 @@ import { findLoop, regionFlowNetwork } from './sep-flow-network.js';
 import { solvePhaseFlow, toSequence } from './sep-flow-abc.js';
 import { machineCurrent } from './sep-machine.js';
 import { solveShortCircuit } from './sep-short-circuit.js';
+import { regulateVoltage } from './sep-voltage-control.js';
 
 const DEG = 180 / Math.PI, wrap = (deg) => { const d = ((deg + 180) % 360 + 360) % 360 - 180; return d === -180 ? 180 : d; };
 /** Queda de tensão que ainda não é diagnóstico: fora de [0,8; 1,2] pu da nominal a barra é apontada (heurística, não um limite de norma). */
@@ -19,7 +20,7 @@ export const VOLTAGE_RANGE = Object.freeze([0.8, 1.2]);
  * @param {object} region região normalizada
  * @param {{maxIter?:number, tolerance?:number}} [options]
  * @returns {{ok:boolean, region:string, diagnostics:object[], islands:object[], buses:object[], elements:object[], limits:object[], totals:object|null, iterations:number, residual:number|null}}
- *   `buses`: `{id, pins, live, V (linha, V RMS), angle (graus, relativo à referência da ilha), Vnom}`; `elements`: `{id, type, kind, role, terminals:[{bus, P, Q, I}], loss}` (na chave, `closed`: o estado de cada polo; na máquina, `machine`: `{slip}` ou `{angle}` em graus, no curto-circuito só na pré-falta) com
+ *   `buses`: `{id, pins, live, V (linha, V RMS), angle (graus, relativo à referência da ilha), Vnom}`; `elements`: `{id, type, kind, role, terminals:[{bus, P, Q, I}], loss}` (na chave, `closed`: o estado de cada polo; na máquina, `machine`: `{slip}` ou `{angle}` em graus, com `field` (A) na que controla a tensão, no curto-circuito só na pré-falta) com
  *   Em ABC e 012 cada barra traz também `phases` (tensão de fase à referência) e `sequence` (0, 1, 2), `[{V, angle}]`, e `unbalance` = |V2|/|V1|; `V` e `angle` são os de sequência positiva.
  *   Cada terminal traz `phases` e `sequence`, `[{P, Q, I}]`, e `I` nulo; um elemento monofásico só tem os totais e a sua corrente.
  *   No curto-circuito, `buses` e `elements` valem com as faltas aplicadas; há ainda `buses[].prefault`, `faults` e `levels` (sep-short-circuit.js).
@@ -29,7 +30,19 @@ export function solveRegionFlow(comps, region, options = {}) {
   if (region.analysis === 'short-circuit' && !['abc', '012'].includes(region.representation)) {
     return { ok: false, region: region.id, diagnostics: [{ code: 'region-fault-needs-abc-012', severity: 'error', region: region.id, id: region.id }], islands: [], buses: [], elements: [], limits: [], totals: null, iterations: 0, residual: null };
   }
-  const net = regionFlowNetwork(comps, region), diagnostics = [...net.diagnostics];
+  const net = regionFlowNetwork(comps, region), regulated = net.input ? net.elements.filter((e) => e.live && e.machine?.regulator) : [];
+  if (!regulated.length) return solveNetwork(net, region, options);
+  // máquina síncrona com regulador: a corrente de campo que mantém a tensão sai de fluxos sucessivos da mesma rede; o curto-circuito parte dessa excitação
+  const flowRegion = region.analysis === 'short-circuit' ? { ...region, analysis: 'power-flow', solver: undefined } : region;
+  const { diagnostics, failed, passes } = regulateVoltage(regulated, () => solveNetwork(net, flowRegion, options));
+  if (failed && !failed.ok) return failed;
+  const r = failed ?? solveNetwork(net, region, options), extra = diagnostics.map((d) => ({ region: region.id, ...d }));
+  if (extra.some((d) => d.severity === 'error')) return { ...r, ok: false, diagnostics: [...r.diagnostics, ...extra], buses: [], elements: [], limits: [], totals: null, faults: undefined, levels: undefined };
+  return { ...r, diagnostics: [...r.diagnostics, ...extra], fieldPasses: passes };
+}
+/** Resolve a rede já montada, com a excitação das máquinas como está. */
+function solveNetwork(net, region, options) {
+  const diagnostics = [...net.diagnostics];
   const empty = (extra = {}) => ({ ok: false, region: region.id, diagnostics, islands: net.islands, buses: [], elements: [], limits: [], totals: null, iterations: 0, residual: null, ...extra });
   const say = (code, severity, details) => diagnostics.push({ code, severity, region: region.id, ...details });
   if (!net.input) return empty();
@@ -89,7 +102,7 @@ export function solveRegionFlow(comps, region, options = {}) {
   return { ok: true, region: region.id, method: sweep ? 'sweep' : 'newton', diagnostics, islands: net.islands, buses, elements, limits, totals, iterations, residual: result.residual };
 }
 /** Escorregamento, ou ângulo (graus) da tensão nos terminais em relação à fem: positivo consumindo potência. */
-const machineState = (machine, { x }) => (machine.state === 'slip' ? { slip: x } : { angle: x * DEG });
+const machineState = (machine, { x }) => (machine.state === 'slip' ? { slip: x } : { angle: x * DEG, ...(machine.regulator ? { field: machine.field } : {}) });
 function checkVoltage(bus, pu, say) {
   if (pu < VOLTAGE_RANGE[0] || pu > VOLTAGE_RANGE[1]) say('flow-voltage-range', 'warning', { bus, value: `${Number(pu.toPrecision(3))} pu` });
 }

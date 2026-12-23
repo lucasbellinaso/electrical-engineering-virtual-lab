@@ -103,6 +103,7 @@ transitório, não entra em fluxo CA), `cpl_ac1` e `cpl_ac3`, com `loadModels: [
   - Transformador 69/13,8 kV com neutros aterrados por dentro, dispersão de 0,08 pu em 10 MVA e sem ramo de magnetização.
   - Carga de potência constante trifásica (a variante trifásica no desenho unifilar: `defaultVariant`), 1 MW e 0,3 Mvar, que mede o próprio ângulo (`angle` = `int`, sem pino `theta`).
   - Chave de três polos com comando próprio (`symbolStyle` = `timed`, sem pino de sinal), fechada, com abertura no zero de corrente. O estado inicial é o do fluxo; `tFlip` e `tBack` são os instantes de manobra na simulação no tempo.
+  - Máquina síncrona de campo externo de 13,8 kV e 5 MVA, que entrega 3 MW e controla a tensão da barra ([Controle de tensão](SEP-MACHINES.md#controle-de-tensão)).
   - Motor de indução de 13,8 kV e cerca de 1 MVA, com 0,8 MW no eixo no fluxo.
   - A frequência da região, quando ela não é de 60 Hz.
 - **Simular:** com só regiões de fluxo ou curto-circuito no desenho e sem escolha manual do tipo de simulação, o botão calcula o Ponto de operação e avisa; se a região volta a EMT, a simulação volta a ser no tempo. As mensagens do motor citam as portas desenhadas (`LN1.P`), não cada fase (`drawnPinMessage`).

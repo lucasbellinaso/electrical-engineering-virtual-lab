@@ -655,7 +655,10 @@ def('pmsm', {prefix: 'MP', variants: SYNC, cat: 'machines', W: 60, H: 60, ports:
 const WF_PORTS = [...PM_PORTS, port('e', 'f', 20, 0), port('e', 'fn', 40, 0)];
 def('wfsm', {prefix: 'MP', variants: SYNC, cat: 'variant', W: 60, H: 60, ports: WF_PORTS, layout: machineLayout(WF_PORTS),
   params: {...VIEW, Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), Maf: num('0.08', 'H'), Rf: num('20', 'Ω'), Lf: num('3', 'H'), p: intTxt('2', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
-    lambda: {...num('0', 'Wb'), since: true}, Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}, flowPm: {...num('0', 'W'), since: true}, flowIf: {...num('1.25', 'A'), since: true}}});   // lambda = 0: no magnets; Ld/Lq = 0: use Ls; Rc = 0: no iron loss
+    lambda: {...num('0', 'Wb'), since: true}, Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}, flowPm: {...num('0', 'W'), since: true}, 
+    // SEP power flow: the field current is given (`field`) or found so that the terminal bus keeps the line voltage `flowV` (`voltage`), within the delivered reactive power limits (blank = none)
+    flowExc: {type: 'enum', options: ['field', 'voltage'], default: 'field', since: true}, flowIf: {...num('1.25', 'A'), since: true, when: {flowExc: ['field']}}, flowV: {...num('13800', 'V'), since: true, when: {flowExc: ['voltage']}},
+    flowQmin: {...num('', 'var'), since: true, when: {flowExc: ['voltage']}}, flowQmax: {...num('', 'var'), since: true, when: {flowExc: ['voltage']}}}});   // lambda = 0: no magnets; Ld/Lq = 0: use Ls; Rc = 0: no iron loss
 // ---- mechanical (rotational) ----
 def('mech_ground', {prefix: 'MG', cat: 'mechanical', W: 40, H: 30, ports: [port('m', 'p', 20, 0)]});
 def('inertia', {prefix: 'JM', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20), port('m', 'p2', 60, 20)], params: {J: num('0.01', 'kg·m²'), w0: num('0', 'rad/s')}, val: ['J', 'kg·m²']});

@@ -31,6 +31,7 @@ function balance(f, a, b) {
  * @returns {{admittance: function(number, number=): {y: object, x: number, stalled: boolean}, Y2: function(number): object, fault: function(number): {Y1: object, Y2: object}, state: string}}
  *   `admittance(V, V2)`: admitância aparente I1/V1 (S) com os módulos das tensões de sequência positiva V e negativa V2 (V RMS, fase; V2 só muda o equilíbrio do motor de indução) e o estado `x`: escorregamento (`state: 'slip'`) ou ângulo da tensão em relação à fem (`'angle'`, rad).
  *   `stalled`: a potência pedida no eixo passa do máximo; vale então o ponto de máximo. `Y2(x)`: admitância de sequência negativa. `fault(x)`: admitâncias transitórias.
+ *   Na síncrona com Xq ≠ X'd, `salient`: V1 = E' + Z·I1 + j·X·conj(I1)·e^{2jγ}, com γ o ângulo da fem na referência da rede (o do rotor, que a falta não muda).
  */
 export function phasorMachine({ type, params: p }, fNom) {
   const W = TAU * fNom, Rs = num(p, 'Rs'), poles = num(p, 'p', 1), B = num(p, 'B'), Rc = num(p, 'Rc'), Pm = num(p, 'flowPm'), sync = W / poles;
@@ -57,7 +58,8 @@ export function phasorMachine({ type, params: p }, fNom) {
     const Lt = field ? Ld - 1.5 * num(p, 'Maf') ** 2 / num(p, 'Lf') : Ld;   // fluxo do campo constante: a reatância de eixo direto cai para a transitória
     if (!(Lt > 0)) fail('Lf', p.Lf);
     // Rc fica entre o nó depois de Rs e a estrela: divisor k sobre a tensão e Rs ∥ Rc em série com a máquina
-    const k = Rc > 0 ? 1 / (1 + Rs / Rc) : 1, R = Rs * k, Xd = W * Ld, Xq = W * Lq, E = W * flux / Math.SQRT2, D = R * R + Xd * Xq;
+    const k = Rc > 0 ? 1 / (1 + Rs / Rc) : 1, R = Rs * k, Xd = W * Ld, Xq = W * Lq, D = R * R + Xd * Xq;
+    let If = field ? num(p, 'flowIf') : null, E = W * flux / Math.SQRT2;
     /** Correntes de eixo com a fem no eixo real: V = E + R·I + j·Xq·iq + Xd·id, I = iq − j·id. */
     const axes = (V, a) => { const re = k * V * Math.cos(a) - E, im = k * V * Math.sin(a); return { iq: (R * re + Xd * im) / D, id: (Xq * re - R * im) / D }; };
     const power = (V, a) => { const { iq, id } = axes(V, a); return 3 * (E * iq + (Xd - Xq) * id * iq); };
@@ -66,7 +68,15 @@ export function phasorMachine({ type, params: p }, fNom) {
       return { ...r, y: V > 0 ? c.div(Rc > 0 ? c.add(i, c.scale(c.sub(c.scale(v, k), c.scale(i, R)), 1 / Rc)) : i, v) : c.make() };
     };
     const Y1 = inv(c.make(Rs, W * Lt)), Y2 = inv(c.make(Rs, W * (Lt + Lq) / 2));
-    return { state: 'angle', admittance, Y2: () => Y2, fault: () => ({ Y1, Y2 }) };
+    const setField = (value) => { If = value; E = W * (num(p, 'lambda') + num(p, 'Maf') * value) / Math.SQRT2; };
+    return { state: 'angle', admittance, Y2: () => Y2, fault: () => ({ Y1, Y2 }), salient: Math.abs(Lq - Lt) > 1e-9 * Lt ? { Z: c.make(Rs, W * (Lt + Lq) / 2), X: W * (Lq - Lt) / 2 } : null, setField, regulator: field ? regulator() : null, get field() { return If; } };
+  }
+  /** Regulador de tensão da máquina de campo externo com `flowExc` = voltage: a tensão de linha a manter (V RMS) e os limites da potência reativa ENTREGUE (var; vazio = sem limite). */
+  function regulator() {
+    if (String(p.flowExc ?? 'field') !== 'voltage') return null;
+    const V = num(p, 'flowV', 13800), blank = (k) => String(p[k] ?? '').trim() === '', qMin = blank('flowQmin') ? -Infinity : Number(p.flowQmin), qMax = blank('flowQmax') ? Infinity : Number(p.flowQmax);
+    for (const [k, ok] of [['flowV', V > 0], ['flowQmin', !Number.isNaN(qMin) && qMin <= qMax], ['flowQmax', !Number.isNaN(qMax)], ['Maf', num(p, 'Maf') > 0]]) if (!ok) fail(k, p[k]);
+    return { V, qMin, qMax };
   }
 }
 

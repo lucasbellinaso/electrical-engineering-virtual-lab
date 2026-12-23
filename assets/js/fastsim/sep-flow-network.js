@@ -290,6 +290,7 @@ export function regionFlowNetwork(comps, region) {
     try { (build[x.type] ?? build.bank)(x, ends); }
     catch (e) { say('flow-parameter', 'error', { component: x.id, param: e.diag?.param ?? '', value: e.diag?.value ?? e.message }); }
   }
+  for (const e of elements) { const held = e.machine?.regulator && spec.get(e.terminals[0].bus).source; if (held) say('flow-machine-held', 'error', { component: e.id, other: held.element }); }
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
   for (const x of single) {

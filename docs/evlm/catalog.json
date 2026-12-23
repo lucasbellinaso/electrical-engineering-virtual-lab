@@ -16612,14 +16612,77 @@
       "es": "Potencia en el eje en el flujo (generador: negativa)"
      }
     },
+    "flowExc": {
+     "kind": "choice",
+     "default": "field",
+     "choices": [
+      "field",
+      "voltage"
+     ],
+     "label": {
+      "pt-BR": "Excitação no fluxo",
+      "en": "Excitation in the flow",
+      "es": "Excitación en el flujo"
+     }
+    },
     "flowIf": {
      "kind": "number",
      "default": "1.25",
      "unit": "A",
+     "when": {
+      "flowExc": [
+       "field"
+      ]
+     },
      "label": {
       "pt-BR": "Corrente de campo no fluxo",
       "en": "Field current in the flow",
       "es": "Corriente de campo en el flujo"
+     }
+    },
+    "flowV": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "when": {
+      "flowExc": [
+       "voltage"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão de linha da barra no fluxo",
+      "en": "Line voltage of the bus in the flow",
+      "es": "Tensión de línea de la barra en el flujo"
+     }
+    },
+    "flowQmin": {
+     "kind": "number",
+     "default": "",
+     "unit": "var",
+     "when": {
+      "flowExc": [
+       "voltage"
+      ]
+     },
+     "label": {
+      "pt-BR": "Menor potência reativa entregue (vazio: sem limite)",
+      "en": "Lowest delivered reactive power (blank: no limit)",
+      "es": "Menor potencia reactiva entregada (vacío: sin límite)"
+     }
+    },
+    "flowQmax": {
+     "kind": "number",
+     "default": "",
+     "unit": "var",
+     "when": {
+      "flowExc": [
+       "voltage"
+      ]
+     },
+     "label": {
+      "pt-BR": "Maior potência reativa entregue (vazio: sem limite)",
+      "en": "Highest delivered reactive power (blank: no limit)",
+      "es": "Mayor potencia reactiva entregada (vacío: sin límite)"
      }
     }
    }

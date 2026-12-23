@@ -18,6 +18,7 @@ export const INSERT_DEFAULTS = Object.freeze({
   transformer3ph: {grounding1: 'solid', grounding2: 'solid', grounding3: 'solid', n1: '69000', n2: '13800', r1: '1.895', ll1: '0.05027', r2: '0.0758', ll2: '2.011e-3', lm: '0'},
   switch: {symbolStyle: 'timed', opening: 'zero'}, switch_nc: {symbolStyle: 'timed', opening: 'zero'},
   induction_motor: {Rs: '1.9', Rr: '1.9', Ls: '0.05', Lr: '0.05', Lm: '1.5', J: '56', B: '0', flowPm: '8e5'},
+  wfsm: {Rs: '0.19', Ls: '0.121', Ld: '0.121', Lq: '0.0808', Maf: '0.299', Rf: '0.295', Lf: '1.473', p: '2', J: '844', B: '0', flowPm: '-3e6', flowExc: 'voltage', flowV: '13800', flowQmin: '-2e6', flowQmax: '3e6'},
   cpl_ac3: {angle: 'int', P: '1e6', Q: '3e5', Imax: '1e4'},
 });
 /** Parâmetro de frequência dos tipos que a leem: nasce com a frequência nominal da região. */

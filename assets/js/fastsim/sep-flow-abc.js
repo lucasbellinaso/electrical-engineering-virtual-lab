@@ -54,17 +54,18 @@ function networkScales(records) {
   return { size, limit, ideal: Math.max(size / MIN_Z, Math.min(1e4 * top, Math.sqrt(size * top / Number.EPSILON))) };
 }
 /** Circuito por fase da rede de `regionFlowNetwork`: a entrada de `solveNodalFlow` e, por elemento, os nós de cada terminal. As faltas desenhadas só entram com `faults`.
+ * `harmonic` (ímpar, padrão 1): a mesma rede nessa ordem harmônica, com as fontes em curto; cabe a quem chama dar as máquinas e as cargas nessa ordem.
  * `zero(V)`: módulo da impedância (Ω) usada no lugar de um elemento ideal; `ideal`: barras presas a uma fonte de tensão ideal, direto ou por elementos ideais. */
 export function phaseCircuit(net, region, options = {}) {
   const records = [];
   buildCircuit(net, region, options, null, records);
   return buildCircuit(net, region, options, networkScales(records));
 }
-function buildCircuit(net, region, { faults = false, machines = null, states = null }, scales, records = []) {
+function buildCircuit(net, region, { faults = false, machines = null, states = null, harmonic = 1 }, scales, records = []) {
   const zero = (V) => (scales ? V * V / scales.ideal : 1), record = (V, z, small = false) => records.push({ S: V * V / z, small }), joined = [], held = [];
   /** Só uma impedância exatamente nula é ideal; o valor que a substitui é uma aproximação numérica. Na passagem de medida (sem `scales`) qualquer valor serve. */
   const isZero = (z) => !(c.abs(z) > 0), series = (z, V) => { if (isZero(z)) return c.make(0, zero(V)); const least = scales ? V * V / scales.limit : 0, m = c.abs(z); return m < least ? c.scale(z, least / m) : z; };
-  const W = TAU * region.fNom, byId = new Map(net.members.map((x) => [x.id, x])), S = region.Sbase, nodes = new Map(), elements = [], loads = [], fixed = new Map(), terminals = new Map();
+  const W = TAU * region.fNom * harmonic, atOrder = (z) => (harmonic === 1 ? z : c.make(z.re, z.im * harmonic)), byId = new Map(net.members.map((x) => [x.id, x])), S = region.Sbase, nodes = new Map(), elements = [], loads = [], fixed = new Map(), terminals = new Map();
   const live = net.buses.filter((b) => b.live), bus = new Map(live.map((b) => [b.id, b]));
   for (const b of live) for (const n of b.nets) nodes.set(n, b.Vnom / SQRT3);
   for (const e of net.elements) {
@@ -76,12 +77,12 @@ function buildCircuit(net, region, { faults = false, machines = null, states = n
     const list = [], add = (id) => { list.push(id); return list.length - 1; };
     if (e.kind === 'source') {
       const f = phases[0], n = node(x.type === 'vsine3p' ? 'an' : 'n'), emf = e.role === 'emf', angle = num('phase', 0) * Math.PI / 180;
-      const E = x.type === 'vsine3p' ? num('Vpk', 311) / Math.SQRT2 : x.type === 'vsine3' ? num('Vll', 380) / SQRT3 : num('Vn', 13800) * (emf ? 1 : num('Vset', 1)) / SQRT3, e3 = ABC.map((_, k) => c.scale(c.mul(phaseOf(k), c.fromPolar(1, angle)), E));
+      const E = x.type === 'vsine3p' ? num('Vpk', 311) / Math.SQRT2 : x.type === 'vsine3' ? num('Vll', 380) / SQRT3 : num('Vn', 13800) * (emf ? 1 : num('Vset', 1)) / SQRT3, e3 = ABC.map((_, k) => c.scale(c.mul(phaseOf(k), c.fromPolar(1, angle)), harmonic === 1 ? E : 0));
       terminals.set(x.id, [f]);
       if (emf) records.push({ S: num('Scc', 250e6), small: false }); else held.push(e.terminals[0].bus);
       if (!emf && n === null) { f.forEach((id, k) => fixed.set(id, e3[k])); continue; }
       let z = series(c.make(), V), m = c.make();
-      if (emf) { const x0 = num('xr0', -1), xr = num('xr', 8), g = gridImpedances({ Vn: num('Vn', 13800), Scc: num('Scc', 250e6), xr, fn: region.fNom, z0z1: num('z0z1', 1), xr0: x0 < 0 ? xr : x0 }); z = c.make(g.self.R, g.self.X); m = c.make(g.mutual.R, g.mutual.X); }
+      if (emf) { const x0 = num('xr0', -1), xr = num('xr', 8), g = gridImpedances({ Vn: num('Vn', 13800), Scc: num('Scc', 250e6), xr, fn: region.fNom, z0z1: num('z0z1', 1), xr0: x0 < 0 ? xr : x0 }); z = atOrder(c.make(g.self.R, g.self.X)); m = atOrder(c.make(g.mutual.R, g.mutual.X)); }
       const y = cinv([0, 1, 2].map((i) => [0, 1, 2].map((j) => (i === j ? z : m)))), A = incidence([[0, 3], [1, 3], [2, 3]], 4), J = cmmul(ctranspose(A), cmmul(y, e3.map((v) => [v]))).map((r) => r[0]);
       elements.push({ id: x.id, nodes: [...f, n], Y: toNodes(A, y), J, links: [[0, 1, 2, 3]] });
     } else if (e.kind === 'line') {
@@ -143,14 +144,14 @@ function buildCircuit(net, region, { faults = false, machines = null, states = n
     } else if (e.kind === 'machine') {   // sem neutro: não há caminho de sequência zero
       const f = phases[0], v0 = V / SQRT3, frozen = machines?.get(x.id), at = e.machine.admittance(v0), sequences = (Y1, Y2) => transformPhaseMatrix([[c.make(), c.make(), c.make()], [c.make(), Y1, c.make()], [c.make(), c.make(), Y2]], '012', 'abc');
       records.push({ S: V * V * c.abs(at.y), small: false });
-      if (frozen) elements.push({ id: x.id, nodes: f, Y: sequences(frozen.Y1, frozen.Y2), J: ABC.map((_, k) => c.mul(phaseOf(k), frozen.J)), links: [[0, 1, 2]] });
+      if (frozen) elements.push({ id: x.id, nodes: f, Y: sequences(frozen.Y1, frozen.Y2), J: ABC.map((_, k) => c.add(c.mul(phaseOf(k), frozen.J), c.mul(c.conj(phaseOf(k)), frozen.J2 ?? c.make()))), links: [[0, 1, 2]] });
       else {   // sequência positiva: a corrente depende de |V1|; negativa: uma admitância; `states`: o escorregamento e |V2| da solução anterior
         elements.push({ id: `${x.id}#2`, of: x.id, nodes: f, Y: sequences(c.make(), e.machine.Y2(states?.get(x.id).x ?? at.x)), links: [[0, 1, 2]] });
         loads.push({ id: x.id, machine: true, nodes: f, parts: [{ t: ABC.map((_, k) => c.scale(c.conj(phaseOf(k)), 1 / 3)), u: ABC.map((_, k) => phaseOf(k)), m: 3, P: 3 * v0 * v0 * at.y.re, Q: -3 * v0 * v0 * at.y.im, vn: v0, law: (v) => machineCurrent(e.machine, v, states?.get(x.id).V2) }] });
       }
       terminals.set(x.id, [f]);
     } else if (e.kind === 'fault') {   // cada fase em falta vai por `path` ao nó de falta, e este, nos tipos com terra, por `ground` ao pino n (faultBank, model.js)
-      const { phases: involved, grounded, path, ground } = e.fault, earth = grounded ? node('n') : null, direct = grounded && !(c.abs(ground) > 0), f = direct ? earth : `${x.id}.f`;
+      const { phases: involved, grounded } = e.fault, path = atOrder(e.fault.path), ground = atOrder(e.fault.ground), earth = grounded ? node('n') : null, direct = grounded && !(c.abs(ground) > 0), f = direct ? earth : `${x.id}.f`;
       if (!direct) nodes.set(f, V / SQRT3);
       record(V, c.abs(path), true); if (grounded && !direct) record(V, c.abs(ground), true);
       const branch = (tag, a, b, z) => { const y = c.div(ONE, z), m = c.scale(y, -1); elements.push({ id: `${x.id}#${tag}`, of: x.id, nodes: [a, b], Y: [[y, m], [m, y]], links: [[0, 1]] }); };
