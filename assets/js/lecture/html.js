@@ -133,11 +133,54 @@ function readImage(element, index) {
   return { id: element.getAttribute('id'), src: element.getAttribute('src') };
 }
 
-/** True when the file says it is a lesson, valid or not. */
+/**
+ * Attributes of the html, head and body tags, which a fragment drops. Returns an inert element for each one.
+ * The browser itself reads the page: each tag is first renamed to a void one that a fragment keeps, so comments, scripts,
+ * attribute values, templates, SVG and MathML are told apart by its parser. "meta" leaves an SVG as "body" does; "wbr" stays in it as "html" does.
+ */
+export function readOuterTags(source, ownerDocument = globalThis.document) {
+  let mark = 'data-outer-';
+  while (source.toLowerCase().includes(mark)) mark += '-';
+  const template = ownerDocument.createElement('template');
+  const { content } = template;
+  // The first element makes the fragment start in the body, whatever the page starts with. The mark says where the tag is in the source.
+  const read = text => {
+    template.innerHTML = `<br>${text.replace(/<\/?(?:html|head|body)(?=[\t\n\f\r />])/gi,
+      (tag, at) => `<${/^<(?:\/|html)/i.test(tag) ? 'wbr' : 'meta'}/${mark}${at}/`)}`;
+  };
+  // The mark comes first, unless the tag was written inside another one. An "html" inside an SVG is only an SVG element.
+  const tagOf = element => {
+    const attribute = element.attributes?.[0]?.name ?? '';
+    if (!attribute.startsWith(mark) || element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return null;
+    const place = Number.parseInt(attribute.slice(mark.length), 10);
+    return { place, name: /^<(html|head|body)/i.exec(source.slice(place, place + 5))?.[1].toLowerCase() };
+  };
+  read(source);
+  let tags = [...content.querySelectorAll('meta, wbr')].map(tagOf).filter(tag => tag?.name);
+  if (tags.some(({ name }) => name === 'head')) {
+    // The head only counts before any content. A stray "</p>" is not content there, though a fragment makes a paragraph of it.
+    read(source.replace(/<\/p(?=[\t\n\f\r />])/gi, '</q'));
+    const first = [...content.childNodes].slice(1).find(node => node.nodeType === 1 ? tagOf(node)?.name !== 'html' : node.nodeType === 3 && node.data.trim());
+    const head = first && tagOf(first)?.place;
+    tags = tags.filter(({ name, place }) => name !== 'head' || place === head);
+  }
+  const outer = Object.fromEntries(['html', 'head', 'body'].map(name => [name, ownerDocument.createElement('div')]));
+  for (const { place, name } of tags) {
+    template.innerHTML = `<div${source.slice(place + 5)}`;
+    // A repeated tag adds the attributes that the first one does not have.
+    for (const attribute of content.firstElementChild?.attributes ?? []) {
+      if (!outer[name].hasAttribute(attribute.name)) outer[name].setAttributeNode(attribute.cloneNode());
+    }
+  }
+  return outer;
+}
+
+/** True when the file says it is a lesson, valid or not, wherever the mark is. */
 export function declaresLecture(source, ownerDocument = globalThis.document) {
   const template = ownerDocument.createElement('template');
   template.innerHTML = source;
-  return !!template.content.querySelector('[data-eevl-lecture-version]');
+  return !!template.content.querySelector('[data-eevl-lecture-version]')
+    || Object.values(readOuterTags(source, ownerDocument)).some(element => element.hasAttribute('data-eevl-lecture-version'));
 }
 
 export function parseLectureHtml(source, ownerDocument = globalThis.document) {

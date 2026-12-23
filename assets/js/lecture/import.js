@@ -1,6 +1,7 @@
 // Converts HTML written without the Lecture convention into a lesson, with a report of every loss.
 // The source is read as inert data: no script runs, no resource is loaded and no element reaches the page.
 import { LECTURE_VERSION, LectureFormatError, validateLecture } from './document.js';
+import { readOuterTags } from './html.js';
 import { cleanLectureSvg } from './svg.js';
 
 const TEXT = 3;
@@ -77,21 +78,16 @@ const HEAD = /^(?:title|meta|link|base|style)$/;
 function readPage(source, ownerDocument) {
   const template = ownerDocument.createElement('template');
   const { content } = template;
-  const text = source.replace(/<!--[\s\S]*?-->/g, '');
-  const attributesOf = name => {
-    const [, attributes = ''] = new RegExp(`<${name}\\b((?:[^>"']|"[^"]*"|'[^']*')*)>`, 'i').exec(text) ?? [];
-    template.innerHTML = `<div${attributes}></div>`;
-    return content.firstElementChild;
-  };
-  const [html, outer] = [attributesOf('html'), attributesOf('body')];
+  const outer = readOuterTags(source, ownerDocument);
   template.innerHTML = source;
   const body = content.ownerDocument.createElement('div');
-  body.append(...[...content.childNodes].filter(item => !HEAD.test(item.localName ?? '')));
+  // One at a time: a large page has more nodes than a call can have arguments.
+  for (const item of Array.from(content.childNodes)) if (!HEAD.test(item.localName ?? '')) body.append(item);
   content.append(body);
   return {
-    body, lang: html?.getAttribute('lang') ?? '',
+    body, outer: Object.values(outer), lang: outer.html.getAttribute('lang') ?? '',
     title: [...content.children].find(item => item.localName === 'title')?.textContent ?? '',
-    styled: [html, outer].some(element => element?.hasAttribute('style')),
+    styled: Object.values(outer).some(element => element.hasAttribute('style')),
     querySelector: selector => content.querySelector(selector),
     querySelectorAll: selector => content.querySelectorAll(selector),
     createTreeWalker: (root, show) => content.ownerDocument.createTreeWalker(root, show),
@@ -118,7 +114,8 @@ export function importLectureHtml(source, window = globalThis) {
   };
 
   // A file that claims to be a lesson has its mistakes explained, not guessed.
-  const claimed = document.querySelector('[data-eevl-lecture-version]')?.getAttribute('data-eevl-lecture-version') ?? null;
+  const claiming = document.querySelector('[data-eevl-lecture-version]') ?? document.outer.find(element => element.hasAttribute('data-eevl-lecture-version'));
+  const claimed = claiming?.getAttribute('data-eevl-lecture-version') ?? null;
   if (claimed !== null) {
     if (claimed !== String(LECTURE_VERSION)) throw new LectureFormatError('unsupported-version', 'aula', `Versão ${claimed} sem migração disponível.`);
     throw new LectureFormatError('native-lesson', 'aula', 'O arquivo se declara uma aula do Lecture, mas não segue a convenção. Ele não é convertido.');

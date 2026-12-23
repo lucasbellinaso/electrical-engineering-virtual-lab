@@ -190,6 +190,9 @@ try {
   const frame = await convert(`<!-- <html lang="xx"> --><!doctype html><html class='a>b' lang='es'><head><title>Mi clase</title></head><body style="color:red"><section class="slide"><h2>A</h2><svg viewBox="0 0 1 1"><title>dibujo</title><circle r="1"/></svg><p>x</p></section></body></html>`);
   assert.deepEqual([frame.lesson.lang, frame.lesson.title, codes(frame.report).includes('style')], ['es', 'Mi clase', true]);
 
+  // A page with more nodes than a call can have arguments.
+  assert.equal(await ev(`(() => { const result = window.convert('<h1>T</h1><h2>A</h2>' + '<i>x</i> '.repeat(200000)); return result.error ?? result.lesson.slides.length; })()`), 1);
+
   // A server counts what is asked for, in a page without CSP. The same source, mounted, shows that it does count.
   const asked = [];
   let site = '';
@@ -217,12 +220,47 @@ try {
     assert.equal(slidesRead, 1);
     await page.sleep(1500);
     assert.deepEqual(asked, []);
+    // The tags that a fragment drops are read as the browser reads them, compared with a parsed document.
+    const outer = await ev(`import('/assets/js/lecture/html.js').then(({ readOuterTags, declaresLecture }) => {
+      const mark = 'data-eevl-lecture-version="1"';
+      const pages = ['<html lang=a ' + mark + '><body class=b>x', '<HTML LANG="a"><HEAD ' + mark + '></HEAD><BODY ' + mark + ' title="a>b">x', '<!-- <body ' + mark + '> --><html><body>x',
+        '<html><head><script>const a = "<body ' + mark + '>";<\\/script><style>/*<html ' + mark + '>*/</style><title><body ' + mark + '></title></head><body id=k>x', '<html><body><p title="<body ' + mark + '>">x</p><textarea><body ' + mark + '></textarea>',
+        "<html class='a' lang='x'><body a='1'>x<body a='2' b=3><html lang='y' dir=ltr>", '<html><body><template><body ' + mark + '></template>x', '<html><body data-x = "1" ' + mark + '/>x', '<body ' + mark, '<p>1 < 2 <b>x</b><body c=d>', 'texto', '</textarea><head a=1>x', '<p>x<head ' + mark + '>', '<!--><body ' + mark + '>', '<!x <body ' + mark + '>', '<body d><body = e>', '<html lang=a"b><body style="color:red">x',
+        '<html><head><template><svg><title/></svg></template></head><body ' + mark + '><h1>A</h1><h2>B</h2>', '<body><svg><title/><style/><script/></svg><body ' + mark + '>', '<body><svg><title>a</title><desc><title><body ' + mark + '></title></desc></svg>x',
+        '<body><svg><html ' + mark + '></svg>x', '<body><math><mi><title><body ' + mark + '></title></mi></math>', '<body><svg><body ' + mark + '><title/>', '<body><svg><![CDATA[<body ' + mark + '>]]></svg>', '<head><title><body ' + mark + '></title></head><body>x'];
+      const list = element => [...element.attributes].map(({ name, value }) => name + '=' + value).sort().join();
+      return pages.map(source => {
+        const page = new DOMParser().parseFromString(source, 'text/html');
+        const read = readOuterTags(source);
+        const [mine, browser] = [read, { html: page.documentElement, head: page.head, body: page.body }].map(tags => ['html', 'head', 'body'].map(name => list(tags[name])).join('|'));
+        return mine === browser && declaresLecture(source) === !!page.querySelector('[data-eevl-lecture-version]') ? null : [source, mine, browser];
+      }).filter(Boolean);
+    })`);
+    assert.deepEqual(outer, []);
+    // And 20,000 broken pages made at random.
+    const different = await ev(`import('/assets/js/lecture/html.js').then(({ readOuterTags }) => {
+      let seed = 20261222;
+      const next = limit => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) % limit; };
+      const pieces = ['<html', '<body', '<head', '>', '>', ' a=1', ' b="x>y"', " c='<body d>'", ' m', ' z=q/', ' =', '/', '<!--', '-->', '<script>', '<\\/script>', '<style>', '</style>', '<title>', '</title>', '<textarea>', '</textarea>', '<p>', '</p>', '</body>', '</html>', 'x', ' ', '<', '"', "'", '<div', '<template>', '</template>', '<svg>', '</svg>', '<title/>', '<style/>', '<foreignObject>', '</foreignObject>', '<math>', '</math>', '<mi>'];
+      const list = element => [...element.attributes].map(({ name, value }) => name + '=' + value).sort().join();
+      const found = [];
+      for (let round = 0; round < 20000 && found.length < 5; round++) {
+        const source = Array.from({ length: 1 + next(12) }, () => pieces[next(pieces.length)]).join('');
+        const page = new DOMParser().parseFromString(source, 'text/html');
+        const read = readOuterTags(source);
+        const [mine, browser] = [read, { html: page.documentElement, head: page.head, body: page.body }].map(tags => ['html', 'head', 'body'].map(name => list(tags[name])).join('|'));
+        if (mine !== browser) found.push([source, mine, browser]);
+      }
+      return found;
+    })`);
+    assert.deepEqual(different, []);
     await ev('document.body.innerHTML = window.loud; 0');
     await page.wait(() => ['/css', '/img', '/iframe', '/svg', '/background'].every(path => asked.includes(path)), 'Controle do servidor');
   } finally {
     sentinel.closeAllConnections();
     sentinel.close();
   }
+  console.log('OK: etiquetas html, head e body lidas como no navegador, em casos escolhidos e 20.000 ao acaso.');
   console.log('OK: nenhum pedido de rede durante nem depois da importação, contado por um servidor; a mesma página montada faz pedidos.');
 
   await page.navigate('/experiments/lecture-l2/');
@@ -241,6 +279,10 @@ try {
     ['elemento', themed.replace('</h2>', '</h2><video id="novo" src="a.mp4"></video>').replace(/<section id=/g, '<section data-slide-id="b" id='), /data-slide-id|video/],
     ['proposta', claiming, /./],
     ['duas', `${themed}<main></main>`, /main/],
+    // An empty SVG title does not hide the tags after it.
+    ['svg', '<html><head><template><svg><title/></svg></template></head><body data-eevl-lecture-version="2"><h1>A</h1><h2>B</h2>', /./],
+    // The mark moved from the main to a tag that the fragment drops.
+    ...['html', 'head', 'body'].map(tag => [tag, themed.replace(' data-eevl-lecture-version="1"', '').replace(new RegExp(`<${tag}(?=[ >])`), `<${tag} data-eevl-lecture-version="1"`), /main com data-eevl-lecture-version/]),
   ]) {
     const path = await write(`erro-${name}.html`, source);
     await ev("document.querySelector('#status').dataset.error = 'false'");

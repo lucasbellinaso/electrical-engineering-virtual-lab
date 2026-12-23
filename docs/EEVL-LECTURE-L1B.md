@@ -21,7 +21,7 @@ Os identificadores de slides e objetos válidos são mantidos. Os demais vêm do
 - **Nada é executado.** O [importador](../assets/js/lecture/import.js) lê a página em um `template`, o mesmo fragmento inerte do leitor nativo, e devolve apenas o modelo da aula. O roteiro conta os pedidos em um servidor, durante e depois da importação, com imagens, `srcset`, `iframe`, CSS, mídia e SVG: nenhum chega. A mesma página, montada, faz os pedidos. A medição foi feita em Chrome; em Firefox e Safari ainda precisa ser repetida.
   O Chrome registra no console um aviso da CSP para cada atributo `style` da página lida. O estilo não é aplicado.
 - **Nenhum texto some em silêncio.** Cada texto lido é marcado. No fim, os que ficaram sem marca entram no relatório. Trechos longos aparecem resumidos.
-- **Uma aula nativa com erro não é convertida.** Todo arquivo com `data-eevl-lecture-version` é tratado como aula. Versão desconhecida, identificador repetido ou marcação fora da convenção geram a mensagem do validador, para que o arquivo seja corrigido sem perder layout e tema.
+- **Uma aula nativa com erro não é convertida.** Todo arquivo com `data-eevl-lecture-version` é tratado como aula, mesmo que a marca esteja em `html`, `head` ou `body`. Uma marca citada em comentário, script ou texto não conta. Versão desconhecida, identificador repetido ou marcação fora da convenção geram a mensagem do validador, para que o arquivo seja corrigido sem perder layout e tema.
 
 ## Caso de referência
 
