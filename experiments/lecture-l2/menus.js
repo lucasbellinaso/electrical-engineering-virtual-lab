@@ -29,7 +29,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
         item('ol', () => actions.list('ol'), { hint: 'Ctrl+Shift+7', checked: list === 'ol' }), SEPARATOR]),
       ...(table ? [...LECTURE_TABLE_ACTIONS.map(action =>
         item(action, () => actions.table(action), { disabled: !canEditLectureTable(object.content, cell, action, end ?? cell) })), SEPARATOR,
-      item('cells-join', actions.joinCells, { disabled: !!lectureMergeProblem(object.content, cell, end ?? cell), disabledTip: label(lectureMergeProblem(object.content, cell, end ?? cell) === 'heading' ? 'table-join-heading' : 'table-join-one') }),
+      item('cells-join', actions.joinCells, { disabled: !!lectureMergeProblem(object.content, cell, end ?? cell), disabledTip: label(`table-join-${lectureMergeProblem(object.content, cell, end ?? cell) ?? 'one'}`) }),
       item('cells-split', actions.splitCells, { disabled: !canSplitLectureCells(object.content, cell, end ?? cell) }), SEPARATOR] : []),
       ...['front', 'forward', 'backward', 'back'].map(where => item(where, () => actions.arrange(where), { disabled: !orders[where] })),
       SEPARATOR,

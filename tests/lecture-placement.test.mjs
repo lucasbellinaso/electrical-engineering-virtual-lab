@@ -119,6 +119,10 @@ test('Lecture: Shift trava a ponta em oito direções', () => {
   assert.deepEqual([guided.end, guided.x.at, guided.y], [{ x: 160, y: 160 }, 160, null]);
   const grid = lockLectureEnd(from, { x: 158, y: 166 }, { grid: 10, origin: { x: 3, y: 3 } });
   assert.deepEqual(grid.end, { x: 163, y: 163 });
+  // From a point off the grid, the leading axis goes to the grid and the other one keeps the angle.
+  const off = lockLectureEnd({ x: 101, y: 57 }, { x: 158, y: 116 }, { grid: 10, origin: { x: 3, y: 3 } });
+  assert.equal(off.end.x - 101, off.end.y - 57);
+  assert.equal((off.end.x - 3) % 10, 0);
   // The limit of the slide does not break the angle.
   assert.deepEqual(lockLectureEnd(from, { x: -80, y: -90 }, { limit: { x: 40, y: 0 } }).end, { x: 40, y: 40 });
 });

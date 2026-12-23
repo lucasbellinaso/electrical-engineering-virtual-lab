@@ -4,7 +4,7 @@ import { serializeLecture, validateLecture } from '../assets/js/lecture/document
 import { blankLecture } from '../assets/js/lecture/editor-state.js';
 import { lectureInkOver } from '../assets/js/lecture/fill.js';
 import {
-  canEditLectureTable, canSplitLectureCells, editLectureTable, hasLectureHeading, lectureArea, lectureCellBeside, lectureCellPaths, lectureCellsIn, lectureColumns, lectureGrid, lectureMergeProblem, lectureRowHeights, lectureTableProblem, lectureTableSource, moveLectureColumn,
+  canEditLectureTable, canSplitLectureCells, editLectureTable, hasLectureHeading, lectureArea, lectureCellBeside, lectureCellPaths, lectureCellsIn, lectureColumns, lectureGrid, lectureMergeProblem, LECTURE_SPAN_MAX, lectureRowHeights, lectureTableProblem, lectureTableSource, moveLectureColumn,
   newLectureTable, nextLectureCell, setLectureColumns, setLectureHeading, setLectureRows, shareLectureColumn, mergeLectureCells, scaleLectureRows, splitLectureCells,
 } from '../assets/js/lecture/table.js';
 
@@ -289,4 +289,37 @@ test('Lecture tabela: linha sem células aceita uma coluna nova, e o painel resp
   assert.equal(shareLectureColumn([100, 100, 100], 0, 5, 24), null, 'A coluna escolhida ficaria estreita');
   assert.equal(shareLectureColumn([100, 100, 100], 0, 90, 24), null, 'As outras ficariam estreitas');
   assert.deepEqual(shareLectureColumn([100, 100, 100], 0, 8, 24), [8, 46, 46]);
+});
+
+test('Lecture tabela: célula mesclada não passa do tamanho máximo, ao mesclar nem ao inserir', () => {
+  for (const [rows, columns] of [[1, LECTURE_SPAN_MAX + 1], [LECTURE_SPAN_MAX + 1, 1]]) {
+    const table = newLectureTable(rows, columns);
+    // Without the heading, all the rows are in the body.
+    if (rows > 1) table.children = [{ tag: 'tbody', attrs: {}, children: table.children.flatMap(part => part.children) }];
+    const paths = lectureCellPaths(table);
+    const before = JSON.stringify(table);
+    assert.equal(lectureMergeProblem(table, paths[0], paths.at(-1)), 'limit');
+    mergeLectureCells(table, paths[0], paths.at(-1));
+    assert.equal(JSON.stringify(table), before);
+    // At the limit it joins, and nothing more can go inside it.
+    mergeLectureCells(table, paths[0], paths.at(-2));
+    assert.ok(JSON.stringify(table).includes(`"${rows > 1 ? 'rowspan' : 'colspan'}":"${LECTURE_SPAN_MAX}"`));
+    validateLecture(lesson(table));
+  }
+  const table = newLectureTable(2, LECTURE_SPAN_MAX);
+  table.children = [{ tag: 'tbody', attrs: {}, children: [
+    { tag: 'tr', attrs: {}, children: [{ tag: 'td', attrs: { colspan: String(LECTURE_SPAN_MAX) }, children: [] }] },
+    { tag: 'tr', attrs: {}, children: Array.from({ length: LECTURE_SPAN_MAX }, () => ({ tag: 'td', attrs: {}, children: [] })) },
+  ] }];
+  const before = JSON.stringify(table);
+  assert.equal(canEditLectureTable(table, [0, 1, 0], 'column-right'), false);
+  editLectureTable(table, [0, 1, 0], 'column-right');
+  assert.equal(JSON.stringify(table), before);
+  assert.equal(canEditLectureTable(table, [0, 1, 0], 'column-left'), true);
+  const tall = { tag: 'table', attrs: {}, children: [{ tag: 'tbody', attrs: {}, children: Array.from({ length: LECTURE_SPAN_MAX }, (_, at) =>
+    ({ tag: 'tr', attrs: {}, children: [...(at ? [] : [{ tag: 'td', attrs: { rowspan: String(LECTURE_SPAN_MAX) }, children: [] }]), { tag: 'td', attrs: {}, children: [] }] })) }] };
+  const untouched = JSON.stringify(tall);
+  assert.equal(canEditLectureTable(tall, [0, 1, 0], 'row-below'), false);
+  editLectureTable(tall, [0, 1, 0], 'row-below');
+  assert.equal(JSON.stringify(tall), untouched);
 });

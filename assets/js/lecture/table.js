@@ -229,10 +229,12 @@ function writeGrid(table, { rows, cells }) {
 }
 
 const hasContent = ({ children }) => children.some(child => typeof child === 'string' ? child.trim() : true);
-/** 'one' when there is nothing to join, 'heading' when the cells are in the heading and in the body, or null when they can be joined. */
+/** 'one' when there is nothing to join, 'heading' when the cells are in the heading and in the body, 'limit' when the joined cell would be too large, or null when they can be joined. */
 export function lectureMergeProblem(table, from, to = from) {
   const { cells, top, bottom, grid } = lectureArea(table, from, to);
-  return cells.length < 2 ? 'one' : grid.rows[top].owner !== grid.rows[bottom].owner ? 'heading' : null;
+  const { left, right } = lectureArea(table, from, to, grid);
+  return cells.length < 2 ? 'one' : grid.rows[top].owner !== grid.rows[bottom].owner ? 'heading'
+    : Math.max(bottom - top, right - left) >= LECTURE_SPAN_MAX ? 'limit' : null;
 }
 /**
  * Joins the cells between two others. The texts are kept, one below the other in reading order, with the look of the first cell.
@@ -293,11 +295,21 @@ export function setLectureHeading(table, path, on) {
 
 export const LECTURE_TABLE_ACTIONS = Object.freeze(['row-above', 'row-below', 'column-left', 'column-right', 'row-delete', 'column-delete']);
 
-/** False when the table would lose all its rows or columns, or get a row above its heading. */
+/** True when a new row or column would go inside a joined cell that already has the largest size. */
+function growsTooMuch({ rows, cells }, { top, bottom, left, right }, action) {
+  const [line, size] = action.startsWith('row') ? ['row', 'rows'] : ['column', 'columns'];
+  let at = { 'row-above': top, 'row-below': bottom + 1, 'column-left': left, 'column-right': right + 1 }[action];
+  // Below the heading, the new row is the first one of the body.
+  if (line === 'row' && rows[action === 'row-below' ? bottom : top].owner.tag === 'thead') at = rows.filter(row => row.owner.tag === 'thead').length;
+  return cells.some(cell => cell[line] < at && cell[line] + cell[size] > at && cell[size] >= LECTURE_SPAN_MAX);
+}
+
+/** False when the table would lose all its rows or columns, get a row above its heading or a joined cell over the largest size. */
 export function canEditLectureTable(table, from, action, to = from) {
   const { top, bottom, left, right, grid } = lectureArea(table, from, to);
   if (action === 'row-delete') return bottom - top + 1 < grid.rows.length;
   if (action === 'column-delete') return right - left + 1 < grid.columns;
+  if (!action.endsWith('delete') && growsTooMuch(grid, { top, bottom, left, right }, action)) return false;
   return action !== 'row-above' || !(grid.rows[top].owner.tag === 'thead' || (top === 0 && isHeader(grid.rows[0].node)));
 }
 
@@ -315,6 +327,7 @@ export function editLectureTable(table, from, action, to = from) {
   const grid = fullGrid(table);
   const { top, left, bottom, right } = lectureArea(table, from, to);
   const { rows, columns, slots } = grid;
+  if (!action.endsWith('delete') && growsTooMuch(grid, { top, bottom, left, right }, action)) return from;
   const sizes = lectureColumns(table);
   if (action === 'column-delete') {
     for (const cell of grid.cells) [cell.column, cell.columns] = without(cell.column, cell.columns, left, right);

@@ -249,6 +249,7 @@ export const messages = {
   'table-auto': ['Largura automática', 'Automatic width', 'Ancho automático'],
   'table-part-cells': ['{n} células selecionadas', '{n} selected cells', '{n} celdas seleccionadas'],
   'table-join-one': ['Selecione duas ou mais células para mesclar.', 'Select two or more cells to merge.', 'Seleccione dos o más celdas para combinar.'],
+  'table-join-limit': ['Uma célula mesclada ocupa no máximo 100 linhas e 100 colunas.', 'A merged cell takes at most 100 rows and 100 columns.', 'Una celda combinada ocupa como máximo 100 filas y 100 columnas.'],
   'table-join-heading': ['Células do cabeçalho e do corpo não podem ser mescladas entre si.', 'Cells of the heading and of the body cannot be merged together.', 'Las celdas del encabezado y del cuerpo no se pueden combinar entre sí.'],
   'table-valign': ['Alinhamento vertical', 'Vertical alignment', 'Alineación vertical'],
   'valign-top': ['Alinhar ao topo', 'Align to the top', 'Alinear arriba'],
