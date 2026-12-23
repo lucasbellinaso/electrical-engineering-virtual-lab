@@ -1,7 +1,7 @@
 // Scenarios (docs/FAST-SIM.md, "Cenários"): what each one holds, and their section of the .evlm.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STOP_TIME, activeScenario, addScenario, changedFrom, controlled, matches, releaseKey, removeScenario, renameScenario, sameValue, scenarioName, setSave, snapshot, twin, updateScenario, valuesOf } from '../assets/js/fastsim/scenarios.js';
+import { STOP_TIME, activeScenario, addScenario, changedFrom, complete, controlled, matches, releaseKey, removeScenario, renameScenario, sameValue, scenarioName, setSave, snapshot, twin, updateScenario, valuesOf } from '../assets/js/fastsim/scenarios.js';
 import { createEvlmDocument } from '../assets/js/evlm/edit.js';
 import { applyDiagram } from '../assets/js/evlm/fastsim-sync.js';
 import { printEvlmModel } from '../assets/js/evlm/fastsim-print.js';
@@ -44,6 +44,12 @@ test('update, rename, remove, stop varying, and two scenarios that say the same'
   assert.equal(twin(s, s[0]), null); const same = releaseKey(releaseKey(s, 'L'), 'G'); assert.equal(twin(same, same[1]).name, 'a');
   assert.ok(matches(s[1], c)); assert.equal(activeScenario(same, a, 'b').name, 'b', 'the one asked for, when several match');
   assert.deepEqual([scenarioName('5 kW, noite'), scenarioName('Ação'), scenarioName('***'), scenarioName('end', [], (n) => n === 'end')], ['c_5_kw_noite', 'acao', 'c', 'end_2']);
+});
+
+test('what a scenario of a file leaves out is the value of the model as it was written, whichever is opened first', () => {
+  const written = snapshot(model({ G: 10, L: 2, n: 1 }, 0.001)), list = [{ name: 'sol', label: 'Sol', values: { G: 10 } }, { name: 'sombra', label: 'Sombra', values: { L: 9, gone: 1 }, tStop: 0.2, save: true }], all = complete(list, written);
+  assert.deepEqual(all, [{ name: 'sol', label: 'Sol', values: { G: 10, L: 2 }, tStop: 0.001 }, { name: 'sombra', label: 'Sombra', values: { L: 9, gone: 1, G: 10 }, tStop: 0.2, save: true }]);
+  assert.ok(!controlled(all).includes('n'), 'what no scenario sets is common to all'); assert.deepEqual(complete(all, written), all); assert.deepEqual(complete(undefined, written), []);
 });
 
 const TEXT = `evlm 1

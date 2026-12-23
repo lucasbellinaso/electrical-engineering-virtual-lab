@@ -69,7 +69,7 @@ import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
-import {MAX_SCENARIOS, STOP_TIME, activeScenario, addScenario, changedFrom, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, setSave, snapshot, twin, unfold, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
+import {MAX_SCENARIOS, STOP_TIME, activeScenario, addScenario, changedFrom, complete, controlled, fold, followNames, isOff, offId, partsOf, releaseKey, removeScenario, renameScenario, rowsOf, setSave, snapshot, twin, unfold, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
 import {createScenarioPanel} from './scenario-panel.js';
 import {runScenarios, workerLimit} from './scenario-runs.js';
 import {EEVL_VERSION, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
@@ -1501,7 +1501,7 @@ function applyText() {
   const r = checkModel(v.model);
   if (!r.ok) { say(tr('run.invalid', {message: r.message})); return; }
   try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return; }
-  textEditor.setText(text); textDirty = false;
+  startScenarios(); textEditor.setText(text); textDirty = false;
   const msg = v.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: v.layout?.placed ?? 0, nets: v.layout?.netsRouted ?? 0});
   say(msg); log(msg);
 }
@@ -2008,7 +2008,8 @@ const partOf = (c) => registry.hasType(c.type) && canDisable(registry.getType(c.
 const rootParts = (diagram = path.length ? model.diagram : doc.state) => partsOf(diagram, partOf, evlmDoc?.view?.ids?.[evlmDoc.view.root]);
 const currentValues = () => snapshot({parameters: path.length ? model.parameters : modelPanel.getTables(model).parameters, simulation: model.simulation}, rootParts());
 const scenarioList = () => unfold(model.scenarios, rootParts());
-function startScenarios() { scnBase = currentValues(); scnLast = activeScenario(scenarioList(), scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
+/** A model came from a file or from the Text tab: what a scenario leaves out is the value in the model as written. */
+function startScenarios() { scnBase = currentValues(); if (model.scenarios) model.scenarios = complete(model.scenarios, scnBase); scnLast = activeScenario(scenarioList(), scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
 function refreshScenarios() { if (!scenarioPanel || $('#pane-scenarios').hidden) return; cancelAnimationFrame(scnFrame); scnFrame = requestAnimationFrame(() => scenarioPanel.render()); }
 function scenarioState() {
   const parts = rootParts(), scenarios = unfold(model.scenarios, parts), current = currentValues(), active = activeScenario(scenarios, current, scnLast), known = new Set(controlled(scenarios));
@@ -2110,6 +2111,7 @@ async function runAllScenarios() {
   if (running() || scnBusy) return;
   const st = scenarioState(); if (st.inSub || st.scenarios.length < 2) return;
   if (an.type !== 'tran' || contOn) { say(tr('scn.onlyTime')); return; }
+  if (rmsRegions().length) { say(tr('scn.noRms')); return; }   // Simulate sends it to another solver (runRegionRms)
   if (st.modified && !lock) { say(tr('scn.saveFirst')); return; }
   if (st.errors || !simValid()) { say(tr('run.invalid', {message: tr(st.errors ? 'tab.model' : 'tab.sim')})); return; }
   if (!st.active && !openScenario(st.scenarios.at(-1).name)) return;
@@ -2132,7 +2134,7 @@ async function runAllScenarios() {
         onProgress: ({done, fraction}) => { const pct = Math.round(fraction * 100); $('#run-progress').value = pct; say(tr('scn.progress', {done, n: jobs.length, pct})); },
         onLog: (s, text) => { if (!REC_LINE.test(text) && !DISPLAY_CUT.test(text)) log(`${s.label}: ${text}`, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info'); },
         onResult: (s, msg) => {   // reduced now: only the one on screen keeps every sample
-          results.set(s.name, {...runDataOf(msg), figures: figureSpecs(msg)}); const kept = snapshotRun(results.get(s.name)); results.set(s.name, kept);
+          results.set(s.name, {...runDataOf(msg), figures: figureSpecs(msg)}); const kept = snapshotRun(results.get(s.name), savedRuns.limits.maxPoints); results.set(s.name, kept);
           saveScenarioFiles(msg, s.name); if (s.name === shown) mine = msg;
         },
         onError: (s, msg) => fail(s, engineError(msg)),
@@ -2143,7 +2145,7 @@ async function runAllScenarios() {
       endRun();
     }
     const lost = [];
-    for (const s of list) if (results.has(s.name)) { const saved = savedRuns.save(results.get(s.name), s.label, {origin: `scenario:${s.name}`}); lost.push(...saved.dropped, ...(saved.run ? [] : [s.label])); }
+    for (const s of list) if (results.has(s.name)) { const saved = savedRuns.save(results.get(s.name), s.label, {origin: `scenario:${s.name}`, reduced: true}); lost.push(...saved.dropped, ...(saved.run ? [] : [s.label])); }
     if (mine) { if (mine.sigInfo) { sigInfo = mine.sigInfo; netMemo.state = null; view.refresh(); } showResults(mine); showStats(mine.stats, []); showWorkspace(mine); showChecks(mine.checks); window.__fastSimLastResult = mine; tourEvent('sim:finished'); }
     const text = [tr('scn.allDone', {n: results.size, ms: Math.round(performance.now() - t0)}), ...(failed.length ? [tr('scn.failed', {names: failed.join(', ')})] : []), ...(lost.length ? [tr('scn.dropped', {names: [...new Set(lost)].join(', ')})] : [])].join(' ');
     say(text); log(text, failed.length || lost.length ? 'warn' : 'info');

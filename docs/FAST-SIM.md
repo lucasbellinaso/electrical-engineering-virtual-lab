@@ -1348,7 +1348,7 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
 - Se os valores atuais não estão em nenhum cenário, abrir outro pede confirmação.
 - **Simular todos** roda os cenários ao mesmo tempo, um Worker para cada, até o número de núcleos do computador (no máximo 8; menos quando o navegador informa pouca memória). Cada um tem o
   seu circuito, scripts e figuras, e dá os mesmos resultados de quando roda sozinho. Os resultados vão para as execuções salvas, e a aba Comparar se abre. O modelo não muda, e o
-  resultado na tela é o do cenário aberto. Um que falha não para os outros; o motivo aparece em Saída. Pausar e Parar valem para todos. Só na análise no tempo, sem o modo contínuo.
+  resultado na tela é o do cenário aberto. Um que falha não para os outros; o motivo aparece em Saída. Pausar e Parar valem para todos. Só na análise no tempo, sem o modo contínuo; a simulação RMS de uma região SEP ainda não entra.
 - **Salvar resultados (CSV) ao simular** baixa `<modelo>-<cenário>.csv` com as sondas (ou, sem sondas, os sinais registrados).
 - **No script de saída**, `scenario` é o nome do cenário (texto vazio quando os valores não são de nenhum): `writematrix([t v], [scenario '.csv'])`. Os arquivos que o script escreve
   (`writematrix`, `writetable`, `csvwrite`, `dlmwrite`) são baixados ao fim da simulação. O navegador pode pedir permissão para baixar vários.
