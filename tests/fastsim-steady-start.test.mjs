@@ -86,3 +86,26 @@ test('sem regime calculável: o motivo é dito e a simulação é a de sempre', 
   assert.match((await run([C('R', 'resistor', {p: 'xa', n: '0'}, {R: 1}), ...METER], {cycles: 1})).steady.reason, /não há fonte senoidal/);
   const blocked = await run([...base, C('D', 'diode', {a: 'xa', k: 'd'}), C('VD', 'vdc', {p: 'd', n: '0'}, {V: 20000})]); assert.equal(blocked.steady.applied, true, 'diodo sempre bloqueado não impede o regime');
 });
+
+test('comando de chave: a medida senoidal entra com os extremos exatos, e o que pode mudar no ciclo é recusado', async () => {
+  // chave que liga 10 V CC a um RC, comandada pela tensão de uma fonte de 60 Hz direta ou por blocos
+  const go = async ({Vpk, phase = 0, blocks = [], gate = 'vm'}, on) => run([C('VS', 'vsine', {p: 'x', n: '0'}, {Vpk, f: 60, phase}), C('RX', 'resistor', {p: 'x', n: '0'}, {R: 1}), C('VM', 'voltmeter', {p: 'x', n: '0', v: 'vm'}), ...blocks,
+    C('VD', 'vdc', {p: 'd', n: '0'}, {V: 10}), C('RD', 'resistor', {p: 'd', n: 'e'}, {R: 10}), C('S', 'switch', {p: 'e', n: 'o', g: gate}, {Ron: 0.01, Roff: 1e9}), C('RO', 'resistor', {p: 'o', n: '0'}, {R: 100}), C('CO', 'capacitor', {p: 'o', n: '0'}, {C: 1e-4}),
+    C('VO', 'voltmeter', {p: 'o', n: '0', v: 'vo'}), C('PO', 'probe', {u: 'vo'}, {name: 'vo'})], {cycles: 2, dt: 1 / 60000, steadyStart: on});
+  const level = (value) => C('K', 'constant', {y: 'k'}, {value}), over = (value, op = '>') => [level(value), C('A', 'mathfn', {u: 'vm', y: 'a'}, {fn: 'abs'}), C('G', 'compare', {a: 'a', b: 'k', y: 'g'}, {op})], rest = {gate: 'g'};
+  const both = (value) => [...over(value), C('Z', 'constant', {y: 'z'}, {value: 0}), C('AND', 'logic', {u1: 'g', u2: 'z', y: 'h'}, {op: 'and', n: 2})];
+  // 5,625° põe o pico de 0,501 V entre duas de 32 amostras por ciclo
+  for (const [name, o] of [['pico numa amostra', {Vpk: 0.501}], ['pico entre amostras', {Vpk: 0.501, phase: 5.625}], ['módulo acima do nível', {Vpk: 0.501, phase: 5.625, blocks: over(0.5), ...rest}], ['bloco sem regra', {Vpk: 0.4, blocks: [C('Q', 'mathfn', {u: 'vm', y: 'g'}, {fn: 'square'})], ...rest}]]) {
+    const a = await go(o, true), b = await go(o, false); assert.equal(a.steady.applied, false, name); assert.match(a.steady.reason, /o comando de S varia no tempo/); assert.ok(a.log.some((m) => m.startsWith('aviso: partida em regime não aplicada: '))); assert.deepEqual(a.signals.vo, b.signals.vo, name);
+  }
+  for (const [name, o, vo] of [['pico abaixo', {Vpk: 0.499, phase: 5.625}, 0], ['módulo abaixo do nível', {Vpk: 0.499, phase: 5.625, blocks: over(0.5), ...rest}, 0], ['módulo abaixo, comparação invertida', {Vpk: 0.499, blocks: over(0.5, '<'), ...rest}, 1000 / 110.01], ['indefinido e zero', {Vpk: 5, blocks: both(0.5), gate: 'h'}, 0]]) {
+    const a = await go(o, true); assert.equal(a.steady.applied, true, `${name}: ${a.steady.reason}`); a.signals.vo.forEach((v) => near(v, vo, 1e-5, name));
+  }
+});
+
+test('síncrona: ondulação no campo ou corrente contínua no estator são recusadas', async () => {
+  const WF = {Rs: 0.2, Ls: 8e-3, Lq: 4.25e-3, Maf: 0.05, Rf: 2, Lf: 1, p: 2, J: 1, B: 0}, go = (Vpk, extra = [], o = {}) => run([C('EQ', 'equivalent_grid', {...abc('x'), n: '0'}, {Vn: 380, Scc: 500e3, xr: 5, z0z1: 2}), C('M', 'wfsm', {...abc('x'), shaft: 'sh', f: 'f', fn: '0'}, WF), ...torque('L', 'sh', 42), C('VF', 'vsine', {p: 'f', n: '0'}, {Vpk, f: 60, offset: 30}), ...extra], {cycles: 12, physicalCoupling: 'predictive', ...o});
+  const dc = await go(0); assert.equal(dc.steady.applied, true, dc.steady.reason); assert.ok(drift(dc, 'M.Te') < 1e-3);
+  const ac = await go(30), off = await go(30, [], {steadyStart: false}); assert.match(ac.steady.reason ?? '', /M: a corrente de campo tem parcela alternada/); for (const s of ['M.Te', 'M.w']) assert.deepEqual(ac.signals[s], off.signals[s]);
+  assert.match((await go(0, [C('VB', 'vdc', {p: 'b', n: '0'}, {V: 20}), C('RB', 'resistor', {p: 'b', n: 'xa'}, {R: 5})], {cycles: 1})).steady.reason ?? '', /M: há corrente contínua no estator/);
+});
