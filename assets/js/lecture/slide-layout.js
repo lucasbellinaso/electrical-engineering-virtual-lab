@@ -132,7 +132,10 @@ function columnsOf(slide, contents) {
   }
   for (const object of contents) if (object.column !== undefined) columns.set(object, object.column);
   if (columns.size) return columns;
-  contents.filter(object => roleOf(object) === 'heading').forEach((heading, column) => {
+  // With more headings than columns their order says nothing about sides: the stacking of the excess applies.
+  const headings = contents.filter(object => roleOf(object) === 'heading');
+  if (headings.length > 2) return columns;
+  headings.forEach((heading, column) => {
     columns.set(heading, column);
     const next = contents[contents.indexOf(heading) + 1];
     if (next && roleOf(next) === 'content') columns.set(next, column);

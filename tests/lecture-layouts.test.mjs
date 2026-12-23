@@ -272,3 +272,26 @@ test('Lecture layouts: muitos conteúdos numa área têm sempre altura positiva,
     }
   }
 });
+
+test('Lecture layouts: aula antiga com mais subtítulos que colunas troca de layout sem inventar colunas', () => {
+  for (const [pairs, layout] of [3, 4].flatMap(pairs => ['cover', 'title-content', 'title-only', 'blank', 'comparison'].map(layout => [pairs, layout]))) {
+    const data = newLecture('pt-BR', 'Aula');
+    data.slides = [{ id: 'slide-1', title: 'Teste', objects: Array.from({ length: pairs * 2 }, (_, index) => ({
+      id: `bloco-${index + 1}`, content: { tag: index % 2 ? 'p' : 'h3', attrs: {}, children: [`t${index}`] },
+    })) }];
+    const editor = createLectureEditor(data);
+    editor.change(draft => applyLectureLayout(draft, 'slide-1', layout));
+    for (const next of ['cover', 'title-content', 'comparison']) {
+      const draft = editor.model;
+      applyLectureLayout(draft, 'slide-1', next);
+      validateLecture(draft);
+      serializeLecture(draft);
+      for (const { id, content } of data.slides[0].objects) {
+        assert.deepEqual(draft.slides[0].objects.find(object => object.id === id).content, content, `${pairs} ${layout} ${next}`);
+      }
+    }
+    editor.undo();
+    assert.deepEqual(editor.model, data);
+    assert.equal(editor.canUndo, false);
+  }
+});
