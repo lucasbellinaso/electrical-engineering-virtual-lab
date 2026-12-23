@@ -89,6 +89,7 @@ export function createSubmodelPanel({host, tr, getSubs, getPath, getContext, get
     if (r.ok) { text = tr('sub.sep.ok'); state = 'ok'; }
     else if (r.issues[0]?.code === 'sep-profile-none') { text = tr('sub.sep.none'); state = 'none'; }
     else if (r.issues[0]?.code === 'sep-profile-empty') { text = tr('sub.sep.empty'); state = 'error'; }
+    else if (r.issues[0]?.code === 'sep-profile-topology') { const first = r.issues[0]; text = tr('sub.sep.topology', {analysis: tr('opt.sep_region.' + first.analysis), reason: tr('sub.sep.topo.' + first.reason)}); state = 'error'; }
     else {
       const first = r.issues[0], names = [...new Set(r.issues.map((i) => i.type).filter(Boolean))].join(', ');
       text = tr('sub.sep.fail', {piece: first.type ?? '', analysis: first.analysis ? tr('opt.sep_region.' + first.analysis) : '', names}); state = 'error';
