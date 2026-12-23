@@ -196,7 +196,7 @@ try {
     await click(await client(r.x + 20, r.y + 10), {button: 'right', buttons: 2});
     await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
     const items = await ev("[...document.querySelectorAll('.eev-menu-item')].filter(b=>!b.closest('.eev-submenu')).map(b=>b.dataset.action)");
-    assert.deepEqual(items, ['rotate', 'rotate-45', 'mirror', 'flip-vertical', 'copy', 'duplicate', 'delete', 'params', 'selection-export']);
+    assert.deepEqual(items, ['rotate', 'rotate-45', 'mirror', 'flip-vertical', 'copy', 'duplicate', 'disable', 'delete', 'params', 'selection-export']);
     await ev("document.querySelector('.eev-menu-item[data-action=params]').click();true");
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
     const depth = await ev(`${H}.stack.undoDepth`);
