@@ -248,6 +248,36 @@ try {
     await language(name);
     assert.equal(await ev("document.querySelector('#add-list .tool-name').textContent"), text);
   }
+  // An address typed in a box or in a shape is a link, which the editor does not follow and the presentation opens apart.
+  await click('#add-blank');
+  await click('#add-text');
+  await ev("document.querySelector('[data-object^=\"texto-\"][data-selected]').focus()");
+  await press('Enter');
+  await type('Veja www.eevl.org.');
+  await press('Escape');
+  await click('#add-shape'); await click('[data-choice="rectangle"]');
+  await press('Enter');
+  await type('https://a.org/x_y');
+  await press('Escape');
+  // The first cell of a new table is already open.
+  await click('#add-blank');
+  await mouse('#add-table');
+  await mouse('.table-grid > [data-rows="2"][data-columns="2"]');
+  await type('www.c.org');
+  await press('Escape');
+  assert.equal(await ev("[...document.querySelectorAll('#workspace .stage-object th [data-link]')].map(x => x.textContent).join()"), 'www.c.org');
+  await ev("document.querySelectorAll('.slide-choice')[2].click()");
+  // On the slide of the editor a link is only its look.
+  assert.equal(await ev("[...document.querySelectorAll('#workspace .stage-object [data-link]')].map(x => x.textContent).join(' ')"), 'www.eevl.org https://a.org/x_y');
+  assert.equal(await ev("document.querySelectorAll('#workspace .stage-object a').length"), 0);
+  await click('#present');
+  await page.wait(() => ev("!!document.querySelector('#presentation iframe')?.contentDocument.querySelector('.lecture-bar')"), 'Links apresentados');
+  assert.deepEqual(await ev(`[...document.querySelector('#presentation iframe').contentDocument.querySelectorAll('section:not([hidden]) .stage-object:not(.object-ghost) a')].map(x => {
+    const r = x.getBoundingClientRect(), hit = x.ownerDocument.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return [x.target, hit === x];
+  })`), [['_blank', true], ['_blank', true]]);
+  await page.shot('caixa-links');
+  assert.equal(await ev("document.querySelector('#presentation iframe').contentDocument.querySelector('th a')?.getAttribute('href')"), 'https://www.c.org');
   assert.deepEqual(page.runtimeErrors.filter(text => !text.includes('favicon.ico')), []);
   console.log('OK: caixa em layout, miniatura, arquivo, apresentação e reabertura.');
 } finally {

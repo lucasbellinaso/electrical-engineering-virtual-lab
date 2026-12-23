@@ -17,6 +17,10 @@ A página ocupa a altura da janela, e a escala do slide considera largura e altu
 | 1366 × 768 | Barra com 113 px, em duas linhas | Barra com 53 px, em uma linha |
 | 390 × 844 | Slide a partir de 717 px | Slide a partir de 102 px, inteiro |
 
+## Links
+
+Um endereço de Internet escrito numa caixa de texto, numa forma ou numa célula (`http://`, `https://` ou `www.`) vira link ao sair da edição. A pontuação que vem depois fica de fora. Editar o endereço atualiza o link. No editor, o link tem só a aparência; na apresentação e na página do aluno, abre em outra aba. Para mostrar outro texto no lugar do endereço, use a marca de link do Markdown no painel ([marcas](EEVL-LECTURE-L4.md#marcas)).
+
 ## Apresentar
 
 O botão Apresentar, ou Shift+F5, abre a aula no slide atual, com as alterações ainda não salvas. F5 abre no primeiro slide. Escape ou o botão ✕ volta ao editor no slide em que a apresentação parou. O histórico e as alterações pendentes permanecem. Ctrl+M, ou o botão + abaixo da coluna, cria um slide depois do atual. Excluir um slide, pelo botão, pelo menu ou com Delete na coluna, pede confirmação.
