@@ -9,7 +9,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** Every Simple C component of a model and of its submodels (the drawing and the netlist form alike). */
 function* simpleCBlocks(model) {
   if (!isObj(model)) return;
-  for (const c of [...(model.diagram?.components ?? []), ...(model.netlist?.components ?? [])]) if (c?.type === 'simple_c' && isObj(c.params)) yield c;
+  for (const c of [...(model.diagram?.components ?? []), ...(model.netlist?.components ?? [])]) if (c?.type === 'simple_c' && isObj(c.params) && c.disabled !== true) yield c;
   for (const s of Object.values(model.submodels ?? {})) yield* simpleCBlocks(s);
 }
 /**

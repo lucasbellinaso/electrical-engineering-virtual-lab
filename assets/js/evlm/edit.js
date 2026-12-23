@@ -6,7 +6,7 @@
  *   doc.setText(text)               an edit made in the text
  *   doc.setValues(values)           values of the run (N = 6, another variant): a new view of the same text, with a new view revision
  *   doc.edit(op, args, viewRev)     an edit made in the diagram: move, setParam, setPin, add, remove, rename, addWire, removeWire, setWire,
- *                                   addLine, setLine, removeLine, setStatementArgs, removeStatement, setTop, setTopArgs, setFence,
+ *                                   addLine, setLine, removeLine, setFlag, setStatementArgs, removeStatement, setTop, setTopArgs, setFence,
  *                                   addModel, removeModel, renameModel
  *   doc.transaction(steps, viewRev) several diagram edits as one: all or none, one step of undo
  *   doc.inspect(id)                 what the inspector shows: each argument as written and its value for this instance, array and case
@@ -138,6 +138,13 @@ const OPS = {
     if (!IDENT.test(name)) refuse('name', `${name} não é um nome de argumento.`);
     const info = t.src.index ? { scope: 'array', count: arrayCount(view, t), template: st.name, index: t.src.index } : { scope: 'instance' };
     return { edits: [setArgument(text, st.value, name, expression(value, name))], info };
+  },
+  /** A true/false mark of a component (`disabled`): written as `name=true`, or taken out. One instance of an array has no line of its own. */
+  setFlag(view, tree, text, { id, model = view.root, name, on }) {
+    const t = target(view, id, model), call = statementAt(tree, t.src.span[0]).value;
+    if (t.src.index) refuse('array', `${t.name} é uma instância de um for: a marca ${name} valeria para todas.`);
+    const a = argumentOf(call, name);
+    return { edits: on ? [setArgument(text, call, name, 'true')] : a ? [dropArgument(text, call, a)] : [] };
   },
   /** The net of one pin. One instance of an array cannot be wired on its own: its nets come from the line of the for. */
   setPin(view, tree, text, { id, model = view.root, pin, net }) {

@@ -1214,6 +1214,7 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
         if (String(dc.params[k]) !== want) { dc.params[k] = want; changed++; }
       }
     }
+    if (pc && (dc.disabled === true) !== (pc.disabled === true)) { if (pc.disabled) dc.disabled = true; else delete dc.disabled; changed++; }
     const L = parsedModel.layout?.[dc.id];
     if (L) {
       if (dc.position.x !== L.x || dc.position.y !== L.y) { dc.position = { x: L.x, y: L.y }; changed++; }

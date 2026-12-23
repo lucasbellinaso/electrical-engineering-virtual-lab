@@ -130,16 +130,19 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const normComp = (c) => {
   const alias = FASTSIM_ALIASES[c.type];
   const n = alias || isUnifiedBox(c.type) || c.type === 'quantizer' || MEASURE_TYPES.includes(c.type) ? normalizeComponent(c) : { ...c };
-  return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {} };
+  return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {}, ...(c.disabled === true ? { disabled: true } : {}) };
 };
-/** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama. */
-export function toNetlist(model, lib, { keepGroups = false, resolvePu = false } = {}) {
+/**
+ * model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama.
+ * Um componente desabilitado vem com `disabled: true` (é o que se escreve e se compara); com `live`, fica de fora: é o circuito que se simula.
+ */
+export function toNetlist(model, lib, { keepGroups = false, resolvePu = false, live = false } = {}) {
   if (isObj(model.netlist)) {
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
     // components of the unifilar profile written by net names (EVLM): `S=bus` is `a=bus.A, b=bus.B, c=bus.C` (expandGroupPins), the conventional netlist the engine runs
     const expand = (c) => (c.params?.view === 'uni' ? { ...c, ...expandGroupPins(c.type, c.params, c.ports ?? {}) } : c);
     // (`keepGroups`: the group ports stay as written, and `groupNets` names the scalar net of each conductor, as for a diagram)
-    const grouped = model.netlist.components.map(normComp);
+    const grouped = model.netlist.components.filter((c) => !live || c.disabled !== true).map(normComp);
     const comps = attachNamedMeters((keepGroups ? grouped : grouped.map(expand)).map((c) => writtenSignal(c)).map((c) => writtenThermal(c)));
     // text models: a value in pu or % needs the regions the compiled model carries in `drawings` (docs/SEP-BASES.md, B5)
     if (resolvePu && puFieldsOf(comps).length) {
@@ -156,12 +159,12 @@ export function toNetlist(model, lib, { keepGroups = false, resolvePu = false } 
   if (!isObj(model.diagram)) throw new Error('fastsim: modelo sem diagram nem netlist');
   const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastSimRegistry(lib) : registry;
   const { state } = fromJSON(model.diagram, reg);
-  const nets = computeNets(state, reg);
+  const nets = computeNets(state, reg), off = new Set(live ? state.components.filter((c) => c.disabled === true).map((c) => c.id) : []);
+  if (off.size) for (const n of nets) n.ports = n.ports.filter((p) => !off.has(p.componentId));
   const isBundle = (c) => (c.type === 'mux' || c.type === 'demux') && isBundleBlock(c.params ?? {});   // Agrupar/Separar carrying a bundle (visual)
   const isTie = (c) => reg.getType(c.type).tie === true;   // busbar: computeNets already made its pins one net
-  const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isDrawingType(c.type) && !isBundle(c) && !isTie(c))
-    .map((c) => normalizeComponent({ id: c.id, type: c.type, params: c.params }));
-  const out = comps.map((c) => ({ id: c.id, type: c.type, params: { ...c.params }, ports: {} }));
+  const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isDrawingType(c.type) && !isBundle(c) && !isTie(c) && !off.has(c.id));
+  const out = comps.map((c) => { const n = normalizeComponent({ id: c.id, type: c.type, params: c.params }); return { id: n.id, type: n.type, params: { ...n.params }, ports: {}, ...(c.disabled === true ? { disabled: true } : {}) }; });
   const byId = new Map(out.map((c) => [c.id, c]));
   for (const n of nets) for (const p of n.ports) if (byId.has(p.componentId)) byId.get(p.componentId).ports[p.portId] = n.id;
   // bundles are visual: line i of a bundle net is one net, i.e. the nets on member `m<i>` of every bundle/unbundle block of that bundle net are the same net
@@ -599,8 +602,9 @@ export function attachNamedMeters(comps) {
   const seen = new Map(), ids = new Map(comps.map((c) => [c.id.toLowerCase(), c.id]));
   for (const c of named) {
     const name = meterSignalName(c), key = name.toLowerCase(), sp = METER_SIGNAL_PORT[c.type], what = c.type === 'ammeter' ? 'do amperímetro' : 'do voltímetro';
-    if (seen.has(key)) throw new Error(`fastsim: os medidores ${seen.get(key).id} e ${c.id} publicam o mesmo sinal '${seen.get(key).name}'${seen.get(key).name === name ? '' : ` / '${name}' (maiúsculas/minúsculas não distinguem)`}`);
-    seen.set(key, { id: c.id, name });
+    if (c.disabled && seen.has(key)) continue;   // the one in the circuit has the name
+    if (seen.has(key) && !seen.get(key).disabled) throw new Error(`fastsim: os medidores ${seen.get(key).id} e ${c.id} publicam o mesmo sinal '${seen.get(key).name}'${seen.get(key).name === name ? '' : ` / '${name}' (maiúsculas/minúsculas não distinguem)`}`);
+    seen.set(key, { id: c.id, name, disabled: c.disabled === true });
     if (ids.has(key)) throw new Error(`fastsim: ${c.id}: o sinal '${name}' ${what} tem o nome de um componente (${ids.get(key)})`);
     if (c.ports[sp] !== undefined && c.ports[sp] !== name) throw new Error(c.params.symbolStyle === 'hall'
       ? `fastsim: ${c.id}: um sensor Hall com nome publica o sinal na rede com o seu nome (${sp} = '${c.ports[sp]}', nome '${name}')`
@@ -724,7 +728,7 @@ export function flattenModel(model, library) {
         const def = defOf(sub, key);
         const childLibs = sub.submodels && Object.keys(sub.submodels).length ? [sub.submodels, ...libs] : libs;
         const nkey = `${idOf(sub)}|${scopeOf(childLibs).key}`;
-        if (!netlists.has(nkey)) netlists.set(nkey, toNetlist(sub, scopeOf(childLibs).reg, { resolvePu: true }));
+        if (!netlists.has(nkey)) netlists.set(nkey, toNetlist(sub, scopeOf(childLibs).reg, { resolvePu: true, live: true }));
         const subNet = netlists.get(nkey);
         for (const sp of subNet.components) {
           if (sp.type !== 'port') continue;
@@ -748,7 +752,7 @@ export function flattenModel(model, library) {
     }
   }
   const rootLibs = [rootLib];
-  expand(toNetlist(model, scopeOf(rootLibs).reg, { resolvePu: true }), '', '', '', null, 0, [], rootLibs, null);
+  expand(toNetlist(model, scopeOf(rootLibs).reg, { resolvePu: true, live: true }), '', '', '', null, 0, [], rootLibs, null);
 
   const nets = new Map();
   for (const c of comps) {

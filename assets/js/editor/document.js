@@ -477,6 +477,15 @@ function bundleMismatchReason(a, b) {
   return `Feixes diferentes (${a} ≠ ${b}): o tipo de porta e o número de condutores devem ser iguais.`;
 }
 
+/**
+ * A component can be disabled (component field `disabled: true`): it stays in the drawing, with its wires and parameters, and is out of the circuit that
+ * is simulated, as if it had been removed. What is not a part of the circuit itself has nothing to disable: drawings, texts, net labels, ground symbols,
+ * bars that only join pins, bundles and the ports of a submodel.
+ */
+const NOT_DISABLED = new Set(['ground', 'mech_ground', 'thermal_ground', 'port']);
+export const canDisable = (d, c = null) => !!d && !d.drawing && !d.annotation && !d.region && !d.netLabel && !d.tie && d.status !== 'visual-only' && !NOT_DISABLED.has(d.type) && !(c && (d.type === 'mux' || d.type === 'demux') && c.params?.as === 'bundle');
+/** Ports of a net that count for its rule: a disabled component drives nothing, so another source can take its place while it is out. */
+const livePorts = (state, nets, n) => { const off = new Set(state.components.filter((c) => c.disabled === true).map((c) => c.id)); return (off.size ? n.ports.filter((p) => !off.has(p.componentId)) : n.ports).map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)); };
 /** Net-level rule applied to all ports of a (merged) net. */
 export function checkNetPorts(all) {
   const ports = all.filter((p) => p.kind !== 'any');
@@ -755,6 +764,7 @@ export function validateState(state, registry) {
     if (!ROTATIONS.includes(c.rotation)) fail('invalid-rotation', `${c.id}: rotação inválida.`);
     if (typeof c.mirror !== 'boolean') fail('invalid-component', `${c.id}: mirror deve ser booleano.`);
     if (own(c, 'tilt') && (typeof c.tilt !== 'boolean' || (c.tilt && !TILTABLE.has(d.type)))) fail('invalid-component', `${c.id}: tilt (45°) só vale para ${[...TILTABLE].join(', ')}.`);
+    if (own(c, 'disabled') && (typeof c.disabled !== 'boolean' || (c.disabled && !canDisable(d, c)))) fail('invalid-component', `${c.id}: disabled só vale para componentes do circuito.`);
     if (!isObj(c.params)) fail('invalid-param', `${c.id}: params deve ser objeto.`);
     if (own(c, 'display')) checkDisplay(c.display, c.id);
     const full = resolveParams(d, c.params);
@@ -788,7 +798,7 @@ export function validateState(state, registry) {
   }
   const nets = computeNets(state, registry);
   for (const n of nets) {
-    const r = checkNetPorts(n.ports.map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)));
+    const r = checkNetPorts(livePorts(state, nets, n));
     if (!r.ok) fail(r.code, `Rede ${n.id}${n.labels.length ? ` (rótulo ${[...new Set(n.labels.map((l) => `"${l.name}"`))].join(', ')})` : ''}: ${r.reason}`, {net: n.id});
   }
   return state;
@@ -845,7 +855,7 @@ export function checkConnection(state0, registry, a, b) {
     const cand = {...state, wires: [...state.wires, {id: '__candidate', from, to, vertices: []}]};
     const nets = computeNets(cand, registry);
     const n = nets.find((x) => x.wires.includes('__candidate'));
-    const r = checkNetPorts(n.ports.map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)));
+    const r = checkNetPorts(livePorts(state, nets, n));
     return r.ok ? {ok: true} : r;
   } catch (e) {
     if (e instanceof EditorError) return {ok: false, code: e.code, reason: e.message};

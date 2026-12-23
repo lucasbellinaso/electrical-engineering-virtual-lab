@@ -186,6 +186,8 @@ class Compiler {
       if (params.Ts === 'inherit') params.Ts = '-1';
       comps.push({ id, type: c.type, params, ports });
     }
+    // disabled=true: in the model, to be drawn and written, and out of the circuit that runs (toNetlist `live`)
+    { const off = new Set(m.components.filter((c) => c.disabled).map((c) => idOfName.get(c.name))); for (const c of comps) if (off.has(c.id)) c.disabled = true; }
     const portKinds = {};
     for (const p of m.ports) {
       let kind = PORT_KIND[p.kind];

@@ -81,7 +81,7 @@ export function documentFromWiring(netlistComps, layout, wiring, registry) {
     const L = layout?.[c.id];
     if (!L) { if (isGroundType(c.type) || blocks.length) continue; return null; }   // with drawing-only blocks, which only the drawing has, what is stored is kept and the rest is placed
     const d = registry.getType(c.type);
-    comps.push({ id: c.id, type: c.type, domainId: d.domainId, position: { x: L.x, y: L.y }, rotation: [0, 90, 180, 270].includes(L.rotation) ? L.rotation : 0, mirror: !!L.mirror, params: completeParams(registry, c.type, c.params) });
+    comps.push({ id: c.id, type: c.type, domainId: d.domainId, position: { x: L.x, y: L.y }, rotation: [0, 90, 180, 270].includes(L.rotation) ? L.rotation : 0, mirror: !!L.mirror, ...(c.disabled ? { disabled: true } : {}), params: completeParams(registry, c.type, c.params) });
   }
   for (const b of blocks) {
     comps.push({ id: b.id, type: b.type, domainId: registry.getType(b.type).domainId, position: { x: b.x, y: b.y }, rotation: [0, 90, 180, 270].includes(b.rotation) ? b.rotation : 0, mirror: !!b.mirror, params: completeParams(registry, b.type, b.params) });
@@ -141,7 +141,7 @@ function connectionsEqual(a, b) {
   return partition(a) === partition(b);
 }
 function layoutNetlist({ model, previous = null, router = 'grid', orient = true, priority = true }, registry, nl, bundles) {
-  let comps = nl.components.map(toEditorComponent);
+  let comps = nl.components.map((c) => ({ ...toEditorComponent(c), ...(c.disabled ? { disabled: true } : {}) }));
   const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry);
   const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.H ?? 40 }; };
   const seedPriority = (c) => SEED[getSpec(c.type, c.params)?.cat] ?? 0;

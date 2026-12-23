@@ -295,6 +295,22 @@ Aproximação racional de e^{-sT} em *Math functions*, com o mesmo cartão `E<no
 
 Com Padé o Inspector mostra o aviso `inspector.delayPadeHint` (pulsos espúrios que cruzam limiares; usar só com sinais suaves, nunca como atraso de porta); com `lag1`, `inspector.delayLagHint` (τ = T/ln 2). Símbolo: retângulo com `e⁻ˢᵀ` (um único texto em pé, para não desalinhar com rotação) e setas de entrada/saída; o rótulo mostra `T=…` e o prefixo `Padé 1`/`Padé 2`. `* @block <id> math_delay T=… form=…` reconhece o cartão; sem `@block`, o mesmo cartão é importado como Transfer Function (H(s) idêntica). No FastSim o equivalente é `tf` (mapeamento `math_delay → tf`), não o `delay` discreto de lá. Nenhuma forma é um atraso de transporte exato.
 
+### Desabilitar um componente
+
+Nos dois simuladores (EEVL Spice e FastSim), o botão direito sobre a seleção mostra **Desabilitar na simulação** quando ela está no circuito e **Habilitar na simulação** quando está
+fora; com uma seleção mista aparecem as duas. O componente desabilitado continua no desenho, com fios e parâmetros, com 25 % de opacidade (também na figura exportada), e a simulação
+o trata como se tivesse sido **retirado**: os terminais ficam em aberto, sem curto no lugar. Um nó que perde o único caminho para a terra é avisado como sempre. É um passo de desfazer,
+vale na cópia e vai no arquivo.
+
+- **Modelo:** campo opcional `disabled: true` do componente no documento (`document.js`, `canDisable`; comando `setDisabled`). Não vale para terra, rótulo de rede, desenho, texto, região,
+  barra, feixe e porta de submodelo. As portas de um componente desabilitado não contam na regra da rede: outra fonte de sinal pode ocupar o lugar, e habilitar de novo é recusado enquanto
+  houver dois sinais na mesma rede.
+- **EEVL Spice:** no texto do editor, os cartões dele viram comentários, `* @off R3 N002 0 1`. Qualquer SPICE os ignora; o editor lê de volta. Apagar o prefixo no texto habilita. Os outros nós
+  mantêm os nomes. O acoplamento de um indutor desabilitado sai junto. Uma fonte que lê V ou I de um componente desabilitado dá erro com o motivo. Versões antigas do EEVL ignoram a linha.
+- **FastSim:** `disabled=true` na linha do componente no `.evlm`, que a linguagem já reservava. `toNetlist` devolve o componente marcado, para escrever e comparar; com `live: true`, que é o que
+  o motor usa, ele fica de fora. Uma instância de submodelo sai com tudo o que tem dentro. Uma instância de `for` só pelo texto, porque a linha vale para todas.
+- **Testes:** `tests/disabled-components.test.mjs` e `scripts/check-disabled-components-browser.mjs`.
+
 ### Latches e flip-flops por portas suavizadas
 
 Os exemplos **SR latch (NOR)** (`logic-sr-latch`) e **Master-slave D flip-flop** (`logic-d-flipflop`) montam memória com portas suavizadas (`vs = 0.1` V, níveis 0/5 V, limiar 2,5 V) e um Delay `lag1` com T = 1 µs na saída de cada porta (tpd = 1 µs por porta). O estado inicial vem de `.nodeset` (SR: `V(q)=0 V(qb)=5`; flip-flop: nós `qm`, `qmb`, `q`, `qb` e as saídas das portas antes dos atrasos). O latch SR tem leiaute desenhado à mão e rótulos `q`, `qb`, `r`, `s` com sondas; o flip-flop usa o leiaute automático e sondas de tensão `RVP1`/`RVP2` (1 TΩ) em `qm` e `q`. Medido em `tests/logic-latches.test.mjs` (transitório do EEVL, `reltol` padrão):
