@@ -48,7 +48,7 @@ test('ZIP: a partida é o ponto do fluxo e a lei P(V), Q(V) vale em todo o percu
 test('ZIP: potência constante deprime mais a tensão na recuperação que impedância constante', async () => {
   const z = await run([...base, ...zipLoad(ZIP(1, 0, 1, 0))], {tStop: 1}), cp = await run([...base, ...zipLoad(ZIP(0, 0, 0, 0))], {tStop: 1});
   assert.ok(z.ok && cp.ok, JSON.stringify([z.diagnostics, cp.diagnostics]));
-  const bus = Object.keys(z.signals).find((k) => k.endsWith('.V') && k !== 'G.Vt'), after = z.time.findIndex((t, k) => t > 0.31 && z.sides[k] === 'normal');
+  const bus = Object.keys(z.signals).find((k) => k.endsWith('.V') && k !== 'G.Vt' && z.signals[k.replace('.V', '.Pload')]), after = z.time.findIndex((t, k) => t > 0.31 && z.sides[k] === 'normal');
   // as duas partem do mesmo fluxo; depois de limpar a falta, a carga de potência constante puxa mais corrente com a tensão baixa
   const dip = (r) => Math.min(...r.signals[bus].filter((_, k) => r.time[k] > 0.31 && r.time[k] < 0.5)) / r.signals[bus][0];   // relativa à própria partida
   assert.ok(dip(cp) < dip(z), `P constante: ${dip(cp)} < Z constante: ${dip(z)}`); assert.ok(after > 0);
