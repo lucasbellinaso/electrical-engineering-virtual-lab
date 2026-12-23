@@ -7,10 +7,11 @@ import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureApp } from '../../assets/js/lecture/app.js';
 import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
-import { LECTURE_CELL_ATTRIBUTES, LECTURE_COLUMN_MIN, LECTURE_TABLE_ATTRIBUTES, moveLectureColumn, paintLectureTable } from '../../assets/js/lecture/table.js';
+import { LECTURE_CELL_ATTRIBUTES, LECTURE_ROW_ATTRIBUTES, LECTURE_TABLE_ATTRIBUTES, lectureArea, lectureCellBeside, paintLectureTable } from '../../assets/js/lecture/table.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
+import { createTableGrips } from './table-grips.js';
 import {
-  alignLectureBox, alignLectureResize, LECTURE_IMAGE_FRAME, LECTURE_RESIZE_HANDLES, lectureBounds, lectureCenter, lectureGuides, resizeLectureLayout,
+  alignLectureBox, alignLectureResize, LECTURE_IMAGE_FRAME, LECTURE_RESIZE_HANDLES, lectureBounds, lectureCenter, lectureGridPlace, lectureGuides, lockLectureEnd, resizeLectureLayout,
   rotateLecturePoint, turnLectureLayout,
 } from '../../assets/js/lecture/placement.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
@@ -18,6 +19,8 @@ import { clientToWorld, snap } from '../../assets/js/editor/view/geometry.js?v=1
 
 /** The title is not an object of the lesson, but on the stage it is selected, moved and resized as one. No id has this form. */
 export const TITLE = '@title';
+/** Step of the grid that Ctrl turns on, in units of the slide. */
+const SLIDE_GRID = 10;
 const OFFER_ICONS = { text: 'text', list: 'list-ul', equation: 'sigma', code: 'code', image: 'image', app: 'app' };
 
 const stageStyle = new CSSStyleSheet();
@@ -72,7 +75,7 @@ export function contentView(node, label, path = []) {
   if (node.attrs['data-number']) element.dataset.number = node.attrs['data-number'];
   if (node.tag === 'th' && node.attrs.scope) element.scope = node.attrs.scope;
   if (node.tag === 'td' || node.tag === 'th') element.dataset.cell = JSON.stringify(path);
-  const own = { table: LECTURE_TABLE_ATTRIBUTES, td: LECTURE_CELL_ATTRIBUTES, th: LECTURE_CELL_ATTRIBUTES }[node.tag] ?? [];
+  const own = { table: LECTURE_TABLE_ATTRIBUTES, tr: LECTURE_ROW_ATTRIBUTES, td: LECTURE_CELL_ATTRIBUTES, th: LECTURE_CELL_ATTRIBUTES }[node.tag] ?? [];
   for (const name of own) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   node.children.forEach((child, index) => element.append(contentView(child, label, [...path, index])));
   if (node.tag === 'table') paintLectureTable(element);
@@ -163,10 +166,12 @@ function createSelection(label) {
   };
 }
 
-export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, guides, onSelect, onLayout, onColumns, onEdit, onOffer, onView }) {
+export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, guides, onSelect, onLayout, onColumns, onRows, onEdit, onOffer, onView }) {
   let views = new Map();
   let selected;
   let cell;
+  // The other end of the chosen cells, or null for one cell.
+  let cellEnd = null;
   let background = null;
   let flow = true;
   let gesture;
@@ -197,8 +202,8 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   const follower = new ResizeObserver(() => placeSelection());
 
   function extent() {
-    const bottom = Math.max(0, ...Array.from(views.values(), view => {
-      const rect = view.live && lectureBounds(view.live);
+    const bottom = Math.max(0, ...Array.from(views, ([id, view]) => {
+      const rect = view.live && lectureBounds(layoutOf(id));
       return rect ? rect.y + rect.height : 0;
     }));
     blocks.style.minHeight = `${bottom}px`;
@@ -208,7 +213,8 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     const view = views.get(id);
     if (!view) return null;
     const element = view.element;
-    if (view.live) return view.live;
+    // The height of a table is the one of its rows, whatever the box in the file.
+    if (view.live) return view.table ? { ...view.live, height: element.offsetHeight } : view.live;
     if (view.title) return { x: element.offsetLeft - blocks.offsetLeft, y: element.offsetTop - blocks.offsetTop, width: element.offsetWidth, height: element.offsetHeight, layer: 0 };
     // An image in the flow has its own size, without the empty space beside it.
     const image = element.querySelector(':scope > .object-content > :is(img, .crop-frame)');
@@ -266,7 +272,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     if (direction) view.direction = direction;
     paint(view, layout);
   }
-  const commit = (id, { direction, ...layout }, focus) => onLayout(id, layout, focus, direction);
+  const commit = (id, { direction, ...layout }, focus, rows) => onLayout(id, layout, focus, direction, rows);
 
   const point = event => clientToWorld(
     { x: 0, y: 0, w: blocks.offsetWidth, h: Math.max(1, blocks.offsetHeight) },
@@ -282,86 +288,39 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
 
   function placeSelection() {
     const view = views.get(selected);
-    placeColumns(view);
+    tableGrips.place(view);
     if (view) selection.place(stateOf(view, selected), { line: view.line, scale: scaleOf(), area: slideArea(), turning: gesture?.kind === 'rotate' });
     onView();
   }
 
-  // The lines between the columns of the selected table are dragged. The keyboard has the width of the column in the properties.
-  let columns = null;
-  const columnGrips = [];
-  const tableOf = view => view?.element.querySelector(':scope > .object-content > table') ?? null;
-  /** Widths of the columns as they are, in units of the slide, or null. */
-  function widthsOf(id) {
-    const table = tableOf(views.get(id));
-    const row = table && [...table.rows].reduce((most, line) => line.cells.length > (most?.cells.length ?? 0) ? line : most, null);
-    return row ? [...row.cells].map(cell => cell.offsetWidth) : null;
+  const tableGrips = createTableGrips({
+    label, selection: selection.element, point, skipClick, find: () => views.get(selected), busy: () => !!gesture, onMove: () => { placeSelection(); extent(); },
+    area: view => cell && lectureArea(view.table, cell, cellEnd ?? cell),
+    onColumns: sizes => onColumns(selected, sizes), onRows: heights => onRows(selected, heights),
+    onExtend: event => startCells(event, selected, cell),
+  });
+  // Cells are chosen with the mouse from one to another, or with a finger by the handle of the chosen ones.
+  let cells = null;
+  function startCells(event, id, from) {
+    if (!event.isPrimary || event.button !== 0 || gesture) return;
+    cells = { pointer: event.pointerId, id, from, last: null };
   }
-  function placeColumns(view) {
-    const table = tableOf(view);
-    const sizes = table && widthsOf(selected);
-    const count = sizes ? sizes.length - 1 : 0;
-    while (columnGrips.length > count) columnGrips.pop().remove();
-    while (columnGrips.length < count) {
-      const grip = makeElement('div', 'column-grip');
-      const index = columnGrips.push(grip) - 1;
-      grip.addEventListener('pointerdown', event => {
-        if (!event.isPrimary || event.button !== 0 || gesture || columns) return;
-        event.preventDefault();
-        columns = { index, grip, pointer: event.pointerId, start: point(event), id: selected, sizes: null };
-        grip.setPointerCapture(event.pointerId);
-      });
-      // The open text keeps the focus.
-      grip.addEventListener('mousedown', event => event.preventDefault());
-      grip.addEventListener('pointermove', dragColumn);
-      grip.addEventListener('pointerup', () => finishColumn(true));
-      for (const name of ['pointercancel', 'lostpointercapture']) grip.addEventListener(name, () => finishColumn(false));
-      grip.title = label('table-drag');
-      selection.element.append(grip);
-    }
-    if (!count) return;
-    const body = view.element.querySelector(':scope > .object-content');
-    let left = view.element.clientLeft + table.offsetLeft - body.scrollLeft;
-    const top = Math.max(0, view.element.clientTop + table.offsetTop - body.scrollTop);
-    const caption = table.caption?.offsetHeight ?? 0;
-    columnGrips.forEach((grip, index) => {
-      left += sizes[index];
-      grip.style.left = `${left}px`;
-      grip.style.top = `${top + caption}px`;
-      grip.style.height = `${Math.max(0, Math.min(view.element.offsetHeight - top, table.offsetHeight) - caption)}px`;
-    });
-  }
-  function dragColumn(event) {
-    if (columns?.pointer !== event.pointerId) return;
-    const view = views.get(columns.id);
-    const { start, index } = columns;
-    const now = point(event);
-    const { x } = rotateLecturePoint({ x: now.x - start.x, y: now.y - start.y }, -(view.live?.rotation ?? 0));
-    if (!columns.sizes && Math.abs(x) < 2) return;
-    columns.sizes ??= widthsOf(columns.id);
-    columns.next = moveLectureColumn(columns.sizes, index, event.altKey ? x : snap(x, 4), LECTURE_COLUMN_MIN);
-    const table = tableOf(view);
-    columns.before ??= [table.getAttribute('data-columns')];
-    table.setAttribute('data-columns', columns.next.join(' '));
-    paintLectureTable(table);
-    columns.grip.toggleAttribute('data-active', true);
-    placeSelection();
-  }
-  function finishColumn(keep) {
-    if (!columns) return;
-    const { id, sizes, next, before, grip } = columns;
-    columns = null;
-    grip.removeAttribute('data-active');
-    if (!sizes) return;
-    skipClick();
-    if (keep && next.some((size, at) => size !== sizes[at])) { onColumns(id, next); return; }
-    const table = tableOf(views.get(id));
-    if (!table) return;
-    if (before[0] === null) table.removeAttribute('data-columns');
-    else table.setAttribute('data-columns', before[0]);
-    paintLectureTable(table);
-    placeSelection();
-  }
+  window.addEventListener('pointermove', event => {
+    if (cells?.pointer !== event.pointerId) return;
+    if (event.pointerType === 'mouse' && !event.buttons) { cells = null; return; }
+    const element = views.get(cells.id)?.element;
+    const target = document.elementsFromPoint(event.clientX, event.clientY).map(item => item.closest('[data-cell]')).find(item => item && element?.contains(item));
+    if (!target) return;
+    const path = target.dataset.cell;
+    if (path === (cells.last ?? JSON.stringify(cells.from))) return;
+    cells.last = path;
+    onSelect(cells.id, cells.from, JSON.parse(path));
+  });
+  for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, event => {
+    if (cells?.pointer !== event.pointerId) return;
+    if (cells.last) skipClick();
+    cells = null;
+  });
 
   function showSelection() {
     follower.disconnect();
@@ -425,6 +384,12 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     });
   }
 
+  /** Ctrl, or Cmd, puts what moves on the grid of the slide, as in the Canvas. Without it there is only a small step, that Alt takes away. */
+  function gridOf(event) {
+    if (!event.ctrlKey && !event.metaKey) return { step: event.altKey ? 1 : 4, origin: null };
+    const { x, y } = slideArea();
+    return { step: SLIDE_GRID, origin: { x, y } };
+  }
   function dragged({ original, guides }, dx, dy, event) {
     let [free, across] = [true, true];
     if (event.shiftKey) {
@@ -435,8 +400,9 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     const box = lectureBounds(original);
     const found = event.altKey ? {} : alignLectureBox({ ...box, x: box.x + dx, y: box.y + dy }, guides, 6 / scaleOf());
     const guide = { x: free ? found.x : null, y: across ? found.y : null };
-    const step = event.altKey ? 1 : 4;
-    const next = shifted(original, guide.x ? dx + guide.x.shift : snap(dx, step), guide.y ? dy + guide.y.shift : snap(dy, step));
+    const grid = gridOf(event);
+    const step = (value, axis) => grid.origin ? lectureGridPlace(box[axis] + value, grid.step, grid.origin[axis]) - box[axis] : snap(value, grid.step);
+    const next = shifted(original, guide.x ? dx + guide.x.shift : free ? step(dx, 'x') : 0, guide.y ? dy + guide.y.shift : across ? step(dy, 'y') : 0);
     const reached = lectureBounds(next);
     // A limit of the slide can keep the object from the guide.
     for (const [axis, size] of [['x', 'width'], ['y', 'height']]) {
@@ -448,21 +414,28 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
 
   const resizing = (view, handle, invert) => ({ keep: (view.picture !== invert) && handle.length === 2, ...(view.picture ? { frame: LECTURE_IMAGE_FRAME } : {}) });
   function resized({ view, original, kind, guides: targets }, dx, dy, event) {
-    const options = resizing(view, kind, event.shiftKey);
-    if (event.altKey) {
-      showGuides();
-      return resizeLectureLayout(original, kind, dx, dy, { ...options, grid: 1 });
-    }
-    const { layout, x, y } = alignLectureResize(original, kind, dx, dy, targets, 6 / scaleOf(), { ...options, grid: 4 });
+    // With Shift a shape is as wide as it is tall. The others keep their proportion.
+    const options = view.shape ? { square: event.shiftKey } : resizing(view, kind, event.shiftKey);
+    const { step, origin } = gridOf(event);
+    const { layout, x, y } = alignLectureResize(original, kind, dx, dy, event.altKey ? { x: [], y: [] } : targets, 6 / scaleOf(), { ...options, grid: step, origin });
     showGuides({ x, y });
     return layout;
   }
   function stretched({ view, original, kind, guides: targets }, dx, dy, event) {
-    const end = lectureLineEnds(original, original.direction)[kind === 'start' ? 0 : 1];
-    const guide = event.altKey ? {} : alignLectureBox({ x: end.x + dx, y: end.y + dy, width: 0, height: 0 }, targets, 6 / scaleOf());
-    const step = event.altKey ? 1 : 4;
+    const ends = lectureLineEnds(original, original.direction);
+    const [end, other] = kind === 'start' ? ends : ends.toReversed();
+    const [free, tolerance, { step, origin }] = [{ x: end.x + dx, y: end.y + dy }, 6 / scaleOf(), gridOf(event)];
+    if (event.shiftKey) {
+      // The other end is a target too, and in one of the eight directions it says nothing.
+      const own = axis => event.altKey ? [] : targets[axis].filter(at => Math.abs(at - other[axis]) > .01);
+      const { end: next, x, y } = lockLectureEnd(other, free, { guides: { x: own('x'), y: own('y') }, tolerance, grid: step, origin, limit: slideArea() });
+      showGuides({ x, y });
+      return lineEnd(view, original, kind, next.x - end.x, next.y - end.y);
+    }
+    const guide = event.altKey ? {} : alignLectureBox({ ...free, width: 0, height: 0 }, targets, tolerance);
     showGuides(guide);
-    return lineEnd(view, original, kind, guide.x ? guide.x.at - end.x : snap(dx, step), guide.y ? guide.y.at - end.y : snap(dy, step));
+    const place = (delta, axis) => guide[axis] ? guide[axis].at - end[axis] : origin ? lectureGridPlace(free[axis], step, origin[axis]) - end[axis] : snap(delta, step);
+    return lineEnd(view, original, kind, place(dx, 'x'), place(dy, 'y'));
   }
 
   function turned({ original, start }, current, event) {
@@ -493,7 +466,15 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     const { kind, original } = gesture;
     const other = kind === 'start' || kind === 'end' ? lectureLineEnds(original, original.direction)[kind === 'start' ? 1 : 0] : null;
     if (kind !== 'rotate') gesture.guides = targetsOf(id, other && { ...other, width: 0, height: 0 });
+    if (view.table && kind.length < 3 && /[ns]/.test(kind)) gesture.rows = tableGrips.measure(view);
     target.setPointerCapture(pointer);
+  }
+  /** Gives a table the height of a layout, by its rows. The side that is not dragged stays, also when the text needs more room. */
+  function fitRows(view, rows, layout, kind) {
+    const heights = tableGrips.fit(view, rows, layout.height);
+    if (!kind.includes('n') || layout.rotation) return heights;
+    apply(view, { ...layout, y: Math.round((layout.y + layout.height - view.element.offsetHeight) * 100) / 100 });
+    return heights;
   }
   function drag(event) {
     if (gesture?.pointer !== event.pointerId) return;
@@ -509,20 +490,22 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       : kind === 'rotate' ? turned(gesture, current, event)
         : kind === 'start' || kind === 'end' ? stretched(gesture, dx, dy, event)
           : resized(gesture, dx, dy, event));
+    if (gesture.rows) gesture.heights = fitRows(view, gesture.rows, view.live, kind);
     placeSelection();
     extent();
   }
   function finish(keep) {
     if (!gesture) return;
-    const { started, view, id, original, before } = gesture;
+    const { started, view, id, original, before, heights } = gesture;
     gesture = null;
     if (!started) return;
     showGuides();
     skipClick();
     if (keep && JSON.stringify(stateOf(view, id)) !== JSON.stringify(original)) {
-      commit(id, stateOf(view, id), 'object');
+      commit(id, stateOf(view, id), 'object', heights);
       return;
     }
+    if (heights) tableGrips.restore(view);
     if (before) apply(view, { ...before, direction: original.direction });
     else paint(view, before);
     extent();
@@ -536,11 +519,11 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     });
   }
   window.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || (!gesture?.started && !columns)) return;
+    if (event.key !== 'Escape' || (!gesture?.started && !tableGrips.dragging)) return;
     event.preventDefault();
     event.stopPropagation();
     finish(false);
-    finishColumn(false);
+    tableGrips.cancel();
   }, { capture: true });
   window.addEventListener('pointerdown', event => { pressed = event.target; }, { capture: true });
   // The edge of the selection is over the border of the object: a double click there writes, as in the rest of the object.
@@ -597,8 +580,27 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       // In a rotated object the arrows follow its own sides.
       const along = rotateLecturePoint({ x, y }, original.rotation ?? 0);
       next = resizeLectureLayout(original, kind, along.x, along.y, { ...resizing(view, kind, false), single: true });
+      if (view.table && next.height !== original.height) {
+        const rows = tableGrips.measure(view);
+        apply(view, next);
+        const heights = fitRows(view, rows, next, kind);
+        commit(id, stateOf(view, id), kind, heights);
+        return;
+      }
     }
     commit(id, next, kind === 'move' ? 'object' : kind);
+  }
+
+  /** With a cell chosen, the arrows go to the ones beside it, Shift takes them too, and Escape goes back to the whole table. */
+  function onCellKey(event, id) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return false;
+    if (event.key === 'Escape') { event.stopPropagation(); onSelect(id, null); return true; }
+    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (!way) return false;
+    const next = lectureCellBeside(views.get(id).table, cellEnd ?? cell, ...way);
+    if (next && event.shiftKey) onSelect(id, cell, next);
+    else if (next) onSelect(id, next);
+    return true;
   }
 
   /** The parts that the title and the objects have in common: select, drag, edit and the arrows. */
@@ -606,7 +608,9 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     element.addEventListener('dragstart', event => event.preventDefault());
     element.addEventListener('click', event => {
       const target = event.target.closest('[data-cell]');
-      onSelect(id, target ? JSON.parse(target.dataset.cell) : null);
+      const path = target ? JSON.parse(target.dataset.cell) : null;
+      if (path && event.shiftKey && selected === id && cell) onSelect(id, cell, path);
+      else onSelect(id, path);
       // An empty area is ready for typing with one click.
       if (isEmpty()) onEdit(id, null);
     });
@@ -621,7 +625,9 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
         onEdit(id, selected === id ? cell : null);
         return;
       }
-      if (event.target === element) onArrow(event, id, 'move');
+      if (event.target !== element) return;
+      if (selected === id && cell && onCellKey(event, id)) event.preventDefault();
+      else onArrow(event, id, 'move');
     });
   }
 
@@ -680,7 +686,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     element.setAttribute('aria-label', `${label('object')} ${id}`);
     const body = makeElement('div', 'object-content');
     body.append(objectView(object, label));
-    const view = { slot, element, live: null, ghost: null, line: false, picture: content.tag === 'img', area: isLecturePlaceholder(object) };
+    const view = { slot, element, live: null, ghost: null, line: false, picture: content.tag === 'img', table: content.tag === 'table' ? content : null, area: isLecturePlaceholder(object) };
     if (isLectureShape(content)) {
       element.dataset.free = '';
       view.shape = body.firstElementChild;
@@ -700,7 +706,9 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       if (event.pointerType !== 'mouse' && selected !== id) return;
       // The scrollbar of a long text is not a place to drag.
       if (event.target === body && (event.offsetX > body.clientWidth || event.offsetY > body.clientHeight)) return;
-      press(event, element, id, 'move');
+      // The mouse chooses cells. The table is moved by its border or, with a finger, by any part of it.
+      const from = event.pointerType === 'mouse' && event.target.closest('[data-cell]');
+      if (from) { if (!event.shiftKey) startCells(event, id, JSON.parse(from.dataset.cell)); } else press(event, element, id, 'move');
     });
     bindObject(element, id, () => view.area);
     if (view.shape) view.slot = element;
@@ -723,13 +731,16 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     }
   }
 
-  function select(id, path) {
+  function select(id, path, end = null) {
     selected = id;
     cell = path;
+    cellEnd = end;
+    const area = path && views.get(id)?.table ? lectureArea(views.get(id).table, path, end ?? path) : null;
+    const chosen = new Set(area?.cells.map(item => JSON.stringify(item.path)));
     for (const [at, view] of views) {
       view.element.toggleAttribute('data-selected', at === selected);
       for (const candidate of view.element.querySelectorAll('[data-cell]')) {
-        candidate.toggleAttribute('data-cell-selected', at === selected && cell !== null && candidate.dataset.cell === JSON.stringify(cell));
+        candidate.toggleAttribute('data-cell-selected', at === selected && chosen.has(candidate.dataset.cell));
       }
     }
     showSelection();
@@ -738,7 +749,10 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   return {
     fit,
     layoutOf,
-    widthsOf,
+    widthsOf: id => tableGrips.widths(views.get(id)),
+    heightsOf: id => tableGrips.measure(views.get(id)).heights,
+    /** Heights of the rows for another height of the whole table. */
+    rowsFor(id, height) { const view = views.get(id); return tableGrips.plan(view, tableGrips.measure(view), height); },
     slideArea,
     /** Upright box around the selected object, in the units of the slide. */
     selectedBounds() {
@@ -762,7 +776,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     select,
     /** A menu opened by a long press: the finger that is down does not drag. */
     release() { if (!gesture?.started) gesture = null; },
-    render(slide, id, path, theme, image) {
+    render(slide, id, path, theme, image, end) {
       gesture = null;
       paintTheme(sheet, theme);
       numberSheet(sheet, slide);
@@ -777,7 +791,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       for (const image of blocks.querySelectorAll('img[data-crop]')) cropLectureImage(image);
       for (const image of blocks.querySelectorAll('img')) if (!image.complete) image.addEventListener('load', placeSelection, { once: true });
       drawMath();
-      select(id, path);
+      select(id, path, end);
       extent();
       fit();
     },

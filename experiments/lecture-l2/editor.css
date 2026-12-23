@@ -248,10 +248,17 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
   .grip[data-resize*="e"]::after { right: -14px; left: -2px; }
   .grip:is([data-rotate], [data-start], [data-end])::after { inset: -12px; }
 }
-.column-grip { position: absolute; width: calc(9px * var(--grip-scale, 1)); translate: -50% 0; cursor: col-resize; pointer-events: auto; touch-action: none; }
-.column-grip::after { content: ""; position: absolute; inset: 0 calc(50% - 1px * var(--grip-scale, 1)); background: #2380d5; opacity: 0; }
-.column-grip:is(:hover, [data-active])::after { opacity: 1; }
-@media (any-pointer: coarse) { .column-grip { width: calc(17px * var(--grip-scale, 1)); } }
+.table-grip { --size: calc(9px * var(--grip-scale, 1)); position: absolute; pointer-events: auto; touch-action: none; }
+.table-grip[data-axis="x"] { width: var(--size); translate: -50% 0; cursor: col-resize; }
+.table-grip[data-axis="y"] { height: var(--size); translate: 0 -50%; cursor: row-resize; }
+.table-grip::after { content: ""; position: absolute; background: #2380d5; opacity: 0; }
+.table-grip[data-axis="x"]::after { inset: 0 calc(50% - 1px * var(--grip-scale, 1)); }
+.table-grip[data-axis="y"]::after { inset: calc(50% - 1px * var(--grip-scale, 1)) 0; }
+.table-grip:is(:hover, [data-active])::after { opacity: 1; }
+/* With a finger: takes more cells from the corner of the chosen ones. */
+.cell-handle { display: none; position: absolute; width: 16px; height: 16px; translate: -50% -50%; scale: var(--grip-scale, 1); border: 2px solid #fff; border-radius: 50%; background: #2380d5; box-shadow: 0 1px 3px #0005; pointer-events: auto; touch-action: none; }
+.cell-handle::after { content: ""; position: absolute; inset: -14px; border-radius: 50%; }
+@media (any-pointer: coarse) { .table-grip { --size: calc(15px * var(--grip-scale, 1)); } .cell-handle { display: block; } }
 /* Where the cells are, when the table does not show it. Only here. */
 .stage-object[data-selected] table[data-borders] :is(th, td):not([data-cell-selected]) { outline: calc(1px * var(--grip-scale, 1)) dashed color-mix(in srgb, var(--lecture-muted) 45%, transparent); outline-offset: -1px; }
 .guide { position: absolute; z-index: 998; pointer-events: none; }
@@ -300,6 +307,7 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 /* The selected object or cell already shows where the text is. */
 .rich-layer { position: absolute; z-index: 1000; display: grid; align-content: start; }
 .rich-layer[data-middle] { align-content: center; }
+.rich-layer[data-bottom] { align-content: end; }
 .rich-edit { min-width: 0; outline: none; white-space: pre-wrap; cursor: text; }
 .rich-edit [data-atom] { cursor: pointer; border-radius: 3px; }
 .rich-edit [data-atom]:hover { background: color-mix(in srgb, var(--lecture-accent) 12%, transparent); }
@@ -420,6 +428,7 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .table-tools > .text-tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .table-tools > .text-tools button { display: grid; place-items: center; min-width: 0; padding: 0; }
 .table-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; margin-bottom: .65rem; }
+.table-columns button:disabled { opacity: .5; }
 .table-columns button { padding-inline: .3rem; font-size: .83rem; }
 .theme-actions { display: grid; gap: .45rem; margin-bottom: .65rem; }
 #theme-contrast { font-size: .84rem; margin: 0 0 .65rem; }

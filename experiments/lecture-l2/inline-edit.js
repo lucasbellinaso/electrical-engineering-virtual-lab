@@ -136,7 +136,9 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     for (const side of ['top', 'right', 'bottom', 'left']) {
       set(`padding-${side}`, `${parseFloat(style.getPropertyValue(`padding-${side}`)) + parseFloat(style.getPropertyValue(`border-${side}-width`))}px`);
     }
-    layer.toggleAttribute('data-middle', shape || !!target.cell);
+    const place = target.cell ? text.dataset.valign ?? 'middle' : shape ? 'middle' : 'top';
+    layer.toggleAttribute('data-middle', place === 'middle');
+    layer.toggleAttribute('data-bottom', place === 'bottom');
     element.setAttribute('data-editing', '');
     // The buttons keep the size of the window, whatever the scale of the slide.
     const zoom = Math.max(1, 1 / scale);

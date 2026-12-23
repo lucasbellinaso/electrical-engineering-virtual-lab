@@ -10,7 +10,9 @@ import { isLectureLine, isLectureShape } from '../../assets/js/lecture/shape.js'
 import { lectureBounds, turnLectureLayout } from '../../assets/js/lecture/placement.js';
 import { lectureBackgroundImage, pruneLectureImages, setLectureBackground } from '../../assets/js/lecture/background.js';
 import { addLectureCopy, adoptLectureContent, arrangeLectureObjects, centerLectureLayout, duplicateLectureSlide } from '../../assets/js/lecture/objects.js';
-import { editLectureTable, lectureCellPaths, newLectureTable, nextLectureCell, setLectureColumns, setLectureHeading } from '../../assets/js/lecture/table.js';
+import {
+  editLectureTable, lectureArea, lectureCellPaths, lectureCellsIn, mergeLectureCells, newLectureTable, nextLectureCell, setLectureColumns, setLectureHeading, setLectureRows, splitLectureCells,
+} from '../../assets/js/lecture/table.js';
 import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
 import { lectureNumbers, resolveLectureSlide } from '../../assets/js/lecture/numbering.js';
 import { isReferencesSlide, removeLectureSlide, repairLectureEquations, setLectureNumbering, syncLectureReferences } from '../../assets/js/lecture/numbering-edit.js';
@@ -75,6 +77,8 @@ let numbers = lectureNumbers(lesson);
 let slideId = lesson.slides[0].id;
 let objectId = null;
 let cellPath = null;
+// The other end of several chosen cells. The first one is where they started.
+let cellEnd = null;
 let lastLayout = FIRST_LAYOUT;
 let filename = 'aula.html';
 let fileHandle = null;
@@ -100,9 +104,10 @@ const toolbar = createToolbar({ onLayout: () => { if (!rulers) return; canvas.fi
 prepareOfflineMath(document);
 const math = createLectureMath(document);
 const tablePanel = createTablePanel({
-  label, say, labeledInput, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), refresh: () => inspector(), widthsOf: id => canvas.widthsOf(id),
+  label, say, labeledInput, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), refresh: () => inspector(), widthsOf: id => canvas.widthsOf(id), heightsOf: id => canvas.heightsOf(id),
+  end: () => cellEnd, join: joinCells, split: splitCells,
   change: action => changeTable(action),
-  setHeading: on => changeCells((content, path) => setLectureHeading(content, path, on)),
+  setHeading: on => changeCells((content, [path]) => setLectureHeading(content, path, on)),
 });
 const textPanel = createTextPanel({ label, cells: tablePanel.cells, math, editSources: () => openSources(), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive });
 const shapePanel = createShapePanel({ label, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive, say });
@@ -123,11 +128,11 @@ const canvas = createLectureCanvas({
   blocks: get('blocks'), title: get('current-title'), label, math,
   guides: () => view.guides ? lectureGuidesOf(lesson) : { x: [], y: [] },
   onView: () => rulers?.update(),
-  onSelect(id, cell) {
+  onSelect(id, cell, end = null) {
     // A click beside the objects keeps the theme open.
     if (id) themes.show(false);
     editor.endGroup();
-    selectObject(id, cell);
+    selectObject(id, cell, end);
     if (id && !inlineEdit.open) revealProperties();
   },
   onEdit: editText,
@@ -139,9 +144,14 @@ const canvas = createLectureCanvas({
     editor.endGroup();
     edit(draft => setLectureColumns(changeObject(draft, id).content, sizes));
   },
-  onLayout(id, layout, focus, direction) {
+  onRows(id, heights) {
+    editor.endGroup();
+    edit(draft => setLectureRows(changeObject(draft, id).content, heights));
+  },
+  onLayout(id, layout, focus, direction, rows) {
     edit(draft => {
       const object = changeObject(draft, id);
+      if (rows) setLectureRows(object.content, rows);
       object.layout = layout;
       if (direction === 'right') delete object.content.attrs['data-direction'];
       else if (direction) object.content.attrs['data-direction'] = direction;
@@ -225,20 +235,25 @@ const inlineEdit = createInlineEdit({
   onAlign: align => changeStyle(content => setLectureAlign(content, align), TITLE),
 });
 
-function selectObject(id, cell = null) {
+function selectObject(id, cell = null, end = null) {
   objectId = id;
   cellPath = cell;
-  canvas.select(id, cell);
+  cellEnd = end;
+  canvas.select(id, cell, end);
   inspector();
   showLists();
 }
 
 /** Changes the font or the alignment of the selected object, cell or title. */
 function changeStyle(change, id = objectId) {
-  const path = cellPath ?? [];
+  const [path, end] = [cellPath, cellEnd];
   editor.endGroup();
   return edit(draft => {
-    if (id !== TITLE) { change(lectureNodeAt(changeObject(draft, id).content, path)); return; }
+    if (id !== TITLE) {
+      const { content } = changeObject(draft, id);
+      for (const target of path && end ? lectureCellsIn(content, path, 'cell', end) : [lectureNodeAt(content, path ?? [])]) change(target);
+      return;
+    }
     const slide = changeSlide(draft);
     const { content } = titleOf(slide);
     change(content);
@@ -338,7 +353,7 @@ const isOnlySlide = () => !isReferencesSlide(currentSlide()) && lesson.slides.fi
 
 function clearSelection() {
   objectId = null;
-  cellPath = null;
+  cellPath = cellEnd = null;
 }
 
 const pictureOf = content => content.tag === 'img' ? content
@@ -567,7 +582,7 @@ function inspector() {
     const find = (draft, id) => changeObject(draft, id);
     if (isLectureShape(object.content)) shapePanel(panel, object, find);
     if (object.content.tag === 'table') tablePanel.panel(panel, object, cellPath, find);
-    textPanel.panel(panel, object, cellPath, find, naturalSide(object));
+    textPanel.panel(panel, object, cellPath, find, naturalSide(object), !!cellEnd);
   }
 
   cropPanel(panel, object);
@@ -588,9 +603,12 @@ function inspector() {
       }
       edit(draft => {
         const now = canvas.layoutOf(object.id);
-        changeObject(draft).layout = key === 'rotation' ? turnLectureLayout(now, value) : { ...now, [key]: value };
+        const target = changeObject(draft);
+        // The height of a table is the one of its rows.
+        if (key === 'height' && target.content.tag === 'table') setLectureRows(target.content, canvas.rowsFor(object.id, value));
+        target.layout = key === 'rotation' ? turnLectureLayout(now, value) : { ...now, [key]: value };
       }, { preserveFields: true });
-      if (key === 'rotation') element.value = canvas.layoutOf(object.id).rotation ?? 0;
+      if (key === 'rotation' || key === 'height') element.value = canvas.layoutOf(object.id)[key] ?? 0;
     });
     grid.append(field);
   }
@@ -612,9 +630,10 @@ function render({ preserveFields = false } = {}) {
   if (!currentObject()) clearSelection();
   // Undo can take away the row or the column of the selected cell.
   if (cellPath?.reduce((node, index) => node?.children?.[index], currentObject().content) === undefined) cellPath = null;
+  if (!cellPath || (cellEnd && !lectureArea(currentObject().content, cellPath, cellEnd))) cellEnd = null;
   renderSlides();
   const theme = themes.resolve(currentSlide());
-  canvas.render(resolveLectureSlide(lesson, lesson.slides.indexOf(currentSlide()), numbers), objectId, cellPath, theme, lectureBackgroundImage(lesson, theme));
+  canvas.render(resolveLectureSlide(lesson, lesson.slides.indexOf(currentSlide()), numbers), objectId, cellPath, theme, lectureBackgroundImage(lesson, theme), cellEnd);
   inlineEdit.place();
   rulers.render();
   notes.render(preserveFields);
@@ -1201,29 +1220,30 @@ function arrange(where) {
   if (edit(draft => { for (const [at, layout] of layouts) changeObject(draft, at).layout = layout; })) canvas.focus(id);
 }
 
-/** Changes the cells of the selected table. `change(content, path)` returns the new place of the selected cell. */
+/** Changes the cells of the selected table. `change(content, [from, to])` returns the new place of the selected cell. */
 function changeCells(change) {
   inlineEdit.close();
-  const [id, before] = [objectId, cellPath];
-  const count = content => content.children.reduce((sum, { tag, children }) => sum + (tag === 'caption' ? 0 : children.length), 0);
-  const { layout: place } = currentObject();
-  const natural = place ? canvas.naturalHeight(id, place.width) : 0;
-  let cell = before;
+  const [id, from, to] = [objectId, cellPath, cellEnd ?? cellPath];
+  let cell = from;
   editor.endGroup();
-  cellPath = null;
-  edit(draft => {
-    const { content, layout } = changeObject(draft, id);
-    const rows = count(content);
-    cell = change(content, before);
-    if (!layout) return;
-    // The box of a placed table follows the number of rows. In a box with room, as an area of the layout, the rows use the room first.
-    const grown = count(content) / rows;
-    layout.height = Math.round(layout.height > natural + 8 ? Math.max(layout.height, natural * grown) : layout.height * grown);
-  });
+  cellPath = cellEnd = null;
+  edit(draft => { cell = change(changeObject(draft, id).content, [from, to]); });
   selectObject(id, cell);
   canvas.focus(id);
 }
-const changeTable = action => changeCells((content, path) => editLectureTable(content, path, action));
+const changeTable = action => changeCells((content, [from, to]) => editLectureTable(content, from, action, to));
+function joinCells() {
+  const heights = canvas.heightsOf(objectId);
+  changeCells((content, [from, to]) => mergeLectureCells(content, from, to, heights));
+}
+function splitCells() { changeCells((content, [from, to]) => splitLectureCells(content, from, to)); }
+/** Takes the text of the chosen cells. The table is deleted when it is chosen as a whole. */
+function clearCells() {
+  const [id, from, to] = [objectId, cellPath, cellEnd ?? cellPath];
+  editor.endGroup();
+  edit(draft => { for (const cell of lectureCellsIn(changeObject(draft, id).content, from, 'cell', to)) cell.children = []; });
+  canvas.focus(id);
+}
 
 const clipboard = createObjectClipboard({
   selected: copyOf,
@@ -1279,17 +1299,20 @@ const menus = createMenus({
       const id = target.dataset.object ?? (target.matches('.selection') ? objectId : null);
       const path = cell ? JSON.parse(cell.dataset.cell) : target.matches('.selection') ? cellPath : null;
       if (id) themes.show(false);
-      selectObject(id, path);
+      // The menu over one of several chosen cells is for all of them.
+      const inside = cellEnd && path && id === objectId && lectureArea(currentObject().content, cellPath, cellEnd).cells.some(item => item.path.join() === path.join());
+      const end = inside ? cellEnd : null;
+      selectObject(id, inside ? cellPath : path, end);
       const object = currentObject();
-      const state = { object, cell: path, full: clipboard.full, single: isOnlySlide(), generated: isReferencesSlide(currentSlide()) };
+      const state = { object, cell: cellPath, end, full: clipboard.full, single: isOnlySlide(), generated: isReferencesSlide(currentSlide()) };
       if (!object) return state;
       const picture = pictureOf(object.content);
       return {
         ...state,
         element: get('sheet').querySelector(`[data-object="${id}"]`),
         app: isLectureApp(object.content),
-        text: object.content.tag !== 'img' && !isLectureApp(object.content) && (object.content.tag !== 'table' || !!path),
-        reference: takesReference(object, path),
+        text: object.content.tag !== 'img' && !isLectureApp(object.content) && (object.content.tag !== 'table' || (!!path && !end)),
+        reference: !end && takesReference(object, path),
         numbered: loneDisplay(object) ? Object.hasOwn(loneDisplay(object).attrs, 'data-number') : undefined,
         croppable: picture?.attrs.src.startsWith('data:'),
         orders: Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])),
@@ -1322,6 +1345,8 @@ const menus = createMenus({
     crop: () => openCrop(currentObject()),
     changeApp: () => changeApp(currentObject()),
     table: changeTable,
+    joinCells,
+    splitCells,
     properties: showProperties,
     insert: (kind, at) => insertions[kind](at),
     go(id) {
@@ -1356,7 +1381,8 @@ document.addEventListener('keydown', event => {
   if ((event.key === 'Delete' || event.key === 'Backspace') && objectId && onStage()
     && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
     event.preventDefault();
-    removeObject();
+    if (cellPath) clearCells();
+    else removeObject();
     return;
   }
   if ((!event.ctrlKey && !event.metaKey) || event.altKey) return;

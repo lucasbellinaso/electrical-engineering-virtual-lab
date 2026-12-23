@@ -141,3 +141,19 @@ test('frame walker handles reused dynamic text, attributes, and protects editabl
   assert.equal(nodes[5].nodeValue,author);
   assert.equal(attrs.get('aria-label'), 'Tensão de entrada');
 });
+
+test('a translation without changes writes nothing, so that observers of the language do not start it again', () => {
+  globalThis.NodeFilter = {SHOW_TEXT: 4};
+  const writes = [];
+  const observed = (name, value) => ({get: () => value, set: next => { writes.push(name); value = next; }, enumerable: true});
+  const doc = Object.defineProperties({
+    body: {},
+    documentElement: Object.defineProperties({}, {lang: observed('lang', 'pt-BR')}),
+    createTreeWalker: () => ({nextNode: () => null}),
+    querySelectorAll: () => []
+  }, {title: observed('title', 'Projeto de controladores SISO')});
+  translateFrame({contentDocument: doc}, 'en');
+  assert.deepEqual([doc.title, doc.documentElement.lang, writes], ['SISO controller design', 'en', ['title', 'lang']]);
+  translateFrame({contentDocument: doc}, 'en');
+  assert.deepEqual(writes, ['title', 'lang']);
+});

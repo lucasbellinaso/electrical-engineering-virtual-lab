@@ -6,9 +6,9 @@ import { closeFloating, openFloating } from './floating.js';
 const ICON = 26;
 const [COLUMNS, ROWS] = [10, 8];
 
-/** Name of a direction, which is another thing in a right triangle and in a double arrow. */
+/** Name of a direction, which is another thing in some shapes. */
 export const shapeDirectionLabel = (label, shape, direction) =>
-  label(`${{ 'right-triangle': 'corner', 'double-arrow': 'axis' }[shape] ?? 'direction'}-${direction}`);
+  label(`${{ 'right-triangle': 'corner', 'double-arrow': 'axis', parallelogram: 'lean', trapezoid: 'short' }[shape] ?? 'direction'}-${direction}`);
 
 function shapeName(label, { id, attrs }) {
   const shape = attrs['data-shape'];

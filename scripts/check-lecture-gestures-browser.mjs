@@ -115,7 +115,8 @@ try {
   }
   await drag('.selection [data-resize="se"]', 80, 0, { modifiers: SHIFT });
   const kept = await layout();
-  assert.ok(kept.width > 230 && Math.abs(kept.width / kept.height - 2) < .01, JSON.stringify(kept));
+  // As in the Canvas: the shape gets as wide as it is tall.
+  assert.ok(kept.width > 230 && kept.width === kept.height, JSON.stringify(kept));
   await click('#undo');
   await ev("document.querySelector('.selection [data-resize=\"se\"]').focus()");
   await press('ArrowRight', 39);
@@ -286,8 +287,12 @@ try {
   assert.equal(await ev("document.querySelector('.rich-layer').hidden"), false);
   await press('Escape', 27);
   assert.deepEqual(await history(), [true, true]);
-  // Dragging from a cell moves the table and does not select the cell.
+  // Dragging from a cell chooses the cells and leaves the table where it is. The border moves it.
   await drag('[data-object="mapa-nfs"] tbody tr:nth-child(2) td:nth-child(2)', 0, 60, { modifiers: ALT });
+  assert.equal(await ev("document.querySelector('[data-object=\"mapa-nfs\"]').hasAttribute('data-positioned')"), false);
+  assert.ok(await ev("document.querySelectorAll('[data-object=\"mapa-nfs\"] [data-cell-selected]').length") > 1);
+  const border = await ev("(() => { const r = document.querySelector('.selection').getBoundingClientRect(); return { x: r.x + r.width / 4, y: r.y }; })()");
+  await drag(border, 0, 60, { modifiers: ALT });
   assert.equal(await ev("document.querySelector('[data-object=\"mapa-nfs\"]').hasAttribute('data-positioned')"), true);
   assert.equal(await selected(), 'mapa-nfs');
   await click('#undo');
