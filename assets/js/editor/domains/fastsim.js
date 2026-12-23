@@ -125,6 +125,8 @@ const SIGNAL = family('signal', ['constant', 'step', 'pulse', 'sine', 'ramp', 'c
 const SYNC = family('excitation', [['magnets', 'pmsm', 'variant.sync.magnets'], ['field', 'wfsm', 'variant.sync.field']]);
 // PV generator: one palette item; the irradiance and the temperature are properties (`internal`) or two signal inputs (`inputs`), picked in the properties keeping the wires (ports by index).
 const PV_SOURCE = family('conditions', [['internal', 'pv_generator', 'variant.pv.internal'], ['inputs', 'pv_generatorc', 'variant.pv.inputs']]);
+// Conversores (plano 6.4): Agrupar / Separar are the two types validated so far; the SEP palette item "Conversores" inserts an identified ABC bundle and the inspector's Type menu swaps between them.
+const CONVERTERS = family('conv', [['join', 'mux', 'variant.conv.join'], ['split', 'demux', 'variant.conv.split']]);
 const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['coupled', 'cinductor', 'variant.coupled']]);
 
 // ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
@@ -1047,7 +1049,7 @@ function aggBlock(type, join, o) {
     return {W, H, ports: [...members, bundle]};
   };
   const first = lay(Object.fromEntries(Object.entries(o.params).map(([k, s]) => [k, s.default])));
-  def(type, {...o, layout: lay, W: first.W, H: first.H, ports: first.ports});
+  def(type, {...o, variants: CONVERTERS, layout: lay, W: first.W, H: first.H, ports: first.ports});
 }
 aggBlock('mux', true, {prefix: 'JN', cat: 'routing', params: {n: count(2, 2, MAXN), as: AGG_AS, lines: AGG_LINES, conductors: AGG_CONDUCTORS}});
 aggBlock('demux', false, {prefix: 'SP', cat: 'routing', params: {n: count(2, 2, MAXN), as: AGG_AS, lines: AGG_LINES, conductors: AGG_CONDUCTORS}});

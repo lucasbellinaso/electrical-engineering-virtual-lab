@@ -302,8 +302,8 @@ const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o
 export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
   item('bus', 'buses', 'busbar', {scope: 'region'}),
-  // Conversores (plano 6.4, decisão de 22/12/2026): UM botão com seletor de tipo no inspetor; interface de fronteira, acessível dentro e fora da região (`scope: 'boundary'`). Sem componente ainda: aparece desabilitado como futuro
-  item('converters', 'buses', null, {scope: 'boundary'}),
+  // Conversores (plano 6.4, decisão de 22/12/2026): UM botão com seletor de tipo no inspetor; interface de fronteira, acessível dentro e fora da região (`scope: 'boundary'`). Tipos validados: Agrupar e Separar (mux/demux com condutores ABC); os demais entram quando forem validados
+  item('converters', 'buses', 'mux', {scope: 'boundary', variants: {mux: ALL, demux: ALL}}),
   item('equivalent_grid', 'buses', 'equivalent_grid', {scope: 'region'}),
   item('vsine', 'generation', 'vsine', {symbol: 'source', variants: Object.fromEntries(['vsine', 'vsine2p', 'vsine3p', 'vsinec', 'vsine2pc', 'vsine3pc'].map((t) => [t, ALL]))}),
   item('induction_motor', 'generation', 'induction_motor', {symbol: 'machine'}),
@@ -355,7 +355,7 @@ export const SEP_NEUTRAL = Object.freeze({
   annotation: ['label', 'drawing', 'note', 'port', 'ground', 'vgnd', 'probe'],
   signal: ['constant', 'step', 'sine', 'ramp', 'carrier', 'pulse', 'points', 'random', 'gain', 'sum', 'product', 'saturation', 'tdelay', 'dynamic_saturation',
     'rate_limiter', 'deadzone', 'backlash', 'rms_mean', 'power_split', 'harmonic_meter', 'pll', 'abc2ab', 'ab2abc', 'abc2dq', 'dq2abc', 'ab2dq', 'dq2ab', 'tf', 'ss',
-    'integrator', 'zoh', 'sampler', 'delay', 'delayn', 'circbuf', 'quantizer', 'compare', 'not', 'latch', 'deadtime', 'pwm', 'mux', 'demux', 'selector', 'logic',
+    'integrator', 'zoh', 'sampler', 'delay', 'delayn', 'circbuf', 'quantizer', 'compare', 'not', 'latch', 'deadtime', 'pwm', 'selector', 'logic',
     'minmax', 'expression', 'mathfn', 'divide', 'unwrap', 'lut', 'sigswitch', 'script', 'simple_c', 'nlss', 'from_file', 'to_file', 'real2complex', 'complex2real',
     'abs_angle', 'absval', 'datatype', 'relay'],
   mechanical: ['mech_ground', 'inertia', 'bearing', 'friction', 'shaft_torque', 'torque_meter', 'gearbox', 'torque_source', 'speed_meter', 'speed_sensor', 'torque_sensor'],
