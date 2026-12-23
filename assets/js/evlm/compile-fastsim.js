@@ -189,6 +189,7 @@ class Compiler {
     }
     // disabled=true: in the model, to be drawn and written, and out of the circuit that runs (toNetlist `live`)
     { const off = new Set(m.components.filter((c) => c.disabled).map((c) => idOfName.get(c.name))); for (const c of comps) if (off.has(c.id)) c.disabled = true; }
+    { const of = new Map(m.components.filter((c) => c.group).map((c) => [idOfName.get(c.name), c.group])); for (const c of comps) if (of.has(c.id)) c.group = of.get(c.id); }
     const portKinds = {};
     for (const p of m.ports) {
       let kind = PORT_KIND[p.kind];
@@ -307,7 +308,7 @@ function meaning(ir) {
       constants: mapValues(m.constants, (e) => dropAt(e, [])),
       ...(m.checks ? { checks: m.checks.map((x) => dropAt(x, [])) } : {}),
       ports: (m.ports ?? []).map((x) => dropAt(x, ['line'])),
-      components: (m.components ?? []).map((c) => dropAt(c, ['line'])),
+      components: (m.components ?? []).map((c) => { const { group, ...x } = dropAt(c, ['line']); void group; return x; }),
     };
   };
   const models = mapValues(ir.models, of), instances = ir.instances && { ...ir.instances, versions: mapValues(ir.instances.versions, (v) => ({ ...v, model: of(v.model) })) };

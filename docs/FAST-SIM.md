@@ -1343,6 +1343,8 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
 - **Salvar como novo cenário** guarda os valores atuais da aba Modelo. **Abrir** um cenário põe os valores dele no modelo. **Atualizar** grava os valores atuais no cenário aberto.
 - **Um cenário guarda só o que varia.** Quando um parâmetro muda entre dois cenários, os anteriores passam a dizer o valor que tinham. Os outros parâmetros valem para todos; a aba avisa
   quando um deles mudou. **×** em «Valores que mudam» devolve um parâmetro ao modelo.
+- **Componentes dentro e fora da simulação** também variam: desabilite um grupo de componentes ou um componente e salve o cenário. No `.evlm`, `disabled=['MRAC', 'R3']` diz os nomes; o
+  que algum cenário lista está na simulação nos cenários que não o listam. Um grupo inteiro é escrito pelo nome dele. Abrir um cenário é um passo de desfazer para os componentes.
 - Se os valores atuais não estão em nenhum cenário, abrir outro pede confirmação.
 - **Simular todos** roda os cenários ao mesmo tempo, um Worker para cada, até o número de núcleos do computador (no máximo 8; menos quando o navegador informa pouca memória). Cada um tem o
   seu circuito, scripts e figuras, e dá os mesmos resultados de quando roda sozinho. Os resultados vão para as execuções salvas, e a aba Comparar se abre. O modelo não muda, e o
@@ -1354,6 +1356,19 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
 - **Ainda não há:** trocar o arquivo de um bloco `from_file` por cenário, cenários na linha de comando e no EEVL Scripts.
 
 Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. `scenario-runs.js` cuida dos Workers. Testes: `tests/fastsim-scenarios.test.mjs`, `tests/fastsim-scenario-runs.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.
+
+## Grupos de componentes
+
+Componentes que entram e saem juntos da simulação, como o controlador PI e o MRAC de um mesmo conversor. Um componente está em no máximo um grupo.
+
+- **Criar:** selecione os componentes, botão direito, **Grupo de componentes › Novo grupo…**, e digite o nome. O mesmo menu põe a seleção num grupo que já existe, tira do grupo ou seleciona
+  o grupo todo.
+- **Ligar e desligar:** a lista fica no fim da aba Cenários, com uma caixa para cada grupo. Desligar o grupo desabilita os componentes dele
+  ([Desabilitar um componente](VISUAL-EDITOR.md)); a caixa fica no meio-termo quando só parte está na simulação.
+- O grupo é só um nome no componente (`group='MRAC'` no `.evlm`); não muda o circuito nem as ligações. Terra, desenho, texto e porta de submodelo não entram em grupo.
+- Os cenários acompanham o novo nome de um grupo ou de um componente. Desfeito o grupo, passam a citar os componentes um a um. Um nome que não existe mais é avisado e ignorado.
+- Num `for`, o grupo vale para todas as instâncias, na linha do `for`. Um submodelo tem os seus próprios grupos, que os cenários do modelo principal não controlam.
+- Só no FastSim. Testes: `tests/component-groups.test.mjs` e `scripts/check-component-groups-browser.mjs`.
 
 ## Execuções salvas e aba Compare
 

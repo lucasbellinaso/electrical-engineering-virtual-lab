@@ -169,10 +169,12 @@ FastSim troca esses valores ([FAST-SIM.md](../FAST-SIM.md#cenários)). Não muda
   scenarios
     sol    = scenario(label='Sol pleno', values={G: 1000, controle: 'pi'})
     sombra = scenario(label='Sombra', values={G: 50, controle: 'mrac'}, tStop=0.2, save=true)
+    semR3  = scenario(label='Sem R3', values={G: 1000, controle: 'pi'}, disabled=['R3', 'Filtro'])   % componentes e grupos fora da simulação
   end
 ```
 
 - `values`: número, texto, `true`, `false` ou matriz, sem depender de outros parâmetros (**E123**). Um nome que não é parâmetro é ignorado, com aviso (**W212**).
+- `disabled`: componentes e grupos de componentes fora da simulação nesse cenário; nos que não os citam, estão na simulação. Um nome que não existe é ignorado, com aviso (**W212**).
 - `tStop`: o tempo total desse cenário. `save=true`: grava os resultados num CSV ao simular. `label`: o nome mostrado.
 
 **Parâmetro estrutural** (`structural=true`): muda a topologia, como o número de fases `N` de um `for`. Mudar o valor monta a
@@ -295,6 +297,7 @@ end
 - **Escopo dos submodelos:** um `model` vale no modelo que o contém e nos que estão dentro dele; o mais interno ganha. Dois modelos podem ter,
   cada um, uma peça `celula` diferente. No FastSim, que tem uma lista só, a que se repete aparece com o nome do modelo que a contém
   (`boost_celula`); o texto não muda. Dois submodelos de mesmo nome no mesmo modelo são erro.
+- **group='MRAC'**: grupo de componentes, que se habilitam e desabilitam juntos na tela e nos cenários; não muda a simulação. Se um submodelo tem um parâmetro `group`, vale o parâmetro.
 - **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: só blocos de sinal com uma entrada
   e uma saída. Os dois nomes são reservados em todos os componentes.
 

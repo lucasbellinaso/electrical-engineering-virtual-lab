@@ -252,6 +252,7 @@
 .fs-scn-badge{flex:0 0 auto;font-size:11.5px;padding:2px 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}.fs-scn-badge[data-kind=changed]{color:var(--ink);border-style:dashed}
 .fs-scn-values{margin:6px 0 0;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:12.5px}.fs-scn-values div{display:flex;gap:5px}.fs-scn-values dt{color:var(--muted)}.fs-scn-values dd{margin:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
 .fs-scn-save{display:flex;align-items:center;gap:8px;min-height:32px;margin-top:4px;font-size:12.5px}.fs-scn-save input{width:18px;height:18px;flex:0 0 auto}
+.fs-scn-save b{overflow-wrap:anywhere;font-size:13px}
 .fs-scn-tools,.fs-scn-keys{display:flex;flex-wrap:wrap;gap:6px}.fs-scn-tools .ce-btn,.fs-scn-keys .ce-btn{font-size:12.5px}.fs-scn-keys p{flex:1 0 100%;margin:10px 0 0}
 .fs-scn-lose{border:1px dashed var(--accent);border-radius:7px;padding:8px;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px}.fs-scn-lose p{flex:1 0 100%;margin:0;font-size:13px}
 @media (max-width:900px){.fs-scenarios input[type=text]{font-size:16px;min-height:44px}.fs-scenarios .ce-btn,.fs-scn-save{min-height:44px}}

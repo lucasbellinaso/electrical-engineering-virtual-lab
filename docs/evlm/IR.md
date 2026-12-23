@@ -21,7 +21,7 @@ Cada modelo:
 | `parameters`, `constants` | `{nome: {expr, value?, unit?, label?, min?, max?, choices?, group?, when?, structural?}}`: `expr` é o texto; `value`, quando dá para calcular sem simular |
 | `variants` | o `case` escolhido de cada `variants`: `{method: 'srf'}`; só os itens desse `case` entram no resto |
 | `ports` | `[{name, kind: e, m, th, ph, in, out, enable ou trigger, net, size?, representation?, V_base?, type?, initial?, when?, active?}]`, na ordem do arquivo; `representation` (padrão `positive`) e `V_base` só nas portas fasoriais (`ph`) |
-| `components` | `[{name, type, origin, via?, array?, pins, lists?, params, fn?, file?, code?, disabled?, bypass?, period?, line}]` (`line`: a linha no arquivo; `via`: o parâmetro de modelo que escolheu o tipo) |
+| `components` | `[{name, type, origin, via?, array?, pins, lists?, params, fn?, file?, code?, disabled?, group?, bypass?, period?, line}]` (`line`: a linha no arquivo; `via`: o parâmetro de modelo que escolheu o tipo) |
 | `nets` | `{rede: {endpoints: [{component, pin, kind} ou {port, kind}], domain?}}`; `domain` é `e`, `m`, `th`, `ph` (fasorial) ou `signal`, quando todos os pinos concordam |
 | `system` | só no modelo principal: `{type: 'power_system', frame, f_nom?, S_base?, angle_ref?}`, a configuração do domínio fasorial ([FASORIAL.md](FASORIAL.md)) |
 | `code` | `init`, `functions` e `post` (EEVL Scripts), `c` (código C por bloco) e `files` (cercas com `file=`) |

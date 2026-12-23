@@ -128,6 +128,7 @@ export function instanceLine(c, id, subs, fences) {
       args.push(`${k}=${literalText(v)}`);
     }
     if (c.disabled) args.push('disabled=true');
+    if (c.group && !Object.hasOwn(declared, 'group')) args.push(`group=${quote(c.group)}`);
     return `${id} = ${key}(${args.join(', ')})`;
   }
   const dflt = defaultsOf(c.type);
@@ -139,6 +140,7 @@ export function instanceLine(c, id, subs, fences) {
     args.push(`${name}=${paramText(c.type, k, v)}`);
   }
   if (c.disabled) args.push('disabled=true');
+  if (c.group) args.push(`group=${quote(c.group)}`);
   return `${id} = ${c.type}(${args.join(', ')})`;
 }
 /** A drawing or note of the diagram as one .evlm line. */
@@ -202,7 +204,7 @@ const fence = (f, pad) => {
 };
 
 /** One scenario: `scenario(label='Sombra', values={G: 50, ctrl: 'pi'}, tStop=0.2)`. */
-export const scenarioCall = (s) => `scenario(label=${quote(String(s.label ?? s.name).replace(/\s*\n\s*/g, ' '))}, values={${Object.entries(s.values ?? {}).map(([k, v]) => `${k}: ${literalText(v)}`).join(', ')}}${s.tStop !== undefined ? `, tStop=${num(s.tStop)}` : ''}${s.save ? ', save=true' : ''})`;
+export const scenarioCall = (s) => `scenario(label=${quote(String(s.label ?? s.name).replace(/\s*\n\s*/g, ' '))}, values={${Object.entries(s.values ?? {}).map(([k, v]) => `${k}: ${literalText(v)}`).join(', ')}}${s.tStop !== undefined ? `, tStop=${num(s.tStop)}` : ''}${s.disabled?.length ? `, disabled=[${s.disabled.map(quote).join(', ')}]` : ''}${s.save ? ', save=true' : ''})`;
 /** `eevl(version='1.0.0', date='2026-12-23')`, or '' when nothing was recorded. */
 export const testedCall = (t) => { const args = MODEL_LINES.tested.eevl.kw.filter((k) => typeof t?.[k] === 'string' && t[k]).map((k) => `${k}=${quote(t[k].replace(/\s*\n\s*/g, ' '))}`); return args.length ? `eevl(${args.join(', ')})` : ''; };
 const PROVENANCE_KEYS = MODEL_LINES.provenance.source.kw;
