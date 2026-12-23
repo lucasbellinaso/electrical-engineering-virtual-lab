@@ -145,6 +145,10 @@ function validateSlideLayout(slide, path) {
 }
 
 function validateArea(object, path) {
+  if (Object.hasOwn(object, 'column')) {
+    requireValue((object.column === 0 || object.column === 1) && Object.hasOwn(object, 'area'), 'invalid-area', path,
+      'A coluna de um conteúdo é 0 ou 1 e exige uma área do layout.');
+  }
   if (!Object.hasOwn(object, 'area')) return;
   requireValue(typeof object.area === 'string' && Object.hasOwn(LECTURE_AREA_ROLES, object.area), 'invalid-area', path,
     `Função de área desconhecida. Use ${Object.keys(LECTURE_AREA_ROLES).join(', ')}.`);
@@ -195,7 +199,7 @@ export function validateLecture(document) {
     requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
     for (const [at, object] of slide.objects.entries()) {
       const objectPath = `${path}.objects[${at}]`;
-      shape(object, ['id', 'content'], objectPath, ['layout', 'area']);
+      shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column']);
       addId(ids, object.id, `${objectPath}.id`);
       validateNode(object.content, BLOCKS, objectPath, references);
       validateArea(object, objectPath);
@@ -228,6 +232,7 @@ function serializeNode(node, object, depth) {
   const { tag, attrs, children } = node;
   const extra = layoutAttributes(object?.layout);
   if (object?.area) extra['data-area'] = object.area;
+  if (object?.column !== undefined) extra['data-column'] = String(object.column);
   const attributes = Object.entries(object ? { id: object.id, ...attrs, ...extra } : attrs)
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   // An empty area has no text and stays hidden wherever the lesson is read.

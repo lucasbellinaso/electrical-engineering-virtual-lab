@@ -9,6 +9,7 @@ const COMMENT = 8;
 const LAYOUT_ATTRIBUTES = LECTURE_LAYOUT_FIELDS.map(field => `data-layout-${field}`);
 const ROTATION_ATTRIBUTE = 'data-layout-rotation';
 const AREA_ATTRIBUTE = 'data-area';
+const COLUMN_ATTRIBUTE = 'data-column';
 const THEME_ATTRIBUTES = LECTURE_THEME_FIELDS.map(field => `data-theme-${field}`);
 const DERIVED = [['style', 'data-eevl-lecture-theme'], ['style', 'data-eevl-lecture-player'], ['script', 'data-eevl-lecture-player'],
   ['template', 'data-eevl-lecture-math']];
@@ -44,7 +45,7 @@ function readNode(element, path, objectRoot = false, depth = 0) {
   }
   const tag = element.localName;
   const attrs = Object.fromEntries(element.getAttributeNames().filter(name =>
-    !(objectRoot && (name === 'id' || name === AREA_ATTRIBUTE || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
+    !(objectRoot && (name === 'id' || name === AREA_ATTRIBUTE || name === COLUMN_ATTRIBUTE || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
     .map(name => [name, element.getAttribute(name)]));
   const children = [];
   for (const child of element.childNodes) {
@@ -83,6 +84,8 @@ function readObject(element, path) {
   const result = { id: element.getAttribute('id'), content: readNode(element, path, true) };
   const layout = readLayout(element, path);
   if (layout) result.layout = layout;
+  // Anything but 0 or 1 is refused by the validation of the lesson.
+  if (element.hasAttribute(COLUMN_ATTRIBUTE)) result.column = { 0: 0, 1: 1 }[element.getAttribute(COLUMN_ATTRIBUTE)] ?? -1;
   if (element.hasAttribute(AREA_ATTRIBUTE)) {
     result.area = element.getAttribute(AREA_ATTRIBUTE);
     // Only an empty area is hidden. Content is never hidden without a notice, nor shown against the file.

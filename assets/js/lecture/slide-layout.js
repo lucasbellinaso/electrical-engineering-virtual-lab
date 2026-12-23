@@ -115,7 +115,8 @@ const columnOf = (list, index) => list.slice(0, index).filter(({ role }) => role
 
 /**
  * Column of each object of a slide, when it has one. In a layout with columns it is the side where the object is, so that an empty
- * area does not move the others. Elsewhere the headings, in reading order, keep the content that follows each one.
+ * area does not move the others. A layout without columns keeps it in `column`. Without that, the headings, in reading order,
+ * keep the content that follows each one.
  */
 function columnsOf(slide, contents) {
   const columns = new Map();
@@ -129,6 +130,8 @@ function columnsOf(slide, contents) {
     }
     return columns;
   }
+  for (const object of contents) if (object.column !== undefined) columns.set(object, object.column);
+  if (columns.size) return columns;
   contents.filter(object => roleOf(object) === 'heading').forEach((heading, column) => {
     columns.set(heading, column);
     const next = contents[contents.indexOf(heading) + 1];
@@ -214,6 +217,12 @@ export function applyLectureLayout(lesson, slideId, layoutId, { originY = LECTUR
     items.sort((a, b) => contents.indexOf(a) - contents.indexOf(b));
     if (items.length === 1) items[0].layout = lectureLayoutBox(box, items[0].layout?.layer);
     else stack(items, box, heightOf);
+  }
+  // In a layout with columns the place says the column; elsewhere it is written, for the next change of layout.
+  for (const object of slide.objects) {
+    const column = columns.get(object);
+    delete object.column;
+    if (!paired && column !== undefined && object.area) object.column = column;
   }
   // Reading order: the areas as in the catalog. The other objects keep their place in the order.
   const order = [...used].flatMap(({ items }) => items);

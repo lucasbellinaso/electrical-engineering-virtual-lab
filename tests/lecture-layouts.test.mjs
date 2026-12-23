@@ -87,6 +87,8 @@ test('Lecture layouts: nenhuma troca perde conteúdo, e a ida e volta devolve as
     const wanted = LECTURE_LAYOUTS[to].areas.length;
     assert.ok(slide.objects.filter(({ area }) => area).length >= wanted);
     applyLectureLayout(data, slide.id, from);
+    // Coming from two columns, a layout without them keeps the column of each content; everything else is as before.
+    for (const object of slide.objects) delete object.column;
     if (LECTURE_LAYOUTS[from].title) assert.deepEqual(slide, before, `${from} ${to} ${from}`);
   }
 });
@@ -225,7 +227,8 @@ test('Lecture layouts: com áreas vazias, cada conteúdo fica na sua coluna e co
   const filled = [['USA', null, 'Brasil', 'Brasília'], ['USA', 'Washington', 'Brasil', null], [null, 'Washington', 'Brasil', 'Brasília'],
     ['USA', 'Washington', null, 'Brasília'], [null, null, 'Brasil', 'Brasília'], [null, 'Washington', null, 'Brasília']];
   for (const values of filled) {
-    for (const path of [['comparison'], ['two-columns', 'comparison'], ['two-columns', 'two-columns', 'comparison']]) {
+    for (const path of [['comparison'], ['two-columns', 'comparison'], ['two-columns', 'two-columns', 'comparison'], ['cover', 'comparison'],
+      ['title-content', 'comparison'], ['cover', 'title-content', 'blank', 'comparison'], ['title-content', 'cover', 'two-columns', 'comparison']]) {
       const data = lesson('comparison');
       const [slide] = data.slides;
       write(slide, ...values);
@@ -234,12 +237,15 @@ test('Lecture layouts: com áreas vazias, cada conteúdo fica na sua coluna e co
       for (const layout of path) {
         applyLectureLayout(data, slide.id, layout);
         validateLecture(data);
-        assert.deepEqual(sides(slide), before, `${values} ${path}`);
+        const written = serializeLecture(data).includes('data-column=');
+        const paired = layout === 'comparison' || layout === 'two-columns';
+        assert.equal(written, !paired, `${values} ${path} ${layout}`);
+        if (paired) assert.deepEqual(sides(slide), before, `${values} ${path}`);
       }
       for (const [text, id] of Object.entries(ids)) assert.equal(slide.objects.find(o => o.id === id).content.children[0], text);
     }
   }
-  // Through a layout with one column, a content stays with its heading.
+  // A lesson that never had columns: a content stays with the heading that it follows.
   const data = lesson('comparison');
   write(data.slides[0], 'USA', null, 'Brasil', 'Brasília');
   applyLectureLayout(data, data.slides[0].id, 'title-content');

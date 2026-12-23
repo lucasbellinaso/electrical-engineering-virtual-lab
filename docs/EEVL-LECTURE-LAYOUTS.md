@@ -56,6 +56,7 @@ Os atributos são opcionais, e a versão da convenção continua 1.
 | `data-layout` no `section` | `cover`, `title-only`, `title-content`, `two-columns`, `comparison` ou `blank` |
 | `data-layout-*` no `h2` | Posição do título, só em slide com `data-layout`. Sem os atributos, vale a do catálogo. |
 | `data-area` no objeto | `subtitle`, `heading` ou `content`. Não se aplica a notas e formas. |
+| `data-column` no objeto | `0` ou `1`, só com `data-area`. Guarda a coluna de origem enquanto o slide está em um layout sem colunas. |
 | `hidden` | Marca o título ou a área vazia. Com conteúdo, o arquivo é recusado. |
 
 Em um slide com `data-layout`, as coordenadas partem do ponto (43, 38) do slide, e o título pode ficar vazio. Sem ele, partem de baixo do título, como antes, e o título é obrigatório.

@@ -237,6 +237,19 @@ try {
     assert.deepEqual(await boxes('#blocks .stage-object:not(.object-ghost)'), now);
     await click('#undo');
   }
+  // Through a layout without columns, saved and opened again, each content goes back to its column.
+  await click('#change-layout');
+  await choose('cover');
+  assert.match(await save('aula.html'), /data-column="1"/);
+  const [reshaped, count] = [await current(), (await slides()).length];
+  await open();
+  await setFile('#lesson-file', join(folder, 'aula.html'));
+  await page.wait(async () => (await slides()).length === count, 'Aula com colunas reaberta');
+  await click(`[data-slide="${reshaped}"]`);
+  assert.deepEqual([await layoutName(), (await contents()).length], ['Capa', all.length]);
+  await click('#change-layout');
+  await choose('comparison');
+  assert.deepEqual(await boxes('#blocks .stage-object:not(.object-ghost)'), start);
   // From the menus of the slide and of the miniature.
   const spot = await ev("(() => { const r = document.querySelector('#sheet').getBoundingClientRect(); return { x: r.right - 8, y: r.bottom - 8 }; })()");
   await point(spot, 'right');
