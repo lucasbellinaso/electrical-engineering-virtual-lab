@@ -1,4 +1,4 @@
-import {askReload, isReloadKey} from '../../assets/js/ui/reload-guard.js?v=1.1.183';
+import {guardReload} from '../../assets/js/ui/reload-guard.js?v=1.1.183';
 import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 import {createCCompiler} from '../../assets/js/c-compiler/index.js';
 import {simpleCSource, simpleCSignature, simpleCEntryPoints, bytesToBase64, simpleCDiagnostics} from '../../assets/js/fastsim/simple-c.js';
@@ -38,6 +38,8 @@ import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {estimateBytes} from '../../assets/js/ui/state-size.js?v=1.1.183';
 import {createSavedRuns, snapshotRun, overlayRuns} from '../../assets/js/ui/saved-runs.js?v=1.1.183';
+
+guardReload();
 import {createSavedRunsPanel} from '../../assets/js/ui/saved-runs-panel.js?v=1.1.183';
 import {createFigureGallery} from '../../assets/js/ui/figures/figure-gallery.js?v=1.1.183';
 import {createComparePanel} from '../../assets/js/ui/compare-panel.js?v=1.1.183';
@@ -2361,7 +2363,6 @@ async function boot() {
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); runSimulation(); return; }   // as in EEVL Scripts
-    if (isReloadKey(e)) { askReload(e); return; }   // Ctrl+R asks before reloading
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 's') { e.preventDefault(); saveModelFile(e.shiftKey); }

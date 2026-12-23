@@ -1,6 +1,6 @@
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
-import { askReload, isReloadKey, reloadConfirmed } from '../../assets/js/ui/reload-guard.js?v=1.1.183';
+import { guardReload, reloadConfirmed } from '../../assets/js/ui/reload-guard.js?v=1.1.183';
 import { createLectureMath } from '../../assets/js/lecture/math.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import {
@@ -37,6 +37,8 @@ import { bindSlideSort } from './slide-sort.js';
 import { bindSplitter } from '../../assets/js/ui/panel-layout.js?v=1.1.138';
 import { prepareOfflineMath } from './offline-math.js';
 import { messages } from './messages.js';
+
+guardReload();
 
 const get = id => document.getElementById(id);
 let language = resolveLanguage(storage.get('eevl-language'), navigator.language);
@@ -962,7 +964,6 @@ const menus = createMenus({
 bindTitle('lesson-title', 'lesson');
 bindTitle('slide-title', 'slide');
 document.addEventListener('keydown', event => {
-  if (isReloadKey(event)) { askReload(event); return; }
   if (event.key === 'F5' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !document.querySelector('dialog[open]')) {
     event.preventDefault();
     void present();

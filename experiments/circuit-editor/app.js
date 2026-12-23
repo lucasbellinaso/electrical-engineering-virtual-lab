@@ -1,4 +1,4 @@
-import {askReload, isReloadKey} from '../../assets/js/ui/reload-guard.js?v=1.1.183';
+import {guardReload} from '../../assets/js/ui/reload-guard.js?v=1.1.183';
 import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 import {setupCiteButton} from '../../assets/js/cite-button.js';
 // EEVL Spice (experimental page; folder experiments/circuit-editor/): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
@@ -38,6 +38,8 @@ import {initSimulation} from './simulation.js?v=1.1.183';
 import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=1.1.183';
 import {spiceOrigin} from '../../assets/js/circuits/signal-origin.js?v=1.1.183';
+
+guardReload();
 import {mountScriptsPanel} from './scripts-panel.js?v=1.1.183';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.183';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.183';
@@ -795,7 +797,6 @@ async function boot() {
   // F5 always simulates (as in EEVL Scripts) and Ctrl+R asks before reloading: nobody loses the drawing by accident.
   window.addEventListener('keydown', (e) => {
     if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); const b = $('#run-op'); if (b && !b.disabled) b.click(); return; }
-    if (isReloadKey(e)) { askReload(e); return; }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 's') { e.preventDefault(); saveNetlistFile(e.shiftKey); }
