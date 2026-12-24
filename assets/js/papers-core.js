@@ -5,7 +5,8 @@
  */
 import {normalizeText} from './catalog.js';
 
-export const doiUrl = (doi) => `https://doi.org/${encodeURI(doi)}`;
+/** A DOI may have `#`, `?` or `%` in it: each part is encoded, the bars stay. */
+export const doiUrl = (doi) => `https://doi.org/${doi.split('/').map(encodeURIComponent).join('/')}`;
 /** Address of the model in FastSim, relative to the root of the site. */
 export const modelPath = (paper) => `experiments/fast-sim/index.html?example=${encodeURIComponent(paper.example)}`;
 /** 'IEEE Open Journal of Industry Applications, vol. 7, pp. 547-562, 2026' */

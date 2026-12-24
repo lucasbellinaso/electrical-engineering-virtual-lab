@@ -25,7 +25,12 @@ try {
   await pick('#topic', 'renewable-energy'); assert.ok(await cards() >= 1);
   await pick('#language', 'es'); await wait(() => ev("document.querySelector('h1').textContent==='Artículos para simular'"), 'Spanish');
   assert.equal(await ev("document.querySelector('#topic').selectedOptions[0].textContent"), 'Energías Renovables y Almacenamiento', 'the choice stays when the language changes');
-  console.log('PASS  card, search, filters and languages');
+  const cite = () => ev("(()=>{document.querySelector('[data-cite]').click();return true})()"), said = () => ev("document.querySelector('.paper-actions [role=status]').textContent");
+  await ev("(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(x)=>{window.copied=x}}});return true})()");
+  await cite(); await wait(async () => await said() === 'Cita copiada.', 'copied'); assert.match(await ev('window.copied'), /Lima.*10\.1109\/OJIA\.2026\.3687471/);
+  await ev("(()=>{navigator.clipboard.writeText=async()=>{throw Error('no permission')};return true})()");
+  await cite(); await wait(async () => /10\.1109\/OJIA/.test(await said()), 'without permission, the citation is shown');
+  console.log('PASS  card, search, filters, languages and citation');
   await size(390, 800, true); await page.navigate('/papers.html?q=mrac'); await wait(cards, 'the search in the address');
   await pick('#language', 'pt-BR'); await wait(() => ev("document.querySelector('h1').textContent==='Artigos para simular'"), 'Portuguese');
   assert.equal(await ev("document.querySelector('#search').value"), 'mrac'); assert.ok(await fits(), 'no sideways scroll on a phone'); await shot('artigos-celular');

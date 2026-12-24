@@ -43,6 +43,6 @@ test('the filters add up and the list is ordered', () => {
   assert.deepEqual(list.map((p) => p.id), ['b', 'a', 'c'], 'the list itself is not changed');
 });
 test('links and the line of the journal', () => {
-  assert.equal(doiUrl('10.1109/OJIA.2026.3687471'), 'https://doi.org/10.1109/OJIA.2026.3687471'); assert.equal(modelPath({example: 'pv-boost-mrac'}), 'experiments/fast-sim/index.html?example=pv-boost-mrac');
+  assert.equal(doiUrl('10.1109/OJIA.2026.3687471'), 'https://doi.org/10.1109/OJIA.2026.3687471'); assert.equal(doiUrl('10.1/a#b?c/d<1>'), 'https://doi.org/10.1/a%23b%3Fc/d%3C1%3E'); assert.equal(modelPath({example: 'pv-boost-mrac'}), 'experiments/fast-sim/index.html?example=pv-boost-mrac');
   assert.equal(venueLine({venue: 'Revista', volume: '7', pages: '1-2', year: '2026'}), 'Revista, vol. 7, pp. 1-2, 2026'); assert.equal(venueLine({venue: 'Revista', year: '2026'}), 'Revista, 2026');
 });
