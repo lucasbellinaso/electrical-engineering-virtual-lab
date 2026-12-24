@@ -19,6 +19,7 @@ model pv_boost_mrac
     es='Simulación del artículo "Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance" (IEEE Open Journal of Industry Applications, 2026, DOI 10.1109/OJIA.2026.3687471). Dos convertidores iguales funcionan lado a lado: uno con el controlador adaptativo de tensión del artículo, otro con un PI de ganancias fijas. Elija el ensayo en la pestaña Modelo. Las ganancias del PI, la perturbación y las ganancias adaptativas iniciales no están en el artículo y se eligieron para este modelo.',
   )
   authors = [person('Andrei C. Lima', institution='Federal University of Santa Maria (UFSM), Brazil'), person('Charles Schardong', institution='Federal University of Santa Maria (UFSM), Brazil'), person('Lucas V. Bellinaso', institution='Federal University of Santa Maria (UFSM), Brazil'), person('Rodrigo V. Tambara', institution='Federal University of Santa Maria (UFSM), Brazil'), person('Leandro Michels', institution='Federal University of Santa Maria (UFSM), Brazil')]
+  license = 'CC-BY-4.0'
   publication = paper(
     authors='Andrei C. Lima; Charles Schardong; Lucas V. Bellinaso; Rodrigo V. Tambara; Leandro Michels',
     title='Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance',

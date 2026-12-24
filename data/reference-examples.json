@@ -284,8 +284,8 @@
    ]
   },
   "pv-boost-mrac": {
-   "version": 1,
-   "sha256": "c40b1d1ef5dcba015f2f20d66fcf6a24a6e404b6613aa92b03e8562ba82a0cf7",
+   "version": 2,
+   "sha256": "776aaece4790b69a90c8a1c1f4de7d0213a464a0f5227ec78cf04cafac520fee",
    "tolerance": 0.001,
    "points": 16001,
    "signals": {
@@ -317,6 +317,12 @@
      "date": "2026-12-23",
      "sha256": "c40b1d1ef5dcba015f2f20d66fcf6a24a6e404b6613aa92b03e8562ba82a0cf7",
      "reason": "Primeira referência"
+    },
+    {
+     "version": 2,
+     "date": "2026-12-24",
+     "sha256": "776aaece4790b69a90c8a1c1f4de7d0213a464a0f5227ec78cf04cafac520fee",
+     "reason": "Licença do modelo (CC BY 4.0, a mesma do artigo); nenhum resultado muda"
     }
    ]
   },
