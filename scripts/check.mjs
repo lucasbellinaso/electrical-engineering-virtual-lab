@@ -77,5 +77,5 @@ for(const s of catalog){
 }
 const manifest=await load('manifest.json');check(manifest.start_url.startsWith('./')&&manifest.scope==='./','Manifest subdirectory scope');
 for(const icon of manifest.icons){const data=await readFile(resolve(root,icon.src));check(icon.sizes===`${data.readUInt32BE(16)}x${data.readUInt32BE(20)}`,`PNG icon size ${icon.src}`);}
-const sw=await readFile(resolve(root,'service-worker.js'),'utf8');for(const m of sw.matchAll(/'((?:assets|data|locales)\/[^']+\.[^']+|index\.html|about\.html|contribute\.html|manifest\.json)'/g))check(await exists(resolve(root,m[1])),`Missing precache file ${m[1]}`);
+const sw=await readFile(resolve(root,'service-worker.js'),'utf8');for(const m of sw.matchAll(/'((?:assets|data|locales)\/[^']+\.[^']+|index\.html|about\.html|contribute\.html|papers\.html|manifest\.json)'/g))check(await exists(resolve(root,m[1])),`Missing precache file ${m[1]}`);
 if(failures.length){console.error(failures.join('\n'));process.exitCode=1;}else console.log(`Checks passed: ${jsCount} JS scripts, ${jsonCount} JSON files, ${links} local links, ${catalog.length} catalog entries, ${Object.keys(en).length} translation keys per language.`);

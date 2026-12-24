@@ -25,3 +25,9 @@ body.is-full{display:flex;flex-direction:column;height:100vh;overflow:hidden}bod
 .card-body>p.card-authors{font-size:11px;color:var(--ink);margin:-8px 0 15px}
 .eevl-home{display:inline-flex;line-height:0;border-radius:6px}
 .visual-bottom .featured-authors{display:block;font-size:10px;font-weight:400;color:var(--muted);margin-top:2px}
+
+/* Papers to simulate (papers.html) */
+.papers-page #filters{margin-top:28px}.papers-page .search-wrap input{font-size:16px}.papers-page .filter-row label{font-size:13px}.papers-page .filter-row select{font-size:13px;max-width:220px;padding:7px 9px}.papers-page .filter-row input{width:18px;height:18px;accent-color:var(--blue)}.papers-page .results-row,.papers-page .text-button{font-size:13px}
+.paper-card{border:1px solid var(--line);background:var(--paper);border-radius:8px;box-shadow:var(--shadow);padding:24px;margin:0 0 20px}.paper-card .card-category{font-size:11px}.document .paper-card h2{font-size:21px;letter-spacing:-.4px;margin:9px 0}.paper-card p{font-size:14px;margin:0 0 12px}.document .paper-authors{color:var(--ink)}.paper-card a,.paper-card p{overflow-wrap:anywhere}
+.document .paper-badges{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0 0 14px}.document .paper-badges li{background:var(--soft);color:var(--ink);font-size:12px;padding:3px 10px;border-radius:20px}.document .paper-badges .is-open{color:var(--green);font-weight:600}
+.paper-card details{margin:0 0 14px;font-size:14px}.paper-card summary{cursor:pointer;color:var(--blue)}.paper-card details p{margin-top:8px}.paper-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:16px}.paper-actions .button{gap:10px;background:var(--paper)}.paper-actions .primary{background:#1569a8}.paper-actions [role=status]{font-size:13px;color:var(--muted)}.document .paper-note{font-size:13px;margin-top:24px}

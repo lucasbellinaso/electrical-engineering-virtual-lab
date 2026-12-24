@@ -76,7 +76,7 @@ EN/ES é parcial. O template RC é um exemplo de contribuição, não um aplicat
 
 ## Estrutura principal
 
-- `index.html`, `about.html`, `contribute.html`: portal e páginas informativas.
+- `index.html`, `papers.html`, `about.html`, `contribute.html`: portal e páginas informativas.
 - `assets/js/`, `assets/css/`, `assets/vendor/`: módulos compartilhados, estilos e bibliotecas locais.
 - `data/`, `locales/`: catálogo/configuração e traduções do portal.
 - `simulators/`: aplicativos e modelos.

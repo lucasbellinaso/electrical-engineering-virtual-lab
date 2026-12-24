@@ -4,8 +4,7 @@ let catalog = [], categories = [], people = [], category = '';
 const $ = s => document.querySelector(s);
 import {escapeHtml as escape} from './util.js?v=1.1.183';
 import {parsePeople, displayName} from './contributors.js';
-import {categoryIds, matchesCategory, featuredSlides} from './catalog.js';
-const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+import {categoryIds, matchesCategory, featuredSlides, normalizeText as normalize} from './catalog.js';
 /** "Autor: Prof. Dr. Nome" ou "Autores: …", com os títulos de data/people.json. */
 function authorsLine(s) {
   const names = s.authors || [];

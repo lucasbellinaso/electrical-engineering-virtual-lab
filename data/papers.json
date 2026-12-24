@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "papers": [
+    {
+      "id": "pv-boost-mrac",
+      "example": "pv-boost-mrac",
+      "topics": ["power-electronics", "control-systems", "renewable-energy"],
+      "access": "open",
+      "license": "CC BY 4.0",
+      "added": "2026-12-23",
+      "reproduces": "partial",
+      "keywords": {
+        "en": ["photovoltaic", "boost converter", "adaptive control", "MRAC", "PI", "MPPT", "input capacitance", "DC-DC converter"],
+        "pt-BR": ["fotovoltaico", "conversor boost", "controle adaptativo", "MRAC", "PI", "MPPT", "capacitância de entrada", "conversor CC-CC"],
+        "es": ["fotovoltaico", "convertidor boost", "control adaptativo", "MRAC", "PI", "MPPT", "capacitancia de entrada", "convertidor CC-CC"]
+      },
+      "summary": {
+        "en": "Two equal photovoltaic boost converters, with only 2 µF at the input, run side by side: one with the adaptive (MRAC) voltage control of the paper and the other with a PI.",
+        "pt-BR": "Dois conversores boost fotovoltaicos iguais, com apenas 2 µF na entrada, funcionam lado a lado: um com o controle adaptativo de tensão (MRAC) do artigo e o outro com um PI.",
+        "es": "Dos convertidores boost fotovoltaicos iguales, con solo 2 µF en la entrada, funcionan lado a lado: uno con el control adaptativo de tensión (MRAC) del artículo y el otro con un PI."
+      },
+      "differences": {
+        "en": "The PI gains, the disturbance, the initial adaptive gains and the irradiance of Fig. 11 are not in the paper and were chosen for this model. The numbers of the PI are not those of the paper, and the voltage dip of the MRAC from 1000 to 50 W/m² is larger here.",
+        "pt-BR": "Os ganhos do PI, a perturbação, os ganhos adaptativos iniciais e a irradiância da Fig. 11 não estão no artigo e foram escolhidos para este modelo. Os números do PI não são os do artigo, e o afundamento de tensão do MRAC de 1000 para 50 W/m² é maior aqui.",
+        "es": "Las ganancias del PI, la perturbación, las ganancias adaptativas iniciales y la irradiancia de la Fig. 11 no están en el artículo y se eligieron para este modelo. Los números del PI no son los del artículo, y la caída de tensión del MRAC de 1000 a 50 W/m² es mayor aquí."
+      },
+      "model": {
+        "title": "Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance",
+        "authors": ["Andrei C. Lima", "Charles Schardong", "Lucas V. Bellinaso", "Rodrigo V. Tambara", "Leandro Michels"],
+        "venue": "IEEE Open Journal of Industry Applications",
+        "volume": "7",
+        "pages": "547-562",
+        "year": "2026",
+        "doi": "10.1109/OJIA.2026.3687471",
+        "citation": "A. C. Lima, C. Schardong, L. V. Bellinaso, R. V. Tambara, and L. Michels, \"Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance,\" IEEE Open Journal of Industry Applications, vol. 7, pp. 547-562, 2026, doi: 10.1109/OJIA.2026.3687471",
+        "shows": ["Fig. 6", "Fig. 7(a)", "Fig. 7(b)", "Fig. 9(a)", "Fig. 9(b)", "Fig. 9(c)", "Fig. 9(d)", "Fig. 10", "Fig. 11", "Fig. 12"]
+      }
+    }
+  ]
+}

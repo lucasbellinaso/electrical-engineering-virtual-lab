@@ -18,3 +18,6 @@ export function featuredSlides(catalog) {
   return ['script-studio', 'fast-sim', 'siso-design', 'mrac-design']
     .map(id => catalog.find(s => s.id === id && s.status === 'available')).filter(Boolean);
 }
+
+/** Text as the searches of the portal compare it: no accents, no capitals. */
+export const normalizeText = (value) => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

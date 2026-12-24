@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102e4a"><meta name="description" content="An open virtual laboratory for electrical engineering. Explore, simulate and understand, directly in your browser.">
+  <title>Papers to simulate — EEVL</title>
+  <link rel="icon" href="./assets/branding/favicon.svg" type="image/svg+xml"><link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./assets/css/main.css"><script type="module" src="./assets/js/papers.js"></script>
+</head>
+<body>  <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+  <header class="header"><div class="header-inner">
+    <a class="brand" href="./index.html" aria-label="EEVL"><img src="./assets/branding/logo-icon.svg" width="42" height="42" alt=""><span>EEVL<small>Electrical Engineering Virtual Lab</small></span></a>
+    <nav aria-label="Main" data-i18n-aria="navigation"><a href="./index.html#catalog" data-i18n="catalog">Simulators</a><a class="active" aria-current="page" href="./papers.html" data-i18n="papers">Papers</a><a href="./about.html" data-i18n="about">About</a><a href="./experiments/ai-connection/index.html" data-i18n="aiConnection">AI Connection</a><a href="./contribute.html" data-i18n="contribute">Contribute</a></nav>
+    <div class="preferences"><select id="language" data-i18n-aria="language" aria-label="Language"><option value="en">EN</option><option value="pt-BR">PT-BR</option></select><select id="theme" aria-label="Theme" data-i18n-aria="theme"><option value="auto" data-i18n="auto">Auto</option><option value="light" data-i18n="light">Light</option><option value="dark" data-i18n="dark">Dark</option></select><a class="github" data-repository aria-label="GitHub">GitHub ↗</a></div>
+  </div></header>
+<main id="main" class="document papers-page"><a class="back" href="./index.html#catalog" data-i18n="back"></a><div class="eyebrow" style="margin-top:28px">EEVL / FASTSIM</div><h1 data-i18n="papersTitle"></h1><p data-i18n="papersIntro"></p>
+<form id="filters" role="search"><div class="search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" data-i18n-placeholder="papersSearch" data-i18n-aria="papersSearch" autocomplete="off"></div>
+<div class="filter-row"><label><span data-i18n="papersTopic"></span><select id="topic"></select></label><label><input id="open-only" type="checkbox"> <span data-i18n="papersOpenOnly"></span></label><label class="sort"><span data-i18n="sort"></span><select id="sort"><option value="newest" data-i18n="papersNewest"></option><option value="year" data-i18n="papersYear"></option><option value="title" data-i18n="alphabetical"></option></select></label></div></form>
+<div class="results-row"><span id="results-count" role="status" aria-live="polite"></span><button type="button" class="text-button" id="clear" data-i18n="clear"></button></div>
+<p class="notice" id="load-error" role="alert" hidden></p><div id="papers"></div><div id="empty" class="empty" hidden><span aria-hidden="true">⌕</span><h3 data-i18n="papersNone"></h3><p data-i18n="tryAgain"></p></div>
+<p class="paper-note" data-i18n="papersNote"></p>
+<section aria-labelledby="send-title"><h2 id="send-title" data-i18n="papersSendTitle"></h2><p data-i18n="papersSendText"></p><ul><li data-i18n="papersSendDoi"></li><li data-i18n="papersSendModel"></li><li data-i18n="papersSendScenario"></li><li data-i18n="papersSendDifferences"></li></ul><p><span data-i18n="papersSendWhere"></span> <a href="mailto:lucas@gepoc.ufsm.br">lucas@gepoc.ufsm.br</a>.</p></section></main><footer><a class="footer-brand" href="./index.html">EEVL<span data-i18n="tagline">Explore. Simulate. Understand.</span></a><span data-i18n="footer">An open project for electrical engineering education.</span><span>MIT · <a data-repository>GitHub ↗</a></span><span class="credits" data-i18n="credits">Conceived by Prof. Dr. Lucas Vizzotto Bellinaso · Universidade Federal de Santa Maria, RS, Brazil</span></footer><div class="update-bar" id="update" hidden role="status"><span data-i18n="updateReady">A new version is available.</span><button id="update-button" data-i18n="update">Update</button></div>
+</body></html>
