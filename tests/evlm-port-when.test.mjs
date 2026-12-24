@@ -27,8 +27,9 @@ const near = (a, b, label) => assert.ok(Math.abs(a - b) < 1e-9, `${label}: ${a} 
 const lineOf = (doc, name) => doc.text.split('\n').find((l) => l.trim().startsWith(`${name} = `)).trim();
 /** O mesmo texto com as posições e os fios escritos nele (os do desenho automático). */
 function drawn(text) {
-  const printed = printEvlmModel(createEvlmDocument(text).view.model).text, part = printed.slice(printed.indexOf('  layout\n'), printed.indexOf('\n  model v'));
-  return text.replace('G = ground(p=gnd)', 'G = ground(p=gnd)\nGND1 = ground(p=gnd)\nGND2 = ground(p=gnd)').replace('dt=1e-5)\n', `dt=1e-5)\n${part}`);
+  const printed = printEvlmModel(createEvlmDocument(text).view.model).text, part = printed.slice(printed.indexOf('  layout\n'), printed.search(/\n  model \w/));
+  const grounds = [...new Set(part.match(/\bGND\d+\b/g))].map((g) => `\n${g} = ground(p=gnd)`).join('');
+  return text.replace('G = ground(p=gnd)', `G = ground(p=gnd)${grounds}`).replace('dt=1e-5)\n', `dt=1e-5)\n${part}`);
 }
 /** O editor da página sobre um documento: muda o diagrama e grava. */
 function editor(text) {
@@ -75,7 +76,7 @@ test('padrão que depende de outro parâmetro ou de uma constante: a porta segue
     for (const [args, on] of [['', false], [', a=3', true], [', on=1', true], [', a=3, on=0', false], [', a=k-1', false]]) {
       const text = NET(`X = w(p=e, n=gnd, o=ext${args})\n${LOAD}`, sub), label = `${params} ${args}`;
       near(await current(text), on ? ON : OFF, label); assert.equal(validateEvlm(text).issues.some((i) => i.kind === 'portOff'), !on, label);
-      // no campo, um valor igual ao padrão guardado não se distingue do próprio padrão: na dúvida, o editor mostra a porta
+      // no campo, um valor igual ao padrão guardado não se distingue do próprio padrão: só na dúvida o editor mostra a porta que a simulação não tem
       if (args === ', a=3, on=0') assert.ok(portsOf(createEvlmDocument(text).view).includes('o')); else if (!args.includes('k')) assert.equal(portsOf(createEvlmDocument(text).view).includes('o'), on, `editor: ${label}`);
     }
   }
@@ -87,6 +88,23 @@ test('padrão que depende de outro parâmetro ou de uma constante: a porta segue
   near(await current(NET('X = fora(p=e, n=gnd, q=1)', outer)), ON, 'q=1'); near(await current(NET('X = fora(p=e, n=gnd)', outer)), OFF, 'q=0');
   // um ciclo não trava: é o erro de sempre
   assert.ok(validateEvlm(NET('X = w(p=e, n=gnd, o=ext)', MID('on', 'a = param(on)\non = param(a)'))).issues);
+});
+test('na dúvida entre padrão derivado e valor dado, o editor não apaga fio nem argumento, e a simulação segue o texto', async () => {
+  const sub = MID('on', 'a = param(1)\non = param(a)'), at = (args) => NET(`X = w(p=e, n=gnd, o=ext${args})\n${LOAD}`, sub);
+  // on dado, igual ao padrão: a porta existe, no texto aberto e depois de mudar só o a
+  const loaded = at(', a=0, on=1'); near(await current(loaded), ON, 'aberto'); assert.ok(portsOf(createEvlmDocument(loaded).view).includes('o')); assert.equal(validateEvlm(loaded).issues.some((i) => i.kind === 'portOff'), false);
+  // [começo, corrente antes, corrente com a=0]: com on dado, nada muda; sem ele, a ligação deixa de conduzir, com aviso, e continua escrita
+  for (const stored of [false, true]) for (const [args, first, then] of [[', a=1, on=1', ON, ON], ['', ON, OFF]]) {
+    const e = editor(stored ? drawn(at(args)) : at(args)), wires = e.diagram.state.wires.length, label = `${args} ${stored}`;
+    near(await current(e.doc.text), first, label);
+    const before = e.diagram.state; e.stack.setParam('X', 'a', '0'); assert.deepEqual(portsLost(before, e.diagram.state, e.reg), [], label); assert.equal(e.diagram.state.wires.length, wires, label);
+    e.save(); assert.match(lineOf(e.doc, 'X'), /o=ext/, label); assert.match(lineOf(e.doc, 'X'), /a=0/, label); near(await current(e.doc.text), then, label);
+    assert.equal(validateEvlm(e.doc.text).issues.some((i) => i.kind === 'portOff'), then === OFF, label);
+    const once = e.doc.text; e.save(); assert.equal(e.doc.text, once, `salvar de novo não muda: ${label}`);
+    e.stack.undo(); e.save(); assert.match(lineOf(e.doc, 'X'), /o=ext/, label); near(await current(e.doc.text), first, `desfeito: ${label}`);
+  }
+  // um valor que só o modelo de cima conhece: a mesma regra
+  const e = editor(at('')); e.stack.setParam('X', 'a', 'k-1'); e.save(); assert.match(lineOf(e.doc, 'X'), /o=ext.*a=k-1/); near(await current(e.doc.text), OFF, 'k-1');
 });
 test('a ligação inativa não conta na rede, e o editor e a simulação leem a condição do mesmo jeito', () => {
   const text = NET(`X = w(p=e, n=gnd, o=ext)\n${LOAD}`, MID('on', 'on = param(0)')), {issues} = validateEvlm(text), view = createEvlmDocument(text).view;

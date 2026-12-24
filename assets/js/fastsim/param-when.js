@@ -18,19 +18,30 @@ function parse(expr) {
 }
 /**
  * Whether a field or port whose condition is `expr` is shown with `values` ({name: value or field text}); true when it cannot be read. `derived`:
- * {name: {expr, field}}, the names worked out from others unless `values` holds something other than `field`.
+ * {name: {expr, field}}, the names worked out from others (`on = param(a)`). A field that still holds `field` may be the default, that follows `a`, or
+ * the same value given on purpose: nothing in it says which, so the condition is false only when it is false both ways (a port with a wire is never
+ * taken out by doubt; the run reads the text, where the difference is written).
  */
 export function whenActive(expr, values = {}, derived = {}) {
   if (typeof expr !== 'string' || !expr.trim()) return true;
-  const node = parse(expr), busy = new Set();
+  const node = parse(expr);
   if (!node) return true;
-  const lookup = (name) => {
-    const d = Object.hasOwn(derived, name) && (!Object.hasOwn(values, name) || String(values[name]) === String(derived[name].field)) ? derived[name] : null;
-    if (!d) return Object.hasOwn(values, name) ? valueOfText(values[name]) : undefined;
-    const from = busy.has(name) ? null : parse(d.expr);
-    if (!from) return undefined;
-    busy.add(name);
-    try { return from.type === 'string' ? from.value : tryEval(from, lookup); } finally { busy.delete(name); }
+  const own = (o, k) => Object.hasOwn(o, k);
+  const any = (follows) => {   // follows: name -> whether that field is read as the default
+    let doubt = null;
+    const busy = new Set(), lookup = (name) => {
+      const d = own(derived, name) ? derived[name] : null, field = own(values, name);
+      if (d && field && String(values[name]) === String(d.field) && !follows.has(name)) { doubt = name; return undefined; }
+      if (!d || (field && follows.get(name) !== true)) return field ? valueOfText(values[name]) : undefined;
+      const from = busy.has(name) ? null : parse(d.expr);
+      if (!from) return undefined;
+      busy.add(name);
+      try { return from.type === 'string' ? from.value : tryEval(from, lookup); } finally { busy.delete(name); }
+    };
+    let value;
+    try { value = tryEval(node, lookup); } catch { return true; }
+    if (doubt === null) return conditionHolds(value);
+    return follows.size >= 6 || [true, false].some((x) => any(new Map(follows).set(doubt, x)));
   };
-  try { return conditionHolds(tryEval(node, lookup)); } catch { return true; }
+  return any(new Map());
 }

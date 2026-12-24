@@ -373,7 +373,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     }
     steps.push(e && ends(e) ? ['setWire', { model: key, name: id, ...call(e) }] : ['removeWire', { model: key, name: id }]);
   }
-  for (const [id, w] of ew) if (!bw.has(id) && ends(w)) steps.push(['addWire', { model: key, ...call(w) }]);
+  for (const [id, w] of ew) if (!bw.has(id) && ends(w)) steps.push(sources[`wire:${id}`] ? ['setWire', { model: key, name: id, ...call(w) }] : ['addWire', { model: key, ...call(w) }]);   // written, and left out of the view with the port it ends at (`when=`)
 }
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -543,7 +543,13 @@ function sameConnections(view, edited) {
   for (const key of [view.root, ...Object.keys(view.model?.submodels ?? {})]) {
     const a = level(view.model, key, view.root), b = level(edited, key, view.root);
     if (!a?.diagram || !b?.diagram || !view.sources[key]) continue;
-    try { if (!sameTopology(toNetlist({ ...a.model, diagram: a.diagram, netlist: undefined }, a.reg), toNetlist({ ...b.model, diagram: b.diagram, netlist: undefined }, b.reg))) return false; }
+    // a port that the values in the text leave out (`when=`) and the editor, in doubt, still shows: its wire is kept, in the diagram and in the text, and joins nothing
+    const ir = new Map((view.ir?.models?.[key]?.components ?? []).map((c) => [c.name, c])), ids = view.ids?.[key] ?? {};
+    const live = (nl) => ({ ...nl, components: nl.components.map((c) => {
+      const when = view.model.submodels?.[subKeyOf(c.type)]?.portWhen, pins = ir.get(ids[c.id] ?? c.id)?.pins;
+      return !when || !pins ? c : { ...c, ports: Object.fromEntries(Object.entries(c.ports ?? {}).map(([p, n]) => [p, when[p] && !Object.hasOwn(pins, p) ? `~${c.id}.${p}` : n])) };
+    }) });
+    try { if (!sameTopology(live(toNetlist({ ...a.model, diagram: a.diagram, netlist: undefined }, a.reg)), live(toNetlist({ ...b.model, diagram: b.diagram, netlist: undefined }, b.reg)))) return false; }
     catch { return false; }
   }
   return true;
