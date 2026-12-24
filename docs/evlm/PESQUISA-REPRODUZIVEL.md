@@ -1,6 +1,6 @@
 # Pesquisa reproduzível: publicar, abrir por link, proteger e reproduzir
 
-Estado em 23/12/2026: **implementado e na `main`** (#807, que reuniu as PRs #766 a #804), menos uma parte da R6. Falta publicar versões antigas do EEVL (R6), que depende da decisão D6. Pedido pelo autor em
+Estado em 23/12/2026: **concluído e na `main`** (#807, que reuniu as PRs #766 a #804). As versões do EEVL ficam no Zenodo, com DOI, e não são publicadas no navegador (D6). Pedido pelo autor em
 22/12/2026, em três partes: publicação de modelos EVLM por link, proteção do modelo publicado e a mesma infraestrutura no EEVL Scripts.
 
 **Já implementado** (o uso está na ajuda, e não aqui):
@@ -18,9 +18,9 @@ Estado em 23/12/2026: **implementado e na `main`** (#807, que reuniu as PRs #766
 | S1, S2, S3 | EEVL Scripts: abrir por link, metadados em `.m`, script protegido e análise própria, dados em subpastas | #784, #790, #785 |
 | R5 | arquivos ao lado do modelo e do script, iguais por link e por pasta; pacote único | #797 |
 | E1 | exemplos oficiais como referência, com `sha256`, números e versões | #798 |
-| R6, em parte; estados da seção 7 | outra versão do EEVL, estado em relação ao publicado e origem dos resultados salvos | #799 |
+| R6 e estados da seção 7 | outra versão do EEVL, estado em relação ao publicado e origem dos resultados salvos | #799 |
 
-O que falta está na [seção 13](#13-plano-de-implementação).
+A situação de cada etapa e o que ficou fora estão na [seção 13](#13-plano-de-implementação).
 
 > Um arquivo, um link e uma pesquisa reproduzível.
 
@@ -38,10 +38,10 @@ Continua as etapas 14, 15 e 17 do [plano da EVLM](PLANO.md) (bibliotecas locais 
 3. **Medir pode mudar o resultado.** Sondas de tensão não alteram nada, mas a de corrente entra em série e mudou sinais de dois exemplos do repositório, em até 8,3%
    (seção 2.3). A corrente de indutor já é lida de dentro do motor; as outras são recusadas no modelo protegido.
 4. **A análise do leitor roda à parte**, depois dos scripts do autor, com variáveis e figuras próprias, e um erro num script final não descarta mais os sinais (#773).
-5. **O link de artigo fixa o *commit* do arquivo; o modelo diz a versão do EEVL** e a data em que foi testado (**[Existe]**). Rodar naquela versão só vale se a versão continuar publicada, e hoje só a versão
-   atual está no ar.
+5. **O link de artigo fixa o *commit* do arquivo; o modelo diz a versão do EEVL** e a data em que foi testado (**[Existe]**). No ar fica só a versão
+   atual; as anteriores são baixadas do Zenodo pelo DOI.
 6. **EEVL Scripts usa a mesma base:** link, proteção, metadados e citação. Muda só o que é próprio dele: Workspace, funções e arquivos.
-7. **O que falta:** decidir onde publicar versões antigas (D6).
+7. **Versões antigas ficam no Zenodo**, com DOI, a cada Release que o autor fizer (D6).
 
 ![Fluxo do link](../images/pesquisa-reproduzivel/fluxo.svg)
 
@@ -453,7 +453,10 @@ duas publicações sem mudar esse número, e por isso o registro leva também a 
 | **Repositório separado de versões** | clica e abre; não pesa no principal | mais um repositório; exige isolar os dados salvos |
 | Pacote portátil do FastSim | funciona fora da internet | mais um artefato a manter |
 
-**Recomendação:** Release com DOI para **preservar**, e um repositório separado para **executar** só as versões marcadas como científicas. O FastSim inteiro, pelo manifesto offline, tem 952 arquivos e
+**Decidido (23/12/2026, D6):** Release com DOI no Zenodo, feito pelo autor de vez em quando. Abrir versões antigas no navegador não é necessário. A cada Release, `assets/js/eevl-version.js` recebe o número e o DOI novos,
+e a versão anterior continua na lista, para o aviso de outra versão mostrar o DOI dela.
+
+Se um dia for preciso **executar** uma versão antiga por link, a alternativa estudada é o repositório separado, só com marcos. O FastSim inteiro, pelo manifesto offline, tem 952 arquivos e
 cerca de 17 MB sem compressão. Uma versão por marco é viável; uma por *commit*, não.
 
 **Cuidado:** as páginas de um mesmo usuário do GitHub compartilham o armazenamento do navegador. Uma versão antiga não pode abrir nem migrar os projetos da atual; precisa de nomes próprios de banco.
@@ -518,13 +521,13 @@ que ela rode no futuro: navegadores mudam.
 | **R5** | Dependências relativas iguais por link e por pasta; pacote único | R2 | **feito** (#797) |
 | **R7** | Experimentos, figuras e painel | V1, R4 | **feito** (#743, #760, #764, #770, #776) |
 | **R8** | `match`, dados de referência e comparação | R7 | **feito** (#776); no exemplo do artigo faltam os dados das curvas |
-| **R6** | Repositório de versões e diagnóstico de versão ausente | V1 | **em parte** (#799): diagnóstico de versão. Falta publicar versões antigas (D6) |
+| **R6** | Repositório de versões e diagnóstico de versão ausente | V1 | **feito** (#799): diagnóstico de versão, com o DOI. O repositório de versões foi dispensado (D6) |
 | **E1** | Integridade e regressão dos exemplos oficiais | | **feito** (#798) |
 
-**Fica fora, sem decisão ou para depois:** versões antigas no navegador (D6), QR Code (D10), Zenodo como origem de link (D11), **Duplicar figura** do autor (seção 7), modo protegido no EEVL Spice e o teste com a rede real (R2).
+**Fica fora, sem decisão ou para depois:** versões antigas no navegador (dispensadas, D6), QR Code (D10), Zenodo como origem de link (D11), **Duplicar figura** do autor (seção 7), modo protegido no EEVL Spice e o teste com a rede real (R2).
 
 **Mudanças na ordem pedida.** O versionamento foi dividido. **V1 veio antes** porque um link publicado com valores omitidos não tem conserto depois. A publicação de versões antigas (**R6**)
-vai para o fim, pois só faz diferença quando existir a segunda versão científica. **P1 vem cedo**: sem ela, o modelo aberto por link é uma cópia livre, útil, mas fácil de estragar.
+ficou para o fim e foi dispensada: o arquivo no Zenodo basta (D6). **P1 vem cedo**: sem ela, o modelo aberto por link é uma cópia livre, útil, mas fácil de estragar.
 O primeiro pedaço da P3, não perder os sinais quando o script falha, serve a todos e pode sair antes.
 
 **E1, exemplos oficiais** (#798; a regra está em [FAST-SIM.md](../FAST-SIM.md), e a linha sugerida para o AGENTS.md depende do autor): lista de exemplos de referência com `sha256`; teste numérico com tolerância escrita ao lado; mudança de um exemplo exige nova versão, com a
@@ -595,7 +598,7 @@ O [MRAC Design](../MRAC-DESIGN.md) já existe no EEVL e deve ser a base do contr
 | **D3** | Permissão por `open=true` no parâmetro | **Decidido (22/12/2026): sim.** O leitor muda só o que o autor liberar |
 | **D4** | Buscar o *commit* pela API do GitHub | **Feito sem a API:** a janela explica a tecla `y` |
 | **D5** | Qual número identifica a versão do EEVL | **Decidido (23/12/2026): o do Release arquivado no Zenodo**, mais a data do teste |
-| **D6** | Onde publicar versões antigas | repositório separado, só marcos |
+| **D6** | Onde publicar versões antigas | **Decidido (23/12/2026): só no Zenodo**, com DOI, a cada Release do autor. Não abrem no navegador |
 | **D7** | O leitor pode mudar o tempo de simulação no modo Experimentação? | **Decidido: só se o autor liberar**, com `open=true` em `transient(...)` |
 | **D8** | Exemplos oficiais passam a abrir protegidos | **Decidido: sim**, com «Criar cópia» a um toque |
 | **D9** | Corrente enquanto não houver leitura direta | **Decidido (23/12/2026): só a de indutores**, lida dentro do motor. As outras são recusadas no protegido, com explicação |
@@ -603,4 +606,4 @@ O [MRAC Design](../MRAC-DESIGN.md) já existe no EEVL e deve ser a base do contr
 | **D11** | Zenodo como origem | testar antes; não prometer |
 | **D12** | Prefixo dos metadados em `.m` | **Feito** (#784): `% @` |
 
-**Em aberto:** D6, D10 e D11. Só a D6 segura uma etapa.
+**Em aberto:** D10 e D11. Nenhuma segura uma etapa.
