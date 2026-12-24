@@ -32,6 +32,16 @@
       "rms_method": "Método de integração da dinâmica RMS: Tustin implícito (passo fixo, também estável com controle rápido) ou ode45 (passo adaptativo).",
       "rms_step": "Passo do Tustin implícito, em segundos.",
       "rms_t_stop": "Duração da simulação RMS, em segundos.",
+      "rms_reference": "Id da máquina que fixa tensão e ângulo no fluxo de partida quando a região não tem barra infinita (equivalente de rede). Na dinâmica ela fica livre, como as outras. Deixe vazio se há equivalente de rede.",
+      "rms_angle_ref": "Vazio: ângulos absolutos; 'coi': relativos ao centro de inércia; ou o id de uma máquina. Vale para <máquina>.delta e <barra>.angle.",
+      "rms_oltcs": "Comutadores de tap sob carga da RMS, um por linha: \"OLTC1: transformer=T1 vref=1.0 deadband=0.01 step=0.0125 steps=8 delay=30 tapDelay=5\". Regula a tensão da barra do lado 2 do transformador (id do componente). vref, banda e passo em pu; vazio = tensão do fluxo, banda 0,01, passo 0,0125, ±8 passos. O 1º tap sai após delay s fora da banda e os seguintes a cada tapDelay s. A banda deve ser pelo menos meio passo. Sinais <id>.tap (posição) e <id>.ratio.",
+      "rms_inverters": "Fontes shunt comandadas da RMS (inversores no estilo WECC), uma por linha: \"INV1: bus=<barra> kind=current P=1.5e6 Q=3e5 g=0 b=0\" (fonte de corrente com admitância g + jb em paralelo, em S) ou \"INV2: bus=<barra> kind=voltage P=1e6 Q=0 r=1.5 x=6\" (fem com impedância r + jx em série, em ohm). P e Q (W, var) são a geração da partida, que o fluxo usa. O controle é desenhado fora da região com blocos e scripts do FastSim, ligados por redes com o nome <id>_<sinal>: medidas vre, vim, vmag, vang, itre, itim, ipt, iqt, P, Q; comandos ire e iim (rede) ou ip e iq (eixo da tensão) na corrente, ere e eim ou ed e eq na fem. Tudo em pu do sistema e rad.",
+      "rms_control_dt": "Período de amostragem do controlador fora da região, em s. 0 = o passo da RMS. Menor que o passo: a rede é integrada em passos de até esse período e o comando é retido entre as amostras.",
+      "rms_relays": "Relés de proteção da RMS, uma linha cada. Abertura de gerador: \"U27: trip G voltage below=6900 delay=0.1\" ou \"F81: trip G frequency above=62 delay=0.5\" (tensão em V de linha, frequência em Hz). Corte de carga: \"ERAC1: shed CP,CQ fraction=0.3 below=59.1 delay=0.1 machines=G\". O relé dispara uma vez, depois que a condição vale por delay segundos.",
+      "rms_svcs": "Compensadores estáticos de reativos da RMS, uma linha cada: \"CER1: bus=barra qcap=3e6 qind=1e6 droop=0.04 T=0.05\". bus é o id da barra (o dos sinais <barra>.V), qcap e qind são os var capacitivo e indutivo na tensão nominal, droop a inclinação em pu de tensão e T o atraso em s. Parte em repouso, com a tensão do fluxo como referência.",
+      "rms_load_kpf": "Coeficiente de frequência da potência ativa das cargas na RMS: P × (1 + kpf·(f/fnom − 1)), com f a frequência do sistema (média dos rotores pela inércia).",
+      "rms_load_kqf": "Coeficiente de frequência da potência reativa das cargas na RMS: Q × (1 + kqf·(f/fnom − 1)).",
+      "rms_load_freq_loads": "Coeficientes por carga na RMS, uma linha cada, que valem sobre os da região: \"CP: kpf=2 kqf=-1\".",
       "f_nom": {
         "text": "Frequência nominal da região, em Hz. Duas regiões podem ter 50 e 60 Hz.",
         "example": "60"
@@ -55,7 +65,11 @@
       "phases": "Fases da região para as bases: three (trifásico: potência total e tensão RMS de linha, Ib = Sb/(√3·Vb)) ou single (monofásico: potência e tensão do circuito, sem √3). Zb = Vb²/Sb nos dois casos.",
       "anchor": "Pino da barra inicial, no formato Componente.pino. A tensão dessa barra é V_base. A partir dela as tensões-base se propagam pelas relações nominais dos transformadores. Sem anchor nem bases não há verificação de bases.",
       "bases": "Bases manuais por barra, como lista de textos 'Componente.pino=tensão de linha em V'. Uma base manual em outro enrolamento pode diferir da relação nominal: a diferença fica como relação residual no modelo em pu.",
-      "base_decisions": "Decisões explícitas para zonas em conflito, como lista de textos 'Componente.pino=tensão de linha em V'. Necessárias quando as relações nominais não fecham num laço ou há transformadores em paralelo incompatíveis; nada é escolhido pela ordem de percurso."
+      "base_decisions": "Decisões explícitas para zonas em conflito, como lista de textos 'Componente.pino=tensão de linha em V'. Necessárias quando as relações nominais não fecham num laço ou há transformadores em paralelo incompatíveis; nada é escolhido pela ordem de percurso.",
+      "rms_sync_model": {
+        "text": "Modelo da máquina síncrona de campo (wfsm) na RMS. transient (padrão): 3ª ordem, com a queda de fluxo Tdo·dE′q/dt = Efd − E′q − (Xd − X′d)·Id e o Xq no eixo q (saliência transitória); usa Ld, Lq, Lf, Maf e Rf da máquina. classic: fluxo constante atrás de X′d (uma reatância), útil para comparar com o modelo clássico.",
+        "example": "transient"
+      }
     },
     "notes": [
       "A região é ignorada na montagem do modelo de simulação: mudá-la nunca muda os resultados.",

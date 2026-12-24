@@ -18,7 +18,8 @@ export const FLOW_METHODS = Object.freeze(['newton', 'sweep']);
 export const FLOW_DEFAULTS = Object.freeze({method: 'newton', tolerance: 1e-9, maxIter: 100});
 /** Dinâmica RMS (docs/SEP-RMS-CANVAS.md): integração por Tustin implícito (passo fixo `step`, s) ou ode45, e duração `tStop` (s). */
 export const RMS_METHODS = Object.freeze(['trapezoidal', 'ode45']);
-export const RMS_DEFAULTS = Object.freeze({method: 'trapezoidal', step: 0.005, tStop: 5});
+export const RMS_SYNC_MODELS = Object.freeze(['transient', 'classic']);   // síncrona de campo: 3ª ordem (queda de fluxo + Xq) ou clássico (fluxo constante)
+export const RMS_DEFAULTS = Object.freeze({method: 'trapezoidal', step: 0.005, tStop: 5, syncModel: 'transient'});
 export const INIT_MODES = Object.freeze(['existing', 'steady-state']);
 export const MIN_SIZE = Object.freeze({w: 120, h: 80});
 export const GRID = 10;
@@ -108,10 +109,25 @@ export function normalizeRegion(raw) {
   const rawSolver = isObj(raw.solver) ? raw.solver : {}, solver = {method: pick(rawSolver.method, FLOW_METHODS, FLOW_DEFAULTS.method, 'region-method-invalid'), tolerance: num(rawSolver.tolerance, FLOW_DEFAULTS.tolerance, 'region-tolerance-invalid'), maxIter: num(rawSolver.maxIter, FLOW_DEFAULTS.maxIter, 'region-iterations-invalid')};
   if (!isInt(solver.maxIter)) { diagnostics.push(diag('region-iterations-invalid', 'error', {id, value: solver.maxIter})); solver.maxIter = FLOW_DEFAULTS.maxIter; }
   if (Object.keys(FLOW_DEFAULTS).some((k) => solver[k] !== FLOW_DEFAULTS[k])) region.solver = solver;
-  const rawRms = isObj(raw.rms) ? raw.rms : {}, rms = {method: pick(rawRms.method, RMS_METHODS, RMS_DEFAULTS.method, 'region-rms-method-invalid'), step: num(rawRms.step, RMS_DEFAULTS.step, 'region-rms-step-invalid'), tStop: num(rawRms.tStop, RMS_DEFAULTS.tStop, 'region-rms-tstop-invalid')};
+  const rawRms = isObj(raw.rms) ? raw.rms : {}, rms = {method: pick(rawRms.method, RMS_METHODS, RMS_DEFAULTS.method, 'region-rms-method-invalid'), syncModel: pick(rawRms.syncModel, RMS_SYNC_MODELS, RMS_DEFAULTS.syncModel, 'region-rms-sync-model-invalid'), step: num(rawRms.step, RMS_DEFAULTS.step, 'region-rms-step-invalid'), tStop: num(rawRms.tStop, RMS_DEFAULTS.tStop, 'region-rms-tstop-invalid')};
   if (!(rms.step > 0)) { diagnostics.push(diag('region-rms-step-invalid', 'error', {id, value: rms.step})); rms.step = RMS_DEFAULTS.step; }
   if (!(rms.tStop > 0)) { diagnostics.push(diag('region-rms-tstop-invalid', 'error', {id, value: rms.tStop})); rms.tStop = RMS_DEFAULTS.tStop; }
-  if (Object.keys(RMS_DEFAULTS).some((k) => rms[k] !== RMS_DEFAULTS[k])) region.rms = rms;
+  // relés de proteção da RMS (docs/SEP-RMS-ANATEM.md): a lista é validada pelo solucionador, que diz o motivo; aqui só se guardam objetos simples
+  if (Array.isArray(rawRms.relays) && rawRms.relays.length) rms.relays = rawRms.relays.filter(isObj).map((o) => JSON.parse(JSON.stringify(o)));
+  // cargas que seguem a frequência (kpf, kqf; por carga em `loads`): só números finitos
+  if (isObj(rawRms.loadFreq)) {
+    const fin = (v) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : undefined), pair = (o) => Object.fromEntries(['kpf', 'kqf'].map((k) => [k, fin(o?.[k])]).filter(([, v]) => v !== undefined));
+    const lf = pair(rawRms.loadFreq), per = isObj(rawRms.loadFreq.loads) ? Object.fromEntries(Object.entries(rawRms.loadFreq.loads).filter(([, v]) => isObj(v)).map(([k, v]) => [k, pair(v)])) : {};
+    if (Object.keys(lf).length || Object.keys(per).length) rms.loadFreq = {...lf, ...(Object.keys(per).length ? {loads: per} : {})};
+  }
+  // fontes shunt comandadas e período do controlador (docs/SEP-RMS-INVERTER.md)
+  if (Array.isArray(rawRms.inverters) && rawRms.inverters.length) rms.inverters = rawRms.inverters.filter(isObj).map((o) => JSON.parse(JSON.stringify(o)));
+  if (rawRms.controlDt !== undefined && rawRms.controlDt !== '' && Number(rawRms.controlDt) > 0) rms.controlDt = Number(rawRms.controlDt);
+  if (Array.isArray(rawRms.oltcs) && rawRms.oltcs.length) rms.oltcs = rawRms.oltcs.filter(isObj).map((o) => JSON.parse(JSON.stringify(o)));   // comutadores de tap (docs/SEP-RMS-ANATEM.md)
+  if (Array.isArray(rawRms.svcs) && rawRms.svcs.length) rms.svcs = rawRms.svcs.filter(isObj).map((o) => JSON.parse(JSON.stringify(o)));   // compensadores estáticos (docs/SEP-RMS-ANATEM.md)
+  // máquina de referência do fluxo inicial (sem barra infinita) e referência dos ângulos ('coi' ou id de máquina): só textos (docs/SEP-RMS-ANATEM.md)
+  for (const [k, key] of [['reference', 'reference'], ['angleRef', 'angleRef']]) if (typeof rawRms[k] === 'string' && rawRms[k].trim()) rms[key] = rawRms[k].trim();
+  if (rms.relays || rms.loadFreq || rms.svcs || rms.oltcs || rms.inverters || rms.controlDt || rms.reference || rms.angleRef || Object.keys(RMS_DEFAULTS).some((k) => rms[k] !== RMS_DEFAULTS[k])) region.rms = rms;
   if (conversions.length) region.conversions = conversions;
   if (base.phases !== BASE_DEFAULTS.phases || base.anchor || base.points.length || base.decisions.length) region.base = base;
   if (isObj(raw.extra)) region.extra = structuredClone(raw.extra);   // dados exclusivos de outros modos: nunca descartados
@@ -310,7 +326,7 @@ export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
   item('bus', 'buses', 'busbar', {scope: 'region'}),
   // Conversores (plano 6.4, decisão de 22/12/2026): UM botão com seletor de tipo no inspetor; interface de fronteira, acessível dentro e fora da região (`scope: 'boundary'`). Tipos validados: Agrupar e Separar (mux/demux com condutores ABC); os demais entram quando forem validados
-  item('converters', 'buses', 'mux', {scope: 'boundary', variants: {mux: ALL, demux: ALL}}),
+  item('converters', 'buses', 'mux', {scope: 'boundary', variants: {mux: ALL, demux: ALL, phase_order: ALL, phase_select: ALL}}),
   item('equivalent_grid', 'buses', 'equivalent_grid', {scope: 'region'}),
   // só a fonte trifásica tem modelo no fluxo e no curto-circuito (sep-flow-network.js); as de uma e duas fases e as controladas valem na região EMT
   item('vsine', 'generation', 'vsine', {symbol: 'source', variants: Object.fromEntries(['vsine', 'vsine2p', 'vsine3p', 'vsinec', 'vsine2pc', 'vsine3pc'].map((t) => [t, t === 'vsine3p' ? ALL : ['transient']]))}),
@@ -321,6 +337,7 @@ export const SEP_COMPAT = Object.freeze([
   item('transformer3ph', 'transformers', 'transformer3ph', {symbol: 'transformer'}),
   // Transformador de SEP (decisão de 22/12/2026): o mesmo `transformer3ph` por baixo, mas nasce no perfil unifilar com os dados de placa (`inputMode = plate`) e menos campos que o comum; só dentro de uma região
   item('sep_transformer', 'transformers', 'transformer3ph', {scope: 'region', symbol: 'transformer', preset: {inputMode: 'plate'}}),
+  item('voltage_regulator', 'transformers', 'voltage_regulator', {scope: 'region'}),   // step voltage regulator (docs/SEP-VOLTAGE-REGULATOR.md)
   item('resistor', 'loads', 'resistor', {}),
   item('inductor', 'loads', 'inductor', {}),
   item('capacitor', 'loads', 'capacitor', {}),
@@ -328,11 +345,14 @@ export const SEP_COMPAT = Object.freeze([
   item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: ['transient'], cpl_ac3: ALL}}),
   item('switch', 'switching', 'switch', {variants: {switch: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_nc: ['transient', 'steady-state', 'power-flow', 'short-circuit'], switch_spdt: ['transient', 'steady-state']}}),
   item('fault', 'switching', 'fault', {scope: 'region', analyses: ['transient', 'short-circuit']}),
+  // RMS: fontes shunt comandadas (corrente ou tensão com impedância) e medidor de fasor; os sinais vão por fio aos blocos fora da região (docs/SEP-RMS-INVERTER.md)
+  item('sep_shunt_current', 'generation', 'sep_shunt_current', {scope: 'region', analyses: ['power-flow', 'rms-dynamics']}),
+  item('sep_shunt_voltage', 'generation', 'sep_shunt_voltage', {scope: 'region', analyses: ['power-flow', 'rms-dynamics']}),
+  item('sep_phasor_meter', 'measurement', 'sep_phasor_meter', {scope: 'region', analyses: ['power-flow', 'rms-dynamics']}),
   item('voltmeter', 'measurement', 'voltmeter', {}),
   item('ammeter', 'measurement', 'ammeter', {}),
   item('power_meter', 'measurement', 'power_meter', {}),
   // futuros exclusivos da região (sem componente ainda): aparecem desabilitados com o motivo
-  item('voltage_regulator', 'transformers', null, {scope: 'region'}),
   item('recloser', 'switching', null, {scope: 'region'}),
   item('relay', 'measurement', null, {scope: 'region'}),
 ]);

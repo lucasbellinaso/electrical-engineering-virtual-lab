@@ -90,6 +90,19 @@ export function pickTarget(scene, p, {portRadius = 6, wireTol = 4, vertexTol = w
   for (let i = scene.components.length - 1; i >= 0; i--) if (pointInRect(p, scene.components[i].bbox, 1)) return {kind: 'component', id: scene.components[i].id};
   return null;
 }
+/**
+ * Component picked by its label (labels with `hit`) or by the middle of its body (`bodies`: {hit, x, y, w, h}), before the pins around it.
+ * For a symbol that is only a line: with the drawing small on the screen, its pins would take every press.
+ * A pin still wins when the press is nearer to it than to the middle of the label or body (its own pins, only outside the label or body), and so does another component under the tolerance around the box.
+ */
+export function pickSlim(scene, bodies, p, {labelTol = 2, bodyTol = 0, portRadius = 6} = {}) {
+  const box = (scene.labels ?? []).find((q) => q.hit && pointInRect(p, q, labelTol)) ?? bodies.find((q) => pointInRect(p, q, bodyTol));
+  if (!box) return null;
+  const inside = pointInRect(p, box), reach = Math.min(portRadius, Math.hypot(p.x - box.x - box.w / 2, p.y - box.y - box.h / 2));
+  if (scene.ports.some((q) => !(inside && q.componentId === box.hit) && Math.hypot(p.x - q.x, p.y - q.y) <= reach)) return null;
+  if (!inside && scene.components.some((c) => c.id !== box.hit && pointInRect(p, c.bbox))) return null;
+  return {kind: 'component', id: box.hit};
+}
 /** CSS cursor name for an editing hit (perpendicular resize for segments). */
 export function cursorFor(hit) {
   if (!hit) return '';

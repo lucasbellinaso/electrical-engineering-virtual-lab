@@ -39,6 +39,9 @@ export function readImpedance(raw, unit = 'Ω') {
   return {ok: true, params, empty: Object.values(numeric).every((v) => v === '' || v === 0)};
 }
 
+/** O componente é a impedância posta num fio agrupado? */
+const isImpedance = (c) => c?.type === 'line' && c.params?.lineModel === 'impedance' && c.params?.view === 'uni';
+
 /** Ponto no meio do comprimento da polilinha. */
 function middle(pts) {
   const len = pts.slice(1).map((b, i) => Math.abs(b.x - pts[i].x) + Math.abs(b.y - pts[i].y));
@@ -48,10 +51,10 @@ function middle(pts) {
 }
 
 /**
- * `opts`: {doc, stack, tr, say, el, atRoot():boolean, refuse():boolean (modelo protegido), reportOf(region) (bases), onInserted(id)}.
+ * `opts`: {doc, stack, tr, say, el, atRoot():boolean, refuse():boolean (modelo protegido), reportOf(region) (bases), onInserted(id), onEdit(id)}.
  * Devolve {target(wireId), open(wireId), restore(componentId), panel(comp, api)}.
  */
-export function createLineImpedance({doc, stack, tr, say, el, atRoot, refuse, reportOf, onInserted}) {
+export function createLineImpedance({doc, stack, tr, say, el, atRoot, refuse, reportOf, onInserted, onEdit = onInserted}) {
   const tools = createRegionTools(doc, stack);
   /** `{ok:true, region, wireId}` para um fio que aceita impedância; `{ok:false, reason}` para um fio elétrico da região que não aceita (fase solta, conjunto com neutro); null nos demais. */
   function target(wireId) {
@@ -79,11 +82,19 @@ export function createLineImpedance({doc, stack, tr, say, el, atRoot, refuse, re
   }
   const refusal = (e) => { if (!(e instanceof EditorError)) throw e; say(e.code === 'series-no-room' ? tr('limp.noRoom') : e.message); };
 
-  /** Abre a janela do trecho. Devolve false se o fio não aceita impedância (com o motivo na linha de status, quando há um). */
+  /** Impedância já posta no mesmo trecho: a que está numa das pontas deste fio (ela é só um traço, então o clique ao lado dela é na mesma linha). */
+  function existing(wireId) {
+    const w = doc.state.wires.find((x) => x.id === wireId);
+    return [w?.from, w?.to].map((e) => e?.componentId && doc.getComponent(e.componentId)).find(isImpedance)?.id ?? null;
+  }
+
+  /** Abre a janela do trecho; se ele já tem impedância, abre a edição dela. Devolve false se o fio não aceita impedância (com o motivo na linha de status, quando há um). */
   function open(wireId) {
     const t = target(wireId);
     if (!t) return false;
     if (!t.ok) { say(tr(t.reason)); return true; }
+    const placed = existing(wireId);
+    if (placed) { onEdit(placed); return true; }
     if (refuse()) return true;
     const base = baseOf(t), num = (v, d = 5) => String(Number(v.toPrecision(d)));
     const dialog = el('dialog', {class: 'ce-win fs-limp', 'aria-labelledby': 'limp-title'}), form = el('form', {novalidate: true}), body = el('div', {class: 'ce-win-body'}), foot = el('div', {class: 'ce-win-foot'});
@@ -139,7 +150,7 @@ export function createLineImpedance({doc, stack, tr, say, el, atRoot, refuse, re
   }
   /** Inspetor da impedância posta num fio: botão que a retira e refaz o fio. */
   function panel(comp, {h}) {
-    if (comp.type !== 'line' || comp.params?.lineModel !== 'impedance' || comp.params?.view !== 'uni') return null;
+    if (!isImpedance(comp)) return null;
     const b = h('button', {type: 'button', class: 'eev-btn', 'data-field': 'line-ideal', text: tr('limp.restore')});
     b.addEventListener('click', () => restore(comp.id));
     return b;

@@ -100,10 +100,12 @@ const short = (m) => {
   return { ...m, simulation: { ...s, tStop: Math.min(Number(s.tStop) || 0.01, 200 * dt * dec) } };   // 200 recorded points
 };
 
+const RMS_ONLY_EXAMPLES = new Set(['inverter-pll-pq.evlm']);
 test('an .evlm gives the same numbers as the equivalent JSON model, in every FastSim example', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'evlm-eq-')), loader = makeLoader(dir);
   try {
     for (const f of fsFiles) {
+      if (RMS_ONLY_EXAMPLES.has(f)) continue;   // phasor components (RMS dynamics of a SEP region): no time-domain model; their numbers are checked by tests/sep-rms-example-inverter.test.mjs
       // the JSON model as the editor holds it, and the .evlm of the same model compiled by the one path
       const raw = read(FS, f);
       const json = f.endsWith('.json') ? (JSON.parse(raw).model ?? JSON.parse(raw)) : evlmView(raw).model;

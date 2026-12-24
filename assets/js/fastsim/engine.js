@@ -16,6 +16,7 @@ import { createMultiStage } from './multistage.js';
 import { createPeriodAccumulator } from './period-analysis.js';
 import { igbtConductionLoss, switchingEnergy, thermalParams, THERMAL_BIN } from './devices.js';
 import { steadyStart } from './steady-start.js';
+import { tapDriver } from './voltage-regulator.js';
 
 /** Evaluate time sources through stateless paths only. Everything else, including
  * sampled controls, stays at the value already computed on the main clock. */
@@ -346,6 +347,15 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   };
   /* gerador fotovoltaico com entradas G e T (docs/FAST-SIM.md): a curva i(v) é a da faixa (G, T) do instante, calculada e guardada na primeira vez; vale o valor do início do passo */
   const pvs = E?.pvs ?? [];
+  // voltage regulators (voltage-regulator.js): measure at the start of each step, then change the ratio of the ideal transformer of each phase and the recorded tap signals
+  const regs = (E?.regs ?? []).map((r) => ({ ...r, driver: tapDriver(r.p, dt), v: new Float64Array(r.phases.length), i: new Float64Array(r.phases.length) }));
+  const applyRegs = (t) => {
+    for (const r of regs) {
+      r.phases.forEach((q, k) => { r.v[k] = ye[q.vOut]; r.i[k] = -ye[q.iOut]; });
+      const taps = r.driver.step(t, r.v, r.i);
+      r.phases.forEach((q, k) => { sigs[q.tapSig][0] = taps[k]; if (r.p.auto) st.e.setRatio(q.xf, taps[k] - r.p.taps[r.p.phases[k]], r.p.ratio(taps[k])); });
+    }
+  };
   const applyPv = () => { for (let i = 0; i < pvs.length; i++) { const pv = pvs[i], b = pv.source.binOf(...pv.sigs.map((g) => sigs[g][0])); st.e.setNrCurve(pv.id, b, pv.source.curveOfBin(b)); } };
   let teAcc = 0, teCount = 0;
 
@@ -842,6 +852,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     if (E) {
       if (predictive && thermIg.length) applyThermal(c.t + dt / 2);
       applyPv();
+      if (regs.length) applyRegs(c.t);
       fillElec(c.t, true);
       if (predictive) for (let k = 0; k < motors.length; k++) {
         const mo = motors[k], {motor, iOut, base} = mo.m;

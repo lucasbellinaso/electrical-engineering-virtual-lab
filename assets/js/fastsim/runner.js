@@ -95,20 +95,22 @@ function makeHost(mod, arity) {
 }
 
 /**
- * The constants of a scope that read a parameter (`sc.derived`: name -> expression), as assignments in the order they need one another. The
+ * The constants and the default values of a scope that read a parameter (`sc.derived`: name -> expression; `given` says the parameters the scope was given a
+ * value for, which keep it), as assignments in the order they need one another. The
  * ones whose names are all known go `before` the init, with the parameter expressions they read; one that needs a variable of the init goes
  * `after` it. Their old values leave `inputs`.
  */
-function derivedLines(sc, inputs) {
-  for (const k of Object.keys(sc.derived)) delete inputs[k];
+function derivedLines(sc, inputs, given) {
+  const derived = Object.fromEntries(Object.entries(sc.derived).filter(([k]) => !(k in sc.params) || !given(k)));
+  for (const k of Object.keys(derived)) delete inputs[k];
   const own = Object.entries(sc.params).filter(([k]) => !(k in inputs)).map(([k, p]) => [k, String(p.raw)]);
-  const left = new Map([...own, ...Object.entries(sc.derived)]), known = new Set([...Object.keys(inputs), ...KNOWN_WORDS]), before = [];
+  const left = new Map([...own, ...Object.entries(derived)]), known = new Set([...Object.keys(inputs), ...KNOWN_WORDS]), before = [];
   const names = (e) => [...e.replace(/'(?:[^']|'')*'/g, '').matchAll(/(?<![\w.])[A-Za-z_]\w*(?!\w)(?!\s*\()/g)].map((m) => m[0]);
   for (let grew = true; grew;) {
     grew = false;
     for (const [k, e] of left) if (names(e).every((n) => known.has(n))) { before.push(`${k} = ${e}; `); known.add(k); left.delete(k); grew = true; }
   }
-  return { before: before.join(''), after: [...left].filter(([k]) => k in sc.derived).map(([k, e]) => `${k} = ${e};`) };
+  return { before: before.join(''), after: [...left].filter(([k]) => k in derived).map(([k, e]) => `${k} = ${e};`) };
 }
 const KNOWN_WORDS = ['pi', 'inf', 'Inf', 'nan', 'NaN', 'eps', 'true', 'false'];
 /** Stage 1 of a run: init of every scope and the parameter / state expressions. Shared by runModel and runScriptRole. */
@@ -141,9 +143,9 @@ async function initStage(flat, params, { loader, log }) {
       const lit = asInput(p.raw);
       if (lit !== undefined) inputs[k] = lit; else lines.push(`${k} = ${p.raw};`);
     }
-    // constants that read a parameter, when this scope changes one: calculated again before the init, on its first line so its line numbers stay
-    const changed = sc.derived && (sc.tag ? Object.values(sc.params).some((p) => p.from === 'parent') : Object.keys(sc.params).some((k) => params[k] !== undefined));
-    const again = changed ? derivedLines(sc, inputs) : { before: '', after: [] };
+    // constants and defaults that read a parameter, when this scope changes one: calculated again before the init, on its first line so its line numbers stay
+    const given = (k) => (sc.tag ? sc.params[k].from === 'parent' : params[k] !== undefined), changed = sc.derived && Object.keys(sc.params).some(given);
+    const again = changed ? derivedLines(sc, inputs, given) : { before: '', after: [] };
     lines.push(...again.after);
     const childReq = [];                 // expressões de override dos filhos, avaliadas neste workspace
     for (const ch of scopes) {
@@ -458,6 +460,22 @@ export async function resolveComponents(model, params = {}, { loader, onLog } = 
   const flat = lowerEquations(chk.flat);
   const { resolved } = await initStage(flat, params, { loader, log: (s) => { if (onLog) onLog(String(s)); } });
   return flat.components.map((c) => ({ ...c, params: resolvedParams(c, resolved) }));
+}
+
+/**
+ * Host das funções de `scripts.functions` para os blocos `script` de um modelo (a RMS da SEP os roda no motor de blocos); `null` se o modelo não tem bloco script.
+ * @returns {Promise<object|null>}
+ */
+export async function scriptHostOf(model, params = {}, { loader } = {}) {
+  const chk = validateModel(withFiles(model, params), undefined, { flow: true });
+  if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
+  const flat = lowerEquations(chk.flat), names = [...new Set(flat.components.filter((c) => c.type === 'script').map((c) => String(c.params.fn ?? 'myfn')))];
+  if (!names.length) return null;
+  const cf = compileScript(flat.scripts.functions, { exportFunctions: names, name: 'functions' });
+  if (!cf.ok) throw new Error(fmtErrors('functions', cf.errors));
+  const host = makeHost(await loadModule(cf.code, { loader }), cf.functionArity);
+  host.modelStates = (await initStage(flat, params, { loader, log: () => {} })).resolved.states ?? {};   // valores iniciais dos `states` (blocos script com estado), para o motor de blocos da RMS
+  return host;
 }
 
 /**

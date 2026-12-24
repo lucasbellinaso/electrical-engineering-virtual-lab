@@ -97,7 +97,8 @@ try {
   const {EXAMPLES} = await import('../experiments/fast-sim/examples.js');
   const ids = EXAMPLES.map((e) => e.id).filter((x) => !only || x === only);
   const problems = [];
-  const POWER_FLOW = new Set(['distribution-feeder']);   // examples that open as an operating point: the result is the bus table of the region, not waveforms
+  const POWER_FLOW = new Set(['distribution-feeder', 'ieee30-gd-faltas', 'swer-line', 'voltage-regulator']);   // examples that open as an operating point: the result is the bus table of the region, not waveforms
+  const RMS = new Set(['maquina-rede-falta-rms', 'inverter-pll-pq']);   // examples whose region runs in RMS mode: the result is the figures of the phasor run, not a transient result
   const buses = "document.querySelectorAll('#sep-flow-buses tbody tr').length";
   const rows = [];
   const setLang = (lang) => cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','light');localStorage.removeItem('eevl:canvas-artwork-styles')}catch{}`});
@@ -114,7 +115,7 @@ try {
       await wait(() => ev(`${T}.doc.state.components.length>0`), `${id} open`);
       const t0 = Date.now();
       await ev(`${T}.runSimulation();true`);
-      const flow = POWER_FLOW.has(id), done = flow ? `${buses}>0` : '!!window.__fastSimLastResult';
+      const flow = POWER_FLOW.has(id), rms = RMS.has(id), done = flow ? `${buses}>0` : rms ? `${T}.figures.snapshot().figures.length>0` : '!!window.__fastSimLastResult';
       let status = 'ok';
       try { await wait(() => ev(`!document.querySelector('#run-sim').disabled && ${done}`), `${id} run finished`); }
       catch (e) { status = 'timeout'; problems.push(`${id} [${lang} ${width}]: ${e.message.split('\n')[0]}`); }
@@ -123,7 +124,7 @@ try {
         errLines:[...document.querySelectorAll('#console .ce-error, .ce-console-body .error, [data-kind="error"]')].map(x=>x.textContent.trim().slice(0,200)),
         overflowX:document.documentElement.scrollWidth>window.innerWidth+1,keysShown:[...document.querySelectorAll('[data-m]')].filter(e=>e.textContent.trim()===e.dataset.m).length};})()`);
       const label = `${id} [${lang} ${width}x${height}]`;
-      if (status === 'ok' && !flow && (!info.points || !info.signals)) problems.push(`${label}: empty result`);
+      if (status === 'ok' && !flow && !rms && (!info.points || !info.signals)) problems.push(`${label}: empty result`);
       if (info.nonFinite) problems.push(`${label}: ${info.nonFinite} non-finite samples`);
       if (info.errLines.length) problems.push(`${label}: console errors: ${info.errLines.join(' | ')}`);
       if (runtimeErrors.length) problems.push(`${label}: runtime errors: ${runtimeErrors.slice(0, 2).join(' | ').slice(0, 300)}`);

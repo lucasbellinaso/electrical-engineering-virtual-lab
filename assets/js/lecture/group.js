@@ -17,6 +17,50 @@ export function lectureUnion(layouts) {
   return box && { x: box.x, y: box.y, width: box.w, height: box.h };
 }
 
+export const LECTURE_ALIGNMENTS = Object.freeze(['left', 'center', 'right', 'top', 'middle', 'bottom']);
+export const LECTURE_DISTRIBUTIONS = Object.freeze(['distribute-x', 'distribute-y']);
+
+/**
+ * How far each object moves to be aligned with the others, or to have the same space between them. `items` are { id, unit, box }:
+ * the box is upright (lectureBounds), and objects of one unit, a group, move together. Returns a Map of id to { x, y }, empty when
+ * there are not two units to align, or three to distribute.
+ */
+export function alignLectureBoxes(items, where) {
+  const units = new Map();
+  for (const { unit, box } of items) {
+    const before = units.get(unit)?.box;
+    const x = Math.min(box.x, before?.x ?? box.x), y = Math.min(box.y, before?.y ?? box.y);
+    units.set(unit, { unit, box: {
+      x, y,
+      width: Math.max(box.x + box.width, before ? before.x + before.width : -Infinity) - x,
+      height: Math.max(box.y + box.height, before ? before.y + before.height : -Infinity) - y,
+    } });
+  }
+  const distribute = LECTURE_DISTRIBUTIONS.includes(where);
+  if (units.size < (distribute ? 3 : 2)) return new Map();
+  const axis = ['left', 'center', 'right', 'distribute-x'].includes(where) ? 'x' : 'y';
+  const size = axis === 'x' ? 'width' : 'height';
+  const list = [...units.values()];
+  const shifts = new Map();
+  if (distribute) {
+    // The first and the last stay, and what is between them is spread.
+    list.sort((a, b) => a.box[axis] + a.box[size] / 2 - b.box[axis] - b.box[size] / 2);
+    const [first, last] = [list[0].box, list.at(-1).box];
+    const gap = (last[axis] + last[size] - first[axis] - list.reduce((sum, { box }) => sum + box[size], 0)) / (list.length - 1);
+    let at = first[axis];
+    for (const [index, { unit, box }] of list.entries()) {
+      shifts.set(unit, index && index < list.length - 1 ? at - box[axis] : 0);
+      at += box[size] + gap;
+    }
+  } else {
+    const part = { left: 0, top: 0, center: 0.5, middle: 0.5, right: 1, bottom: 1 }[where];
+    const start = Math.min(...list.map(({ box }) => box[axis]));
+    const end = Math.max(...list.map(({ box }) => box[axis] + box[size]));
+    for (const { unit, box } of list) shifts.set(unit, start + (end - start - box[size]) * part - box[axis]);
+  }
+  return new Map(items.map(({ id, unit }) => [id, { x: 0, y: 0, [axis]: shifts.get(unit) }]));
+}
+
 /** Problem of the group of an object in the format, or null. */
 export function lectureGroupProblem({ group, layout, area, content, generated }) {
   if (typeof group !== 'string' || group.length > 80 || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(group)) return 'O nome de um grupo segue a regra dos identificadores, como grupo-1.';

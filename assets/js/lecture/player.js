@@ -15,15 +15,52 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const HEIGHT = 540;
   const NARROW = 640;
   const TEXTS = {
-    pt: ['Slide anterior', 'Próximo slide', 'Ir para o slide', 'Tela cheia', 'Sair da tela cheia', 'Navegação da aula', 'Slide', 'de', 'Leitura', 'Slides', 'Ler a aula em texto corrido', 'Voltar aos slides'],
-    en: ['Previous slide', 'Next slide', 'Go to slide', 'Full screen', 'Exit full screen', 'Lesson navigation', 'Slide', 'of', 'Reading', 'Slides', 'Read the lesson as continuous text', 'Back to the slides'],
-    es: ['Diapositiva anterior', 'Diapositiva siguiente', 'Ir a la diapositiva', 'Pantalla completa', 'Salir de pantalla completa', 'Navegación de la lección', 'Diapositiva', 'de', 'Lectura', 'Diapositivas', 'Leer la clase como texto continuo', 'Volver a las diapositivas'],
+    pt: ['Slide anterior', 'Próximo slide', 'Ir para o slide', 'Tela cheia', 'Sair da tela cheia', 'Navegação da aula', 'Slide', 'de', 'Leitura', 'Slides', 'Ler a aula em texto corrido', 'Voltar aos slides', 'Nenhum slide disponível'],
+    en: ['Previous slide', 'Next slide', 'Go to slide', 'Full screen', 'Exit full screen', 'Lesson navigation', 'Slide', 'of', 'Reading', 'Slides', 'Read the lesson as continuous text', 'Back to the slides', 'No slide available'],
+    es: ['Diapositiva anterior', 'Diapositiva siguiente', 'Ir a la diapositiva', 'Pantalla completa', 'Salir de pantalla completa', 'Navegación de la lección', 'Diapositiva', 'de', 'Lectura', 'Diapositivas', 'Leer la clase como texto continuo', 'Volver a las diapositivas', 'Ninguna diapositiva disponible'],
   };
   const window = document.defaultView;
   const root = document.documentElement;
   const main = document.querySelector('main[data-eevl-lecture-version]');
-  const slides = Array.from(main?.children ?? []).filter(element => element.localName === 'section');
-  if (!slides.length) return null;
+  let all = Array.from(main?.children ?? []).filter(element => element.localName === 'section');
+  if (!all.length) return null;
+  // A hidden slide is only of the editor: who opens the lesson never sees it.
+  let slides = all.filter(section => !section.hasAttribute('data-skip'));
+  if (!slides.length) {
+    // All of them hidden: an empty slide says so, and none of them is shown.
+    for (const section of all) section.remove();
+    const empty = document.createElement('section');
+    empty.id = 'no-slide';
+    const title = document.createElement('h2');
+    title.textContent = (TEXTS[main.lang.split('-')[0]] ?? TEXTS.en)[12];
+    empty.append(title);
+    main.append(empty);
+    all = slides = [empty];
+  }
+  // Slides and sections keep their numbers, which the references of the text have.
+  const numbers = new Map(all.map((section, index) => [section, index + 1]));
+  let count = 0;
+  let waiting = null;
+  for (const section of all) {
+    if (section.dataset.section) {
+      section.dataset.sectionNumber = String(++count);
+      waiting = section;
+    }
+    if (!slides.includes(section)) {
+      section.remove();
+      continue;
+    }
+    // A section that starts at a hidden slide starts at the next one.
+    if (waiting && waiting !== section && !section.dataset.section) {
+      for (const name of ['section', 'sectionTitle', 'sectionNumber']) section.dataset[name] = waiting.dataset[name];
+    }
+    waiting = null;
+  }
+  /** Where the slide of this place in the file is shown, or the next one when it is hidden. */
+  const placeOf = number => {
+    const at = slides.findIndex(section => numbers.get(section) >= number);
+    return at === -1 ? slides.length - 1 : at;
+  };
   for (const element of main.querySelectorAll('pre[data-language]')) paintCode?.(element);
   const [previousText, nextText, goText, fullText, exitText, barText, slideText, ofText, readText, slidesText, readTitle, slidesTitle] = TEXTS[main.lang.split('-')[0]] ?? TEXTS.en;
 
@@ -68,7 +105,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     // The natural space of the title stays in the flow, as with the objects.
     const ghost = make('div', 'title-ghost', title.textContent || '\u200b');
     ghost.setAttribute('aria-hidden', 'true');
-    for (const name of ['data-font', 'data-size']) if (title.hasAttribute(name)) ghost.setAttribute(name, title.getAttribute(name));
+    for (const name of ['data-font', 'data-size', 'data-color']) if (title.hasAttribute(name)) ghost.setAttribute(name, title.getAttribute(name));
     blocks.append(ghost);
     return layout;
   }
@@ -91,7 +128,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     let fixed = !!placed?.rotation;
     if (section.dataset.layout) sheet.dataset.layout = section.dataset.layout;
     const { numberSlides, numberCover } = main.dataset;
-    if (numberSlides && !(numberCover && section.dataset.layout === 'cover')) sheet.dataset.slideNumber = numberSlides === 'n' ? String(index + 1) : `${index + 1}/${slides.length}`;
+    if (numberSlides && !(numberCover && section.dataset.layout === 'cover')) sheet.dataset.slideNumber = numberSlides === 'n' ? String(numbers.get(section)) : `${numbers.get(section)}/${all.length}`;
     const items = [];
     for (const element of objects) {
       // Teacher notes and empty areas of the layout stay hidden, outside the stage.
@@ -266,10 +303,9 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     const cover = slides[0].dataset.layout === 'cover' && !stages[0].title.hidden;
     if (cover) main.dataset.cover = '';
     let last = cover ? '' : main.querySelector('h1').textContent.trim();
-    let sections = 0;
     for (const { section, title, frame, sheet } of stages) {
       if (section.dataset.section) {
-        const start = make('p', 'reading-section', `${++sections} · ${section.dataset.sectionTitle}`);
+        const start = make('p', 'reading-section', `${section.dataset.sectionNumber} · ${section.dataset.sectionTitle}`);
         start.setAttribute('role', 'heading');
         start.setAttribute('aria-level', '2');
         frame.before(start);
@@ -330,14 +366,13 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const choice = make('select');
   choice.setAttribute('aria-label', goText);
   let group = choice;
-  let sections = 0;
   stages.forEach(({ name, section }, index) => {
     if (section.dataset.section) {
       group = make('optgroup');
-      group.label = `${++sections} · ${section.dataset.sectionTitle}`;
+      group.label = `${section.dataset.sectionNumber} · ${section.dataset.sectionTitle}`;
       choice.append(group);
     }
-    group.append(new window.Option(`${index + 1}. ${name}`, String(index)));
+    group.append(new window.Option(`${numbers.get(section)}. ${name}`, String(index)));
   });
   const name = make('span', 'lecture-name', main.querySelector('h1').textContent);
   name.setAttribute('aria-hidden', 'true');
@@ -352,6 +387,17 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   let scale = 1;
   let isReading = false;
   const mounted = new Map();
+  // What appears one click at a time, slide by slide, in the order of the file.
+  for (const stage of stages) {
+    stage.shown = 0;
+    stage.steps = Array.from(stage.blocks.querySelectorAll('.stage-object:not(.object-ghost) > .object-content > [data-appear]')).flatMap(element => {
+      // A line without anything is no step. A list inside an item comes with it.
+      const parts = element.dataset.appear !== 'items' ? []
+        : Array.from(element.querySelectorAll(':scope > :is(p, h3), :scope > :is(ul, ol) > li')).filter(part => part.textContent.trim() || part.firstElementChild);
+      // What has no lines comes whole.
+      return parts.length ? parts : [element.closest('.stage-object')];
+    });
+  }
   const container = id => document.getElementById(id);
   const viewsOf = index => Object.keys(views).filter(id => slides[index].contains(container(id)));
 
@@ -418,12 +464,34 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     try { window.history.replaceState(null, '', `#${id}`); } catch { /* The address is optional. */ }
   }
 
+  /** Shows the first `count` steps of a slide, and keeps the others waiting. */
+  function appear(index, count) {
+    const stage = stages[index];
+    stage.shown = Math.max(0, Math.min(count, stage.steps.length));
+    stage.steps.forEach((element, at) => element.toggleAttribute('data-lecture-waiting', at >= stage.shown));
+    if (index !== active) return;
+    previous.setAttribute('aria-disabled', String(index === 0 && !stage.shown));
+    next.setAttribute('aria-disabled', String(index === stages.length - 1 && stage.shown === stage.steps.length));
+  }
+  /** One click forward or back: the next step of the slide, or else the next slide. Going back, a slide comes complete. */
+  function step(way) {
+    const stage = stages[active];
+    if (!isReading && (way > 0 ? stage.shown < stage.steps.length : stage.shown > 0)) {
+      appear(active, stage.shown + way);
+      if (way > 0) stage.steps[stage.shown - 1].scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    const index = Math.max(0, Math.min(stages.length - 1, active + way));
+    // Nothing further in this direction: showing the slide again would take back what has appeared.
+    if (index !== active) show(index, { complete: way < 0 });
+  }
+
   function mark(index) {
     active = index;
     choice.value = String(index);
     previous.setAttribute('aria-disabled', String(index === 0));
     next.setAttribute('aria-disabled', String(index === stages.length - 1));
-    position.textContent = `${index + 1} / ${stages.length}`;
+    position.textContent = `${numbers.get(slides[index])} / ${all.length}`;
   }
   /** Element that takes the focus for a slide: the reading hides a title that is repeated. */
   function startOf({ start, sheet }) {
@@ -494,7 +562,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     show(index);
   }
 
-  function show(index, { focus = true, hash = true } = {}) {
+  function show(index, { focus = true, hash = true, complete = false } = {}) {
     if (!Number.isInteger(index) || index < 0 || index >= stages.length) return;
     if (isReading) {
       scrollTo(index, focus);
@@ -507,6 +575,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     mark(index);
     slides.forEach((slide, at) => { slide.hidden = at !== index; });
     slides[index].scrollTop = 0;
+    // A slide starts with nothing of what waits for a click.
+    appear(index, complete ? stages[index].steps.length : 0);
     fit();
     for (const id of viewsOf(index)) {
       container(id).replaceChildren();
@@ -526,6 +596,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     const index = slides.findIndex(slide => slide.contains(target || null));
     if (index === -1) return;
     show(index, { focus: false, hash: false });
+    // A link to something in the slide shows it, also when it waits for a click.
+    if (target !== slides[index]) appear(index, stages[index].steps.length);
     if (!focus) return;
     const destination = target !== slides[index] && target.getClientRects().length ? target : startOf(stages[index]);
     if (!destination.hasAttribute('tabindex')) destination.tabIndex = -1;
@@ -583,25 +655,31 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     if ((key === ' ' || (key === 'Enter' && !number)) && event.target.closest?.('button, a, summary')) return;
     if (key === 'Enter' && number) {
       event.preventDefault();
-      show(Math.max(0, Math.min(Number(number), stages.length) - 1));
+      show(placeOf(Number(number)));
       return;
     }
     const page = key === 'PageDown' || key === 'ArrowDown' || key === 'Enter' || letter === 'n' || (key === ' ' && !event.shiftKey) ? 1
       : key === 'PageUp' || key === 'ArrowUp' || key === 'Backspace' || letter === 'p' || key === ' ' ? -1 : 0;
     const section = slides[active];
+    const way = page || (key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0);
+    const { shown, steps } = stages[active];
     let index;
+    if (way && (way > 0 ? shown < steps.length : shown > 0)) {
+      event.preventDefault();
+      step(way);
+      return;
+    }
     if (page) {
       // Presentation remotes send these keys. Read a tall slide to its end before changing it.
       const room = page > 0 ? section.scrollHeight - section.clientHeight - section.scrollTop : section.scrollTop;
       if (room > 2) section.scrollBy({ top: page * section.clientHeight * .85 });
       else index = active + page;
-    } else if (key === 'ArrowRight') index = active + 1;
-    else if (key === 'ArrowLeft') index = active - 1;
+    } else if (way) index = active + way;
     else if (key === 'Home') index = 0;
     else if (key === 'End') index = stages.length - 1;
     else return;
     event.preventDefault();
-    if (index !== undefined) show(index);
+    if (index !== active) show(index, { complete: way < 0 });
   }
 
   let touch = null;
@@ -615,12 +693,12 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     const dx = event.clientX - touch.x;
     const dy = event.clientY - touch.y;
     touch = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) show(active + (dx < 0 ? 1 : -1));
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
   });
   main.addEventListener('pointercancel', () => { touch = null; });
 
-  previous.addEventListener('click', () => show(active - 1));
-  next.addEventListener('click', () => show(active + 1));
+  previous.addEventListener('click', () => step(-1));
+  next.addEventListener('click', () => step(1));
   choice.addEventListener('change', () => show(Number(choice.value)));
   mode.addEventListener('click', () => setReading(!isReading));
   main.addEventListener('scroll', track, { passive: true });
@@ -737,5 +815,5 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     });
     for (const body of sheet.querySelectorAll('[data-positioned] > .object-content')) reach.observe(body);
   }
-  return { show, go, setReading, get reading() { return isReading; }, get index() { return active; }, get scale() { return scale; } };
+  return { show, placeOf, go, setReading, get reading() { return isReading; }, get index() { return active; }, get number() { return numbers.get(slides[active]); }, get scale() { return scale; } };
 }

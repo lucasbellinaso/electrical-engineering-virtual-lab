@@ -1,0 +1,130 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sep_shunt_current",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Shunt current source (RMS)",
+  "summary": "Ideal current source commanded by signals, in parallel with the admittance G + jB, connected to a bus of the region. The starting P and Q enter the flow as generation; in the RMS dynamics the control drawn outside the region commands the current and reads the measurements. frame = network: ire, iim (network frame); frame = voltage: ip, iq (voltage axis, Iq > 0 injects Q).",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a (conductor A of the grouped port S).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b (conductor B of the grouped port S).",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c (conductor C of the grouped port S).",
+      "example": "c=c"
+    },
+    {
+      "id": "ire",
+      "kind": "signal (input)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Real part of the source current (pu).",
+      "example": "ire=ire"
+    },
+    {
+      "id": "iim",
+      "kind": "signal (input)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Imaginary part of the source current (pu).",
+      "example": "iim=iim"
+    },
+    {
+      "id": "itre",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Real part of the current injected into the network.",
+      "example": "itre=itre"
+    },
+    {
+      "id": "itim",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Imaginary part of the injected current.",
+      "example": "itim=itim"
+    },
+    {
+      "id": "ipt",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Active component Ip of the injected current, on the voltage axis.",
+      "example": "ipt=ipt"
+    },
+    {
+      "id": "iqt",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Reactive component Iq (positive injects Q), on the voltage axis.",
+      "example": "iqt=iqt"
+    },
+    {
+      "id": "P",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Injected active power.",
+      "example": "P=P"
+    },
+    {
+      "id": "Q",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Injected reactive power.",
+      "example": "Q=Q"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "frame": {
+        "text": "network: command in ire, iim; voltage: command in ip, iq on the voltage axis of the last sample.",
+        "example": "network"
+      },
+      "g": {
+        "text": "Conductance G in parallel with the source (S).",
+        "example": "0"
+      },
+      "b": {
+        "text": "Susceptance B in parallel with the source (S).",
+        "example": "0"
+      },
+      "P0": {
+        "text": "Active power generated at start (W); the flow uses it and the dynamics start from that equilibrium.",
+        "example": "1.5e6"
+      },
+      "Q0": {
+        "text": "Reactive power generated at start (var), positive = injects.",
+        "example": "3e5"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "sep_region",
+    "fault"
+  ],
+  "todo": []
+}

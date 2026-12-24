@@ -1,4 +1,7 @@
+import { LECTURE_SPACINGS, LECTURE_VERTICAL_PLACES } from '../../assets/js/lecture/font.js';
 import { createContextBar } from './context-bar.js';
+import { readLectureLink, settleLectureConnections } from '../../assets/js/lecture/connect.js';
+import { createFindPanel } from './find-panel.js';
 import { LECTURE_CODE_LANGUAGES } from '../../assets/js/lecture/code.js';
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
@@ -18,7 +21,7 @@ import {
 import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
 import { lectureNumbers, resolveLectureSlide } from '../../assets/js/lecture/numbering.js';
 import { isReferencesSlide, removeLectureSlide, repairLectureEquations, setLectureNumbering, syncLectureReferences } from '../../assets/js/lecture/numbering-edit.js';
-import { canGroupLecture, groupLectureObjects, lectureGroupOf, lectureUnion, tidyLectureGroups, ungroupLectureObjects } from '../../assets/js/lecture/group.js';
+import { alignLectureBoxes, canGroupLecture, groupLectureObjects, LECTURE_DISTRIBUTIONS, lectureGroupOf, lectureUnion, tidyLectureGroups, ungroupLectureObjects } from '../../assets/js/lecture/group.js';
 import { lectureWords } from '../../assets/js/lecture/sources.js';
 import { lectureGuidesOf } from '../../assets/js/lecture/guides.js';
 import { joinLectureNotes, settleLectureReading } from '../../assets/js/lecture/notes.js';
@@ -51,6 +54,7 @@ import { createImportDialog } from './import-dialog.js';
 import { openContentRuler } from './content-ruler.js';
 import { createBackgroundDialog } from './background-dialog.js';
 import { createObjectClipboard } from './clipboard.js';
+import { paintLectureFormat, pickLectureFormat } from '../../assets/js/lecture/format-paint.js';
 import { closeFloating, isFloatingOf } from './floating.js';
 import { openShapeGallery, openTableGrid } from './insert-gallery.js';
 import { createLayoutGallery, layoutPreview } from './layout-gallery.js';
@@ -142,6 +146,13 @@ const canvas = createLectureCanvas({
   blocks: get('blocks'), title: get('current-title'), label, math,
   guides: () => view.guides ? lectureGuidesOf(lesson) : { x: [], y: [] },
   onView: () => rulers?.update(),
+  onScale(scale, fitting) {
+    const button = get('zoom-fit');
+    button.textContent = `${Math.round(scale * 100)}%`;
+    button.setAttribute('aria-pressed', String(fitting));
+    // What follows the slide on the screen is placed again; at the start there is nothing yet.
+    queueMicrotask(() => { rulers?.render(); inlineEdit?.place(); });
+  },
   onSelect(ids, cell, end = null) {
     // A click beside the objects keeps the theme open.
     if (ids.length) themes.show(false);
@@ -170,8 +181,15 @@ const canvas = createLectureCanvas({
   },
   onLayout(items, id, focus) {
     edit(draft => {
-      for (const { id: at, layout, direction, rows } of titleLast(items)) {
+      for (const { id: at, layout, direction, rows, links = {} } of titleLast(items)) {
         const object = changeObject(draft, at);
+        for (const [name, value] of Object.entries(links)) {
+          if (value === null) { delete object.content.attrs[name]; continue; }
+          object.content.attrs[name] = value;
+          // What an arrow holds on to needs a place of its own: it keeps the one that it has on the screen.
+          const target = changeObject(draft, readLectureLink(value).id);
+          target.layout ??= canvas.layoutOf(target.id);
+        }
         if (rows) setLectureRows(object.content, rows);
         object.layout = layout;
         if (direction === 'right') delete object.content.attrs['data-direction'];
@@ -186,6 +204,15 @@ rulers = createRulers({
   stage: get('stage-area'), workspace: get('workspace'), sheet: get('sheet'), rulers: { x: get('ruler-x'), y: get('ruler-y') }, label,
   guides: () => lectureGuidesOf(lesson), edit: operation => { editor.endGroup(); return edit(operation); }, bounds: canvas.selectedBounds,
   onReveal: () => toggleView('guides', true),
+});
+var finder = createFindPanel({
+  host: get('stage-area'), model: () => editor.model, label, edit: operation => edit(operation), changed: () => canvas.focus(objectIds[0]),
+  show({ slide, object, field }) {
+    if (slide !== slideId) goToSlide(slide);
+    const found = object && currentSlide().objects.find(({ id }) => id === object);
+    if (found && found.content.tag !== 'aside') selectObject(object);
+    else if (field === 'title') selectObject([]);
+  },
 });
 const notes = createNotesPanel({ stage: get('stage-area'), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), bindMarks: textPanel.bindMarks, slide: currentSlide, label, onShow: () => showView() });
 
@@ -292,6 +319,86 @@ function changeStyle(change, id = objectId) {
     else delete slide.titleAttrs;
   });
 }
+// Format painter: the looks of one object, given to others by a click or by the keys.
+let copied = null;
+let painting = false;
+/** The looks of the selected object, or cell; null when it has none to give. */
+function selectedFormat() {
+  if (objectIds.length !== 1) return null;
+  const content = objectId === TITLE ? currentObject().content : lectureNodeAt(currentObject().content, cellPath ?? []);
+  return pickLectureFormat(content);
+}
+function setPainting(value) {
+  painting = value;
+  get('sheet').toggleAttribute('data-painting', value);
+  showContextBar();
+}
+function copyFormat() {
+  const format = selectedFormat();
+  if (!format) return false;
+  copied = format;
+  say('format-copied');
+  return true;
+}
+function pasteFormat() {
+  if (!copied || !objectIds.length) return;
+  const paint = content => paintLectureFormat(content, copied);
+  if (objectIds.length === 1) { changeStyle(paint); return; }
+  const ids = objectIds;
+  editor.endGroup();
+  edit(draft => {
+    for (const id of ids) {
+      if (id !== TITLE) { paint(changeObject(draft, id).content); continue; }
+      const slide = changeSlide(draft);
+      const { content } = titleOf(slide);
+      paint(content);
+      if (Object.keys(content.attrs).length) slide.titleAttrs = content.attrs;
+      else delete slide.titleAttrs;
+    }
+  });
+}
+// With the painter in hand, a press on an object paints it, and does not drag or open it.
+document.addEventListener('pointerdown', event => {
+  if (!painting || event.button !== 0 || !event.target.closest?.('#sheet')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const id = event.target.closest('[data-object]')?.dataset.object;
+  setPainting(false);
+  if (!id) return;
+  selectObject(canvas.unitOf(id));
+  pasteFormat();
+}, true);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && painting) { event.preventDefault(); event.stopPropagation(); setPainting(false); return; }
+  // As in Google Slides. Not while a text is written, where these keys can type a sign.
+  if (!event.altKey || (!event.ctrlKey && !event.metaKey) || event.shiftKey || !['KeyC', 'KeyV'].includes(event.code)) return;
+  if (event.target.closest('input, textarea, select, [contenteditable="true"], dialog') || !objectIds.length) return;
+  event.preventDefault();
+  if (event.code === 'KeyC') copyFormat();
+  else pasteFormat();
+}, true);
+
+/** How the selected object comes in the presentation, or null when it has no choice: a title, an empty area, several objects. */
+function appearState() {
+  if (objectIds.length !== 1 || objectId === TITLE) return null;
+  const object = currentObject();
+  if (!object || isLecturePlaceholder(object) || !isLectureOnSlide(object)) return null;
+  const { content } = object;
+  const lines = content.tag === 'div' && content.attrs['data-role'] === 'text'
+    ? content.children.reduce((sum, child) => sum + (['ul', 'ol'].includes(child.tag) ? child.children.length : 1), 0) : 0;
+  // One item at a time is offered when there is more than one.
+  return { value: object.appear ?? 'none', items: lines > 1 || object.appear === 'items' };
+}
+function setAppear(value) {
+  const id = objectId;
+  editor.endGroup();
+  edit(draft => {
+    const object = changeObject(draft, id);
+    if (value === 'none') delete object.appear;
+    else object.appear = value;
+  });
+}
+
 /** Side of a text without an alignment of its own. */
 let contextBarView;
 const naturalSide = ({ id, area, content }) => isLectureShape(content) || area === 'subtitle' || (id === TITLE && currentSlide().layout === 'cover') ? 'center' : 'left';
@@ -587,13 +694,15 @@ function slideItem(slide, index, grid = false) {
   button.type = 'button';
   button.dataset.slide = slide.id;
   if (slide.id === slideId) button.setAttribute('aria-current', 'true');
+  if (slide.skip) button.dataset.skip = '';
   if (!grid && selection.several(slide.id)) { button.dataset.selected = ''; button.setAttribute('aria-pressed', 'true'); }
   const theme = themes.resolve(slide);
   const thumb = thumbnails(resolveLectureSlide(lesson, index, numbers), theme, lectureBackgroundImage(lesson, theme), grid ? 'grid' : 'list');
   paintTheme(thumb, theme);
   thumb.setAttribute('aria-hidden', 'true');
   button.append(thumb, makeElement('span', 'slide-caption', slide.title ? `${index + 1} · ${slide.title}` : `${index + 1}`));
-  button.title = name;
+  button.title = slide.skip ? `${name} · ${label('slide-hidden')}` : name;
+  if (slide.skip) button.setAttribute('aria-label', button.title);
   button.addEventListener('click', event => {
     if (grid) get('slide-grid').close();
     if (grid || !selection.click(slide.id, event)) goToSlide(slide.id);
@@ -630,6 +739,38 @@ function renderSlides() {
   list.replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index)));
   if (focused) list.querySelector(`[data-slide="${focused}"]`)?.focus();
   if (get('slide-grid').open) get('grid-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index, true)));
+}
+
+/** The space between the lines and the place of the text in the height of a text box or a shape. */
+function setBox(name, value) {
+  const id = objectId;
+  editor.endGroup();
+  edit(draft => {
+    const { attrs } = changeObject(draft, id).content;
+    // As the other looks: what the box has by itself is not written to the file.
+    const own = name === 'spacing' ? 'theme' : attrs['data-shape'] ? 'middle' : 'top';
+    if (value === own) delete attrs[`data-${name}`];
+    else attrs[`data-${name}`] = value;
+  });
+}
+/** The same two choices of the bar above the slide, which a narrow window does not have. */
+function boxFields({ content }) {
+  const number = new Intl.NumberFormat(document.documentElement.lang);
+  return [
+    ['spacing', 'line-spacing', ['theme', ...LECTURE_SPACINGS].map(value => [value, value === 'theme' ? label('text-theme') : number.format(Number(value))]), 'theme'],
+    ['valign', 'text-valign', LECTURE_VERTICAL_PLACES.map(value => [value, label(`valign-${value}`)]), isLectureShape(content) ? 'middle' : 'top'],
+  ].map(([name, title, options, own]) => {
+    const field = makeElement('label');
+    const select = makeElement('select');
+    select.dataset.field = name;
+    for (const [value, text] of options) select.add(new Option(text, value, false, value === (content.attrs[`data-${name}`] ?? own)));
+    select.addEventListener('change', () => {
+      setBox(name, select.value);
+      get('inspector').querySelector(`[data-field="${name}"]`)?.focus();
+    });
+    field.append(makeElement('span', '', label(title)), select);
+    return field;
+  });
 }
 
 /** The language of a code, by which it is colored. */
@@ -697,6 +838,7 @@ function inspector() {
     if (object.content.tag === 'table') tablePanel.panel(panel, object, cellPath, find);
     if (object.content.tag === 'pre') panel.append(languageField(object));
     textPanel.panel(panel, object, cellPath, find, naturalSide(object), !!cellEnd);
+    if (object.content.tag === 'div' && (isLectureShape(object.content) ? object.content.children.length : object.content.attrs['data-role'] === 'text')) panel.append(...boxFields(object));
   }
 
   cropPanel(panel, object);
@@ -751,7 +893,14 @@ const contextBar = () => (contextBarView ??= createContextBar({
     font: (key, value) => changeStyle(content => setLectureFont(content, key, value)),
     align: value => changeStyle(content => setLectureAlign(content, value)),
     language(value) { setLanguage(objectId, value); },
+    box: setBox,
     order: arrange,
+    appear: setAppear,
+    painter() {
+      if (painting) setPainting(false);
+      else if (copyFormat()) setPainting(true);
+    },
+    arrange: alignObjects,
     crop: () => openCrop(currentObject()),
   },
 }));
@@ -768,8 +917,15 @@ function showContextBar() {
     attrs: shape ? content.attrs : null,
     text: takesFont ? node : null,
     alignment: takesFont ? naturalSide(object) : null,
+    box: takesFont && content.tag === 'div' && (shape || content.attrs['data-role'] === 'text') ? {
+      spacing: content.attrs['data-spacing'] ?? 'theme', valign: content.attrs['data-valign'] ?? (shape ? 'middle' : 'top'),
+    } : null,
     language: content?.tag === 'pre' ? content.attrs['data-language'] ?? '' : undefined,
     crop: content?.tag === 'img' && content.attrs.src.startsWith('data:'),
+    // Only when there is something to copy, or with the brush in hand, to put it down.
+    appear: appearState(),
+    painter: painting || selectedFormat() ? { armed: painting } : null,
+    align: objectIds.length > 1 && alignUnits() > 1 ? { distribute: alignUnits() > 2 } : null,
     order: orderable ? Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])) : null,
   });
 }
@@ -800,7 +956,9 @@ function groupTools() {
     const button = makeElement('button');
     button.type = 'button';
     button.dataset.group = name;
+    // Grouping stays in sight, to say that these cannot be grouped; what has no use at all does not appear.
     button.disabled = !enabled;
+    button.hidden = !enabled && !(name === 'group' && groupProblem() === 'group-kinds');
     button.append(strokeIcon(name, { className: 'tool-icon' }), label(`menu-${name}`));
     button.title = `${label(`menu-${name}`)} · Ctrl+${name === 'group' ? '' : 'Shift+'}G`;
     button.addEventListener('click', run);
@@ -814,6 +972,8 @@ function orderTools() {
   const actions = makeElement('div', 'text-tools order-tools');
   actions.setAttribute('role', 'group');
   actions.setAttribute('aria-label', label('layer'));
+  // Nothing over or under the selection: there is no order to change.
+  actions.hidden = !['front', 'forward', 'backward', 'back'].some(where => newLayers(where));
   for (const where of ['front', 'forward', 'backward', 'back']) {
     const button = makeElement('button');
     button.type = 'button';
@@ -908,12 +1068,13 @@ function render({ preserveFields = false } = {}) {
   status();
   if (!preserveFields) inspector();
   showLists();
+  finder?.refresh();
 }
 
 function edit(operation, options = {}) {
   const missing = numbers.broken.length;
   try {
-    if (!editor.change(draft => { operation(draft); settleLectureReading(draft, lesson); joinLectureNotes(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
+    if (!editor.change(draft => { operation(draft); settleLectureConnections(draft, lesson); settleLectureReading(draft, lesson); joinLectureNotes(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
   } catch (error) {
     say('error-change', error);
     return false;
@@ -1030,7 +1191,7 @@ async function present({ fromStart = false, reading = false } = {}) {
   if (busy) return;
   document.activeElement?.blur();
   const { model } = editor;
-  const index = fromStart ? 0 : model.slides.findIndex(slide => slide.id === slideId);
+  const index = fromStart ? Math.max(0, model.slides.findIndex(slide => !slide.skip)) : model.slides.findIndex(slide => slide.id === slideId);
   const version = loadVersion;
   try {
     const equations = await math.all(model);
@@ -1297,6 +1458,7 @@ bindSplitter({
 });
 
 function translate() {
+  finder.translate();
   symbols.close();
   document.documentElement.lang = language;
   get('language').value = language;
@@ -1345,6 +1507,7 @@ get('lesson-file').addEventListener('change', event => {
   if (file) void openFile(file, null, ++loadVersion);
 });
 get('reference').addEventListener('click', openReference);
+get('find').addEventListener('click', () => finder.open());
 get('ai-guide').addEventListener('click', () => void copyAiGuide(loadAiGuide, say));
 get('organize').addEventListener('click', () => {
   get('grid-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index, true)));
@@ -1537,6 +1700,30 @@ function centerObjects(axis) {
   placeObjects(layout => ({ ...layout, [axis]: Math.round((layout[axis] + shift) * 100) / 100 }));
 }
 
+/** The selected objects as they take part in an alignment: the objects of a group move together. */
+function alignItems() {
+  const { objects } = currentSlide();
+  // A group and an object may have the same name: each kind of unit has a prefix of its own.
+  return objectIds.map(id => {
+    const group = objects.find(object => object.id === id)?.group;
+    return { id, unit: group ? `group:${group}` : `object:${id}`, box: lectureBounds(canvas.layoutOf(id)) };
+  });
+}
+/** How many units there are to align: none or one gives nothing to do. */
+const alignUnits = () => new Set(alignItems().map(({ unit }) => unit)).size;
+function alignObjects(where) {
+  const shifts = alignLectureBoxes(alignItems(), where);
+  if (!shifts.size) return;
+  const round = value => Math.round(value * 100) / 100;
+  // All of them get a layout, so that the ones that stay do not move with the flow.
+  const layouts = new Map(objectIds.map(id => {
+    const layout = canvas.layoutOf(id);
+    return [id, { ...layout, x: round(layout.x + shifts.get(id).x), y: round(layout.y + shifts.get(id).y) }];
+  }));
+  editor.endGroup();
+  if (edit(draft => { for (const { id } of titleLast(objectIds.map(id => ({ id })))) changeObject(draft, id).layout = layouts.get(id); })) canvas.focus(objectIds[0]);
+}
+
 function newLayers(where) {
   const own = objectIds.map(id => lectureBounds(canvas.layoutOf(id)));
   const slide = currentSlide();
@@ -1623,7 +1810,7 @@ function canBeAutomatic(object) {
 
 /** What the menus of one object and of several have in common. */
 const shared = () => ({
-  full: clipboard.full, groupProblem: groupProblem(), grouped: canUngroup(), reading: inReading(),
+  full: clipboard.full, paintable: !!selectedFormat(), painted: !!copied, appear: appearState(), groupProblem: groupProblem(), grouped: canUngroup(), reading: inReading(),
   orders: objectIds.length ? Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])) : {},
 });
 const menus = createMenus({
@@ -1646,7 +1833,7 @@ const menus = createMenus({
       if (several || unit.length > 1) {
         themes.show(false);
         if (!several) selectObject(unit);
-        return { several: true, ...shared(), element: get('sheet').querySelector(`[data-object="${objectIds[0]}"]`) };
+        return { several: true, align: alignUnits() > 1, ...shared(), element: get('sheet').querySelector(`[data-object="${objectIds[0]}"]`) };
       }
       const id = over ?? (target.matches('.selection') ? objectId : null);
       const path = cell ? JSON.parse(cell.dataset.cell) : target.matches('.selection') ? cellPath : null;
@@ -1656,7 +1843,7 @@ const menus = createMenus({
       const end = inside ? cellEnd : null;
       selectObject(id, inside ? cellPath : path, end);
       const object = currentObject();
-      const state = { object, cell: cellPath, end, ...shared(), single: isOnlySlide(), generated: isReferencesSlide(currentSlide()) };
+      const state = { object, cell: cellPath, end, ...shared(), single: isOnlySlide(), generated: isReferencesSlide(currentSlide()), slide: slideId, skip: Boolean(currentSlide().skip) };
       if (!object) return state;
       const picture = pictureOf(object.content);
       return {
@@ -1681,6 +1868,9 @@ const menus = createMenus({
     list: setList,
     cut() { clipboard.copy(); removeObjects(); },
     copy: clipboard.copy,
+    copyFormat,
+    pasteFormat,
+    appear: value => { const id = objectId; setAppear(value); canvas.focus(id); },
     paste: clipboard.paste,
     duplicate,
     remove: removeObjects,
@@ -1688,6 +1878,14 @@ const menus = createMenus({
     ungroup: ungroupSelection,
     pickMore() { canvas.pickMore(); if (toolbar.compact) toolbar.showPanel('inspector', false); say('pick-more'); },
     arrange,
+    openAlign() {
+      const button = get('context-bar').querySelector('[data-context="align"]');
+      if (button.getClientRects().length) { button.click(); return; }
+      // A narrow window has no bar above the slide: the options open at the selection.
+      const element = get('sheet').querySelector(`[data-object="${objectIds[0]}"]`);
+      const { x, bottom } = element.getBoundingClientRect();
+      contextBar().openAlign({ x, y: bottom, returnFocus: element, distribute: alignUnits() > 2 });
+    },
     center: centerObjects,
     automatic() {
       const id = objectId;
@@ -1710,6 +1908,7 @@ const menus = createMenus({
       return {
         several, up: selection.canMove(-1), down: selection.canMove(1), single: !selection.canRemove(),
         generated: !several && isReferencesSlide(currentSlide()), full: selection.full,
+        hidden: lesson.slides.filter(slide => selection.ids().includes(slide.id)).every(slide => slide.skip),
       };
     },
     newSlide: addSlide,
@@ -1722,6 +1921,10 @@ const menus = createMenus({
     pickSlides() { selection.pickMore(); say('pick-slides'); },
     deleteSlide,
     moveSlide: offset => reorder(offset),
+    /** Hides the chosen slides from the presentation, or shows them again. */
+    skipSlides(skip, ids = selection.ids()) {
+      edit(draft => { for (const slide of draft.slides.filter(({ id }) => ids.includes(id))) if (skip) slide.skip = true; else delete slide.skip; });
+    },
     background: openBackground,
     theme() { themes.show(true); toolbar.showPanel('inspector', true); get('theme-base').focus(); },
   },
@@ -1781,6 +1984,12 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (key === 's') { event.preventDefault(); void save(); return; }
+  // Ctrl+F and Ctrl+H, as in the presentation programs: the text is in the slides, not only in the one that the browser shows.
+  if ((key === 'f' || key === 'h') && !event.shiftKey && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    finder.open();
+    return;
+  }
   if (document.activeElement?.closest('input, textarea, select')) return;
   if (key === 'z' || key === 'y') {
     event.preventDefault();
@@ -1796,3 +2005,22 @@ install(themes.start(blank()), 'aula.html');
 get('status').textContent = '';
 // Examples open by address too, as in the other EEVL applications.
 if (new URLSearchParams(location.search).get('example') === 'sistemas-arquivos') void openReference();
+
+// Zoom of the slide: by the buttons at the bottom, by Ctrl+Alt with +, - or 0, and by Ctrl and the wheel over the slide.
+get('zoom-out').addEventListener('click', () => canvas.stepZoom(-1));
+get('zoom-in').addEventListener('click', () => canvas.stepZoom(1));
+get('zoom-fit').addEventListener('click', () => canvas.setZoom(null));
+document.addEventListener('keydown', event => {
+  if (!event.altKey || (!event.ctrlKey && !event.metaKey) || document.querySelector('dialog[open]')) return;
+  const action = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[event.code];
+  if (action === undefined) return;
+  event.preventDefault();
+  if (action) canvas.stepZoom(action);
+  else canvas.setZoom(null);
+});
+// A pinch on a touch pad arrives as Ctrl and the wheel too. Outside the slide the browser zooms the page as always.
+get('workspace').addEventListener('wheel', event => {
+  if ((!event.ctrlKey && !event.metaKey) || !event.deltaY) return;
+  event.preventDefault();
+  canvas.stepZoom(-Math.sign(event.deltaY));
+}, { passive: false });

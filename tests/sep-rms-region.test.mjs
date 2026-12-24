@@ -49,7 +49,7 @@ test('falta trifásica por tempo: a tensão cai e o rotor responde; Tustin e ode
 
 test('recusas: máquina sem modelo RMS, método inválido, falta de outro tipo e representação ABC', async () => {
   const pm = C('G', 'pmsm', {...abc('x'), shaft: 'sh'}, {Rs: 0.2, Ls: 4e-3, lambda: 0.75, p: 2, J: 1, B: 0, flowPm: -3e6});
-  assert.ok((await run([GRID, LINE, pm])).diagnostics.some((d) => d.code === 'rms-machine-type'));
+  assert.ok(!(await run([GRID, LINE, pm])).diagnostics.some((d) => d.code === 'rms-machine-type'), 'a síncrona de ímãs tem modelo RMS');
   assert.ok((await run([GRID, LINE, GEN], {method: 'euler'})).diagnostics.some((d) => d.code === 'rms-method'));
   assert.ok((await run([GRID, LINE, GEN, {...FAULT, params: {...FAULT.params, faultType: 'ag'}}])).diagnostics.some((d) => d.code === 'rms-fault-type'));
   const parts = [GRID, LINE, GEN];
@@ -73,11 +73,11 @@ test('falta trifásica abc e abcg dão a mesma curva (sequência positiva), nos 
   }
 });
 
-test('ramais de uma ou duas fases: a RMS (sequência positiva) recusa com o motivo, sem rodar', async () => {
+test('ramais de uma ou duas fases: a RMS (sequência positiva) os trata como equivalente equilibrado e avisa', async () => {
   for (const phases of ['AB', 'B']) {
     const lateral = C('LT', 'line', {...Object.fromEntries([...phases].map((k) => [k.toLowerCase(), 'x' + k.toLowerCase()])), ...Object.fromEntries([...phases].map((k) => [k.toLowerCase() + '2', 'y' + k.toLowerCase()]))}, {lineModel: 'series', len: 1, R1: 0.1, L1: 1.2e-3, R0: 0.3, L0: 3e-3, phases, grounding: 'solid'});
     const parts = [GRID, LINE, GEN, lateral], r = await run(parts, {tStop: 0.1});
-    assert.equal(r.ok, false); assert.deepEqual(r.time, []);
-    assert.ok(r.diagnostics.some((d) => d.code === 'flow-lateral' && d.severity === 'error'), phases + ' ' + JSON.stringify(r.diagnostics));
+    assert.ok(r.diagnostics.some((d) => d.code === 'flow-lateral-balanced' && d.severity === 'warning'), phases + ' ' + JSON.stringify(r.diagnostics));
+    assert.ok(!r.diagnostics.some((d) => d.code === 'flow-lateral'), 'não recusa mais pelo ramal');
   }
 });

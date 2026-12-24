@@ -55,7 +55,7 @@ test('Conversores: uma só entrada de fronteira na biblioteca SEP, igual dentro 
     const found = sepLibrary(r, {known: new Set(known)}).flatMap((g) => g.items).filter((i) => i.id === 'converters');
     assert.equal(found.length, 1);
     assert.equal(found[0].enabled, true);
-    assert.deepEqual(found[0].variants, ['mux', 'demux']);
+    assert.deepEqual(found[0].variants, ['mux', 'demux', 'phase_order', 'phase_select']);
   }
   assert.equal(SEP_COMPAT.find((i) => i.id === 'converters').scope, 'boundary');
   assert.ok(SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids).includes('converters'));

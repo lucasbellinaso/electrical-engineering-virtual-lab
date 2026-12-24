@@ -1,4 +1,5 @@
 import { paintLectureCode } from '../../assets/js/lecture/code.js';
+import { followLectureLine, LECTURE_LINE_LINKS, lectureAnchors, readLectureLink } from '../../assets/js/lecture/connect.js';
 import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
 import { cropLectureImage, LECTURE_CROP_ATTRIBUTES } from '../../assets/js/lecture/crop.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../assets/js/lecture/layouts.js';
@@ -7,7 +8,7 @@ import { isLectureOnSlide } from '../../assets/js/lecture/reading.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureApp } from '../../assets/js/lecture/app.js';
 import { isLectureLine, lectureShapeGrips, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
-import { LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
+import { LECTURE_BOX_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
 import { LECTURE_CELL_ATTRIBUTES, LECTURE_ROW_ATTRIBUTES, LECTURE_TABLE_ATTRIBUTES, lectureArea, lectureCellBeside, paintLectureTable } from '../../assets/js/lecture/table.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
 import { lectureInRectangle, lectureUnion, scaleLectureLayouts } from '../../assets/js/lecture/group.js';
@@ -68,7 +69,7 @@ export function contentView(node, label, path = []) {
     for (const name of LECTURE_CROP_ATTRIBUTES) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   }
   if (isLectureShape(node)) for (const [name, value] of Object.entries(node.attrs)) element.setAttribute(name, value);
-  for (const name of ['data-role', ...LECTURE_STYLE_ATTRIBUTES]) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
+  for (const name of ['data-role', ...LECTURE_STYLE_ATTRIBUTES, ...LECTURE_BOX_ATTRIBUTES]) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   if (isLectureApp(node)) {
     element.dataset.app = node.attrs['data-app'];
     element.dataset.hint = label('app-hint');
@@ -111,6 +112,9 @@ export function objectView({ content, area, generated }, label) {
 }
 
 const ADJUSTMENTS = Object.freeze(['shaft', 'head']);
+
+/** Steps of the zoom, as parts of the 960 units of the slide in pixels. */
+const LECTURE_ZOOMS = Object.freeze([.25, .5, .75, 1, 1.25, 1.5, 2, 3]);
 
 /** Border and handles of the selected object, or of several ones together, above all the others. */
 function createSelection(label) {
@@ -200,7 +204,7 @@ function createSelection(label) {
   };
 }
 
-export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, guides, onSelect, onLayout, onAdjust, onColumns, onRows, onEdit, onOffer, onView }) {
+export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, guides, onSelect, onLayout, onAdjust, onColumns, onRows, onEdit, onOffer, onView, onScale }) {
   let views = new Map();
   // Ids of the selection, in the order of the slide, and the only one of them, or null when there are none or several.
   let chosen = [];
@@ -223,13 +227,15 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   const selection = createSelection(label);
   const guideLines = ['x', 'y'].map(axis => { const line = makeElement('div', 'guide'); line.dataset.axis = axis; return line; });
 
+  // Without a choice of its own, the slide fits the window.
+  let zoom = null;
   function fit() {
     if (!workspace.clientWidth) return;
     const style = getComputedStyle(workspace);
     const width = workspace.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     const height = workspace.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
     // The 960 x 540 area fits whole. A taller slide scrolls.
-    const scale = Math.max(.3, Math.min(1, width / 960, height / 540));
+    const scale = zoom ?? Math.max(.3, Math.min(1, width / 960, height / 540));
     // Handles keep a usable size when the slide is small.
     sheet.style.setProperty('--grip-scale', String(Math.max(1, .8 / scale)));
     // One pixel of the screen, for the lines of the guides.
@@ -238,6 +244,27 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     frame.style.width = `${sheet.offsetWidth * scale}px`;
     frame.style.height = `${sheet.offsetHeight * scale}px`;
     placeSelection();
+    onScale?.(scale, zoom === null);
+  }
+  /** A scale of the slide, or null to fit the window. What is in the middle of the window stays there. */
+  function setZoom(value) {
+    // The point of the slide that is in the middle, in units of the slide: margins and centering change with the scale.
+    const view = workspace.getBoundingClientRect();
+    const [x, y] = [view.left + workspace.clientLeft + workspace.clientWidth / 2, view.top + workspace.clientTop + workspace.clientHeight / 2];
+    const before = sheet.getBoundingClientRect();
+    const scale = scaleOf();
+    const [u, v] = [(x - before.left) / scale, (y - before.top) / scale];
+    zoom = value === null ? null : Math.min(LECTURE_ZOOMS.at(-1), Math.max(LECTURE_ZOOMS[0], value));
+    fit();
+    const after = sheet.getBoundingClientRect();
+    const next = scaleOf();
+    workspace.scrollLeft += after.left + u * next - x;
+    workspace.scrollTop += after.top + v * next - y;
+  }
+  /** The next step above or below what is seen now. */
+  function stepZoom(way) {
+    const now = scaleOf();
+    setZoom((way > 0 ? LECTURE_ZOOMS.find(step => step > now + .005) : LECTURE_ZOOMS.findLast(step => step < now - .005)) ?? (way > 0 ? LECTURE_ZOOMS.at(-1) : LECTURE_ZOOMS[0]));
   }
   const observer = new ResizeObserver(fit);
   observer.observe(workspace);
@@ -317,7 +344,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     paint(view, layout);
   }
   /** `items`: [{ id, state, rows }], in one step of the history. `focus`: part of the object `id` that keeps the focus. */
-  const commit = (items, id, focus) => onLayout(items.map(({ id: at, state: { direction, ...layout }, rows }) => ({ id: at, layout, direction, rows })), id, focus);
+  const commit = (items, id, focus) => onLayout(items.map(({ id: at, state: { direction, ...layout }, rows, links }) => ({ id: at, layout, direction, rows, links })), id, focus);
 
   const membersOf = group => [...views.keys()].filter(id => views.get(id).group === group);
   /** The group where some objects, and not all of them, are selected. A click in it goes from one object to another. */
@@ -525,16 +552,64 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     const [end, other] = kind === 'start' ? ends : ends.toReversed();
     const [free, tolerance, { step, origin }] = [{ x: end.x + dx, y: end.y + dy }, 6 / scaleOf(), gridOf(event)];
     if (event.shiftKey) {
+      gesture.link = null;
+      showAnchors();
       // The other end is a target too, and in one of the eight directions it says nothing.
       const own = axis => event.altKey ? [] : targets[axis].filter(at => Math.abs(at - other[axis]) > .01);
       const { end: next, x, y } = lockLectureEnd(other, free, { guides: { x: own('x'), y: own('y') }, tolerance, grid: step, origin, limit: slideArea() });
       showGuides({ x, y });
       return lineEnd(view, original, kind, next.x - end.x, next.y - end.y);
     }
+    // An end that comes to the middle of a side of an object holds on to it. Alt leaves it free.
+    const held = event.altKey ? null : anchorNear(free);
+    gesture.link = held ? `${held.id} ${held.side}` : null;
+    if (held) { showGuides(); return lineEnd(view, original, kind, held.at.x - end.x, held.at.y - end.y); }
     const guide = event.altKey ? {} : alignLectureBox({ ...free, width: 0, height: 0 }, targets, tolerance);
     showGuides(guide);
     const place = (delta, axis) => guide[axis] ? guide[axis].at - end[axis] : origin ? lectureGridPlace(free[axis], step, origin[axis]) - end[axis] : snap(delta, step);
     return lineEnd(view, original, kind, place(dx, 'x'), place(dy, 'y'));
+  }
+
+  const holds = view => !view.line && !view.area;
+  const dots = [];
+  /** The places of the objects near `point` where an end can hold on, and the one that it takes. */
+  function showAnchors(places = [], taken = null) {
+    for (const dot of dots.splice(0)) dot.remove();
+    for (const at of places) {
+      const dot = makeElement('div', 'anchor-dot');
+      dot.style.left = `${at.x}px`;
+      dot.style.top = `${at.y}px`;
+      dot.toggleAttribute('data-taken', at === taken);
+      blocks.append(dot);
+      dots.push(dot);
+    }
+  }
+  function anchorNear(at) {
+    const [reach, around] = [14 / scaleOf(), 24 / scaleOf()];
+    const places = [];
+    let best = null;
+    for (const [id, view] of views) {
+      if (!holds(view)) continue;
+      const box = lectureBounds(layoutOf(id));
+      if (at.x < box.x - around || at.x > box.x + box.width + around || at.y < box.y - around || at.y > box.y + box.height + around) continue;
+      for (const [side, place] of Object.entries(lectureAnchors(layoutOf(id)))) {
+        places.push(place);
+        const distance = Math.hypot(place.x - at.x, place.y - at.y);
+        if (distance <= reach && (!best || distance < best.distance)) best = { id, side, at: place, distance };
+      }
+    }
+    showAnchors(places, best?.at);
+    return best;
+  }
+  /** While objects move, the arrows that hold on to them go along. */
+  function follow(items) {
+    const moving = new Set(items.map(item => item.id));
+    for (const [id, view] of views) {
+      if (!view.line || moving.has(id) || !view.links.some(link => moving.has(link?.id))) continue;
+      if (!gesture.followers.has(id)) gesture.followers.set(id, { view, state: stateOf(view, id), before: view.live });
+      const next = followLectureLine(gesture.followers.get(id).state, view.links, link => views.has(link.id) ? lectureAnchors(layoutOf(link.id))[link.side] : null);
+      apply(view, next ?? gesture.followers.get(id).state);
+    }
   }
 
   function turned({ original, start }, current, event) {
@@ -564,7 +639,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     if (!chosen.includes(id)) onSelect(unitOf(id), null);
     const items = itemsOf(chosen);
     // The scale can change after the press, when the properties open. Read the first point again.
-    Object.assign(gesture, { started: true, start: point({ clientX, clientY }), items, original: items.length > 1 ? lectureUnion(items.map(item => item.original)) : items[0].original });
+    Object.assign(gesture, { followers: new Map(), started: true, start: point({ clientX, clientY }), items, original: items.length > 1 ? lectureUnion(items.map(item => item.original)) : items[0].original });
     const { kind, original } = gesture;
     if (ADJUSTMENTS.includes(kind)) gesture.initial = items[0].view.shape.getAttribute(`data-${kind}`);
     const other = kind === 'start' || kind === 'end' ? lectureLineEnds(original, original.direction)[kind === 'start' ? 1 : 0] : null;
@@ -620,15 +695,17 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
         : kind === 'start' || kind === 'end' ? stretched(gesture, dx, dy, event)
           : resized(gesture, dx, dy, event));
     if (gesture.items.length === 1 && item.rows) item.heights = fitRows(view, item.rows, view.live, kind);
+    follow(gesture.items);
     placeSelection();
     extent();
   }
   function finish(keep) {
     if (!gesture) return;
-    const { started, id, items, kind, value, initial } = gesture;
+    const { started, id, items, kind, value, initial, link, followers } = gesture;
     gesture = null;
     if (!started) return;
     showGuides();
+    showAnchors();
     skipClick();
     if (ADJUSTMENTS.includes(kind)) {
       if (keep && value !== undefined && value !== initial) { onAdjust(id, kind, value); return; }
@@ -640,9 +717,20 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       return;
     }
     const states = items.map(item => ({ id: item.id, state: stateOf(item.view, item.id), rows: item.heights }));
-    if (keep && states.some(({ state }, index) => JSON.stringify(state) !== JSON.stringify(items[index].original))) {
+    const end = kind === 'start' ? 0 : kind === 'end' ? 1 : -1;
+    const held = items[0].view.links?.[end];
+    let relinked = false;
+    if (end >= 0 && link !== undefined && link !== (held ? `${held.id} ${held.side}` : null)) {
+      states[0].links = { [LECTURE_LINE_LINKS[end]]: link };
+      relinked = true;
+    }
+    if (keep && (relinked || states.some(({ state }, index) => JSON.stringify(state) !== JSON.stringify(items[index].original)))) {
       commit(states, id, 'object');
       return;
+    }
+    for (const { view, state, before } of followers.values()) {
+      if (before) apply(view, { ...before, direction: state.direction });
+      else paint(view, before);
     }
     for (const { view, original, before, heights } of items) {
       if (heights) tableGrips.restore(view);
@@ -904,7 +992,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     element.setAttribute('aria-label', `${label('object')} ${id}`);
     const body = makeElement('div', 'object-content');
     body.append(objectView(object, label));
-    const view = { slot, element, group: object.group, live: null, ghost: null, line: false, picture: content.tag === 'img', table: content.tag === 'table' ? content : null, area: isLecturePlaceholder(object) };
+    const view = { slot, element, group: object.group, links: LECTURE_LINE_LINKS.map(name => readLectureLink(content.attrs?.[name])), live: null, ghost: null, line: false, picture: content.tag === 'img', table: content.tag === 'table' ? content : null, area: isLecturePlaceholder(object) };
     if (isLectureShape(content)) {
       element.dataset.free = '';
       view.shape = body.firstElementChild;
@@ -970,6 +1058,8 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
 
   return {
     fit,
+    setZoom,
+    stepZoom,
     layoutOf,
     widthsOf: id => tableGrips.widths(views.get(id)),
     heightsOf: id => tableGrips.measure(views.get(id)).heights,

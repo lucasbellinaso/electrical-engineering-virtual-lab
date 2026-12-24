@@ -1,7 +1,7 @@
 // Worker de módulo do simulador rápido (docs/FAST-SIM.md). Recebe {type:'run', model, params} (ou {type:'script', role: 'init'|'post', model, params, result}: só aquele script, resposta {type:'scriptResult', output, figures, workspace}); responde
 // Com `msg.live = {names, chunkMs?}` (modo ao vivo) envia também {type:'chunk', t, signals, times, final} (times: instantes das amostras novas de cada sinal discreto) a cada ~100 ms (só os sinais escolhidos; sem
 // nomes válidos, probes e depois os primeiros sinais escalares gravados) e {type:'live', names} antes. Respostas: {type:'progress', fraction} | {type:'log', text} | {type:'result', t, signals, times, rates, figures, stats, output, workspace} (times/rates: sinais discretos, só as amostras) | {type:'error', message}.
-import { changesByRun, resolveComponents, runModel, runReaderScript, runScriptRole } from './runner.js';
+import { changesByRun, resolveComponents, runModel, runReaderScript, runScriptRole, scriptHostOf } from './runner.js';
 import { withReferenceFigures } from './reference-figures.js';
 import { summarizeVars, workspaceRows } from './workspace-summary.js';
 import { initKernels } from '../core/wasm-kernels.js';
@@ -63,8 +63,9 @@ self.onmessage = async (ev) => {
       await ensureKernels(msg.engine);
       const { solveRegionRms, claimOrphanControls } = await import('./sep-rms.js');
       const comps = await resolveComponents(msg.model, msg.params ?? {}, { onLog: (text) => self.postMessage({ type: 'log', text }) });
+      const scriptHost = await scriptHostOf(msg.model, msg.params ?? {});   // blocos script do controle (scripts.functions)
       self.postMessage({ type: 'rmsResult', results: claimOrphanControls(msg.regions.map((r) => solveRegionRms(comps, r, {
-        ...(msg.options ?? {}),   // várias regiões no modelo: cada uma lê só os seus membros e os controles ligados às suas máquinas
+        ...(msg.options ?? {}), scriptHost,   // várias regiões no modelo: cada uma lê só os seus membros e os controles ligados às suas máquinas
         multi: msg.regions.length > 1, otherMembers: msg.regions.filter((o) => o !== r).flatMap((o) => o.members ?? []),
       }))) });
     } catch (e) { self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) }); }

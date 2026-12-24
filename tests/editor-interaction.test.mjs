@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isDrag, isDoubleClick, appendTrace, bendCount, nearestSegment, snapOnSegment, nearestOnWires, pickTarget, cursorFor,
+import {isDrag, isDoubleClick, appendTrace, bendCount, nearestSegment, snapOnSegment, nearestOnWires, pickTarget, pickSlim, cursorFor,
   chooseLabelPlacement, labelSize, ghostPosition} from '../assets/js/editor/view/interaction.js';
 import {orthogonalizeTrace, pathBlocked} from '../assets/js/editor/view/wire-route.js';
 import {netlistNodeNames, displayNodeName} from '../experiments/circuit-editor/op-names.js';
@@ -68,4 +68,15 @@ test('operating-point node names use the netlist spelling', () => {
   const names = netlistNodeNames('* t\nV1 N001 0 DC 5\nR1 N001 N002 1k\n.end');
   assert.equal(displayNodeName(names, 'n001'), 'N001'); assert.equal(displayNodeName(names, 'n002'), 'N002');
   assert.equal(displayNodeName(names, '0'), '0'); assert.equal(displayNodeName(names, 'zz'), 'zz');
+});
+test('a line symbol is picked by its value or its middle; a pin that is nearer still starts a wire', () => {
+  // L1 from (0, 0) to (40, 0) with its value below; R1 is a neighbour whose pin P lies under the end of the value
+  const scene = {labels: [{x: -10, y: 8, w: 60, h: 14, hit: 'L1'}], ports: [{componentId: 'L1', portId: 'a', x: 0, y: 0}, {componentId: 'L1', portId: 'b', x: 40, y: 0}, {componentId: 'R1', portId: 'P', x: 44, y: 18}],
+    components: [{id: 'L1', bbox: {x: 0, y: -10, w: 40, h: 20}}, {id: 'R1', bbox: {x: 51, y: 8, w: 40, h: 20}}]};
+  const bodies = [{hit: 'L1', x: 10, y: -10, w: 20, h: 20}], L1 = {kind: 'component', id: 'L1'}, coarse = {labelTol: 8, bodyTol: 4, portRadius: 30};
+  assert.deepEqual(pickSlim(scene, bodies, {x: 20, y: 15}), L1); assert.deepEqual(pickSlim(scene, bodies, {x: 20, y: 0}), L1);
+  assert.deepEqual(pickSlim(scene, bodies, {x: 20, y: 15}, coarse), L1, 'small on the screen: the middle of the value keeps the press'); assert.deepEqual(pickSlim(scene, bodies, {x: 20, y: 0}, coarse), L1);
+  for (const o of [undefined, coarse]) assert.equal(pickSlim(scene, bodies, {x: 44, y: 18}, o), null, 'the pin of the neighbour under the value');
+  for (const x of [0, 40]) assert.equal(pickSlim(scene, bodies, {x, y: 0}, coarse), null, 'its own pins');
+  assert.equal(pickSlim({...scene, ports: []}, bodies, {x: 54, y: 10}, coarse), null, 'the tolerance around the value does not take the neighbour'); assert.equal(pickSlim(scene, bodies, {x: 100, y: 100}), null);
 });

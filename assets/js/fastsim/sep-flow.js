@@ -10,6 +10,7 @@ import { solvePhaseFlow, toSequence } from './sep-flow-abc.js';
 import { machineCurrent } from './sep-machine.js';
 import { solveShortCircuit } from './sep-short-circuit.js';
 import { regulateVoltage } from './sep-voltage-control.js';
+import { settleTaps } from './voltage-regulator.js';
 
 const DEG = 180 / Math.PI, wrap = (deg) => { const d = ((deg + 180) % 360 + 360) % 360 - 180; return d === -180 ? 180 : d; };
 /** Queda de tensão que ainda não é diagnóstico: fora de [0,8; 1,2] pu da nominal a barra é apontada (heurística, não um limite de norma). */
@@ -31,7 +32,17 @@ export function solveRegionFlow(comps, region, options = {}) {
   if (region.analysis === 'short-circuit' && !['abc', '012'].includes(region.representation)) {
     return { ok: false, region: region.id, diagnostics: [{ code: 'region-fault-needs-abc-012', severity: 'error', region: region.id, id: region.id }], islands: [], buses: [], elements: [], limits: [], totals: null, iterations: 0, residual: null };
   }
-  const net = regionFlowNetwork(comps, region), regulated = net.input ? net.elements.filter((e) => e.live && e.machine?.regulator) : [];
+  const net = regionFlowNetwork(comps, region), tapped = net.input ? net.elements.filter((e) => e.live && e.regulator?.p.auto) : [];
+  if (!tapped.length) return solveExcited(net, region, options);
+  // reguladores de tensão automáticos: as posições saem de fluxos sucessivos da mesma rede; o curto-circuito parte delas, porque o relé não age durante a falta
+  const fault = region.analysis === 'short-circuit', { result, diagnostics, operations } = settleTaps(tapped, () => solveExcited(net, fault ? { ...region, analysis: 'power-flow', solver: undefined } : region, options));
+  const extra = diagnostics.map((d) => ({ region: region.id, ...d })), stop = extra.some((d) => d.severity === 'error'), r = fault && result.ok && !stop ? solveExcited(net, region, options) : result;
+  if (stop) return { ...r, ok: false, diagnostics: [...r.diagnostics, ...extra], buses: [], elements: [], limits: [], totals: null, neutrals: undefined };
+  return { ...r, diagnostics: [...r.diagnostics, ...extra], tapOperations: operations };
+}
+/** Resolve a rede com as posições dos reguladores como estão. */
+function solveExcited(net, region, options) {
+  const regulated = net.input ? net.elements.filter((e) => e.live && e.machine?.regulator) : [];
   if (!regulated.length) return solveNetwork(net, region, options);
   // máquina síncrona com regulador: a corrente de campo que mantém a tensão sai de fluxos sucessivos da mesma rede; o curto-circuito parte dessa excitação
   const flowRegion = region.analysis === 'short-circuit' ? { ...region, analysis: 'power-flow', solver: undefined } : region;
@@ -84,6 +95,7 @@ function solveNetwork(net, region, options) {
       const P = s.re * S, Q = s.im * S;
       return { bus: t.bus, P, Q, I: Math.hypot(P, Q) / (Math.sqrt(3) * volts(t.bus)) };
     });
+    if (e.regulator) { const [, t] = out.terminals, v = c.make(volts(t.bus) / Math.sqrt(3)), i = c.scale(c.conj(c.make(t.P, t.Q)), 1 / (3 * v.re)), u = regulated(e.regulator.p, v, i); out.regulator = { taps: tapsOf(e.regulator), u: e.regulator.p.phases.reduce((a, k) => { a[k] = u; return a; }, [null, null, null]) }; }
     if (e.terminals.length > 1) out.loss = { P: out.terminals.reduce((n, t) => n + t.P, 0), Q: out.terminals.reduce((n, t) => n + t.Q, 0) };
     if (e.limits) {
       // na simulação temporal a carga satura a corrente, a potência ou cede abaixo de Vmin; o fluxo resolve a carga sem esses limites
@@ -104,6 +116,10 @@ function solveNetwork(net, region, options) {
 }
 /** Escorregamento, ou ângulo (graus) da tensão nos terminais em relação à fem: positivo consumindo potência. */
 const machineState = (machine, { x }) => (machine.state === 'slip' ? { slip: x } : { angle: x * DEG, ...(machine.regulator ? { field: machine.field } : {}) });
+/** Tensão que o relé de um regulador vê (pu da pedida): a de saída menos a queda até o ponto regulado. `i`: corrente que ENTRA pela saída. */
+const regulated = (p, v, i) => c.abs(c.add(v, c.mul(c.make(p.Rc, p.Xc), i))) / p.Vref;
+/** Posições em uso, por fase; null na fase ausente. */
+const tapsOf = ({ p, taps }) => taps.map((tap, k) => (p.phases.includes(k) ? tap : null));
 /** Tensão equivalente de uma barra sem as três fases: a média das presentes, cada uma girada para a fase a (numa barra completa seria a de sequência positiva). */
 function meanPhase(v) {
   const there = v.flatMap((x, k) => (x === undefined ? [] : [c.mul(x, c.fromPolar(1, 2 * Math.PI * k / 3))]));
@@ -150,11 +166,12 @@ function phaseReport(net, region, r, say = null) {
     if (e.open) { const none = () => [0, 1, 2].map((k) => (!e.phases || e.phases.includes(k) ? { P: 0, Q: 0, I: 0 } : null)); return { ...out, terminals: e.terminals.map(({ bus }) => ({ bus, P: 0, Q: 0, ...(e.terminals.length > 1 ? { I: null, phases: none(), sequence: e.phases ? null : none() } : { I: 0 }) })), power: { P: 0, Q: 0 }, loss: { P: 0, Q: 0 } }; }
     const s = r.element(e.id);
     out.power = { P: s.power.re, Q: s.power.im };
-    if (s.single) return { ...out, terminals: [{ bus: e.terminals[0].bus, ...out.power, I: c.abs(s.single) }] };
+    if (s.single) return { ...out, ...(e.earthing ? { earthing: true } : {}), terminals: [{ bus: e.terminals[0].bus, ...out.power, I: c.abs(s.single) }] };
     out.terminals = s.currents.map((i, k) => {
       const { bus } = e.terminals[k], v = volts.get(bus) ?? i.map(() => c.make()), mine = net.sides(e.id, k), phases = list(v.map((x, q) => (mine.includes(q) ? x : undefined)), i), sequence = mine.length < 3 || v.includes(undefined) ? null : list(toSequence(v), toSequence(i), 3), some = phases.filter(Boolean);
-      return { bus, P: some.reduce((n, x) => n + x.P, 0), Q: some.reduce((n, x) => n + x.Q, 0), I: null, phases, sequence };
+      return { bus, P: some.reduce((n, x) => n + x.P, 0), Q: some.reduce((n, x) => n + x.Q, 0), I: null, phases, sequence, ...(s.neutral ? { neutral: list([s.neutral[k].v], [s.neutral[k].i])[0] } : {}) };
     });
+    if (e.regulator) { const { p } = e.regulator, x = net.members.find((q) => q.id === e.id), at = net.node(x, 'n'), [n] = r.bus([at === undefined ? `${e.id}.n` : at]), v = volts.get(e.terminals[1].bus); out.regulator = { taps: tapsOf(e.regulator), u: [0, 1, 2].map((k) => (p.phases.includes(k) ? regulated(p, c.sub(v[k], n), s.currents[1][k]) : null)) }; }
     if (out.terminals.length > 1) out.loss = { ...out.power };
     if (e.limits && say) {
       const hit = new Set(), { Imax, Vmin, Slim } = e.limits, over = 1 + 1e-9;
@@ -168,6 +185,13 @@ function phaseReport(net, region, r, say = null) {
     }
     return out;
   });
-  const sum = (kinds, sign = 1) => elements.filter((e) => e.live && kinds.includes(e.kind)).reduce((t, e) => ({ P: t.P + sign * e.power.P, Q: t.Q + sign * e.power.Q }), { P: 0, Q: 0 });
-  return { buses, elements, totals: { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series', 'switch']), ...(elements.some((e) => e.live && e.kind === 'machine') ? { machine: sum(['machine']) } : {}), ...(elements.some((e) => e.kind === 'fault') ? { fault: sum(['fault']) } : {}) } };
+  // neutros fora da terra: a tensão deles à referência e a corrente que o aterramento leva dali (a soma, com sinal, dos elementos de aterramento ligados ao nó)
+  const members = new Map(net.members.map((x) => [x.id, x])), earthing = net.elements.filter((e) => e.live && !e.open && e.single && e.earthing);
+  const neutrals = net.neutrals.filter((q) => q.live).map((q) => {
+    const [v] = r.bus([q.net]), ref = net.islands[net.buses.find((b) => b.id === q.bus).island].phase, V = c.abs(v), Vnom = net.buses.find((b) => b.id === q.bus).Vnom;
+    const i = earthing.reduce((s, e) => ['p', 'n'].reduce((t, pin, k) => (net.node(members.get(e.id), pin) === q.net ? c.add(t, c.scale(r.element(e.id).single, k ? -1 : 1)) : t), s), c.make());
+    return { id: q.pins[0], pins: q.pins, bus: q.bus, V, angle: V > 1e-9 * Vnom ? wrap((c.arg(v) - ref) * DEG) : 0, I: c.abs(i) };
+  });
+  const sum = (kinds, sign = 1, earth = false) => elements.filter((e) => e.live && kinds.includes(e.kind) && Boolean(e.earthing) === earth).reduce((t, e) => ({ P: t.P + sign * e.power.P, Q: t.Q + sign * e.power.Q }), { P: 0, Q: 0 });
+  return { buses, elements, ...(neutrals.length ? { neutrals } : {}), totals: { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series', 'switch']), ...(elements.some((e) => e.earthing) ? { ground: sum(['shunt', 'switch'], 1, true) } : {}), ...(elements.some((e) => e.live && e.kind === 'machine') ? { machine: sum(['machine']) } : {}), ...(elements.some((e) => e.kind === 'fault') ? { fault: sum(['fault']) } : {}) } };
 }

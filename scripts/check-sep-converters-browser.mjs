@@ -32,7 +32,7 @@ try {
   // type menu -> Separar, then undo
   await ev(`${T}.view.setTool('select');true`); await tap(list[0].position.x + 15, list[0].position.y + 30);
   { const d = await toClient(list[0].position.x + 15, list[0].position.y + 30); await cdp('Input.dispatchMouseEvent', {type: 'mousePressed', x: d.x, y: d.y, button: 'left', buttons: 1, clickCount: 2}); await cdp('Input.dispatchMouseEvent', {type: 'mouseReleased', x: d.x, y: d.y, button: 'left', buttons: 0, clickCount: 2}); await sleep(300); }
-  assert.ok(await ev(`document.querySelectorAll('.eev-inspector .eev-kind-opt[data-choice]').length===2`), 'menu de tipo no inspetor');
+  assert.ok(await ev(`document.querySelectorAll('.eev-inspector .eev-kind-opt[data-choice]').length===4`), 'menu de tipo no inspetor');
   // three distinct conductors really wired: A, B and C must keep their wires (u1..u3 -> y1..y3) through the conversion and back
   const id = list[0].id;
   const rs = await ev(`(()=>{const s=${T}.stack;const r=[0,1,2].map((i)=>s.addComponent({type:'resistor',position:{x:40,y:300+i*60}}));r.forEach((c,i)=>s.addWire({from:{componentId:${J(id)},portId:'u'+(i+1)},to:{componentId:c,portId:'p'}}));return r})()`);
@@ -43,6 +43,20 @@ try {
   assert.deepEqual(await wiring(), rs.map((c, i) => [c, 'y' + (i + 1)]).sort(), 'A, B e C não permutaram: u<i> vira y<i>');
   await ev(`${T}.stack.undo();true`); list = (await mine()).filter((c) => c.id === id); assert.equal(list[0].type, 'mux', 'desfazer volta ao tipo anterior');
   assert.deepEqual(await wiring(), rs.map((c, i) => [c, 'u' + (i + 1)]).sort(), 'desfazer restaura a topologia');
+  // Ordem das fases: terceiro tipo do menu; o feixe fica ligado (y -> u), os fios dos condutores saem, e o bloco se desenha sem erro
+  await ev(`${T}.stack.convertComponentType(${J(id)},'phase_order');true`);
+  list = (await mine()).filter((c) => c.id === id); assert.equal(list.length, 0, 'phase_order não é mux nem demux');
+  const po = await ev(`${T}.doc.getComponent(${J(id)})`);
+  assert.equal(po.type, 'phase_order'); assert.equal(po.params.order, 'ACB');
+  assert.equal(await ev(`document.querySelectorAll('[data-id=${J(id)}] .fs-bar').length`), 1, 'o símbolo da barra é desenhado');
+  await ev(`${T}.stack.undo();true`); list = (await mine()).filter((c) => c.id === id); assert.equal(list[0].type, 'mux', 'desfazer volta ao Agrupar');
+  assert.deepEqual(await wiring(), rs.map((c, i) => [c, 'u' + (i + 1)]).sort(), 'desfazer restaura os três condutores');
+  // Seletor de fase: quarto tipo; a fase padrão é A, o símbolo se desenha e desfazer volta ao Agrupar
+  await ev(`${T}.stack.convertComponentType(${J(id)},'phase_select');true`);
+  const ps = await ev(`${T}.doc.getComponent(${J(id)})`);
+  assert.equal(ps.type, 'phase_select'); assert.equal(ps.params.phase, 'A');
+  assert.equal(await ev(`document.querySelectorAll('[data-id=${J(id)}] .fs-bar').length`), 1, 'o símbolo do seletor é desenhado');
+  await ev(`${T}.stack.undo();true`); list = (await mine()).filter((c) => c.id === id); assert.equal(list[0].type, 'mux', 'desfazer volta ao Agrupar');
   // inside a region the same button stays enabled
   await ev(`(()=>{const s=${T}.stack;s.addComponent({id:'SEP1',type:'sep_region',position:{x:400,y:40},params:{width:480,height:320}});const a=s.addComponent({type:'resistor',position:{x:480,y:200}});s.setParam('SEP1','members',JSON.stringify([a]));return true})()`);
   await ev(`document.querySelector('.eev-inspector')?.setAttribute('hidden','');true`); await ev(`${T}.view.setTool('select');true`); await ev(`${T}.view.setViewBox({x:0,y:0,w:1000,h:520});true`); await sleep(250); await tap(490, 210); assert.equal(await ev(`${T}.view.getActiveRegion()`), 'SEP1');

@@ -213,6 +213,11 @@ export const scenarioCall = (s) => `scenario(label=${quote(String(s.label ?? s.n
 /** `eevl(version='1.0.0', date='2026-12-23')`, or '' when nothing was recorded. */
 export const testedCall = (t) => { const args = MODEL_LINES.tested.eevl.kw.filter((k) => typeof t?.[k] === 'string' && t[k]).map((k) => `${k}=${quote(t[k].replace(/\s*\n\s*/g, ' '))}`); return args.length ? `eevl(${args.join(', ')})` : ''; };
 const PROVENANCE_KEYS = MODEL_LINES.provenance.source.kw;
+/** `provenance = source(library=..., ...)`, or '' when there is none. */
+export function provenanceLine(p) {
+  const from = isObj(p) ? PROVENANCE_KEYS.filter((k) => typeof p[k] === 'string' && p[k]) : [];
+  return from.length ? `provenance = source(${from.map((k) => `${k}=${quote(p[k].replace(/\s*\n\s*/g, ' '))}`).join(', ')})` : '';
+}
 export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
   // a submodel's own library (`submodels` inside it) is written inside its block: the same scope, the inner name first
   const own = isObj(model.submodels) ? model.submodels : {}, subs = isRoot ? outer : { ...outer, ...own };
@@ -223,8 +228,8 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
   for (const [f, text] of Object.entries(workLines(model.work))) if (text) L.push(`${I(1)}${f} = ${text}`);
   const works = (Array.isArray(model.references) ? model.references : []).filter((t) => typeof t === 'string' && t.trim());
   if (works.length) L.push(`${I(1)}references = works(${works.map((t) => quote(t.replace(/\s*\n\s*/g, ' '))).join(', ')})`);
-  const from = isObj(model.provenance) ? PROVENANCE_KEYS.filter((k) => typeof model.provenance[k] === 'string' && model.provenance[k]) : [];
-  if (from.length) L.push(`${I(1)}provenance = source(${from.map((k) => `${k}=${quote(model.provenance[k].replace(/\s*\n\s*/g, ' '))}`).join(', ')})`);
+  const from = provenanceLine(model.provenance);
+  if (from) L.push(I(1) + from);
   const tested = testedCall(model.tested);
   if (tested) L.push(`${I(1)}tested = ${tested}`);
   const comps = readableNetlist(model, subs);

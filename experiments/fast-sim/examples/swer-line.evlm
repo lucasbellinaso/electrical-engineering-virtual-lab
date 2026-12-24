@@ -1,0 +1,171 @@
+evlm 1
+% EEVL FastSim: rede monofilar com retorno por terra (MRT): transformador de isolamento, linha calculada pelo condutor e pela resistividade do solo, dois consumidores e as resistências de aterramento.
+% Resolvida no Ponto de operação da Região SEP e, com o mesmo desenho, no tempo. Ver docs/SEP-MRT.md.
+model swer_line
+  title = text(
+    en='Single-wire earth return (SWER) line',
+    pt_BR='Rede monofilar com retorno por terra (MRT)',
+    es='Red monofilar con retorno por tierra (MRT)',
+  )
+  description = text(
+    en='An isolating transformer connected between phases A and B of a 13.8 kV network feeds a single wire at 19.9 kV to ground. The load current returns through the soil, so the line impedance is computed from the conductor and the soil resistivity (Carson), and the grounding resistances are part of the circuit. Simulate solves the power flow: the Neutrals table gives the voltage of each grounding point to remote earth, and the balance separates the grounding losses. In transient simulation the same drawing runs in time.',
+    pt_BR='Um transformador de isolamento ligado entre as fases A e B de uma rede de 13,8 kV alimenta um único condutor com 19,9 kV para a terra. A corrente da carga volta pelo solo, então a impedância da linha é calculada pelo condutor e pela resistividade do solo (Carson), e as resistências de aterramento fazem parte do circuito. Simular resolve o fluxo de potência: a tabela Neutros dá a tensão de cada aterramento para a terra remota, e o balanço separa as perdas no aterramento. Em Transitório, o mesmo desenho roda no tempo.',
+    es='Un transformador de aislamiento conectado entre las fases A y B de una red de 13,8 kV alimenta un único conductor con 19,9 kV a tierra. La corriente de la carga vuelve por el suelo, así que la impedancia de la línea se calcula con el conductor y la resistividad del suelo (Carson), y las resistencias de puesta a tierra forman parte del circuito. Simular resuelve el flujo de potencia: la tabla Neutros da la tensión de cada puesta a tierra respecto a la tierra remota, y el balance separa las pérdidas en la puesta a tierra. En Transitorio, el mismo dibujo corre en el tiempo.',
+  )
+  parameters
+    rho_solo = param(500, unit='ohm*m', label='resistividade do solo', open=true)
+    R_cond = param(1.6, unit='ohm/km', label='resistência do condutor (CAA 4 AWG, valor típico)', open=true)
+    len_1 = param(12, unit='km', label='comprimento até o consumidor 1', open=true)
+    len_2 = param(10, unit='km', label='comprimento do consumidor 1 ao 2', open=true)
+    R_iso = param(5, unit='ohm', label='aterramento do transformador de isolamento', open=true)
+    R_c1 = param(20, unit='ohm', label='aterramento do consumidor 1', open=true)
+    R_c2 = param(20, unit='ohm', label='aterramento do consumidor 2', open=true)
+    P_1 = param(10000, unit='W', label='consumidor 1: potência ativa', open=true)
+    Q_1 = param(4000, unit='var', label='consumidor 1: potência reativa', open=true)
+    P_2 = param(8000, unit='W', label='consumidor 2: potência ativa', open=true)
+    Q_2 = param(3000, unit='var', label='consumidor 2: potência reativa', open=true)
+  end
+  netlist
+    EQ1 = equivalent_grid(S=n1, grounding=solid, Scc=100e6, view=uni)
+    DF1 = phase_tap(P=n1, Q=n2, phases=AB, view=uni)
+    TI = transformer3ph(
+      H=n2,
+      X=n3,
+      Xn=n4,
+      phases=A,
+      conn1=D,
+      view=uni,
+      inputMode=plate,
+      Snom=50e3,
+      Vn1=13800,
+      Vn2=34500,
+      zpct=4,
+      xr=3,
+    )
+    RT = resistor(p=n4, n=gnd, R=R_iso)
+    LM1 = line(
+      P=n3,
+      Q=n5,
+      phases=A,
+      grounding=solid,
+      input=geometry,
+      len=len_1,
+      Rc=R_cond,
+      gmr=1.3,
+      diam=6.4,
+      hc=8,
+      rho=rho_solo,
+      view=uni,
+    )
+    TD1 = transformer3ph(
+      H=n5,
+      Hn=n7,
+      X=n6,
+      phases=A,
+      grounding2=solid,
+      view=uni,
+      inputMode=plate,
+      Snom=15e3,
+      Vn1=34500,
+      Vn2=380,
+      zpct=3,
+      xr=1.5,
+    )
+    RC1 = resistor(p=n7, n=gnd, R=R_c1)
+    CP1 = cpl_ac3(S=n6, Sn=gnd, view=uni, phases=A, P=P_1, Q=Q_1, Imax=1000, angle=int, Vn=380)
+    LM2 = line(
+      P=n5,
+      Q=n8,
+      phases=A,
+      grounding=solid,
+      input=geometry,
+      len=len_2,
+      Rc=R_cond,
+      gmr=1.3,
+      diam=6.4,
+      hc=8,
+      rho=rho_solo,
+      view=uni,
+    )
+    TD2 = transformer3ph(
+      H=n8,
+      Hn=n10,
+      X=n9,
+      phases=A,
+      grounding2=solid,
+      view=uni,
+      inputMode=plate,
+      Snom=15e3,
+      Vn1=34500,
+      Vn2=380,
+      zpct=3,
+      xr=1.5,
+    )
+    RC2 = resistor(p=n10, n=gnd, R=R_c2)
+    CP2 = cpl_ac3(S=n9, Sn=gnd, view=uni, phases=A, P=P_2, Q=Q_2, Imax=1000, angle=int, Vn=380)
+    GT = ground(p=gnd)
+    GC1 = ground(p=gnd)
+    GL1 = ground(p=gnd)
+    GC2 = ground(p=gnd)
+    GL2 = ground(p=gnd)
+    VN2 = voltmeter(p=n10, v=n11, grounded=1)
+    PN2 = probe(u=n11, name='v_neutro_2')
+  end
+  simulation = transient(tStop=0.2, dt=0.00002, decimation=1)
+  layout
+    EQ1 = place(x=40, y=310)
+    DF1 = place(x=140, y=320)
+    TI = place(x=220, y=290)
+    RT = place(x=320, y=420, rot=90)
+    LM1 = place(x=400, y=320)
+    TD1 = place(x=580, y=490)
+    RC1 = place(x=640, y=620, rot=90)
+    CP1 = place(x=760, y=580)
+    LM2 = place(x=640, y=320)
+    TD2 = place(x=860, y=290)
+    RC2 = place(x=920, y=420, rot=90)
+    CP2 = place(x=1060, y=380)
+    GT = place(x=280, y=500)
+    GC1 = place(x=600, y=700)
+    GL1 = place(x=780, y=640)
+    GC2 = place(x=880, y=500)
+    GL2 = place(x=1080, y=440)
+    VN2 = place(x=960, y=520)
+    PN2 = place(x=1080, y=530)
+  end
+  wires
+    W1 = wire(EQ1.S, DF1.P)
+    W2 = wire(DF1.Q, TI.H)
+    W3 = wire(TI.X, LM1.P)
+    W4 = wire(TI.Xn, RT.p)
+    W5 = wire(RT.n, GT.p)
+    W6 = wire(LM1.Q, LM2.P)
+    W7 = wire(LM1.Q, TD1.H, via=[540 340; 540 540])
+    W8 = wire(TD1.Hn, RC1.p)
+    W9 = wire(RC1.n, GC1.p)
+    W10 = wire(TD1.X, CP1.S, via=[780 540])
+    W11 = wire(CP1.Sn, GL1.p)
+    W12 = wire(LM2.Q, TD2.H)
+    W13 = wire(TD2.Hn, RC2.p)
+    W14 = wire(RC2.n, GC2.p)
+    W15 = wire(TD2.X, CP2.S, via=[1080 340])
+    W16 = wire(CP2.Sn, GL2.p)
+    W17 = wire(TD2.Hn, VN2.p, via=[900 400; 980 400])
+    W18 = wire(VN2.v, PN2.u)
+  end
+  drawings
+    SEP1 = sep_region(
+      label='Rede MRT',
+      width=1180,
+      height=600,
+      representation=abc,
+      S_base=100000,
+      V_base=13800,
+      unit_power=kVA,
+      show_flow=true,
+      members=['CP1', 'CP2', 'DF1', 'EQ1', 'GC1', 'GC2', 'GL1', 'GL2', 'GT', 'LM1', 'LM2', 'PN2', 'RC1', 'RC2', 'RT', 'TD1', 'TD2', 'TI', 'VN2'],
+      x=0,
+      y=200,
+    )
+  end
+end

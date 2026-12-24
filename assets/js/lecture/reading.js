@@ -1,6 +1,7 @@
 // Reading mode: the lesson as continuous text, beside the slides. No DOM here.
 // object.show = 'slides': only on the slides. object.show = 'reading': the reading text of a slide, a text box without a place on it.
 
+export const LECTURE_APPEARS = Object.freeze(['object', 'items']);
 export const LECTURE_SHOW = Object.freeze(['slides', 'reading']);
 export const isLectureReadingText = ({ show }) => show === 'reading';
 /** Notes and the reading text have a field of their own below the slide. */

@@ -1,0 +1,117 @@
+evlm 1
+model maquina_rede_falta_emt
+  title = text(
+    en='Synchronous machine, strong grid and fault: three-phase EMT (SEP region)',
+    pt_BR='Máquina síncrona, rede forte e falta: EMT trifásico (Região SEP)',
+    es='Máquina síncrona, red fuerte y falla: EMT trifásico (Región SEP)',
+  )
+  description = text(
+    en='A 3 MW synchronous machine (typical parameters, Xq = Xd) connected to a strong 13.8 kV grid (500 MVA) by two 10 km lines in parallel, with a 60 ms three-phase fault at its terminal at t = 0.2 s. Scenario 2 opens line B when the fault clears. Three-phase time-domain (EMT) simulation: it starts in steady state and includes the DC component and the stator transients. Sibling of the example "Synchronous machine, strong grid and fault: RMS phasor": same circuit and same events, run in the phasor (RMS) mode. Both siblings record the same two quantities with the same names and units: M.speed (speed, pu minus 1) and M.d_delta (variation of the rotor angle since steady state, rad, the integral of ω0·(ω − 1)); the EMT also records M.w, M.Te and M.theta. To overlay the two modes: run this example, press "Save run" in the Workspace tab, open the sibling from the Examples menu and run it, click M.speed or M.d_delta in its Workspace to plot them, and open "Compare": the run saved in the other tab is listed with the name of that tab, and its curves appear dashed over the current ones. The two modes overlaid, with their errors, are also in docs/SEP-EMT-VS-RMS.md. The known differences are the DC component and the 60 Hz transients of the EMT.',
+    pt_BR='Uma máquina síncrona de 3 MW (parâmetros típicos, Xq = Xd) ligada a uma rede forte de 13,8 kV (500 MVA) por duas linhas de 10 km em paralelo, com uma falta trifásica de 60 ms no terminal em t = 0,2 s. O cenário 2 abre a linha B ao eliminar a falta. Simulação no tempo trifásica (EMT): parte do regime permanente e inclui a componente contínua e os transitórios do estator. Irmão do exemplo "Máquina síncrona, rede forte e falta: RMS fasorial": o mesmo circuito e os mesmos eventos, rodados no modo fasorial (RMS). Os dois irmãos registram as mesmas duas grandezas, com os mesmos nomes e unidades: M.speed (velocidade, pu menos 1) e M.d_delta (variação do ângulo do rotor desde o regime, em rad, a integral de ω0·(ω − 1)); a EMT registra também M.w, M.Te e M.theta. Para sobrepor os dois modos: rode este exemplo, use "Salvar execução" na aba Espaço de trabalho, abra o irmão pelo menu Exemplos e rode-o, clique em M.speed ou M.d_delta no Espaço de trabalho dele para traçá-los e abra "Comparar": a execução salva na outra aba aparece com o nome dessa aba, e suas curvas surgem tracejadas sobre as atuais. Os dois modos sobrepostos, com os erros, estão também em docs/SEP-EMT-VS-RMS.md. As diferenças esperadas são a componente contínua e os transitórios em 60 Hz da EMT.',
+    es='Una máquina síncrona de 3 MW (parámetros típicos, Xq = Xd) conectada a una red fuerte de 13,8 kV (500 MVA) por dos líneas de 10 km en paralelo, con una falla trifásica de 60 ms en su terminal en t = 0,2 s. El escenario 2 abre la línea B al despejar la falla. Simulación en el tiempo trifásica (EMT): parte del régimen permanente e incluye la componente continua y los transitorios del estator. Hermano del ejemplo "Máquina síncrona, red fuerte y falla: RMS fasorial": el mismo circuito y los mismos eventos, en el modo fasorial (RMS). Los dos hermanos registran las mismas dos magnitudes, con los mismos nombres y unidades: M.speed (velocidad, pu menos 1) y M.d_delta (variación del ángulo del rotor desde el régimen, en rad, la integral de ω0·(ω − 1)); la EMT registra además M.w, M.Te y M.theta. Para superponer los dos modos: ejecute este ejemplo, use "Guardar ejecución" en la pestaña Espacio de trabajo, abra el hermano desde el menú Ejemplos y ejecútelo, haga clic en M.speed o M.d_delta en su Espacio de trabajo para graficarlos y abra "Comparar": la ejecución guardada en la otra pestaña aparece con el nombre de esa pestaña, y sus curvas se muestran punteadas sobre las actuales. Los dos modos superpuestos, con sus errores, están también en docs/SEP-EMT-VS-RMS.md. Las diferencias esperadas son la componente continua y los transitorios en 60 Hz de la EMT.',
+  )
+  parameters
+    T_abre = param(-1, unit='s', label='instante em que a linha B abre (−1: não abre)', open=true)
+  end
+  scenarios
+    so_falta = scenario(label='Falta de 60 ms, as duas linhas ficam', values={T_abre: -1})
+    falta_abre_linha = scenario(label='Falta de 60 ms e a linha B abre ao eliminá-la', values={T_abre: 0.26})
+  end
+  netlist
+    EQ1 = equivalent_grid(S=n1, grounding=solid, Scc=500000000, xr=10, view=uni)
+    LA = line(P=n1, Q=n2, lineModel=series, len=10, R0=0.3, L0=0.003, view=uni)
+    LB = line(P=n1, Q=n3, lineModel=series, len=10, R0=0.3, L0=0.003, view=uni)
+    SW = switch(P=n3, Q=n2, symbolStyle=timed, tFlip=T_abre, poles='3', opening=zero, view=uni)
+    F1 = fault(F=n2, faultType=abc, grounding=solid, Rf=2, t_on=0.2, t_off=0.26, view=uni)
+    M = wfsm(
+      S=n2,
+      shaft=n4,
+      f=n5,
+      fn=gnd,
+      view=uni,
+      Rs=0.01,
+      Ls=0.008,
+      Maf=0.05,
+      Rf=2,
+      Lf=1,
+      J=3000,
+      B=0,
+      Ld=0.008,
+      Lq=0.008,
+      flowPm=-3000000,
+      flowExc=voltage,
+    )
+    VF1 = vdc(p=n5, n=gnd, V=1185.05)
+    TQ = constant(y=n6, value=15915.494)
+    SH = shaft_torque(p=n7, u=n6)
+    SPM = speed_meter(p=n4, p2=n7, w=n8)
+    KW = gain(u=n8, y=n9, K=0.0053051648)
+    C1 = constant(y=n10)
+    SUM = sum(u1=n9, u2=n10, y=n11)
+    PSP = probe(u=n11, name='M.speed')
+    KD = gain(u=n11, y=n12, K=376.99112)
+    INT = integrator(u=n12, y=n13)
+    PDD = probe(u=n13, name='M.d_delta')
+    GN1 = ground(p=gnd)
+  end
+  simulation = transient(tStop=2, dt=0.00005, decimation=20, steadyStart=true)
+  layout
+    EQ1 = place(x=240, y=120)
+    LA = place(x=740, y=100)
+    LB = place(x=630, y=260)
+    SW = place(x=870, y=290)
+    F1 = place(x=1280, y=280)
+    M = place(x=1280, y=120)
+    VF1 = place(x=1280, y=10)
+    TQ = place(x=1660, y=30)
+    SH = place(x=1650, y=130, mirror=true)
+    SPM = place(x=1400, y=130)
+    KW = place(x=1280, y=480)
+    C1 = place(x=1370, y=550)
+    SUM = place(x=1540, y=470)
+    PSP = place(x=1670, y=420)
+    KD = place(x=1670, y=500)
+    INT = place(x=1800, y=500)
+    PDD = place(x=1930, y=500)
+    GN1 = place(x=1360, y=60)
+  end
+  wires
+    BB1 = busbar(pitch=160, x=460, y=130, rot=90)
+    BB2 = busbar(pitch=160, x=1160, y=130, rot=90)
+    W1 = wire(EQ1.S, BB1.T2)
+    W2 = wire(LA.P, BB1.T1)
+    W3 = wire(LA.Q, BB2.T2)
+    W4 = wire(LB.P, BB1.T3)
+    W5 = wire(LB.Q, SW.P)
+    W6 = wire(SW.Q, BB2.T4)
+    W7 = wire(M.S, BB2.T1)
+    W8 = wire(F1.F, BB2.T3)
+    W9 = wire(M.shaft, SPM.p)
+    W10 = wire(SPM.p2, SH.p)
+    W11 = wire(TQ.y, SH.u, via=[1620 50])
+    W12 = wire(SPM.w, KW.u, via=[1280 130])
+    W13 = wire(KW.y, SUM.u1)
+    W14 = wire(C1.y, SUM.u2, via=[1570 570])
+    W15 = wire(SUM.y, PSP.u, via=[1670 500])
+    W16 = wire(SUM.y, KD.u, via=[1670 500])
+    W17 = wire(KD.y, INT.u)
+    W18 = wire(INT.y, PDD.u)
+    W19 = wire(M.f, VF1.p, via=[1280 120])
+    W20 = wire(VF1.n, GN1.p, via=[1380 30])
+    W21 = wire(M.fn, GN1.p, via=[1380 120])
+  end
+  drawings
+    SEP1 = sep_region(
+      label='EMT trifásico',
+      width=2110,
+      height=960,
+      mode=emt,
+      S_base=10000000,
+      V_base=13800,
+      members=['BB1', 'BB2', 'EQ1', 'LA', 'LB', 'SW', 'F1', 'M', 'VF1', 'TQ', 'SH', 'SPM', 'KW', 'C1', 'SUM', 'PSP', 'KD', 'INT', 'PDD', 'GN1'],
+      anchor='EQ1.S',
+      x=120,
+      y=-150,
+    )
+  end
+end

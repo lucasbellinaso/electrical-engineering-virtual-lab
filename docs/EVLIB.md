@@ -66,8 +66,16 @@ end
 - **Procedência:** o submodelo copiado leva `provenance` (no `.evlm`, `provenance = source(library=..., title=..., version=..., component=..., sha256=..., authors=..., license=...)`), que não tem efeito na simulação e sobrevive a salvar e reabrir. Ao pôr esse submodelo em outra biblioteca, o crédito continua.
 - **`sha256`** é do componente sem comentários, linhas em branco, espaços de estilo nem `provenance`: mudar o `boost` não muda o do `buck`.
 
-**Ainda não copiados**, com aviso: componentes com `variants`, com parâmetro estrutural (`structural=true`) ou com parâmetro de modelo (`component(...)`). O editor já os
-desenrola ao abrir, e a cópia perderia o sentido do parâmetro. O script `post`, os ajustes da simulação, as pontas de prova e os `checks` são do circuito e não vão para a biblioteca.
+**Componentes com escolhas** (`variants`, parâmetro estrutural ou parâmetro de modelo, `component(...)`) são copiados pelo texto. O editor desenha só a opção padrão, e um desenho
+não guarda as outras; por isso o bloco `model ... end`, com todas as opções e os comentários, entra no `.evlm` do circuito. Cada instância escolhe a sua nas propriedades, e duas
+instâncias podem usar opções diferentes. A partir daí o documento é um texto cujas linhas são mantidas, como o de um `.evlm` aberto. O que muda em relação aos outros:
+
+- no caminho para a biblioteca, as peças que qualquer opção usa entram no bloco, mesmo as que o desenho não mostra;
+- um componente que usa um arquivo do projeto (`component('cargas/rl.evlm')`) é recusado: a biblioteca é um arquivo só;
+- ao atualizar uma cópia, uma versão nova que não serve a uma instância (um tipo ou um valor que ela usa e a versão não aceita) é recusada, com o motivo, e nada muda;
+- o texto do circuito precisa poder ser escrito: se as mudanças do diagrama não cabem nele, nada é copiado e o motivo aparece.
+
+O script `post`, os ajustes da simulação, as pontas de prova e os `checks` são do circuito e não vão para a biblioteca.
 
 ## 4. No EEVL Spice
 
@@ -105,6 +113,7 @@ end
 | `assets/js/component-library/link.js` | o download de um `.evlib` por link, sobre `assets/js/remote-file.js` (links aceitos e limites, comum aos modelos `.evlm`) |
 | `assets/js/ui/component-library-panel.js` | as janelas; recebe do aplicativo os textos e quem confere um componente |
 | `assets/js/fastsim/component-library.js` | submodelo → bloco da biblioteca, e bloco → submodelos do circuito |
+| `assets/js/fastsim/component-text.js` | o mesmo, pelo texto, para os componentes com escolhas |
 | `assets/js/circuits/component-library.js` | subcircuito ou circuito Spice → bloco da biblioteca, e bloco → parâmetros do `spice_subckt` |
 
 Os quatro primeiros não conhecem simulador. **Versões automáticas:** componente novo sobe o segundo número; removido ou renomeado, o primeiro; o resto, o terceiro.

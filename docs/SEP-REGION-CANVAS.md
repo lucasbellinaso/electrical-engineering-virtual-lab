@@ -51,8 +51,8 @@ Não existe seletor global.
 **Conversores (decisão de 22/12/2026, plano 6.4).** O catálogo tem o item `converters` com `scope: 'boundary'`: aparece uma única vez na categoria SEP, igual dentro e fora da região (nunca `needs-region`). Como o componente ainda não existe (`ref: null`), fica desabilitado como futuro (`not-implemented`); o seletor de tipo no inspetor e a troca com aviso de conexões incompatíveis são de implementação futura.
 
 `SEP_COMPAT` agrupa os itens em região, barras, geração, linhas, transformadores, cargas, manobra e medição. Os itens são
-**referências** a tipos do catálogo FastSim (`ref`); um teste confere que cada `ref` existe. Itens sem componente ainda (regulador,
-religador, relé) têm `ref: null` e aparecem desabilitados com o motivo `not-implemented`. `sepLibrary(regiãoAtiva)` mantém os
+**referências** a tipos do catálogo FastSim (`ref`); um teste confere que cada `ref` existe. Itens sem componente ainda (religador,
+relé) têm `ref: null` e aparecem desabilitados com o motivo `not-implemented`. `sepLibrary(regiãoAtiva)` mantém os
 itens exclusivos de região visíveis e desabilitados fora dela (`needs-region`), indica `analysis-incompatible` e `no-nesting`.
 `contextualSymbol` só escolhe a chave do símbolo unifilar; identidade e parâmetros da instância não mudam.
 
@@ -116,8 +116,9 @@ transitório, não entra em fluxo CA), `cpl_ac1` e `cpl_ac3`, com `loadModels: [
 
 - **Uso:** numa região, selecionar o fio agrupado ABC e dar clique duplo (ou menu de contexto "Impedância da linha…"; no celular, o botão Propriedades) abre a janela com R e X do trecho, em Ω, pu ou %, e a sequência zero opcional.
   Sem valor, ou com tudo zero, o fio continua o conector comum: nenhum desenho existente muda.
-- **Forma interna:** o trecho recebe em série o componente `line` no modelo `lineModel = impedance` (`R1t`, `X1t`, `R0t`, `X0t` totais e `fX`, a frequência em que X vale: `L = X/(2π·fX)`), como uma caixa pequena sobre o fio, com o valor escrito.
+- **Forma interna:** o trecho recebe em série o componente `line` no modelo `lineModel = impedance` (`R1t`, `X1t`, `R0t`, `X0t` totais e `fX`, a frequência em que X vale: `L = X/(2π·fX)`), desenhado como a continuação do fio, sem caixa, com o valor embaixo (ao lado, num trecho vertical). O nome do componente não é escrito no desenho; ele identifica a linha no inspetor, nas tabelas de resultado e no texto EVLM.
   Por ser um componente, vale na simulação temporal, no fluxo (sequência positiva, ABC e 012) e no texto EVLM sem regra própria, e pertence à região. O fio não ganha atributos.
+- **Editar:** clique duplo no traço, no valor ou no fio ao lado, no mesmo trecho, abre o inspetor da impedância; no celular, selecionar qualquer um deles e tocar em Propriedades. Um trecho tem uma só impedância. Se o valor cobrir o pino de um componente vizinho, o pino continua valendo para puxar um fio; o meio do valor seleciona a linha.
 - **Derivação:** só o trecho clicado (entre duas conexões) recebe a impedância; os outros ramos ficam como estão.
 - **Sequência zero:** vazia, é igual à positiva (fases sem acoplamento). `X1t` e `X0t` são ambas positivas ou ambas nulas; sem reatância, `R0t = R1t`. Tudo zero é uma ligação ideal também nos motores: no fluxo os dois lados são a mesma barra (independe de `S_base` e de `sections`); no EMT, fontes de 0 V, como o amperímetro.
 - **Voltar ao conector comum:** botão no inspetor da impedância. Inserir e retirar são um passo de desfazer cada (`insertSeries` e `bypassSeries` em `editor/commands.js`; o lugar no fio vem de `editor/series-insert.js`).
@@ -151,3 +152,7 @@ Dentro de uma região com análise fasorial ou de regime (fluxo de potência, re
 ## Conversores
 
 A categoria SEP tem um único botão **Conversores**, igual dentro e fora da região (item de fronteira). Hoje ele insere um **Agrupar** de condutores identificado (`mux` com `conductors = ABC`, `n = 3`, feixe `b.e#ABC`); o menu **Tipo** do inspetor troca por **Separar** (`demux`) mantendo o conjunto de condutores, em uma só entrada de desfazer, e fios em pinos que o novo tipo não tem são removidos (desfaça para recuperar). Só entram tipos já validados: o seletor de fase, a permutação de fases e a conversão EMT↔fasor continuam no plano (seção 6.4) e a estação conversora de HVDC está fora deste item. Verificação: `scripts/check-sep-converters-browser.mjs`.
+
+**Ordem das fases.** O menu **Tipo** tem um terceiro tipo, `phase_order`: liga o condutor *i* do feixe de entrada ao condutor `order[i]` do feixe de saída (`ACB` troca B e C; `BAC`, `BCA`, `CAB` e `CBA` também). É só desenho, como o Agrupar/Separar com feixe: o simulador não o vê, e `toNetlist` junta as redes dos condutores pela permutação (dois blocos em série compõem as permutações). No texto EVLM vai na seção `wires` (`PO = phase_order(order='BCA', x=…, y=…)`) e volta ao mesmo desenho, com as mesmas redes. Trocar o tipo mantém o feixe ligado (`y` com `u`) e apaga os fios dos condutores. Verificação: `tests/sep-phase-order.test.mjs`, `tests/evlm-phase-order.test.mjs` e `scripts/check-sep-converters-browser.mjs`.
+
+**Seletor de fase.** O quarto tipo, `phase_select` (parâmetro `phase`: `A`, `B` ou `C`), leva o condutor escolhido do feixe ABC de entrada ao feixe de um condutor da saída (`b.e#A`, `b.e#B` ou `b.e#C`). É só desenho, como a Ordem das fases: o condutor escolhido e o único condutor da saída são a mesma rede em `toNetlist`, e as outras duas fases não passam por ele. Depois de uma Ordem das fases, escolhe a fase já permutada. No texto EVLM vai na seção `wires` (`PS = phase_select(phase='B', x=…, y=…)`) e volta ao mesmo desenho. Verificação: `tests/sep-phase-select.test.mjs`, `tests/evlm-phase-select.test.mjs` e o check de navegador dos Conversores.

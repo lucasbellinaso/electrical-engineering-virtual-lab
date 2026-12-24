@@ -15,7 +15,8 @@ export const LECTURE_MARK_SIGNS = Object.freeze(Object.fromEntries(MARKS.map(([s
 export const LECTURE_INLINE_CONTAINERS = new Set(['p', 'div', 'h3', 'li', 'td', 'th', 'caption', 'figcaption']);
 const INLINE = new Set(['a', 'br', 'code', 'em', 's', 'span', 'strong', 'sub', 'sup', 'u']);
 const LINK = /^\]\(([^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)/;
-const FONT = /^\]\{(?:font=([a-z-]+))?( ?)(?:size=(\d+))?\}/;
+// "]{font=arial size=24 color=red highlight=yellow}": any of them, in this order.
+const FONT = /^\]\{(?=[a-z])(?:font=([a-z-]+))?(?: ?size=(\d+))?(?: ?color=([a-z]+))?(?: ?highlight=([a-z]+))?\}/;
 const ADDRESS = /^(?:https?:\/\/[^\s]+|#[a-z][a-z0-9-]*)$/i;
 const REFERENCE = /^\[@([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\]/;
 const NUMBER = /^ ?\{#([a-z][a-z0-9]*(?:-[a-z0-9]+)*)( -)?\}/;
@@ -65,8 +66,9 @@ export function linkLectureAddresses(children) {
 /** Attributes of the font written after a text, or null. */
 function fontOf(source) {
   const found = FONT.exec(source);
-  if (!found || !!found[2] !== !!(found[1] && found[3])) return null;
-  const values = [found[1], found[3]];
+  // One space between two of them, and none before the first one.
+  if (!found || found[0].slice(2, -1).split(' ').length !== found.slice(1).filter(Boolean).length) return null;
+  const values = found.slice(1);
   const attrs = Object.fromEntries(LECTURE_FONT_KEYS.map((key, index) => [`data-${key}`, values[index]]).filter(([, value]) => value));
   const valid = LECTURE_FONT_KEYS.every((key, index) => values[index] === undefined || isLectureStyleValue(key, values[index]));
   return valid && Object.keys(attrs).length ? { attrs, length: found[0].length } : null;

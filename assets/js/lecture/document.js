@@ -4,11 +4,11 @@ import { validateFilePath } from '../virtual-files.js';
 import { isLectureApp, lectureAppProblem } from './app.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
 import { lectureFileProblem } from './files.js';
-import { LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
+import { LECTURE_BOX_ATTRIBUTES, LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
 import { lectureGroupProblem } from './group.js';
 import { LECTURE_GUIDE_AXES, lectureGuidesProblem, writeLectureGuide } from './guides.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
-import { isLectureReadingText, LECTURE_SHOW } from './reading.js';
+import { isLectureReadingText, LECTURE_APPEARS, LECTURE_SHOW } from './reading.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
 import { isLectureReference, LECTURE_NUMBERING, lectureNumbers, resolveLectureNode } from './numbering.js';
 import { isLectureAddress, LECTURE_SOURCE_FIELDS } from './sources.js';
@@ -32,7 +32,7 @@ const CHILDREN = {
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
 const ATTRIBUTES = {
-  a: ['href', 'data-ref'], aside: ['data-role'], code: ['data-math', 'data-number', 'id'], pre: ['data-language'], div: ['aria-label', 'data-role', 'data-app', 'data-app-view', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], table: LECTURE_TABLE_ATTRIBUTES, tr: LECTURE_ROW_ATTRIBUTES, td: LECTURE_CELL_ATTRIBUTES, th: ['scope', ...LECTURE_CELL_ATTRIBUTES],
+  a: ['href', 'data-ref'], aside: ['data-role'], code: ['data-math', 'data-number', 'id'], pre: ['data-language'], div: ['aria-label', 'data-role', 'data-app', 'data-app-view', ...LECTURE_SHAPE_ATTRIBUTES, 'data-from', 'data-to'], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], table: LECTURE_TABLE_ATTRIBUTES, tr: LECTURE_ROW_ATTRIBUTES, td: LECTURE_CELL_ATTRIBUTES, th: ['scope', ...LECTURE_CELL_ATTRIBUTES],
 };
 const NO_TEXT = new Set(['aside', 'blockquote', 'br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
 const VOID = new Set(['br', 'img']);
@@ -101,11 +101,11 @@ function validateAttributes(tag, attrs, path, { references, ids }) {
     const problem = lectureCropProblem(attrs);
     if (problem) throw new LectureFormatError('invalid-crop', `${path}.${problem.name}`, problem.message);
   }
-  const style = lectureStyleProblem(attrs);
+  const style = lectureStyleProblem(attrs, tag);
   if (style) throw new LectureFormatError('invalid-style', `${path}.${style.name}`, style.message);
-  requireValue(tag !== 'span' || Object.keys(attrs).length > 0, 'invalid-style', path, 'Um trecho com span tem data-font, data-size ou os dois.');
+  requireValue(tag !== 'span' || Object.keys(attrs).length > 0, 'invalid-style', path, 'Um trecho com span tem data-font, data-size, data-color ou data-highlight.');
   if (tag === 'div' && Object.hasOwn(attrs, 'data-role')) {
-    requireValue(attrs['data-role'] === 'text' && Object.keys(attrs).every(name => name === 'data-role' || LECTURE_FONT_ATTRIBUTES.includes(name)), 'invalid-attributes', path,
+    requireValue(attrs['data-role'] === 'text' && Object.keys(attrs).every(name => name === 'data-role' || ((LECTURE_FONT_ATTRIBUTES.includes(name) && name !== 'data-highlight') || LECTURE_BOX_ATTRIBUTES.includes(name))), 'invalid-attributes', path,
       'Uma caixa de texto tem data-role="text" e, se quiser, data-font e data-size.');
   } else if (tag === 'div' && !Object.hasOwn(attrs, 'data-app')) {
     const problem = lectureShapeProblem(attrs);
@@ -214,6 +214,13 @@ function validateFile({ file, content }, path) {
   requireValue(['img', 'pre', 'table'].includes(content.tag), 'invalid-file', path, 'Só uma imagem, um código ou uma tabela tem arquivo vinculado.');
 }
 
+/** In the presentation the object waits for a click, whole or one paragraph and item at a time. */
+function validateAppear(object, path) {
+  if (!Object.hasOwn(object, 'appear')) return;
+  requireValue(LECTURE_APPEARS.includes(object.appear), 'invalid-appear', `${path}.appear`, `Use data-appear="${LECTURE_APPEARS.join('" ou "')}".`);
+  requireValue(object.content.tag !== 'aside', 'invalid-appear', `${path}.appear`, 'A nota do professor não aparece na apresentação.');
+}
+
 /** Mode where the object appears: only on the slides, or only in the reading. Without it, in both. */
 function validateShow(object, path) {
   if (!Object.hasOwn(object, 'show')) return;
@@ -289,7 +296,8 @@ export function validateLecture(document) {
   const references = [];
   for (const [index, slide] of slides.entries()) {
     const path = `aula.slides[${index}]`;
-    shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout', 'titleAttrs', 'section']);
+    shape(slide, ['id', 'title', 'objects'], path, ['theme', 'layout', 'titleLayout', 'titleAttrs', 'section', 'skip']);
+    requireValue(!Object.hasOwn(slide, 'skip') || slide.skip === true, 'invalid-model', `${path}.skip`, 'Um slide oculto é marcado com true.');
     validateTheme(slide, path, images);
     addId(ids, slide.id, `${path}.id`);
     if (Object.hasOwn(slide, 'section')) {
@@ -301,7 +309,7 @@ export function validateLecture(document) {
     requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
     for (const [at, object] of slide.objects.entries()) {
       const objectPath = `${path}.objects[${at}]`;
-      shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column', 'generated', 'group', 'file', 'show']);
+      shape(object, ['id', 'content'], objectPath, ['layout', 'area', 'column', 'generated', 'group', 'file', 'show', 'appear']);
       addId(ids, object.id, `${objectPath}.id`);
       validateNode(object.content, BLOCKS, objectPath, { references, ids });
       requireValue(!Object.hasOwn(object, 'generated') || (object.generated === true && isPlainTextBox(object.content)), 'invalid-model', objectPath,
@@ -309,6 +317,7 @@ export function validateLecture(document) {
       validateArea(object, objectPath);
       if (Object.hasOwn(object, 'file')) validateFile(object, objectPath);
       validateShow(object, objectPath);
+      validateAppear(object, objectPath);
       requireValue(!isLectureShape(object.content) || Object.hasOwn(object, 'layout'), 'invalid-layout', objectPath,
         'Uma forma precisa dos cinco atributos de layout.');
       if (Object.hasOwn(object, 'layout')) validateLayout(object.layout, `${objectPath}.layout`);
@@ -344,6 +353,7 @@ function serializeNode(node, object, depth) {
   if (object?.generated) extra['data-generated'] = 'references';
   if (object?.group) extra['data-group'] = object.group;
   if (object?.show) extra['data-show'] = object.show;
+  if (object?.appear) extra['data-appear'] = object.appear;
   if (object?.column !== undefined) extra['data-column'] = String(object.column);
   const attributes = Object.entries(object ? { id: object.id, ...attrs, ...extra } : attrs)
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
@@ -375,7 +385,7 @@ export function serializeLecture(document) {
     .concat(LECTURE_GUIDE_AXES.filter(axis => guides[axis]).map(axis => ` data-guides-${axis}="${guides[axis].map(writeLectureGuide).join(' ')}"`)).join('');
   const sectionOf = ({ section }) => section ? ` data-section="${section.id}" data-section-title="${normalizedText(section.title)}"` : '';
   const body = slides.map(slide => [
-    `  <section${slide.layout ? ` data-layout="${slide.layout}"` : ''}${sectionOf(slide)} id="${slide.id}"${themeAttributes(slide.theme)}>`, `    ${serializeTitle(slide)}`,
+    `  <section${slide.layout ? ` data-layout="${slide.layout}"` : ''}${sectionOf(slide)}${slide.skip ? ' data-skip="true"' : ''} id="${slide.id}"${themeAttributes(slide.theme)}>`, `    ${serializeTitle(slide)}`,
     ...slide.objects.map(object => `    ${serializeNode(resolveLectureNode(object.content, numbers), object, 2)}`), '  </section>',
   ].join('\n')).concat(sources.map(source =>
     `  <p${LECTURE_SOURCE_FIELDS.filter(field => source[field]).map(field => ` data-${field}="${normalizedText(source[field])}"`).join('')} data-role="source" hidden id="${source.id}"></p>`,

@@ -4,7 +4,10 @@
 // (decisão R6); R constante, sem efeito pelicular nem correção de retorno pelo solo dependente da frequência.
 // Linha transposta, por sequências: X_próprio = (X0 + 2·X1)/3 e X_mútuo = (X0 − X1)/3 para R, L e C (na matriz nodal de capacitâncias o mútuo é negativo, porque C0 < C1 numa linha real).
 
+import {overheadMatrices} from './line-geometry.js?v=1.1.183';
 import {phaseList} from './phase-sets.js?v=1.1.183';
+import {cinv, cmmul, csub} from '../core/cmatrix.js';
+import {make as complex} from '../core/complex.js';
 
 export class LineError extends Error {
   constructor(code, message, details = {}) { super(message); this.name = 'LineError'; this.code = code; this.details = details; }
@@ -18,7 +21,12 @@ const scalar = (name, v, {positive = false} = {}) => {
  * A linha tem o pino de terra (`g`; `G` no perfil unifilar)? Só no modelo π com `grounding` = pin (padrão, também dos desenhos antigos). Com `grounding` = solid a referência das capacitâncias
  * é a terra, ligada por dentro: não há pino nem símbolo de terra. A mesma regra vale no editor, no perfil de portas e nos motores.
  */
-export const lineGroundPin = (params = {}) => lineHasShunt(params) && String(params.grounding ?? 'pin') === 'pin';
+export const lineGroundPin = (params = {}) => lineHasShunt(params) && !lineNeutral(params) && String(params.grounding ?? 'pin') === 'pin';
+/**
+ * A linha tem condutor de neutro próprio, com os pinos `pn` e `qn` (`Pn` e `Qn` no perfil unifilar)? `neutral` = wire, nos modelos por km. Com ele a referência das capacitâncias é sempre a terra, por dentro.
+ * `neutral` = grounded é o neutro multiaterrado, reduzido nas matrizes das fases (Kron), sem pinos.
+ */
+export const lineNeutral = (params = {}) => String(params.neutral ?? 'none') === 'wire' && String(params.lineModel ?? 'pi') !== 'impedance';
 
 /** Matriz de fase 3×3 de uma linha transposta a partir dos valores de sequência positiva e zero. */
 export function sequenceToPhase(x1, x0) {
@@ -31,32 +39,32 @@ export function phaseToSequence(M) {
   return {x1: s - m, x0: s + 2 * m};
 }
 
-const matrix3 = (name, M) => {
-  if (!Array.isArray(M) || M.length !== 3 || M.some((r) => !Array.isArray(r) || r.length !== 3 || r.some((x) => typeof x !== 'number' || !Number.isFinite(x)))) throw new LineError('line-invalid-matrix', `${name} deve ser uma matriz 3×3 de números finitos`, {name});
+const matrixOf = (name, M, n) => {
+  if (!Array.isArray(M) || M.length !== n || M.some((r) => !Array.isArray(r) || r.length !== n || r.some((x) => typeof x !== 'number' || !Number.isFinite(x)))) throw new LineError('line-invalid-matrix', `${name} deve ser uma matriz ${n}×${n} de números finitos${n === 4 ? ' (ordem A, B, C, neutro)' : ''}`, {name});
   const scale = Math.max(...M.flat().map(Math.abs));
-  for (let i = 0; i < 3; i++) for (let j = 0; j < i; j++) if (Math.abs(M[i][j] - M[j][i]) > 1e-9 * scale) throw new LineError('line-not-symmetric', `${name} deve ser simétrica (${name}(${i + 1},${j + 1}) ≠ ${name}(${j + 1},${i + 1}))`, {name});
+  for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) if (Math.abs(M[i][j] - M[j][i]) > 1e-9 * scale) throw new LineError('line-not-symmetric', `${name} deve ser simétrica (${name}(${i + 1},${j + 1}) ≠ ${name}(${j + 1},${i + 1}))`, {name});
   return M.map((r, i) => r.map((x, j) => (x + M[j][i]) / 2));
 };
 /**
- * Autovalores de uma matriz 3×3 simétrica pelas rotações de Jacobi. Transformações ortogonais: o erro é da ordem de eps·‖M‖, sem divisão por pivô, e o resultado não depende da ordem das fases.
+ * Autovalores de uma matriz simétrica pequena (n×n) pelas rotações de Jacobi. Transformações ortogonais: o erro é da ordem de eps·‖M‖, sem divisão por pivô, e o resultado não depende da ordem das fases.
  * (Uma LDLᵀ sem pivoteamento aceitava matriz indefinida: um pivô de −1e−10 passava na tolerância e a divisão por ele escondia o autovalor negativo.)
  */
 export function symmetricEigenvalues(M) {
-  const A = M.map((r) => [...r]);
+  const A = M.map((r) => [...r]), n = A.length, idx = A.map((_, k) => k);
   for (let sweep = 0; sweep < 50; sweep++) {
-    const off = Math.hypot(A[0][1], A[0][2], A[1][2]), diag = Math.hypot(A[0][0], A[1][1], A[2][2]);
+    const off = Math.hypot(...idx.flatMap((p) => A[p].slice(p + 1))), diag = Math.hypot(...idx.map((k) => A[k][k]));
     if (off <= 1e-16 * diag || off === 0) break;
-    for (const [p, q, r] of [[0, 1, 2], [0, 2, 1], [1, 2, 0]]) {
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
       if (A[p][q] === 0) continue;
-      const th = (A[q][q] - A[p][p]) / (2 * A[p][q]), t = (th < 0 ? -1 : 1) / (Math.abs(th) + Math.hypot(1, th)), c = 1 / Math.hypot(1, t), s = t * c, apq = A[p][q], rp = A[r][p], rq = A[r][q];
+      const th = (A[q][q] - A[p][p]) / (2 * A[p][q]), t = (th < 0 ? -1 : 1) / (Math.abs(th) + Math.hypot(1, th)), c = 1 / Math.hypot(1, t), s = t * c, apq = A[p][q];
       A[p][p] -= t * apq; A[q][q] += t * apq; A[p][q] = A[q][p] = 0;
-      A[r][p] = A[p][r] = c * rp - s * rq; A[r][q] = A[q][r] = s * rp + c * rq;
+      for (const r of idx) if (r !== p && r !== q) { const rp = A[r][p], rq = A[r][q]; A[r][p] = A[p][r] = c * rp - s * rq; A[r][q] = A[q][r] = s * rp + c * rq; }
     }
   }
-  return [A[0][0], A[1][1], A[2][2]].sort((a, b) => a - b);
+  return idx.map((k) => A[k][k]).sort((a, b) => a - b);
 }
 const PASSIVE_TOL = 1e-9;   // relativa à norma (maior autovalor em módulo): cobre o arredondamento de dados com cerca de 10 algarismos
-const lowest = (M) => { const e = symmetricEigenvalues(M), norm = Math.max(Math.abs(e[0]), Math.abs(e[2])); return norm > 0 ? e[0] / norm : 0; };
+const lowest = (M) => { const e = symmetricEigenvalues(M), norm = Math.max(Math.abs(e[0]), Math.abs(e.at(-1))); return norm > 0 ? e[0] / norm : 0; };
 const definite = (name, M) => { if (!(lowest(M) > PASSIVE_TOL)) throw new LineError('line-not-passive', `${name} deve ser definida positiva (energia armazenada > 0 para qualquer corrente ou tensão)`, {name}); };
 const semidefinite = (name, M) => { if (!(lowest(M) >= -PASSIVE_TOL)) throw new LineError('line-not-passive', `${name} deve ser semidefinida positiva (a linha não pode gerar energia)`, {name}); };
 
@@ -88,17 +96,60 @@ function invert(M) {
  * Matrizes da mesma linha só com os condutores das fases `idx` (docs/SEP-LATERALS.md). A corrente num condutor que não existe é zero: R e L são as submatrizes. A carga dele também é zero: a submatriz é a dos
  * coeficientes de potencial, P = C⁻¹, e C = (P das fases presentes)⁻¹. Tirar só a linha e a coluna de C deixaria o condutor ausente aterrado e a capacitância maior do que é.
  */
-export const reduceLine = ({R, L, C}, idx) => (idx.length === 3 ? {R, L, C} : {R: pick(R, idx), L: pick(L, idx), C: C && invert(pick(invert(C), idx))});
+export const reduceLine = ({R, L, C}, idx) => (idx.length === R.length ? {R, L, C} : {R: pick(R, idx), L: pick(L, idx), C: C && invert(pick(invert(C), idx))});
+
+/** Um valor por condutor presente: um número para todos, um vetor com um valor por fase presente ou, num ramal, o da linha trifásica com os três. */
+function perWire(name, v, idx, positive) {
+  const list = (typeof v === 'number' ? idx.map(() => v) : Array.isArray(v) || ArrayBuffer.isView(v) ? Array.from(v).flat() : []), own = list.length === 3 && idx.length < 3 ? idx.map((k) => list[k]) : list;
+  if (own.length !== idx.length || own.some((x) => typeof x !== 'number' || !Number.isFinite(x) || (positive && !(x > 0)))) throw new LineError('line-invalid-geometry', `${name} deve ser um número${positive ? ' > 0' : ''} ou um vetor com um valor${positive ? ' > 0' : ''} por fase (${idx.length === 3 ? '3' : `${idx.length}, ou os 3 da linha trifásica`})`, {name});
+  return own;
+}
+/**
+ * `input` = 'geometry': matrizes por km dos condutores presentes, já com o retorno pela terra (line-geometry.js). `Rc` em Ω/km, `gmr` e `diam` em mm, `xc` e `hc` em m, `rho` em Ω·m, `fg` em Hz. O condutor ausente
+ * de um ramal não existe, e com uma fase só ela está em x = 0 (`xc` não é lido): dá o mesmo que a linha trifásica com a corrente e a carga dele nulas.
+ */
+function geometryMatrices({Rc, gmr, diam, xc, hc, rho, fg, neutral = 'none', Rn, gmrn, diamn, xn, hn}, idx, pi) {
+  const h = perWire('hc', hc, idx, true), fourth = neutral !== 'none', x = idx.length > 1 ? perWire('xc', xc, idx, false) : [0], G = scalar('gmr', gmr, {positive: true}) / 1e3, r = pi ? scalar('diam', diam, {positive: true}) / 2e3 : 0;
+  const wires = idx.map((_, k) => ({x: x[k], h: h[k], R: scalar('Rc', Rc), gmr: G, r}));
+  if (fourth) wires.push({x: scalar('xn', Math.abs(xn)) * (xn < 0 ? -1 : 1), h: scalar('hn', hn, {positive: true}), R: scalar('Rn', Rn), gmr: scalar('gmrn', gmrn, {positive: true}) / 1e3, r: pi ? scalar('diamn', diamn, {positive: true}) / 2e3 : 0});
+  for (let i = 0; i < wires.length; i++) for (let j = 0; j < i; j++) { const [a, b] = [wires[i], wires[j]]; if (!(Math.hypot(a.x - b.x, a.h - b.h) > Math.max(a.gmr, a.r) + Math.max(b.gmr, b.r))) throw new LineError('line-invalid-geometry', 'as posições põem dois condutores no mesmo lugar', {name: i < idx.length ? 'xc' : 'xn'}); }
+  if (pi && wires.some((w) => !(w.h > w.r))) throw new LineError('line-invalid-geometry', 'hc deve ser maior que o raio do condutor', {name: 'hc'});
+  const {R, L, P} = overheadMatrices(wires, {rho: scalar('rho', rho, {positive: true}), f: scalar('fg', fg, {positive: true}), shunt: pi});
+  definite('L', L);
+  if (P) definite('C', P);
+  const all = {R, L, C: P && invert(P)};
+  return neutral === 'grounded' ? groundNeutral(all, fg) : all;
+}
 
 /**
- * Matrizes totais da linha, com uma linha e uma coluna por fase presente (`phases`, na ordem A, B, C). `input` = 'sequence' (R1, L1, C1, R0, L0, C0 por km) ou 'matrix' (Rm, Lm, Cm 3×3 por km, simétricas; Cm é a matriz NODAL, com mútuos ≤ 0).
+ * Neutro (o último condutor) em potencial de terra ao longo de toda a linha: Z = Z_ff − Z_fn·Z_nn⁻¹·Z_nf na frequência `f`, de onde saem R e L, e as linhas das fases de C (tensão nula no neutro).
+ */
+function groundNeutral({R, L, C}, f) {
+  const n = R.length - 1, w = 2 * Math.PI * f, own = [...Array(n).keys()], part = (rows, cols) => rows.map((i) => cols.map((j) => complex(R[i][j], w * L[i][j])));
+  const Z = csub(part(own, own), cmmul(cmmul(part(own, [n]), cinv(part([n], [n]))), part([n], own)));
+  return {R: Z.map((r) => r.map((z) => z.re)), L: Z.map((r) => r.map((z) => z.im / w)), C: C && pick(C, own)};
+}
+
+/**
+ * Matrizes totais da linha, com uma linha e uma coluna por fase presente (`phases`, na ordem A, B, C). `input` = 'sequence' (R1, L1, C1, R0, L0, C0 por km) ou 'matrix' (Rm, Lm, Cm 3×3 por km, simétricas; Cm é a matriz NODAL, com mútuos ≤ 0)
+ * ou 'geometry' (condutor, posições e resistividade do solo: geometryMatrices).
+ * `neutral` = 'wire': o condutor de neutro é a última linha e coluna, e as matrizes por km são 4×4; 'grounded', só com 'geometry': reduzido nas das fases (groundNeutral).
  * `model` = 'pi' (com capacitâncias), 'series' (linha curta, sem capacitâncias: C não é lida) ou 'impedance' (impedância total em Ω, sem comprimento: impedanceMatrices).
  * @returns {{R:number[][], L:number[][], C:number[][]|null}}
  */
-export const lineMatrices = (p) => reduceLine(fullMatrices(p), phaseList(p));
-function fullMatrices({input = 'sequence', model = 'pi', len, R1, L1, C1, R0, L0, C0, Rm, Lm, Cm, ...total}) {
+export function lineMatrices(p) {
+  const idx = phaseList(p), neutral = p.model === 'impedance' ? 'none' : String(p.neutral ?? 'none');
+  if (!['none', 'wire', 'grounded'].includes(neutral)) throw new LineError('line-invalid-input', `neutral deve ser none, wire ou grounded (valor: ${neutral})`, {name: 'neutral'});
+  if (neutral === 'wire' && (p.input ?? 'sequence') === 'sequence') throw new LineError('line-neutral-data', 'os valores de sequência não descrevem o condutor de neutro: use as matrizes 4×4 ou os condutores e o solo', {name: 'neutral'});
+  if (neutral === 'grounded' && p.input !== 'geometry') throw new LineError('line-neutral-data', 'o neutro multiaterrado só é reduzido com os condutores e o solo; nas outras entradas, informe os dados já reduzidos e use neutral = none', {name: 'neutral'});
+  if (p.input !== 'geometry' || p.model === 'impedance') return reduceLine(fullMatrices(p), neutral === 'wire' ? [...idx, 3] : idx);
+  if ((p.model ?? 'pi') !== 'pi' && p.model !== 'series') return fullMatrices(p);   // a recusa do modelo desconhecido
+  const len = scalar('len', p.len, {positive: true}), {R, L, C} = geometryMatrices(p, idx, (p.model ?? 'pi') === 'pi'), whole = (M) => M.map((r) => r.map((x) => x * len));
+  return {R: whole(R), L: whole(L), C: C && whole(C)};
+}
+function fullMatrices({input = 'sequence', model = 'pi', neutral = 'none', len, R1, L1, C1, R0, L0, C0, Rm, Lm, Cm, ...total}) {
   if (model === 'impedance') return impedanceMatrices(total);
-  if (input !== 'sequence' && input !== 'matrix') throw new LineError('line-invalid-input', `input deve ser sequence ou matrix (valor: ${input})`, {name: 'input'});
+  if (input !== 'sequence' && input !== 'matrix') throw new LineError('line-invalid-input', `input deve ser sequence, matrix ou geometry (valor: ${input})`, {name: 'input'});
   if (model !== 'pi' && model !== 'series') throw new LineError('line-invalid-input', `model deve ser pi, series ou impedance (valor: ${model})`, {name: 'model'});
   scalar('len', len, {positive: true});
   const pi = model === 'pi';
@@ -111,11 +162,12 @@ function fullMatrices({input = 'sequence', model = 'pi', len, R1, L1, C1, R0, L0
       if (C0 > C1 * (1 + 1e-9)) throw new LineError('line-capacitance', `C0 deve ser ≤ C1 (a capacitância entre fases, (C1 − C0)/3, não pode ser negativa; C0 = ${C0}, C1 = ${C1})`, {name: 'C0'});
     }
   } else {
-    R = matrix3('Rm', Rm); L = matrix3('Lm', Lm);
+    const n = neutral === 'wire' ? 4 : 3;
+    R = matrixOf('Rm', Rm, n); L = matrixOf('Lm', Lm, n);
     semidefinite('Rm', R); definite('Lm', L);
     if (pi) {
-      C = matrix3('Cm', Cm); definite('Cm', C);
-      if ([C[0][1], C[0][2], C[1][2]].some((x) => x > 0)) throw new LineError('line-capacitance', 'Cm é a matriz nodal de capacitâncias: os termos fora da diagonal devem ser ≤ 0', {name: 'Cm'});
+      C = matrixOf('Cm', Cm, n); definite('Cm', C);
+      if (C.some((r, i) => r.some((x, j) => j > i && x > 0))) throw new LineError('line-capacitance', 'Cm é a matriz nodal de capacitâncias: os termos fora da diagonal devem ser ≤ 0', {name: 'Cm'});
     }
   }
   const whole = (M) => M.map((r) => r.map((x) => x * len));

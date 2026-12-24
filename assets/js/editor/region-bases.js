@@ -8,7 +8,7 @@ export const TIE_TYPES = Object.freeze(['resistor', 'inductor', 'capacitor']);
 const TIE_PINS = Object.freeze(['p', 'n']);
 const LINE_PINS = Object.freeze(['a', 'b', 'c', 'a2', 'b2', 'c2']);
 /** Tipos com o mesmo papel da linha: as seis pontas estão na mesma zona. Na derivação de fases só há, do lado Q, as fases do ramal. */
-const LINE_TYPES = Object.freeze(['line', 'phase_tap']);
+const LINE_TYPES = Object.freeze(['line', 'phase_tap', 'voltage_regulator']);
 /** Elementos em série sem queda de tensão nominal (amperímetro, polos das chaves NA e NF): os dois lados são a mesma zona, com o contato aberto ou fechado. A comutadora fica de fora: pode escolher entre tensões diferentes. */
 export const SERIES_PAIRS = Object.freeze({ammeter: Object.freeze([['p', 'n']]), ...Object.fromEntries(['switch', 'switch_nc'].map((t) => [t, Object.freeze([['p', 'n'], ['p2', 'n2'], ['p3', 'n3'], ['p4', 'n4']])]))});
 /** Pares de fases de um terminal: os três, para que um ramal sem uma das fases (docs/SEP-LATERALS.md) ainda junte as que tem. */

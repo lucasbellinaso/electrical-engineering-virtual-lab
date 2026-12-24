@@ -1,0 +1,130 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sep_shunt_current",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Fonte shunt de corrente (RMS)",
+  "summary": "Fonte de corrente ideal comandada por sinais, em paralelo com a admitância G + jB, ligada a uma barra da região. P e Q de partida entram no fluxo como geração; na dinâmica RMS o controle desenhado fora da região comanda a corrente e lê as medidas. frame = network: ire, iim (referencial da rede); frame = voltage: ip, iq (eixo da tensão, Iq > 0 injeta Q).",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a (condutor A da porta agrupada S).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b (condutor B da porta agrupada S).",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c (condutor C da porta agrupada S).",
+      "example": "c=c"
+    },
+    {
+      "id": "ire",
+      "kind": "signal (input)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Parte real da corrente da fonte (pu).",
+      "example": "ire=ire"
+    },
+    {
+      "id": "iim",
+      "kind": "signal (input)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Parte imaginária da corrente da fonte (pu).",
+      "example": "iim=iim"
+    },
+    {
+      "id": "itre",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Parte real da corrente injetada na rede.",
+      "example": "itre=itre"
+    },
+    {
+      "id": "itim",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Parte imaginária da corrente injetada na rede.",
+      "example": "itim=itim"
+    },
+    {
+      "id": "ipt",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Componente ativa Ip da corrente injetada, no eixo da tensão.",
+      "example": "ipt=ipt"
+    },
+    {
+      "id": "iqt",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Componente reativa Iq (positiva injeta Q), no eixo da tensão.",
+      "example": "iqt=iqt"
+    },
+    {
+      "id": "P",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Potência ativa injetada.",
+      "example": "P=P"
+    },
+    {
+      "id": "Q",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Potência reativa injetada.",
+      "example": "Q=Q"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "frame": {
+        "text": "network: comando em ire, iim; voltage: comando em ip, iq no eixo da tensão da última amostra.",
+        "example": "network"
+      },
+      "g": {
+        "text": "Condutância G em paralelo com a fonte (S).",
+        "example": "0"
+      },
+      "b": {
+        "text": "Susceptância B em paralelo com a fonte (S).",
+        "example": "0"
+      },
+      "P0": {
+        "text": "Potência ativa gerada na partida (W); o fluxo a usa e a dinâmica parte desse equilíbrio.",
+        "example": "1.5e6"
+      },
+      "Q0": {
+        "text": "Potência reativa gerada na partida (var), positiva = injeta.",
+        "example": "3e5"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "sep_region",
+    "fault"
+  ],
+  "todo": []
+}

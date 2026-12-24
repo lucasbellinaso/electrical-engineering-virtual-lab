@@ -1,0 +1,42 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "phase_select",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Selector de fase",
+  "summary": "Lleva el conductor elegido del haz ABC de entrada al haz de un conductor de la salida. Solo dibujo: la red del simulador es la del conductor.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "haz (entrada)",
+      "var": "A, B, C",
+      "unit": "—",
+      "text": "Haz de entrada (hilo grueso, conductores A, B y C).",
+      "example": "u=entrada"
+    },
+    {
+      "id": "y",
+      "kind": "haz (salida)",
+      "var": "A | B | C",
+      "unit": "—",
+      "text": "Haz de salida con solo la fase elegida.",
+      "example": "y=saida"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{fase}_{u}[\\mathrm{fase}] \\;\\equiv\\; \\text{fase}_{y}",
+      "text": "Fase elegida: la del haz de entrada y la del haz de salida son la misma red."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "phase": "«Fase»: qué conductor (A, B o C) sale del haz."
+    },
+    "notes": [
+      "Cambie entre Agrupar, Separar, Orden de las fases y Selector de fase con el menú «Tipo» del ítem Conversores. Cambiar el tipo quita los hilos de los pines que el nuevo tipo no tiene (deshacer los recupera)."
+    ]
+  }
+}

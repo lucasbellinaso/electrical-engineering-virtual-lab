@@ -24,7 +24,7 @@ try {
   await click('.shape-gallery [data-choice="rectangle"]');
   await page.wait(() => ev("!!document.querySelector('#context-bar [data-context=\"fill\"]')"), 'Barra da forma');
   assert.equal(await top(), before, 'o slide não se move ao selecionar');
-  assert.deepEqual(await offered(), ['stroke', 'fill', 'stroke-width', 'stroke-style', 'opacity', 'order-front', 'order-forward', 'order-backward', 'order-back']);
+  assert.deepEqual(await offered(), ['painter', 'stroke', 'fill', 'stroke-width', 'stroke-style', 'opacity', 'appear', 'order-front', 'order-forward', 'order-backward', 'order-back']);
   await choose('fill', 'accent');
   assert.equal(await fill(), 'var(--lecture-accent)');
   assert.equal(await ev("document.activeElement.dataset.context"), 'fill');
@@ -124,7 +124,7 @@ try {
   // Whether `a` is drawn over `b`: by its layer and, in the same layer, by coming later.
   const over = (a, b) => ev(`(() => { const [a, b] = ['${a}', '${b}'].map(id => document.querySelector('.stage-object[data-object="' + id + '"]'));
     const by = Number(a.style.zIndex) - Number(b.style.zIndex); return by ? by > 0 : !!(b.compareDocumentPosition(a) & 4); })()`);
-  assert.deepEqual((await offered()).filter(name => !name.startsWith('order-')), []);
+  assert.deepEqual((await offered()).filter(name => !name.startsWith('order-')), ['align']);
   await click('#add-shape');
   await click('.shape-gallery [data-choice="rectangle"]');
   await place(220, 60);

@@ -13,7 +13,8 @@ import { BLOCKS, sigLength } from './blocks.js';
 /** Blocos que nunca rodam aqui: não são só sinais do controle (PWM e tempo de comutação, arquivos, scripts e código C pedem o motor completo). */
 export const ENGINE_DENY = Object.freeze(new Set(['pwm', 'deadtime', 'gatedelay', 'carrier', 'acgen', 'to_file', 'from_file', 'script', 'nlss', 'simple_c', 'cpl_ac3_core', 'cpl_ac1_core', 'probe', 'scope', 'blackbox']));
 /** Bloco de sinal do FastSim que o motor deste módulo executa. */
-export const isEngineBlock = (type) => !!BLOCKS[type] && !ENGINE_DENY.has(type);
+/** `scripts`: há um host de funções (scripts.functions), então o bloco `script` também roda aqui. */
+export const isEngineBlock = (type, scripts = false) => !!BLOCKS[type] && (!ENGINE_DENY.has(type) || (scripts && type === 'script'));
 
 /**
  * @param {object[]} blocks componentes de sinal do grupo (todos os blocos, inclusive os que a RMS também compila)
@@ -22,14 +23,14 @@ export const isEngineBlock = (type) => !!BLOCKS[type] && !ENGINE_DENY.has(type);
  * @param {number} dt passo do motor (o da RMS)
  * @returns {{runner: {tick:(t:number,k:number,values:number[])=>number[], memory:()=>number, period:()=>number, snapshot:()=>number[]}|null, errors:string[], vector?:string[], component?:string}} `vector`: atuadores cujo sinal não é um real escalar
  */
-export function createBlockRunner(blocks, sensors, actuators, dt) {
+export function createBlockRunner(blocks, sensors, actuators, dt, scriptHost = null) {
   const parts = [...blocks.map((b) => ({ id: b.id, type: b.type, params: b.params, ports: b.ports })),
     ...sensors.map((s) => ({ id: '__s_' + s.id, type: 'constant', params: { value: 0 }, ports: { y: s.out } })),
     ...actuators.map((a) => ({ id: '__a_' + a.id, type: 'probe', params: { name: '__a_' + a.id }, ports: { u: a.inp } }))];
   const chk = validateModel({ format: MODEL_FORMAT, version: 1, name: 'rms-blocos', netlist: { components: parts }, simulation: { dt, tStop: dt } });
   if (!chk.ok) return { runner: null, errors: chk.errors };
   let plan;
-  try { plan = compileModel(chk.flat, {}); } catch (e) { return { runner: null, errors: [String(e.message ?? e)] }; }
+  try { plan = compileModel(chk.flat, scriptHost?.modelStates ? { states: scriptHost.modelStates } : {}, scriptHost ? { scriptHost } : {}); } catch (e) { return { runner: null, errors: [String(e.message ?? e)] }; }
   const wide = actuators.filter((a) => { const sg = plan.signals[plan.blocks.find((b) => b.id === '__a_' + a.id).inSig[0]]; return sg.width !== 1 || (sg.dtype ?? 'real') !== 'real'; }).map((a) => a.id);
   if (wide.length) return { runner: null, errors: ['sinal do atuador não é um real escalar: ' + wide.join(', ')], vector: wide };
   const sigs = plan.signals.map((s) => new Float64Array(sigLength(s.width, s.dtype)));
@@ -38,7 +39,7 @@ export function createBlockRunner(blocks, sensors, actuators, dt) {
   for (const b of plan.blocks) {
     const B = BLOCKS[b.type];
     let state;
-    try { state = B.init(b.params, { id: b.id, dt, tStop: Infinity, clock: undefined, variable: false, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost: null, S0: b.S0, A: b.A, warn: () => {} }); }
+    try { state = B.init(b.params, { id: b.id, dt, tStop: Infinity, clock: undefined, variable: false, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost, S0: b.S0, A: b.A, warn: () => {} }); }
     catch (e) { return { runner: null, errors: [String(e.message ?? e)], component: b.id }; }
     if (state?.ms) return { runner: null, errors: [`o método ${state.ms} do integrador avança por estágios no motor completo do FastSim e não vale aqui; use tustin, euler ou preditivo`], component: b.id };
     inst.push({ B, state, ins: b.inSig.map((i) => sigs[i]), outs: b.outSig.map((i) => sigs[i]), type: b.type, id: b.id, pb: b });

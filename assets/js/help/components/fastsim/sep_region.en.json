@@ -32,6 +32,16 @@
       "rms_method": "Integration method of the RMS dynamics: implicit Tustin (fixed step, also stable with fast control) or ode45 (adaptive step).",
       "rms_step": "Step of the implicit Tustin method, in seconds.",
       "rms_t_stop": "Duration of the RMS simulation, in seconds.",
+      "rms_reference": "Id of the machine that fixes voltage and angle in the starting flow when the region has no infinite bus (grid equivalent). In the dynamics it is free, like the others. Leave empty when there is a grid equivalent.",
+      "rms_angle_ref": "Empty: absolute angles; 'coi': relative to the centre of inertia; or the id of a machine. Applies to <machine>.delta and <bus>.angle.",
+      "rms_oltcs": "RMS on-load tap changers, one per line: \"OLTC1: transformer=T1 vref=1.0 deadband=0.01 step=0.0125 steps=8 delay=30 tapDelay=5\". It regulates the voltage of the bus on side 2 of the transformer (component id). vref, dead band and step in pu; empty = flow voltage, band 0.01, step 0.0125, ±8 steps. The first tap moves after delay s outside the band, the next ones every tapDelay s. The band must be at least half a step. Signals <id>.tap (position) and <id>.ratio.",
+      "rms_inverters": "RMS controlled shunt sources (WECC-style inverters), one per line: \"INV1: bus=<bus> kind=current P=1.5e6 Q=3e5 g=0 b=0\" (current source with parallel admittance g + jb, in S) or \"INV2: bus=<bus> kind=voltage P=1e6 Q=0 r=1.5 x=6\" (emf behind series impedance r + jx, in ohm). P and Q (W, var) are the starting generation used by the power flow. The control is drawn outside the region with FastSim blocks and scripts, linked by nets named <id>_<signal>: measurements vre, vim, vmag, vang, itre, itim, ipt, iqt, P, Q; commands ire and iim (network frame) or ip and iq (voltage axis) for the current, ere and eim or ed and eq for the emf. All in system pu and rad.",
+      "rms_control_dt": "Sampling period of the controller outside the region, in s. 0 = the RMS step. Shorter than the step: the network is integrated in steps up to that period and the command is held between samples.",
+      "rms_relays": "RMS protection relays, one per line. Generator trip: \"U27: trip G voltage below=6900 delay=0.1\" or \"F81: trip G frequency above=62 delay=0.5\" (voltage in line V, frequency in Hz). Load shedding: \"ERAC1: shed CP,CQ fraction=0.3 below=59.1 delay=0.1 machines=G\". A relay fires once, after the condition has held for delay seconds.",
+      "rms_svcs": "RMS static var compensators, one per line: \"CER1: bus=bus qcap=3e6 qind=1e6 droop=0.04 T=0.05\". bus is the bus id (the one of the <bus>.V signals), qcap and qind are the capacitive and inductive var at nominal voltage, droop the slope in voltage pu and T the lag in s. Starts at rest, with the load-flow voltage as reference.",
+      "rms_load_kpf": "Frequency coefficient of the loads' active power in the RMS: P × (1 + kpf·(f/fnom − 1)), f being the system frequency (inertia-weighted mean of the rotors).",
+      "rms_load_kqf": "Frequency coefficient of the loads' reactive power in the RMS: Q × (1 + kqf·(f/fnom − 1)).",
+      "rms_load_freq_loads": "Per-load coefficients in the RMS, one per line, taking precedence over the region ones: \"CP: kpf=2 kqf=-1\".",
       "f_nom": {
         "text": "Nominal frequency of the region, in Hz. Two regions can be 50 and 60 Hz.",
         "example": "60"
@@ -55,7 +65,11 @@
       "phases": "Region phases for the bases: three (three-phase: total power and RMS line voltage, Ib = Sb/(√3·Vb)) or single (single-phase: circuit power and voltage, without √3). Zb = Vb²/Sb in both cases.",
       "anchor": "Anchor bus pin, in the format Component.pin. The voltage of this bus is V_base. From it, the base voltages propagate through the transformers' nominal ratios. Without anchor or bases there is no base verification.",
       "bases": "Manual bases per bus, as a list of texts 'Component.pin=line voltage in V'. A manual base on another winding may differ from the nominal ratio: the difference is kept as a residual ratio in the per-unit model.",
-      "base_decisions": "Explicit decisions for conflicting zones, as a list of texts 'Component.pin=line voltage in V'. Required when the nominal ratios do not close in a loop or there are incompatible parallel transformers; nothing is chosen by traversal order."
+      "base_decisions": "Explicit decisions for conflicting zones, as a list of texts 'Component.pin=line voltage in V'. Required when the nominal ratios do not close in a loop or there are incompatible parallel transformers; nothing is chosen by traversal order.",
+      "rms_sync_model": {
+        "text": "Model of the field-controlled synchronous machine (wfsm) in RMS. transient (default): third order, with the flux decay Tdo·dE′q/dt = Efd − E′q − (Xd − X′d)·Id and Xq on the q axis (transient saliency); it uses the machine's Ld, Lq, Lf, Maf and Rf. classic: constant flux behind X′d (one reactance), to compare with the classical model.",
+        "example": "transient"
+      }
     },
     "notes": [
       "The region is ignored when the simulation model is assembled: changing it never changes the results.",

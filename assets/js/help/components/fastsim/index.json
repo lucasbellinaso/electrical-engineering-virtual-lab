@@ -58,6 +58,8 @@
     "not",
     "note",
     "opamp",
+    "phase_order",
+    "phase_select",
     "phase_tap",
     "pll",
     "pmsm",
@@ -76,7 +78,10 @@
     "saturation",
     "script",
     "selector",
+    "sep_phasor_meter",
     "sep_region",
+    "sep_shunt_current",
+    "sep_shunt_voltage",
     "shaft_torque",
     "sigswitch",
     "simple_c",
@@ -105,7 +110,8 @@
     "voltmeter",
     "vsine",
     "vsine3",
-    "zoh"
+    "zoh",
+    "voltage_regulator"
   ],
   "referencesRequired": []
 }

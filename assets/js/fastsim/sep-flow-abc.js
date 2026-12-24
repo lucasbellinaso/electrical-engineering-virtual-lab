@@ -6,7 +6,7 @@
 import * as c from '../core/complex.js';
 import { cadd, cinv, cmmul, cscale, ctranspose, czeros } from '../core/cmatrix.js';
 import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
-import { lineGroundPin, lineMatrices } from '../editor/line-parameters.js?v=1.1.183';
+import { lineGroundPin, lineMatrices, lineNeutral } from '../editor/line-parameters.js?v=1.1.183';
 import { solveNodalFlow } from '../power-systems/nodal-flow.js';
 import { transformPhaseMatrix, transformPhasor } from '../power-systems/three-phase.js';
 import { bankConnection, loadWye } from '../editor/phase-sets.js?v=1.1.183';
@@ -91,9 +91,9 @@ function buildCircuit(net, region, { faults = false, machines = null, states = n
       const N = num('sections', 1), m = lineMatrices({ ...p, model: String(p.lineModel ?? 'pi'), input: String(p.input ?? 'sequence') }), g = lineGroundPin(p) ? node('g') : null, k = (M) => scaleAll(M.map((r) => r.map((v) => c.make(v))), 1 / N);
       const cell = { z: complexMatrix(m.R, m.L.map((r) => r.map((v) => v * W))).map((r) => r.map((v) => c.scale(v, 1 / N))), y: m.C ? k(m.C).map((r) => r.map((v) => c.make(0, W * v.re))) : null };
       record(V, c.abs(cell.z[0][0]) * N, p.lineModel === 'impedance');   // a impedância posta num fio pode ser muito pequena, como a de um banco série
-      const n = there.length;
-      elements.push({ id: x.id, nodes: [...there.map((q) => phases[0][q]), ...there.map((q) => phases[1][q]), g], Y: piElement(cascadePi(cell.z, cell.y, N)), links: there.map((_, q) => [q, q + n]) });   // a capacitância não é caminho galvânico, mas fixa o modo comum
-      if (m.C) elements.at(-1).links.push([...there.keys(), 2 * n]);
+      const wires = [0, 1].map((s) => [...there.map((q) => phases[s][q]), ...(lineNeutral(p) ? [node(['pn', 'qn'][s], undefined, ends[s]?.Vnom)] : [])]), n = wires[0].length;   // o condutor de neutro, se houver, é o último
+      elements.push({ id: x.id, nodes: [...wires[0], ...wires[1], g], Y: piElement(cascadePi(cell.z, cell.y, N)), links: wires[0].map((_, q) => [q, q + n]), ...(lineNeutral(p) ? { neutrals: [n - 1, 2 * n - 1] } : {}) });   // a capacitância não é caminho galvânico, mas fixa o modo comum
+      if (m.C) elements.at(-1).links.push([...wires[0].keys(), 2 * n]);
       terminals.set(x.id, phases);
     } else if (e.kind === 'switch') {   // um contato fechado é Ron; um aberto não liga nada (Roff da simulação temporal é a fuga de um contato real, desprezada aqui)
       const ron = num('Ron', 1e-3), y = c.make(1 / ron), m = c.make(-1 / ron), ends2 = e.single ? [[node('p'), node('n')]] : e.poles.map((k) => (k < 3 ? [phases[0]?.[k], phases[1]?.[k]] : [node('p4'), node('n4', undefined, ends[1]?.Vnom)]));
@@ -114,7 +114,7 @@ function buildCircuit(net, region, { faults = false, machines = null, states = n
         elements.push({ id: e.single ? x.id : q.id, of: x.id, single: e.single, nodes: ends2, Y: [[y, c.scale(y, -1)], [c.scale(y, -1), y]], links: [[0, 1]] });
       });
       terminals.set(x.id, phases);
-    } else if (e.kind === 'transformer') {
+    } else if (e.kind === 'transformer' && !e.regulator) {
       const ideal = String(p.level ?? 'equivalent') === 'ideal', nw = ends.length, pins = [['A', 'B', 'C'], ABC, ['t1', 't2', 't3']], neutral = ['N', 'n', 'tn'];
       const ports = {};
       for (let k = 0; k < nw; k++) { pins[k].forEach((pin, j) => { ports[pin] = phases[k][j]; }); if (String(p[`conn${k + 1}`] ?? 'Y') !== 'D' && String(p[`grounding${k + 1}`] ?? 'pin') !== 'solid') ports[neutral[k]] = named(node(neutral[k], `${x.id}.${neutral[k]}`, ends[k].Vnom)); }
@@ -129,6 +129,14 @@ function buildCircuit(net, region, { faults = false, machines = null, states = n
       let ym = lm > 0 ? cinv(row.map((i) => row.map((j) => c.make(0, W * (i === j ? self : mutual)))))  : czeros(row.length, row.length);
       ym = ym.map((r, i) => r.map((v, j) => (i === j ? c.add(v, c.make(gp || (lm > 0 ? 0 : MIN_YM * (scales?.size ?? 1) / V ** 2))) : v)));
       elements.push({ id: x.id, nodes: list, Y: transformerAdmittance({ legs: pairs, turns, z: z.map((v, k) => series(v, ends[k].Vnom)), ym, size: list.length }), links: pairs.flat() });
+      terminals.set(x.id, phases);
+    } else if (e.regulator) {   // um autotransformador por fase: Vout − Vn = a·(Vin − Vn), com a impedância série do lado da saída
+      const back = node('n'), { p: set, taps } = e.regulator, zs = c.make(set.R, W * set.L), y = c.div(ONE, series(zs, V)), none = isZero(zs), ym = c.make(MIN_YM * (scales?.size ?? 1) / V ** 2);
+      if (none) joined.push(e.terminals.map((t) => t.bus)); else record(V, c.abs(zs), true);
+      for (const k of there) {
+        const a = set.ratio(taps[k]), A = [[c.make(-a), c.make(a - 1), ONE]], shunt = [[ONE, c.make(-1), c.make()]];
+        elements.push({ id: `${x.id}#${ABC[k]}`, of: x.id, nodes: [phases[0][k], back, phases[1][k]], Y: cadd(toNodes(A, [[y]]), toNodes(shunt, [[ym]])), links: [[0, 1, 2]] });
+      }
       terminals.set(x.id, phases);
     } else if (e.kind === 'load') {
       const f = phases[0], { parts: powers, zip } = e.load, split = cplAc3Split(p), delta = !loadWye(p), V0 = zip ? zip.V0 / Math.SQRT2 : V / SQRT3, frac = (a, b) => [a, b, Math.max(0, 1 - a - b)];
@@ -206,7 +214,8 @@ export function phaseSolution({ input, terminals }, r) {
       let total = c.make();
       for (const e of list) { const i = r.currents.get(e.id); e.nodes.forEach((n, k) => { if (n !== null) at.set(n, c.add(at.get(n) ?? c.make(), i[k])); }); total = c.add(total, power(e.nodes.map(volt), i)); }
       if (list[0].single) return { single: r.currents.get(id)[0], power: total };
-      return { currents: trios.map((t) => (t ?? ABC).map((n) => at.get(n) ?? c.make())), power: total };
+      const own4 = list[0].neutrals;   // condutor de neutro de uma linha: a corrente que entra em cada ponta
+      return { currents: trios.map((t) => (t ?? ABC).map((n) => at.get(n) ?? c.make())), power: total, ...(own4 ? { neutral: own4.map((k) => ({ v: volt(list[0].nodes[k]), i: r.currents.get(list[0].id)[k] })) } : {}) };
     } };
 }
 export const toSequence = (v) => transformPhasor(v, 'abc', '012');

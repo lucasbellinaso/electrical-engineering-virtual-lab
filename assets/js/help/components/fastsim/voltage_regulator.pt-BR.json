@@ -1,0 +1,163 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "voltage_regulator",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Regulador de tensão por degraus",
+  "summary": "Autotransformador de relação variável por fase, entre fase e neutro, com 32 degraus de 0,625 % (±10 %) por padrão. Um relé mede a tensão de saída e muda a posição até ela voltar à banda. Vale no fluxo de potência, no curto-circuito e na simulação no tempo.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a de entrada (fonte) (condutor A da porta P). Só existe se a fase estiver em phases.",
+      "example": "a=src.A"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b de entrada (fonte) (condutor B da porta P). Só existe se a fase estiver em phases.",
+      "example": "b=src.B"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c de entrada (fonte) (condutor C da porta P). Só existe se a fase estiver em phases.",
+      "example": "c=src.C"
+    },
+    {
+      "id": "a2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a de saída (carga) (condutor A da porta Q). Só existe se a fase estiver em phases.",
+      "example": "a2=out.A"
+    },
+    {
+      "id": "b2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b de saída (carga) (condutor B da porta Q). Só existe se a fase estiver em phases.",
+      "example": "b2=out.B"
+    },
+    {
+      "id": "c2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c de saída (carga) (condutor C da porta Q). Só existe se a fase estiver em phases.",
+      "example": "c2=out.C"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Ponto comum dos autotransformadores (N no perfil unifilar), só com grounding = pin. Ligue-o ao neutro ou à terra.",
+      "example": "n=gnd"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "phases": {
+        "text": "Fases presentes: ABC ou, num ramal, só as dele.",
+        "example": "ABC"
+      },
+      "grounding": {
+        "text": "pin: o ponto comum é o pino N (n). solid: aterrado por dentro, sem pino.",
+        "example": "solid"
+      },
+      "control": {
+        "text": "auto: o relé escolhe as posições. fixed: valem tapA, tapB e tapC.",
+        "example": "auto"
+      },
+      "gang": {
+        "text": "independent: um relé por fase. gang: todas as fases mudam juntas, pela tensão da primeira fase presente. Em sequência positiva a operação é sempre conjunta.",
+        "example": "independent"
+      },
+      "Vn": {
+        "text": "Tensão nominal de linha (V RMS), base de Vset.",
+        "example": "13800"
+      },
+      "Vset": {
+        "text": "Tensão pedida, em pu de Vn. Num relé de base 120 V, 122 V corresponde a 122/120.",
+        "example": "1.02"
+      },
+      "band": {
+        "text": "Largura total da banda morta, em % da tensão pedida: 2 V em 120 V são 1,67 %. Não pode ser menor que um degrau.",
+        "example": "1.67"
+      },
+      "Rldc": {
+        "text": "Resistência (Ω por fase, no primário) entre o regulador e o ponto que se quer regular. 0 = regula a própria saída.",
+        "example": "0"
+      },
+      "Xldc": {
+        "text": "Reatância (Ω por fase, na frequência f) até o ponto regulado.",
+        "example": "0"
+      },
+      "delay1": {
+        "text": "Tempo fora da banda até a primeira operação (s). Em reguladores em série, o de menor delay1 age primeiro.",
+        "example": "30"
+      },
+      "delay2": {
+        "text": "Intervalo entre as operações seguintes, enquanto a tensão não volta à banda (s).",
+        "example": "5"
+      },
+      "range": {
+        "text": "Elevação ou redução máxima (%).",
+        "example": "10"
+      },
+      "steps": {
+        "text": "Número de degraus para cada lado. Cada degrau vale range/steps.",
+        "example": "16"
+      },
+      "tapA": {
+        "text": "Posição da fase A, inteira, de −steps a +steps: fixa, ou a de partida no automático.",
+        "example": "0"
+      },
+      "tapB": {
+        "text": "Posição da fase B.",
+        "example": "0"
+      },
+      "tapC": {
+        "text": "Posição da fase C.",
+        "example": "0"
+      },
+      "Rs": {
+        "text": "Resistência série por fase, do lado da saída (Ω).",
+        "example": "0"
+      },
+      "Ls": {
+        "text": "Indutância série por fase, do lado da saída (H).",
+        "example": "0"
+      },
+      "f": {
+        "text": "Frequência da rede (Hz): a da medição do relé. No fluxo tem de ser a da região.",
+        "example": "60"
+      }
+    },
+    "notes": [
+      "Relação por fase: $V_{out} = a\\,V_{in}$, com $a = 1 + n\\,\\Delta$ e $\\Delta = range/(100\\,steps)$. A tensão que o relé compara é $|V_{out} - (R + jX)\\,I_{out}|$.",
+      "Fluxo de potência: as posições saem da sequência de operações dos relés a partir das posições de partida, na ordem dos retardos. O resultado aparece na tabela Reguladores de tensão, com um aviso se o regulador chegar ao fim do curso.",
+      "Curto-circuito: as posições são as da pré-falta, porque o relé não age durante a falta.",
+      "Simulação no tempo: o relé mede os fasores num período da rede e a troca ocorre no zero da corrente da fase. As posições são gravadas como RV1.tapA, RV1.tapB e RV1.tapC. Com os retardos reais (30 s e 5 s) uma simulação curta não vê operação nenhuma: reduza delay1 e delay2.",
+      "Limites: só ligação em estrela, regulando sempre a saída Q, também com fluxo de potência inverso. Modelo e conferência: docs/SEP-VOLTAGE-REGULATOR.md."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "transformer3ph",
+    "line",
+    "cpl_ac3",
+    "phase_tap"
+  ],
+  "todo": []
+}

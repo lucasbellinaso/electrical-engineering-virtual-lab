@@ -127,3 +127,18 @@ test('example origin follows the selected tab, survives rejected loads and clear
   tabs.open({name:'local', load: () => ({ok:true})});
   assert.equal(origin, null);
 });
+
+test('peekStates: the state kept for the OTHER tabs, read-only, and gone when the tab closes', () => {
+  const { page, tabs } = setup();
+  page.sim = { run: 'A' };
+  open(tabs, page, 'B');
+  page.sim = { run: 'B' };
+  const names = tabs.list().map((t) => t.name);
+  assert.deepEqual(tabs.peekStates('sim').map((p) => [p.name, p.state]), [[names[0], { run: 'A' }]], 'the active tab is live in the page, not listed');
+  assert.deepEqual(tabs.peekStates('nope'), []);
+  const [a, b] = tabs.list();
+  tabs.switchTo(a.id);
+  assert.deepEqual(tabs.peekStates('sim').map((p) => [p.name, p.state]), [[names[1], { run: 'B' }]]);
+  tabs.close(b.id);
+  assert.deepEqual(tabs.peekStates('sim'), []);
+});

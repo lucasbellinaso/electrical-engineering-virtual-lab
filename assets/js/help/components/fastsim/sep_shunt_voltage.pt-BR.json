@@ -1,0 +1,130 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sep_shunt_voltage",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Fonte shunt de tensão (RMS)",
+  "summary": "Fonte de tensão comandada por sinais atrás da impedância série R + jX, ligada a uma barra da região (no motor, o equivalente de Norton). P e Q de partida entram no fluxo como geração; na dinâmica RMS o controle fora da região comanda a fem. frame = network: ere, eim; frame = voltage: ed, eq (eixo da tensão).",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a (condutor A da porta agrupada S).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b (condutor B da porta agrupada S).",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c (condutor C da porta agrupada S).",
+      "example": "c=c"
+    },
+    {
+      "id": "ere",
+      "kind": "signal (input)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Parte real da fem (pu).",
+      "example": "ere=ere"
+    },
+    {
+      "id": "eim",
+      "kind": "signal (input)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Parte imaginária da fem (pu).",
+      "example": "eim=eim"
+    },
+    {
+      "id": "itre",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Parte real da corrente injetada na rede.",
+      "example": "itre=itre"
+    },
+    {
+      "id": "itim",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Parte imaginária da corrente injetada na rede.",
+      "example": "itim=itim"
+    },
+    {
+      "id": "ipt",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Componente ativa Ip da corrente injetada, no eixo da tensão.",
+      "example": "ipt=ipt"
+    },
+    {
+      "id": "iqt",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Componente reativa Iq (positiva injeta Q), no eixo da tensão.",
+      "example": "iqt=iqt"
+    },
+    {
+      "id": "P",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Potência ativa injetada.",
+      "example": "P=P"
+    },
+    {
+      "id": "Q",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Potência reativa injetada.",
+      "example": "Q=Q"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "frame": {
+        "text": "network: comando em ere, eim; voltage: comando em ed, eq no eixo da tensão da última amostra.",
+        "example": "network"
+      },
+      "r": {
+        "text": "Resistência R em série com a fonte (Ω).",
+        "example": "1.5"
+      },
+      "x": {
+        "text": "Reatância X em série com a fonte (Ω), com R > 0 ou X > 0.",
+        "example": "6"
+      },
+      "P0": {
+        "text": "Potência ativa gerada na partida (W).",
+        "example": "1.5e6"
+      },
+      "Q0": {
+        "text": "Potência reativa gerada na partida (var), positiva = injeta.",
+        "example": "3e5"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "sep_region",
+    "fault"
+  ],
+  "todo": []
+}

@@ -61,6 +61,7 @@
         <button type="button" class="tool" id="add-guide-x" data-icon="plus"><span class="tool-name" data-label="menu-add-guide-x"></span></button>
         <button type="button" class="tool" id="add-guide-y" data-icon="plus"><span class="tool-name" data-label="menu-add-guide-y"></span></button>
         <button type="button" class="tool" id="clear-guides" data-icon="trash"><span class="tool-name" data-label="menu-clear-guides"></span></button>
+        <button type="button" class="tool" id="find" data-icon="search" aria-keyshortcuts="Control+H" data-keys="Ctrl+H"><span class="tool-name" data-label="find-title"></span></button>
         <button type="button" class="tool" id="show-notes" data-icon="text"><span class="tool-name" data-label="notes"></span></button>
         <button type="button" class="tool" id="show-reading" data-icon="book"><span class="tool-name" data-label="reading-text"></span></button>
         <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
@@ -159,7 +160,7 @@
       </section>
     </aside>
   </div>
-  <footer><span id="status" role="status"></span><button type="button" id="broken-references" hidden></button><span id="position"></span></footer>
+  <footer><span id="status" role="status"></span><button type="button" id="broken-references" hidden></button><span class="zoom-tools" role="group" data-aria="zoom"><button type="button" id="zoom-out" data-aria="zoom-out" aria-keyshortcuts="Control+Alt+-">−</button><button type="button" id="zoom-fit" data-aria="zoom-fit" aria-keyshortcuts="Control+Alt+0"></button><button type="button" id="zoom-in" data-aria="zoom-in" aria-keyshortcuts="Control+Alt+=">+</button></span><span id="position"></span></footer>
   <dialog id="presentation" class="presentation" data-aria="present"></dialog>
   <dialog id="slide-grid" aria-labelledby="grid-title">
     <div class="grid-bar">

@@ -1,0 +1,42 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "phase_order",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Ordem das fases",
+  "summary": "Liga o condutor i do feixe de entrada ao condutor ORDEM[i] do feixe de saída (ACB troca B e C). Só visual: a rede do simulador vem da permutação.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "feixe (entrada)",
+      "var": "A, B, C",
+      "unit": "—",
+      "text": "Feixe de entrada (fio grosso, condutores A, B e C).",
+      "example": "u=entrada"
+    },
+    {
+      "id": "y",
+      "kind": "feixe (saída)",
+      "var": "A, B, C",
+      "unit": "—",
+      "text": "Feixe de saída com as fases na nova ordem.",
+      "example": "y=saida"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{fase } i \\;\\equiv\\; \\text{fase } \\mathrm{ordem}[i]",
+      "text": "A fase i da entrada e a fase ordem[i] da saída são a mesma rede. Dois blocos em série compõem as permutações."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "order": "«Ordem»: como as fases A, B e C da entrada chegam à saída (ACB, BAC, BCA, CAB ou CBA)."
+    },
+    "notes": [
+      "Troque entre Agrupar, Separar e Ordem das fases pelo menu «Tipo» do item Conversores. Trocar o tipo apaga os fios dos pinos que o novo tipo não tem (desfazer recupera)."
+    ]
+  }
+}

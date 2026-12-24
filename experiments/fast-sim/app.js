@@ -23,6 +23,8 @@ import {sepProfileProviderFor} from '../../assets/js/editor/sep-profile.js?v=1.1
 import {INSERT_DEFAULTS, uniParams, viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
 import {planRmsFigures} from '../../assets/js/fastsim/sep-rms-plots.js?v=1.1.183';
+import {createSharedRunsView} from '../../assets/js/ui/saved-runs-shared.js?v=1.1.183';
+import {rmsRunResult} from '../../assets/js/fastsim/sep-rms-result.js?v=1.1.183';
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
@@ -81,7 +83,8 @@ import {collectFilesAsync, fileRefs} from '../../assets/js/evlm/files.js';
 import {packModel} from '../../assets/js/evlm/pack.js';
 import {sha256Text} from '../../assets/js/evlm/sha256.js';
 import {localText} from '../../assets/js/component-library/format.js';
-import {componentFromModel, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
+import {componentFromModel, missingPorts, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
+import {choiceOf, placeText, updateText} from '../../assets/js/fastsim/component-text.js';
 import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createSymbolMode} from './symbol-mode.js?v=1.1.183';
@@ -90,7 +93,8 @@ import {MAX_SYMBOL_DRAWINGS} from '../../assets/js/evlm/symbol-drawings.js';
 import {copyText, createLockBar, mayEditParam, mayEditSimulation, mayRemoveProbe, originText, publicationState} from './protection.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, portsLost, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {DEFAULT_SIM, flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
-import {basesReport, baseLabelPlan, basesView} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
+import {basesReport, baseLabelPlan, basesView, formatVoltage} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
+import {busbarNamer, busbarBaseInfo, basesWithBusbar} from '../../assets/js/editor/busbar-base.js?v=1.1.183';
 import {createBaseLabelLayer} from './base-labels.js?v=1.1.183';
 import {createRegionFlow} from './region-flow.js?v=1.1.183';
 import {isFaultStudy, isFlowRegion} from '../../assets/js/editor/region-flow-model.js?v=1.1.183';
@@ -104,7 +108,7 @@ import {createLineImpedance} from './line-impedance.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
-import {evlmSaveText, simulateBlock} from '../../assets/js/evlm/fastsim-sync.js';
+import {evlmSaveText, simulateBlock, diagramSteps} from '../../assets/js/evlm/fastsim-sync.js';
 import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
 import {formatCheck} from '../../assets/js/evlm/checks.js';
 import {buildSimpleC} from '../../assets/js/fastsim/simple-c-build.js';
@@ -258,7 +262,8 @@ let exampleLinks;
 /** Milestones the guided tour (tour/) can wait for; a plain document event, so nothing changes when the tour is not loaded. */
 const tourEvent = (name) => document.dispatchEvent(new CustomEvent('fastsim:tour-event', {detail: name}));
 let activeOrigin = null, tourTabId = null;
-const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; exampleLinks?.select(id); tourEvent('tab:changed'); }, host: document.getElementById('doc-tabs'), tr,
+let onTabsChanged = () => {};   // the Compare tab lists the saved runs of the other tabs: it redraws when a tab opens, closes or is left (set where the Compare tab is built)
+const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; exampleLinks?.select(id); onTabsChanged(); tourEvent('tab:changed'); }, host: document.getElementById('doc-tabs'), tr,
   alwaysShow:true, onNew:newModelAction,
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
   capture: () => ({model:structuredClone(wholeModel()), path:[...path], symbolView, history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, lock, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated}),
@@ -374,6 +379,34 @@ function syncSepContext() { const r = activeRegionObj(), key = r ? `${r.id}|${r.
 let netlistMemo = null;
 const isElectricalPin = (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); };
 /** Relatório de bases de uma região sobre a rede do documento atual (a netlist é refeita só quando o documento muda); null se a rede não pode ser montada. */
+/** Netlist ao vivo do documento atual (uma por estado). */
+function liveNetlist() {
+  if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})};
+  return netlistMemo.netlist;
+}
+/** Nome da barra desenhada (busbar) de um pino, para o painel "Bases e zonas"; sem barras ou com a netlist falhando, nenhum pino tem nome. */
+function busNamerNow() { try { return busbarNamer(doc.state, registry, liveNetlist()); } catch { return () => null; } }
+/** Propriedades da barra desenhada: tensão de base da zona dela. Escreve na lista `bases` da região, a mesma do painel "Bases e zonas". */
+function buildBusbarBasePanel(comp, {h, t}) {
+  if (comp.type !== 'busbar') return null;
+  let netlist, info;
+  try { netlist = liveNetlist(); info = busbarBaseInfo(doc.state, registry, comp.id, {regions: regionsOfState(doc.state).regions, netlist, reportOf}); } catch (e) { console.warn('busbar base', e); return null; }
+  const box = h('div', {class: 'fs-bus-base'}, h('h4', {class: 'eev-param-group', text: t('bus.base.title')}));
+  if (!info.region) { box.append(h('p', {class: 'eev-field-hint', role: 'status', text: t('bus.base.noregion')})); return box; }
+  const k = info.region.units?.voltage === 'V' ? 1 : 1e3, unit = k === 1 ? 'V' : 'kV', id = `bus-base-${comp.id}`;
+  const input = h('input', {id, type: 'number', step: 'any', min: '0', class: 'eev-input', value: info.manual === null ? '' : Number(info.manual / k), 'aria-label': `${t('bus.base.title')} (${unit})`});
+  box.append(h('label', {for: id, class: 'eev-field-hint', text: `${unit}: `}), input, h('p', {class: 'eev-field-hint', text: t('bus.base.hint', {region: info.region.id})}));
+  const zone = h('p', {class: 'eev-field-hint', role: 'status', 'data-zone': ''});
+  const showZone = () => { zone.textContent = info.Vb === null ? t('bus.base.nozone') : t('bus.base.zone', {vb: formatVoltage(info.Vb, unit), source: tr('bases.source.' + info.source)}); };
+  showZone(); box.append(zone);
+  input.addEventListener('change', () => {
+    const raw = input.value.trim(), v = raw === '' ? null : Number((Number(raw) * k).toPrecision(12));
+    if (v !== null && !(Number.isFinite(v) && v > 0)) { input.value = info.manual === null ? '' : Number(info.manual / k); say(t('bus.base.invalid')); return; }
+    try { stack.setParam(info.region.id, 'bases', basesWithBusbar(info.region, info, netlist, v)); } catch (e) { say(e.message); input.value = info.manual === null ? '' : Number(info.manual / k); return; }
+    try { netlist = liveNetlist(); info = busbarBaseInfo(doc.state, registry, comp.id, {regions: regionsOfState(doc.state).regions, netlist, reportOf}); showZone(); } catch (e) { console.warn('busbar base', e); }   // a janela segue aberta; só a linha da zona muda
+  });
+  return box;
+}
 function reportOf(region) {
   try {
     if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry, {live: true})};
@@ -463,7 +496,7 @@ function syncSepBases(force = false) {
     }),
     remove: (index) => guard(() => save((r.conversions ?? []).filter((_, i) => i !== index))),
   };
-  renderBasesPanel(body, {region: r, report, tr, conversions: conv, actions, setParam: (name, value) => { try { stack.setParam(r.id, name, value); } catch (e) { say(e.message, 'error'); } }});
+  renderBasesPanel(body, {region: r, report, tr, conversions: conv, actions, busOf: busNamerNow(), busbars: doc.state.components.filter((c) => c.type === 'busbar').map((c) => c.id), setParam: (name, value) => { try { stack.setParam(r.id, name, value); } catch (e) { say(e.message, 'error'); } }});
   if (focused) body.querySelector(`#${CSS.escape(focused)}`)?.focus();
 }
 const sepContextText = () => { const r = activeRegionObj(); return r ? tr('sep.context.region').replace('{id}', r.id) : tr('sep.context.none'); };
@@ -532,6 +565,31 @@ function syncLibraryButtons(region) {
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
 const provenanceOf = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
   ...(lib.authors.length ? {authors: lib.authors.map(personName).join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+const libraryError = (e) => libraryPanel.problemText(e?.kind ? {kind: e.kind, params: e.params} : {message: String(e?.message ?? e)});
+/**
+ * A component with choices (`variants`, a structural parameter, `component(...)`) lives in the model's text, which holds all of them: the
+ * diagram's changes are written there first, `change(doc)` puts the block in, and from then on the document is a text whose lines are kept.
+ * Returns what `change` returned, or null with the reason said.
+ */
+function changeText(change) {
+  if (modelEvlmText({withDraft: false}) === null) return null;
+  const wasGenerated = evlmGenerated;
+  try {
+    // a text just printed may name things in its own way: the diagram is then drawn from it, so that the next changes find their lines
+    if (wasGenerated && diagramSteps(evlmDoc.view, wholeModel(), {lang}).steps.length) loadModel(checkModel(evlmDoc.view.model).model, tr('file.openUndo'));
+    const r = change(evlmDoc);
+    evlmGenerated = false; showDocumentText();
+    return r;
+  } catch (e) { say(libraryError(e)); return null; }
+}
+/** The submodels of a view, ready for the page. */
+const subsOfView = (v, keys) => Object.fromEntries(keys.map((k) => [k, normalizeSub(structuredClone(v.model.submodels[k]))]));
+/** The text as Save would write it now, read from a copy; null when the model has no text of its own. */
+function writtenView() {
+  if (!textView()) return null;
+  const create = (t) => createEvlmDocument(t, {lang});
+  return create(evlmSaveText({doc: create(evlmDoc.text), generated: false, model: wholeModel(), lang, create, print: (m) => printEvlmModel(m).text}).text).view;
+}
 /** Changes the copy `key` for the one the library has now. The instances keep their wires and the values of the parameters that still exist. */
 function updateCopy(key, {entry, component: c}) {
   if (refuseLocked()) return false;
@@ -539,9 +597,11 @@ function updateCopy(key, {entry, component: c}) {
   const r = libraryComponent(c.text), name = localText(c.title, lang, c.name);
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return false; }
   captureContext();
-  const u = updateComponent(model, key, r, provenanceOf(entry, c, r));
+  const byText = r.choices || choiceOf(textView()?.ir, [key, ...usedSubmodels(model.submodels, key)]), missing = byText ? missingPorts(model.submodels[key], r) : [];
+  const u = !byText ? updateComponent(model, key, r, provenanceOf(entry, c, r)) : missing.length ? {missing} : changeText((d) => { const {view: v} = updateText(d, key, r, provenanceOf(entry, c, r)); return {submodels: subsOfView(v, Object.keys(v.model.submodels))}; });
+  if (!u) return false;
   if (u.missing) { say(tr('lib.updatePorts', {name, ports: u.missing.join(', ')})); return false; }
-  for (const s of Object.values(u.submodels)) normalizeSub(s);
+  if (!byText) for (const s of Object.values(u.submodels)) normalizeSub(s);
   model.submodels = u.submodels; registry.setSubmodels(model.submodels);
   const type = subTypeName(key), params = registry.getType(type).params;
   for (const m of [model, ...Object.values(model.submodels)]) for (const x of m.diagram?.components ?? []) if (x.type === type) x.params = Object.fromEntries(Object.entries(params).map(([k, d]) => [k, Object.hasOwn(x.params ?? {}, k) ? x.params[k] : d.default]));
@@ -556,15 +616,16 @@ function placeFromLibrary(entry, c, label) {
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return; }
   dropUnplaced();
   captureContext();
-  const p = placeComponent(model.submodels, r, provenanceOf(entry, c, r));
+  const p = !r.choices ? placeComponent(model.submodels, r, provenanceOf(entry, c, r)) : changeText((d) => { const before = d.text, wasGenerated = evlmGenerated, x = placeText(d, r, provenanceOf(entry, c, r)); return {...x, before, wasGenerated, submodels: {...model.submodels, ...subsOfView(x.view, x.added)}}; });
+  if (!p) return;
   if (path.some((k) => k === p.key || usedSubmodels(p.submodels, p.key).includes(k))) { say(tr('lib.err.insideItself', {name: label})); return; }
-  for (const k of p.added) normalizeSub(p.submodels[k]);
+  if (!r.choices) for (const k of p.added) normalizeSub(p.submodels[k]);
   model.submodels = p.submodels; registry.setSubmodels(model.submodels);
   if (p.added.length) buildPalette();
   subPanel?.refresh();
   const type = subTypeName(p.key);
   activeType = type; view.setTool('insert', {type, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true});
-  placedFromLibrary = p.added.length ? {added: p.added, state: doc.state, model} : null;
+  placedFromLibrary = p.added.length ? {added: p.added, state: doc.state, model, ...(r.choices ? {text: {doc: evlmDoc, after: evlmDoc.text, before: p.before, wasGenerated: p.wasGenerated}} : {})} : null;
   say(tr(p.added.length ? 'lib.placing' : 'lib.placingAgain', {name: label}));
 }
 /** The insertion was given up before anything changed in the diagram: the copy it brought goes away with it. */
@@ -573,6 +634,8 @@ function dropUnplaced() {
   if (!p || p.model !== model || p.state !== doc.state) return;
   const next = {...model.submodels}; for (const k of p.added) delete next[k];
   model.submodels = next; registry.setSubmodels(next); buildPalette(); subPanel?.refresh();
+  const t = p.text;   // and its block leaves the text, when nobody wrote there meanwhile
+  if (t && t.doc === evlmDoc && evlmDoc.text === t.after) { evlmDoc.setText(t.before); evlmGenerated = t.wasGenerated; showDocumentText(); }
 }
 /** The current text's own view of the model, when the diagram comes from an .evlm (what it says about loops and variants). */
 const textView = () => (evlmDoc && !evlmGenerated && !evlmDoc.view.stale ? evlmDoc.view : null);
@@ -588,7 +651,7 @@ function addToLibrary(key) {
     // a copy that goes back to its own library is that library's component again; one from another library keeps the credit
     const strip = (s) => { if (s?.provenance?.library !== libraryId) return s; const {provenance, ...rest} = s; void provenance; return rest; };
     const source = key === null ? strip(model) : {...model, submodels: {...model.submodels, [key]: strip(model.submodels[key])}};
-    return componentFromModel(source, key, {name, title, view: textView()});
+    return componentFromModel(source, key, {name, title, view: writtenView()});
   }});
 }
 /** What the manager offers to add: the open submodel, or the main model when it has ports. */
@@ -1980,6 +2043,8 @@ function runRegionRms(m) {
       for (const r of data.results) for (const d of r.diagnostics) log(`${r.region}: ${regionMessage(d, lang)}`, d.severity === 'error' ? 'error' : 'warn');
       const ok = data.results.filter((r) => r.ok);
       showRmsFigures(ok);
+      const run = rmsRunResult(ok, regions); if (run) showWorkspace(run);
+      if (run?.gridLimited) log({'pt-BR': 'Regiões RMS com muitos instantes: a região mais densa foi decimada para salvar e comparar.', en: 'RMS regions with many instants: the densest region was thinned for saving and comparing.', es: 'Regiones RMS con muchos instantes: la región más densa se diezmó para guardar y comparar.'}[lang] ?? 'RMS: grid thinned.', 'warn');   // Salvar execução e Comparar tratam a RMS como uma execução qualquer
       const text = ok.length === data.results.length ? tr('rms.done', {ms: Math.round(performance.now() - t0), regions: ok.map((r) => r.region).join(', ')}) : tr('rms.doneFailed', {regions: data.results.filter((r) => !r.ok).map((r) => r.region).join(', ')});
       say(text); log(text, ok.length === data.results.length ? 'info' : 'error'); tourEvent('sim:finished');
     }
@@ -2078,7 +2143,7 @@ function syncPropbar() {
   $('#propbar').hidden = !(view?.getTool() === 'select' && (comps.length === 1 || wire) && selectedKeys.length === 1 && !view.getDrawingProperties?.().selected);
 }
 /** Impedância da linha (line-impedance.js): o fio agrupado de uma Região SEP, configurado ao selecioná-lo. */
-const lineImpedance = createLineImpedance({doc, stack, tr, say, el, atRoot: () => !path.length, refuse: () => refuseLocked(), reportOf, onInserted: (id) => view.selectComponents([id])});
+const lineImpedance = createLineImpedance({doc, stack, tr, say, el, atRoot: () => !path.length, refuse: () => refuseLocked(), reportOf, onInserted: (id) => view.selectComponents([id]), onEdit: (id) => { view.selectComponents([id]); view.editParams(id); }});
 /** O fio selecionado, se for o único e aceitar impedância; senão null. */
 function selectedLineWire() {
   const k = selectedKeys.length === 1 && selectedKeys[0].startsWith('w:') ? selectedKeys[0].slice(2) : null;
@@ -2454,6 +2519,7 @@ function saveScenarioFiles(msg, name) {
 // ---------- saved runs (in memory, per tab): snapshots of a finished run to overlay on later ones ----------
 const savedRuns = createSavedRuns({onChange: () => { runsPanel?.render(); syncSaveRun(); renderCompare(); }});
 let runsPanel = null, comparePanel = null, wsTab = 'ws';
+onTabsChanged = () => renderCompare();
 function syncSaveRun() { const b = $('#ws-saverun'); if (b) b.disabled = !lastResult?.signals || running(); }
 /** Series, workspace and flat parameters of the current result, as saved-runs.js takes them to save or to compare. */
 const currentRunData = () => (lastResult?.signals ? runDataOf(lastResult) : null);
@@ -2743,7 +2809,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
@@ -2789,6 +2855,13 @@ async function boot() {
   mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-undo', 'act-redo'], runButton: 'run-sim',
     views: ['canvas', 'parts', 'model', 'ws', 'console'], runView: 'ws'});
   mountInspector();
+  // botão direito (ou toque longo) numa barra desenhada: define a tensão de base dela, que é o campo das propriedades da barra
+  view.addContextMenuProvider(({selection}) => {
+    const keys = selection.filter((k) => k.startsWith('c:'));
+    const c = keys.length === 1 && selection.length === 1 ? doc.getComponent(keys[0].slice(2)) : null;
+    if (c?.type !== 'busbar') return [];
+    return [{id: 'bus-base', label: tr('bus.base.menu'), run: () => { view.inspector.show(c.id); view.inspector.focus?.(); setTimeout(() => document.getElementById(`bus-base-${c.id}`)?.focus(), 80); }}];
+  });
   shell = initFastSimShell();
   buildPalette();
 
@@ -2855,7 +2928,7 @@ async function boot() {
       }},
     ];
   }});
-  comparePanel = createComparePanel({host: $('#compare-body'), store: savedRuns, getCurrent: () => { const d = currentRunData(); return d && snapshotRun(d); }, getFigures: () => figures.exportState().figures.map((f) => ({id: f.id, spec: f.spec})), createGallery: (h) => createFigureGallery({host: h, label: tr('cmp.figure')}), tr});
+  comparePanel = createComparePanel({host: $('#compare-body'), store: createSharedRunsView(savedRuns, () => projectTabs.peekStates('savedRuns')), getCurrent: () => { const d = currentRunData(); return d && snapshotRun(d); }, getFigures: () => figures.exportState().figures.map((f) => ({id: f.id, spec: f.spec})), createGallery: (h) => createFigureGallery({host: h, label: tr('cmp.figure')}), tr});
   for (const b of document.querySelectorAll('#ws-tabs [role=tab]')) b.addEventListener('click', () => setWsTab(b.dataset.tab));
   runsPanel = createSavedRunsPanel({host: $('#saved-runs'), store: savedRuns, tr, selectable: false});
   $('#ws-saverun').addEventListener('click', saveCurrentRun);

@@ -279,6 +279,8 @@ const everyUnit = (lines, change) => lines.map(line => ({ ...line, units: line.u
 export function setRichFont(state, key, chosen) {
   const value = chosen === 'theme' ? null : chosen;
   const { lines, start, end, box = {} } = state;
+  // A highlighter is never of the box: it stays in the parts of the lines.
+  if (key === 'highlight') return { ...state, lines: withUnits(state, unit => ({ ...unit, marks: withFont(unit.marks, key, value) })) };
   const whole = start.line === 0 && start.offset === 0 && end.line === lines.length - 1 && end.offset >= lines[end.line].units.length;
   if (whole) return { ...state, box: { ...box, [key]: value }, lines: everyUnit(lines, marks => withFont(marks, key, null)) };
   if (value || !box[key]) return { ...state, lines: withUnits(state, unit => ({ ...unit, marks: withFont(unit.marks, key, value) })) };

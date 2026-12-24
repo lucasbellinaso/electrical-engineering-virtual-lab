@@ -11,12 +11,15 @@ import { EXAMPLES } from '../experiments/fast-sim/examples.js';
 import { checkModel } from '../experiments/fast-sim/model-core.js';
 import { createEvlmDocument } from '../assets/js/evlm/edit.js';
 import { sha256Text } from '../assets/js/evlm/sha256.js';
-import { runModel } from '../assets/js/fastsim/runner.js';
+import { resolveComponents, runModel } from '../assets/js/fastsim/runner.js';
+import { solveRegionRms } from '../assets/js/fastsim/sep-rms.js';
+import { regionsOfState } from '../assets/js/editor/region-component.js';
 import { buildSimpleC } from '../assets/js/fastsim/simple-c-build.js';
 import { compileWithWcc } from '../assets/js/c-compiler/compile-core.js';
 import { localDay } from '../assets/js/eevl-version.js';
 import { makeLoader } from '../tests/helpers/harness.mjs';
 
+const RMS_ONLY = new Set(['sep_shunt_current', 'sep_shunt_voltage', 'sep_phasor_meter']);
 const at = (p) => new URL(`../${p}`, import.meta.url), FILE = at('data/reference-examples.json');
 export const readReference = () => JSON.parse(readFileSync(FILE, 'utf8'));
 export const exampleText = (ex) => readFileSync(at(`experiments/fast-sim/${ex.path}`), 'utf8').replace(/\r\n/g, '\n');
@@ -35,9 +38,15 @@ export function numbers(v) {
 /** Simulates an example as it opens and returns {points, signals: {name: {min, max, mean, rms, last, windows: [8 means]}}}. */
 export async function measureExample(ex) {
   const text = exampleText(ex), r = checkModel(ex.format === 'text' ? createEvlmDocument(text).view.model : JSON.parse(text)); if (!r.ok) throw new Error(`${ex.id}: ${r.message}`);
-  const model = structuredClone(r.model);
+  const model = structuredClone(r.model), loader = makeLoader(mkdtempSync(join(tmpdir(), 'reference-')));
+  // an example that only the RMS dynamics of the SEP region simulates (phasor sources and meters have no time-domain model): its reference is the RMS run
+  if ((model.diagram?.components ?? model.netlist?.components ?? []).some((c) => RMS_ONLY.has(c.type))) {
+    const run = solveRegionRms(await resolveComponents(model, {}, { loader }), regionsOfState(model.diagram ?? model.netlist).regions[0], {});
+    if (!run.ok) throw new Error(`${ex.id}: ${JSON.stringify(run.diagnostics.filter((d) => d.severity === 'error'))}`);
+    return { points: run.time.length, signals: Object.fromEntries(Object.entries(run.signals).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, numbers(v)])) };
+  }
   await buildSimpleC(model, (job) => compileWithWcc(job, { wasmBytes: readFileSync(at('assets/vendor/wcc/1/cc.wasm')), sysroot: JSON.parse(readFileSync(at('assets/vendor/wcc/1/sysroot.json'), 'utf8')) }));
-  const result = await runModel(model, Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, p.value])), { loader: makeLoader(mkdtempSync(join(tmpdir(), 'reference-'))) });
+  const result = await runModel(model, Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, p.value])), { loader });
   return { points: result.t.length, signals: Object.fromEntries(Object.entries(result.signals).flatMap(([k, v]) => columns(k, v)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, numbers(v)])) };
 }
 /** The file, with each signal on one line. */

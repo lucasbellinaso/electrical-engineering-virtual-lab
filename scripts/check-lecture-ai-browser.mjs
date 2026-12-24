@@ -201,6 +201,8 @@ try {
     await page.shot(`menu-${width}`);
     await ev("document.querySelector('#ai-guide').click()");
     await page.wait(() => status().then(text => text.startsWith('Instruções copiadas')), 'Cópia');
+    // The message of the copy before may still be there: what counts is what arrives in the clipboard.
+    await page.wait(() => ev('navigator.clipboard.readText()').then(text => text !== 'antes'), 'Área de transferência');
     assert.equal((await ev('navigator.clipboard.readText()')).replace(/\r\n/g, '\n'), guide);
     await page.shot(`copiado-${width}`);
   }

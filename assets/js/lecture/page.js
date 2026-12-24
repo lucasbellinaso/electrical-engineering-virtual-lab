@@ -62,6 +62,7 @@ ${READING} .drawing > .drawing-plane { position: absolute; left: 0; top: 0; widt
 const PLAYER_RULES = `[hidden] { display: none !important; }
 [data-lecture-measure] [data-lecture-live] { display: none; }
 ${READING_RULES}
+main > section[data-skip] { display: none !important; }
 @media screen {
 [data-lecture-player] body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: #102a49; }
 [data-lecture-player] main { min-height: 0; overflow: hidden; touch-action: pan-y pinch-zoom; }
@@ -82,6 +83,8 @@ ${SLIDES} main > section { box-sizing: border-box; height: 100%; padding: 0; bor
 [data-lecture-flow] .blocks { min-height: 0 !important; }
 [data-lecture-flow] .object-content > [data-app] { height: 70vh !important; }
 [data-lecture-flow] .object-ghost { display: none; }
+/* What waits for its click. Only on the screen: paper and the reading show everything. */
+${SLIDES} [data-lecture-waiting] { visibility: hidden !important; }
 }
 main .sheet:focus, main:focus { outline: none; }
 main :focus-visible:not(.sheet) { outline: 3px solid var(--lecture-accent); outline-offset: 2px; }

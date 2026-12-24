@@ -16,6 +16,7 @@ const AREA_ATTRIBUTE = 'data-area';
 const COLUMN_ATTRIBUTE = 'data-column';
 const GROUP_ATTRIBUTE = 'data-group';
 const SHOW_ATTRIBUTE = 'data-show';
+const APPEAR_ATTRIBUTE = 'data-appear';
 const EQUATION_ATTRIBUTES = ['data-math', 'id', 'data-number'];
 const GENERATED_ATTRIBUTE = 'data-generated';
 const FILE_ATTRIBUTES = { path: 'data-file', from: 'data-file-from', hash: 'data-file-hash' };
@@ -63,7 +64,7 @@ function readNode(element, path, objectRoot = false, depth = 0) {
   // The same order as in the editor: the attributes of an equation are compared as text.
   const names = tag === 'code' ? element.getAttributeNames().sort((a, b) => EQUATION_ATTRIBUTES.indexOf(a) - EQUATION_ATTRIBUTES.indexOf(b)) : element.getAttributeNames();
   const attrs = Object.fromEntries(names.filter(name =>
-    !(objectRoot && (name === 'id' || name === AREA_ATTRIBUTE || name === COLUMN_ATTRIBUTE || name === GROUP_ATTRIBUTE || name === SHOW_ATTRIBUTE || name === GENERATED_ATTRIBUTE || Object.values(FILE_ATTRIBUTES).includes(name) || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
+    !(objectRoot && (name === 'id' || name === AREA_ATTRIBUTE || name === COLUMN_ATTRIBUTE || name === GROUP_ATTRIBUTE || name === SHOW_ATTRIBUTE || name === APPEAR_ATTRIBUTE || name === GENERATED_ATTRIBUTE || Object.values(FILE_ATTRIBUTES).includes(name) || (name === 'hidden' && element.hasAttribute(AREA_ATTRIBUTE)) || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
     .map(name => [name, tag === 'code' && name === 'data-number' ? '' : element.getAttribute(name)]));
   const children = [];
   for (const child of element.childNodes) {
@@ -110,6 +111,7 @@ function readObject(element, path) {
   const link = Object.entries(FILE_ATTRIBUTES).filter(([, name]) => element.hasAttribute(name)).map(([field, name]) => [field, element.getAttribute(name)]);
   if (link.length) result.file = Object.fromEntries(link);
   if (element.hasAttribute(SHOW_ATTRIBUTE)) result.show = element.getAttribute(SHOW_ATTRIBUTE);
+  if (element.hasAttribute(APPEAR_ATTRIBUTE)) result.appear = element.getAttribute(APPEAR_ATTRIBUTE);
   // Anything but 0 or 1 is refused by the validation of the lesson.
   if (element.hasAttribute(COLUMN_ATTRIBUTE)) result.column = { 0: 0, 1: 1 }[element.getAttribute(COLUMN_ATTRIBUTE)] ?? -1;
   if (element.hasAttribute(AREA_ATTRIBUTE)) {
@@ -143,12 +145,14 @@ function readTheme(element) {
 function readSlide(element, index) {
   const path = `aula.slides[${index}]`;
   if (element.localName !== 'section') throw new LectureFormatError('invalid-slide', path, 'Esperado um elemento section.');
-  attributes(element, ['id', 'data-layout', 'data-section', 'data-section-title', ...THEME_ATTRIBUTES], path);
+  attributes(element, ['id', 'data-layout', 'data-section', 'data-section-title', 'data-skip', ...THEME_ATTRIBUTES], path);
+  if (element.hasAttribute('data-skip') && element.getAttribute('data-skip') !== 'true') throw new LectureFormatError('invalid-slide', path, 'data-skip aceita apenas "true".');
   const section = element.hasAttribute('data-section') || element.hasAttribute('data-section-title')
     ? { section: { id: element.getAttribute('data-section'), title: element.getAttribute('data-section-title') } } : {};
   const [title, ...objects] = structure(element, path);
   return {
     id: element.getAttribute('id'), ...readTitle(element, title, path), ...section,
+    ...(element.hasAttribute('data-skip') ? { skip: true } : {}),
     objects: objects.map((element, at) => readObject(element, `${path}.objects[${at}]`)), ...readTheme(element),
   };
 }

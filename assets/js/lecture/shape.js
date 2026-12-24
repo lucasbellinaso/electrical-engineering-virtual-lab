@@ -50,6 +50,8 @@ export function changeLectureShape(attrs, shape) {
   // The same number means another proportion in another shape.
   delete attrs['data-shaft'];
   delete attrs['data-head'];
+  // Only lines and arrows hold on to objects.
+  if (!isLectureLine(shape)) { delete attrs['data-from']; delete attrs['data-to']; }
   if (attrs['data-direction'] && !LECTURE_SHAPE_DIRECTIONS[shape]?.includes(attrs['data-direction'])) delete attrs['data-direction'];
 }
 
@@ -71,6 +73,10 @@ export function lectureShapeProblem(attrs) {
     } else if (!isLectureColor(value) && !(name === 'fill' && value === 'none')) {
       return problem(`Use uma cor do tema (${LECTURE_SHAPE_COLORS.join(', ')})${name === 'fill' ? ', none' : ''} ou #rrggbb.`);
     }
+  }
+  for (const name of ['data-from', 'data-to']) {
+    if (!Object.hasOwn(attrs, name)) continue;
+    if (!isLectureLine(attrs['data-shape']) || !/^\S+ (?:top|right|bottom|left)$/.test(attrs[name])) return { name, message: 'Só linhas e setas se prendem, a "objeto lado" (top, right, bottom ou left).' };
   }
   const directions = LECTURE_SHAPE_DIRECTIONS[attrs['data-shape']];
   if (directions && !directions.includes(lectureShapeDirection(attrs))) return { name: 'data-direction', message: `Use ${directions.join(', ')}.` };

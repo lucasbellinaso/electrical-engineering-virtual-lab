@@ -203,7 +203,7 @@ export function createNetwork(spec) {
     } else if (kind === 'XF') {
       const ratio = num(e.ratio, 'ratio', e);
       if (!ratio) throw new Error(`fastsim: ${e.id}: ratio deve ser ≠ 0`);
-      XFs.push({ ...base, sa: node(e.sa), sb: node(e.sb), ratio });
+      XFs.push({ ...base, sa: node(e.sa), sb: node(e.sb), ratio, tapped: !!e.tapped });
     } else if (kind === 'M') {
       Ms.push({ id: e.id, l1: e.l1, l2: e.l2, value: num(e.value, 'value', e) });
     } else if (kind === 'MR') {
@@ -312,6 +312,7 @@ export function createNetwork(spec) {
   const dioOut = dioList.map((d) => ({ cur: outputIndex.get(`${d.id}.i`), volt: outputIndex.get(`${d.id}.v`), sign: d.igbt ? -1 : 1, sw: d.igbt ? swIndexOf.get(d.id) : d.chOf ? swIndexOf.get(d.chOf) : -1, skip: d.igbt && !d.uni ? 1 : d.chOf ? 2 : 0, thy: d.thy ? swIndexOf.get(d.id) : -1, ih: d.ih }));
   const varDev = dioList.filter((d) => d.tvar), nvar = varDev.length, varIndexOf = new Map(varDev.map((d, k) => [d.id, k]));
   const bankNR = NRs.filter((r) => r.bank), nbank = bankNR.length, bankIndexOf = new Map(bankNR.map((r, k) => [r.id, k]));
+  const tapXF = XFs.filter((x) => x.tapped), ntap = tapXF.length;   // ideal transformers whose ratio changes while running (voltage regulator)
   const isThy = switchIds.map((id) => !!elementById.get(id).thy);
   let sealed = false;
 
@@ -344,8 +345,9 @@ export function createNetwork(spec) {
    * @param {Uint8Array|number[]} sw estados das chaves (ordem de switchIds)
    * @param {Uint8Array|number[]} dio estados efetivos dos diodos (ordem de diodeIds)
    * @param {Int32Array|number[]} [seg] segmentos ativos dos elementos não lineares (ordem de segEls)
+   * @param {Float64Array|null} [ratios] relações em uso dos transformadores ideais com `tapped` (padrão: as iniciais)
    */
-  function buildContinuous(sw, dio, seg = segInit) {
+  function buildContinuous(sw, dio, seg = segInit, ratios = null) {
     // Use a branch-current unknown for each conducting SCR. Computing its current as
     // (Va - Vk - Vf) / Ron loses the sign when Ron/Roff spans many orders of magnitude.
     const thyRows = new Map();
@@ -406,8 +408,9 @@ export function createNetwork(spec) {
     for (const x of XFs) {
       if (x.a >= 0) { M[x.a][row] += 1; M[row][x.a] += 1; }
       if (x.b >= 0) { M[x.b][row] -= 1; M[row][x.b] -= 1; }
-      if (x.sa >= 0) { M[x.sa][row] -= x.ratio; M[row][x.sa] -= x.ratio; }
-      if (x.sb >= 0) { M[x.sb][row] += x.ratio; M[row][x.sb] += x.ratio; }
+      const ratio = x.tapped && ratios ? ratios[tapXF.indexOf(x)] : x.ratio;
+      if (x.sa >= 0) { M[x.sa][row] -= ratio; M[row][x.sa] -= ratio; }
+      if (x.sb >= 0) { M[x.sb][row] += ratio; M[row][x.sb] += ratio; }
       row++;
     }
     for (const d of dioList) if (thyRows.has(d.id)) sourceRow(d.a, d.b, d.ron, nx + nu, d.vf);
@@ -546,6 +549,7 @@ export function createNetwork(spec) {
     // curve of each NR with `bank` (docs/FAST-SIM.md, gerador fotovoltaico): the id of the curve in use is part of the topology key, so every curve builds its matrices once
     const nrV = new Float64Array(nbank);   // last voltage seen across each bank NR (to relocate the active segment when its table is replaced)
     const nrBin = new Int32Array(nbank), lastNrBin = new Int32Array(nbank), bankSet = new Uint8Array(nbank);
+    const xfKey = new Int32Array(ntap), lastXfKey = new Int32Array(ntap), xfRatio = Float64Array.from(tapXF, (x) => x.ratio);   // tap in use of each one: part of the topology key
     const dvf = Float64Array.from(dioList, (d) => d.vf);
     const splitQ = Math.max(1, Math.floor(Math.round(1 / (opts.tauQuant ?? 1e-6)) / 64));   // resolução do instante de cruzamento (unidades de dt/nq)
     const xs = new Float64Array(nx), xn = new Float64Array(nx), ys = new Float64Array(ny), y0 = new Float64Array(ny);
@@ -688,9 +692,10 @@ export function createNetwork(spec) {
         if (!changed) for (let k = 0; k < nseg; k++) if (segState[k] !== lastSeg[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < bins.length; k++) if (bins[k] !== lastBins[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < nbank; k++) if (nrBin[k] !== lastNrBin[k]) { changed = true; break; }
+        if (!changed) for (let k = 0; k < ntap; k++) if (xfKey[k] !== lastXfKey[k]) { changed = true; break; }
       }
       if (!changed) { st.cacheHits++; return topo; }
-      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState); lastBins.set(bins); lastNrBin.set(nrBin);
+      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState); lastBins.set(bins); lastNrBin.set(nrBin); lastXfKey.set(xfKey);
       let key = '';
       for (let k = 0; k < nsw; k++) key += swNorm[k];
       key += '|';
@@ -698,11 +703,12 @@ export function createNetwork(spec) {
       if (nseg) key += `|${segState.join(',')}`;   // segmentos ativos dos elementos NR/NL/NC fazem parte da topologia
       if (nvar) key += `|T${bins.join(',')}`;     // bins de Ron/Vf dependentes da temperatura também
       if (nbank) key += `|N${nrBin.join(',')}`;   // curva em uso de cada NR com `bank`
+      if (ntap) key += `|X${xfKey.join(',')}`;    // relação em uso de cada transformador ideal com `tapped`
       let t = cache.get(key);
       if (t) { cache.delete(key); cache.set(key, t); st.cacheHits++; topo = t; return t; }
       st.cacheMisses++;
       const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-      const c = buildContinuous(swNorm, eff, segState);
+      const c = buildContinuous(swNorm, eff, segState, xfRatio);
       let Ad = [], Bd = [];
       if (nx) ({ Ad, Bd } = c2d(c.A, c.B, dt));
       t = { key, Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb), C: flat(c.C, ny, nx), D: flat(c.D, ny, nb), cont: { A: c.A, B: c.B } };
@@ -1220,6 +1226,14 @@ export function createNetwork(spec) {
           bins[2 * kc] = rb; bins[2 * kc + 1] = 0;   // the channel's own bins are part of the topology key like the parent's, so A -> B -> A returns to the cached topology
           ch.ron = ch.ron0 * (1 + binW * rb);
         }
+        return true;
+      },
+      /** Troca a relação do transformador ideal `id` (elemento com `tapped`). `key`: inteiro que identifica a relação na chave de topologia (0 = a inicial). Devolve se algo mudou. */
+      setRatio(id, key, ratio) {
+        const k = tapXF.findIndex((x) => x.id === id);
+        if (k < 0) throw new Error(`fastsim: '${id}' não é um transformador ideal de relação variável (tapped)`);
+        if (xfKey[k] === key) return false;
+        xfKey[k] = key; xfRatio[k] = ratio;
         return true;
       },
       /**

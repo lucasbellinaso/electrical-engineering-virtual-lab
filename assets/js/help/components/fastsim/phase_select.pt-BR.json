@@ -1,0 +1,42 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "phase_select",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Seletor de fase",
+  "summary": "Leva o condutor escolhido do feixe ABC de entrada ao feixe de um condutor da saída. Só desenho: a rede do simulador é a mesma do condutor.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "feixe (entrada)",
+      "var": "A, B, C",
+      "unit": "—",
+      "text": "Feixe de entrada (fio grosso, condutores A, B e C).",
+      "example": "u=entrada"
+    },
+    {
+      "id": "y",
+      "kind": "feixe (saída)",
+      "var": "A | B | C",
+      "unit": "—",
+      "text": "Feixe de saída com só a fase escolhida.",
+      "example": "y=saida"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{fase}_{u}[\\mathrm{fase}] \\;\\equiv\\; \\text{fase}_{y}",
+      "text": "Fase escolhida: a do feixe de entrada e a do feixe de saída são a mesma rede."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "phase": "«Fase»: qual condutor (A, B ou C) sai do feixe."
+    },
+    "notes": [
+      "Troque entre Agrupar, Separar, Ordem das fases e Seletor de fase pelo menu «Tipo» do item Conversores. A troca de tipo remove os fios dos pinos que o novo tipo não tem (desfazer os recupera)."
+    ]
+  }
+}

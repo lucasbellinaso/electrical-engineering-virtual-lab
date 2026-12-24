@@ -57,7 +57,7 @@ const simulatorsOf = (node) => { const spice = node.items.some(isSpice); return 
 function dedent(text) {
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
   const pad = /^[ \t]*/.exec(lines.at(-1))[0].length;   // a primeira linha já vem sem recuo: o do `end` é o do bloco
-  return lines.map((l, i) => (i === 0 ? l : l.slice(Math.min(pad, /^[ \t]*/.exec(l)[0].length)))).join('\n').replace(/[ \t]+$/gm, '');
+  return lines.map((l, i) => (i === 0 ? l : l.slice(Math.min(pad, /^[ \t]*/.exec(l)[0].length)))).join('\n');
 }
 
 /**

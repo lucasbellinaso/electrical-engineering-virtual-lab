@@ -127,6 +127,9 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .slide-choice[aria-current="true"] { border-color: #2b65a7; background: #e9f2fe; color: #174981; }
 .thumb { display: block; background: var(--lecture-background); border: 1px solid var(--line); border-radius: .2rem; }
 .slide-caption { display: block; margin-top: .32rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A slide that the presentation passes over: faded, with its number struck through. */
+.slide-choice[data-skip] > :not(.slide-caption) { opacity: .35; }
+.slide-choice[data-skip] .slide-caption { text-decoration: line-through; }
 .reorder { justify-content: flex-start; }
 .reorder { gap: .25rem; }
 .reorder button { flex: 1 1 0; min-width: 0; padding-inline: 0; }
@@ -600,3 +603,54 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
 @media (max-width: 900px) { .context-bar { display: none; } }
 /* While a text is written, its own bar over it has the formatting. */
 body:has(#toolbar:is([data-writing="box"], [data-writing="text"])) .context-bar > * { visibility: hidden; }
+
+/* Swatches of the color of a text and of the highlighter. */
+.ink { display: grid; place-items: center; width: 22px; height: 22px; font: 700 15px/1 system-ui, sans-serif; color: #15273c; }
+.ink.is-color { border-bottom: 4px solid #15273c; height: 24px; }
+.ink.is-highlight { border: 1px solid #0003; border-radius: 4px; background: #fff; }
+.ink-panel { display: grid; grid-template-columns: repeat(7, 2.25rem); justify-content: start; gap: 2px; flex-basis: 100%; }
+.ink-panel[hidden] { display: none; }
+.ink.is-color[data-ink="accent"] { border-bottom-color: var(--lecture-accent, #1569a8); }
+.ink.is-color[data-ink="heading"] { border-bottom-color: var(--lecture-heading, #0d3b66); }
+.ink.is-color[data-ink="muted"] { border-bottom-color: var(--lecture-muted, #5b6b7d); }
+.ink.is-color[data-ink="red"] { border-bottom-color: #d32f2f; }
+.ink.is-color[data-ink="orange"] { border-bottom-color: #d9680b; }
+.ink.is-color[data-ink="green"] { border-bottom-color: #2e8b45; }
+.ink.is-color[data-ink="teal"] { border-bottom-color: #00838f; }
+.ink.is-color[data-ink="blue"] { border-bottom-color: #1e6fd0; }
+.ink.is-color[data-ink="purple"] { border-bottom-color: #8e44ad; }
+.ink.is-color[data-ink="gray"] { border-bottom-color: #777777; }
+.ink.is-color[data-ink="black"] { border-bottom-color: #111111; }
+.ink.is-color[data-ink="white"] { border-bottom-color: #ffffff; }
+.ink.is-highlight[data-ink="yellow"] { background: #fff176; }
+.ink.is-highlight[data-ink="green"] { background: #b9f6ca; }
+.ink.is-highlight[data-ink="cyan"] { background: #b2ebf2; }
+.ink.is-highlight[data-ink="pink"] { background: #ffc1dd; }
+.ink.is-highlight[data-ink="orange"] { background: #ffd59e; }
+.ink.is-highlight[data-ink="gray"] { background: #dddddd; }
+
+/* With the format painter in hand, what can be painted shows it. */
+#sheet[data-painting], #sheet[data-painting] * { cursor: copy !important; }
+.context-bar button[aria-pressed="true"] { background: #dcebfa; border-color: #1569a8; }
+
+/* A button with no use for the selection is not shown, whatever its own display. */
+.group-actions button[hidden], .order-tools[hidden] { display: none; }
+
+.zoom-tools { display: flex; gap: 2px; margin-left: auto; }
+.zoom-tools button { min-width: 2rem; min-height: 1.6rem; padding: 0 .4rem; font: inherit; }
+#zoom-fit { min-width: 3.6rem; }
+
+/* Find and replace: over the corner of the slide, without covering the whole of it. */
+.stage-area { position: relative; }
+.find-panel { position: absolute; z-index: 40; inset-block-start: 3rem; inset-inline-end: .5rem; display: grid; gap: .4rem; width: min(26rem, calc(100% - 1rem)); padding: .6rem; border: 1px solid #b9c6d6; border-radius: 8px; background: #fff; color: #1d2b3a; box-shadow: 0 6px 20px rgb(0 0 0 / .18); font-size: .85rem; }
+.find-panel[hidden] { display: none; }
+.find-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: .3rem; }
+.find-row label { flex: 1 1 10rem; min-width: 0; margin: 0; }
+.find-row input { width: 100%; }
+.find-count { min-width: 3.5rem; text-align: center; padding-block-end: .35rem; }
+.find-case { display: flex; align-items: center; gap: .4rem; margin: 0; }
+::highlight(lecture-find) { background: #ffd54a; color: #111; }
+
+/* Where the end of an arrow can hold on to an object. */
+.anchor-dot { position: absolute; z-index: 2147483000; width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 2px solid #2b65a7; border-radius: 50%; background: #fff; pointer-events: none; }
+.anchor-dot[data-taken] { background: #2b65a7; box-shadow: 0 0 0 4px rgb(43 101 167 / .3); }

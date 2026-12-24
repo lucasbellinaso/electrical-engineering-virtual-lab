@@ -1,0 +1,133 @@
+evlm 1
+% EEVL FastSim: alimentador de distribuição longo e desequilibrado com um regulador de tensão por degraus no meio, resolvido no Ponto de operação da Região SEP e, com o mesmo desenho, no tempo.
+% O regulador tem um relé por fase com compensação de queda; os retardos do exemplo são curtos para a simulação no tempo. Ver docs/SEP-VOLTAGE-REGULATOR.md.
+model voltage_regulator_feeder
+  title = text(
+    en='Distribution feeder with a step voltage regulator',
+    pt_BR='Alimentador de distribuição com regulador de tensão',
+    es='Alimentador de distribución con regulador de tensión',
+  )
+  description = text(
+    en='A 13.8 kV source feeds two unbalanced loads through 16 km of line. A step voltage regulator halfway holds the voltage of the end of the line: each phase has its own relay, with a dead band and line drop compensation equal to the impedance of the second section. Simulate finds the tap of each phase in the power flow. Choosing Transient in the simulation options runs the same relays in time, one step after another, with delays shortened to 0.1 s and 0.05 s; a real regulator waits about 30 s.',
+    pt_BR='Uma fonte de 13,8 kV alimenta duas cargas desequilibradas por 16 km de linha. Um regulador de tensão por degraus no meio do caminho mantém a tensão do fim da linha: cada fase tem o seu relé, com banda morta e compensação de queda igual à impedância do segundo trecho. Simular acha a posição de cada fase no fluxo de potência. A opção Transitório nas opções de simulação roda os mesmos relés no tempo, um degrau depois do outro, com os retardos encurtados para 0,1 s e 0,05 s; um regulador real espera cerca de 30 s.',
+    es='Una fuente de 13,8 kV alimenta dos cargas desequilibradas por 16 km de línea. Un regulador de tensión por escalones a mitad de camino mantiene la tensión del final de la línea: cada fase tiene su relé, con banda muerta y compensación de caída igual a la impedancia del segundo tramo. Simular halla la posición de cada fase en el flujo de potencia. La opción Transitorio en las opciones de simulación ejecuta los mismos relés en el tiempo, un escalón tras otro, con los retardos acortados a 0,1 s y 0,05 s; un regulador real espera unos 30 s.',
+  )
+  parameters
+    len_1 = param(8, unit='km', label='comprimento do primeiro trecho', open=true)
+    len_2 = param(8, unit='km', label='comprimento do segundo trecho', open=true)
+    R_km = param(0.3, unit='ohm/km', label='resistência por km', open=true)
+    L_km = param(0.0011, unit='H/km', label='indutância por km', open=true)
+    V_ref = param(1, unit='pu', label='tensão pedida', open=true)
+    banda = param(1.67, unit='%', label='largura da banda', open=true)
+    T_1 = param(0.1, unit='s', label='retardo da primeira operação', open=true)
+    T_2 = param(0.05, unit='s', label='retardo das seguintes', open=true)
+  end
+  netlist
+    EQ1 = equivalent_grid(S=n1, grounding=solid, Scc=200e6, view=uni)
+    LN1 = line(
+      P=n1,
+      Q=n2,
+      lineModel=series,
+      grounding=solid,
+      len=len_1,
+      R1=R_km,
+      L1=L_km,
+      R0=2*R_km,
+      L0=3*L_km,
+      view=uni,
+    )
+    CP1 = cpl_ac3(
+      S=n2,
+      Sn=gnd,
+      view=uni,
+      Imax=500,
+      Vmin=100,
+      angle=int,
+      conn=Y,
+      perphase=true,
+      Pa=300e3,
+      Qa=100e3,
+      Pb=200e3,
+      Qb=60e3,
+      Pc=300e3,
+      Qc=100e3,
+    )
+    RV1 = voltage_regulator(
+      P=n2,
+      Q=n3,
+      grounding=solid,
+      Vset=V_ref,
+      band=banda,
+      Rldc=R_km*len_2,
+      Xldc=377*L_km*len_2,
+      delay1=T_1,
+      delay2=T_2,
+      view=uni,
+    )
+    LN2 = line(
+      P=n3,
+      Q=n4,
+      lineModel=series,
+      grounding=solid,
+      len=len_2,
+      R1=R_km,
+      L1=L_km,
+      R0=2*R_km,
+      L0=3*L_km,
+      view=uni,
+    )
+    CP2 = cpl_ac3(
+      S=n4,
+      Sn=gnd,
+      view=uni,
+      Imax=500,
+      Vmin=100,
+      angle=int,
+      conn=Y,
+      perphase=true,
+      Pa=380e3,
+      Qa=130e3,
+      Pb=250e3,
+      Qb=80e3,
+      Pc=450e3,
+      Qc=150e3,
+    )
+    G1 = ground(p=gnd)
+    G2 = ground(p=gnd)
+  end
+  simulation = transient(tStop=1.2, dt=0.00002, decimation=1)
+  layout
+    EQ1 = place(x=40, y=310)
+    LN1 = place(x=160, y=290)
+    CP1 = place(x=240, y=420)
+    RV1 = place(x=340, y=310)
+    LN2 = place(x=480, y=290)
+    CP2 = place(x=560, y=420)
+    G1 = place(x=260, y=490)
+    G2 = place(x=580, y=490)
+  end
+  wires
+    W1 = wire(EQ1.S, LN1.P)
+    W2 = wire(LN1.Q, RV1.P)
+    W3 = wire(LN1.Q, CP1.S)
+    W4 = wire(CP1.Sn, G1.p)
+    W5 = wire(RV1.Q, LN2.P)
+    W6 = wire(LN2.Q, CP2.S)
+    W7 = wire(CP2.Sn, G2.p)
+  end
+  drawings
+    SEP1 = sep_region(
+      label='Alimentador',
+      width=700,
+      height=360,
+      representation=abc,
+      S_base=1000000,
+      V_base=13800,
+      unit_power=kVA,
+      show_flow=true,
+      members=['CP1', 'CP2', 'EQ1', 'G1', 'G2', 'LN1', 'LN2', 'RV1'],
+      x=0,
+      y=220,
+    )
+  end
+end

@@ -27,10 +27,10 @@ try {
   const css = (selector, name) => ev(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).getPropertyValue(${JSON.stringify(name)})`);
   const center = selector => ev(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   const scale = () => ev("document.querySelector('#sheet').getBoundingClientRect().width / 960");
-  const drag = async (selector, dx, dy) => {
+  const drag = async (selector, dx, dy, modifiers = 0) => {
     const from = await center(selector);
     const k = await scale();
-    const mouse = (type, x, y) => page.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const mouse = (type, x, y) => page.cdp('Input.dispatchMouseEvent', { type, x, y, modifiers, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
     await mouse('mousePressed', from.x, from.y);
     await mouse('mouseMoved', from.x + dx * k / 2, from.y + dy * k / 2);
     await mouse('mouseMoved', from.x + dx * k, from.y + dy * k);
@@ -104,7 +104,8 @@ try {
   assert.deepEqual(await layout(), { x: 330, y: 148, width: 80, height: 88 });
   assert.equal(await ev("document.querySelector('[data-object=\"seta-1\"] [data-shape]').dataset.direction"), 'left-up');
   await click('#undo');
-  await drag('.selection [data-end]', 0, 104);
+  // With Alt the end stays free, also near a side where it would hold on.
+  await drag('.selection [data-end]', 0, 104, 1);
   assert.deepEqual(await layout(), { x: 410, y: 236, width: 220, height: 104 });
   await ev("document.querySelector('.selection [data-end]').focus()");
   await press('ArrowDown', 40);

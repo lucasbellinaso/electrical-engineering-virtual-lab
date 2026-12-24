@@ -55,11 +55,13 @@ export const SECTION_CALLS = Object.freeze({
     mux: { pos: [0, 0], kw: ['n', 'as', 'lines', 'conductors', ...PLACE] },
     demux: { pos: [0, 0], kw: ['n', 'as', 'lines', 'conductors', ...PLACE] },
     busbar: { pos: [0, 0], kw: ['conductors', 'taps', 'pitch', ...PLACE] },
+    phase_order: { pos: [0, 0], kw: ['order', ...PLACE] },
+    phase_select: { pos: [0, 0], kw: ['phase', ...PLACE] },
   },
   drawings: {
     ...Object.fromEntries(['pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'image', 'note'].map((k) => [k, { pos: [0, 0], kw: DRAW }])),
     // Região SEP (docs/SEP-REGION-CANVAS.md): retângulo, configurações da região e membros por nome; só gráfico, sem efeito nos motores
-    sep_region: { pos: [0, 0], kw: [...PLACE, 'width', 'height', 'label', 'mode', 'drawing', 'representation', 'analysis', 'flow_method', 'flow_tolerance', 'flow_iterations', 'rms_method', 'rms_step', 'rms_t_stop', 'f_nom', 'S_base', 'V_base', 'unit_power',
+    sep_region: { pos: [0, 0], kw: [...PLACE, 'width', 'height', 'label', 'mode', 'drawing', 'representation', 'analysis', 'flow_method', 'flow_tolerance', 'flow_iterations', 'rms_method', 'rms_sync_model', 'rms_step', 'rms_t_stop', 'rms_relays', 'rms_oltcs', 'rms_inverters', 'rms_control_dt', 'rms_reference', 'rms_angle_ref', 'rms_svcs', 'rms_load_kpf', 'rms_load_kqf', 'rms_load_freq_loads', 'f_nom', 'S_base', 'V_base', 'unit_power',
       'unit_voltage', 'unit_impedance', 'init', 'show_flow', 'show_flow_buses', 'show_flow_branches', 'collapsed', 'members', 'extra', 'phases', 'anchor', 'bases', 'base_decisions', 'conversions'] },
   },
 });

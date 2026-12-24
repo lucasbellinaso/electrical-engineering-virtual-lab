@@ -1,4 +1,5 @@
 // Operations on whole objects and slides: copies, order in depth and place on the slide. No DOM here.
+import { LECTURE_LINE_LINKS, readLectureLink } from './connect.js';
 import { nextLectureId } from './editor-state.js';
 import { freeLectureGroup } from './group.js';
 import { isLectureReference, lectureEquationsIn, lectureIds } from './numbering.js';
@@ -44,6 +45,18 @@ function adoptLectureContents(lesson, sources, targetOf, { foreign = false } = {
 export const adoptLectureContent = (lesson, source, ...rest) => adoptLectureContents(lesson, [source], ...rest)[0];
 
 /**
+ * A copied line holds on to the copy of the object, when it came along. From another lesson (`foreign`), an object that stayed behind is let
+ * go: the same id may be of another thing here.
+ */
+function relinkLines(content, ids, foreign = false) {
+  for (const name of LECTURE_LINE_LINKS) {
+    const link = readLectureLink(content.attrs?.[name]);
+    if (link && ids.has(link.id)) content.attrs[name] = `${ids.get(link.id)} ${link.side}`;
+    else if (link && foreign) delete content.attrs[name];
+  }
+}
+
+/**
  * Adds copies of `sources`, a list of { id, content, layout?, area?, group?, show? }, to a slide, after the object `after` or at the end, and
  * returns their ids. They keep the places among them and, when a whole group is copied, a group of their own. A copy never covers
  * exactly another object. The sources may come from another lesson (`foreign`).
@@ -54,9 +67,10 @@ export function addLectureCopies(lesson, slideId, sources, after = null, options
   for (const source of sources) ids.set(source.id, nextLectureId(lesson, prefixOf(source.id), ids.values()));
   const known = new Set(lesson.slides.flatMap(slide => [slide.id, ...slide.objects.map(object => object.id)]));
   const contents = adoptLectureContents(lesson, sources.map(({ content }) => content), target => ids.get(target) ?? (known.has(target) ? target : null), options);
+  for (const content of contents) relinkLines(content, ids, options.foreign);
   const groups = new Map();
   const copies = sources.map((source, index) => {
-    const copy = { id: ids.get(source.id), content: contents[index], ...(source.area === undefined ? {} : { area: source.area }), ...(source.file ? { file: { ...source.file } } : {}), ...(source.show === undefined ? {} : { show: source.show }) };
+    const copy = { id: ids.get(source.id), content: contents[index], ...(source.area === undefined ? {} : { area: source.area }), ...(source.file ? { file: { ...source.file } } : {}), ...(source.show === undefined ? {} : { show: source.show }), ...(source.appear === undefined ? {} : { appear: source.appear }) };
     if (source.group !== undefined && sources.filter(({ group }) => group === source.group).length > 1) {
       if (!groups.has(source.group)) groups.set(source.group, freeLectureGroup(objects, [...groups.values()]));
       copy.group = groups.get(source.group);
@@ -116,7 +130,10 @@ export function addLectureSlides(lesson, sources, index, { foreign = false, imag
     if (foreign && !ids.has(target)) ids.set(target, nextLectureId(lesson, 'ausente', ids.values()));
     return ids.get(target) ?? target;
   };
-  for (const slide of slides) for (const object of slide.objects) [object.content] = relink(object.content, targetOf, referenceOf);
+  for (const slide of slides) for (const object of slide.objects) {
+    [object.content] = relink(object.content, targetOf, referenceOf);
+    relinkLines(object.content, ids, foreign);
+  }
   lesson.slides.splice(index, 0, ...slides);
   return slides.map(({ id }) => id);
 }

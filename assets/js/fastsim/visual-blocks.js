@@ -11,9 +11,9 @@ import { isBundleBlock } from '../editor/domains/fastsim.js?v=1.1.183';
 import { groupsOf } from '../editor/port-profile.js?v=1.1.183';
 
 /** Types a line of the `wires` section can draw. */
-export const VISUAL_BLOCK_TYPES = Object.freeze(['mux', 'demux', 'busbar']);
+export const VISUAL_BLOCK_TYPES = Object.freeze(['mux', 'demux', 'busbar', 'phase_order', 'phase_select']);
 /** Is this editor component drawing only (no line in the netlist)? A mux / demux of signals (a vector) is a component of the engine, not one of these. */
-export const isVisualBlock = (c) => c?.type === 'busbar' || ((c?.type === 'mux' || c?.type === 'demux') && isBundleBlock(c.params ?? {}));
+export const isVisualBlock = (c) => c?.type === 'busbar' || c?.type === 'phase_order' || c?.type === 'phase_select' || ((c?.type === 'mux' || c?.type === 'demux') && isBundleBlock(c.params ?? {}));
 /** Bundle pin and member pins (in the order of the lines) of an Agrupar / Separar. */
 const bundlePins = (c) => ({ bundle: c.type === 'mux' ? 'y' : 'u', members: Array.from({ length: Number(c.params.n) }, (_, i) => `${c.type === 'mux' ? 'u' : 'y'}${i + 1}`) });
 

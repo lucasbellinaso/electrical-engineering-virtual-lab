@@ -1,0 +1,77 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sep_phasor_meter",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Medidor de fasor (RMS)",
+  "summary": "Mide el fasor de la tensión de la barra donde está conectado y lo entrega como señales reales (parte real e imaginaria, módulo y ángulo) a los bloques de FastSim fuera de la región. Solo en la dinámica RMS; no altera la red.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a (conductor A del puerto agrupado S).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b (conductor B del puerto agrupado S).",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c (conductor C del puerto agrupado S).",
+      "example": "c=c"
+    },
+    {
+      "id": "vre",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Parte real del fasor de la tensión de la barra (referencial de la red).",
+      "example": "vre=vre"
+    },
+    {
+      "id": "vim",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Parte imaginaria del fasor de la tensión de la barra.",
+      "example": "vim=vim"
+    },
+    {
+      "id": "vmag",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Módulo de la tensión de la barra (fase, pu de la base de la barra).",
+      "example": "vmag=vmag"
+    },
+    {
+      "id": "vang",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "rad",
+      "text": "Ángulo de la tensión de la barra en el referencial de la red.",
+      "example": "vang=vang"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {}
+  },
+  "examples": [],
+  "seeAlso": [
+    "sep_region",
+    "fault"
+  ],
+  "todo": []
+}

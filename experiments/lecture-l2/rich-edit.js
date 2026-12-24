@@ -8,7 +8,7 @@ import { LECTURE_FONT_KEYS } from '../../assets/js/lecture/font.js';
 import { isLectureList } from '../../assets/js/lecture/text.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { makeElement } from './canvas.js';
-import { alignOfKey, createAlignChoice, createFontChoice } from './font-choice.js';
+import { alignOfKey, createAlignChoice, createColorChoice, createFontChoice } from './font-choice.js';
 
 export const RICH_MARKS = ['strong', 'em', 'u', 's'];
 const TAGS = { STRONG: 'strong', B: 'strong', EM: 'em', I: 'em', U: 'u', S: 's', STRIKE: 's', DEL: 's', SUB: 'sub', SUP: 'sup' };
@@ -270,7 +270,9 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
     for (const button of bar.querySelectorAll('[data-list="ul"], [data-list="ol"]')) {
       button.setAttribute('aria-pressed', String(richTypeAt(state) === button.dataset.list));
     }
-    fonts.show(Object.fromEntries(LECTURE_FONT_KEYS.map(key => [key, richFontAt(state, key, pending)])));
+    const styles = Object.fromEntries(LECTURE_FONT_KEYS.map(key => [key, richFontAt(state, key, pending)]));
+    fonts.show(styles);
+    inks.show(styles);
     aligns.show(alignNow());
     onState();
     const elements = lineElements();
@@ -323,13 +325,15 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
   function font(key, value) {
     sync();
     const text = state.lines.some(({ units }) => units.length);
-    if (isCaret() && text) pending = fontMarks(pending ?? richMarksAt(state), key, value === 'theme' ? null : value);
+    // A highlighter marks only letters: without any yet, it waits for the ones to be written.
+    if (isCaret() && (text || key === 'highlight')) pending = fontMarks(pending ?? richMarksAt(state), key, value === 'theme' ? null : value);
     else apply(setRichFont(state, key, value));
     host.focus({ preventScroll: true });
     restore();
   }
   let fonts = null;
   let aligns = null;
+  let inks = null;
   function align(value) {
     sync();
     apply(setRichAlign(state, value));
@@ -644,7 +648,8 @@ export function createRichEdit({ label, math, references, onChange: write, onMov
     bar.setAttribute('aria-label', label('format'));
     fonts = createFontChoice({ label, onChoose: font });
     aligns = createAlignChoice({ label, onChoose: align });
-    bar.replaceChildren(...fonts.elements, ...buttons.slice(0, RICH_MARKS.length), ...aligns.elements, ...buttons.slice(RICH_MARKS.length));
+    inks = createColorChoice({ label, onChoose: font, onToggle: () => onMove() });
+    bar.replaceChildren(...fonts.elements, ...buttons.slice(0, RICH_MARKS.length), ...inks.buttons, ...aligns.elements, ...buttons.slice(RICH_MARKS.length), inks.panel);
   }
 
   return {

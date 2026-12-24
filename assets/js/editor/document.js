@@ -327,6 +327,7 @@ export function validateTypeDescriptor(type, domainId, d) {
     // finalize(paramsBefore, changes) -> {name: value}: hidden parameters that must change together with the edited ones (applied in the same history entry)
     ...(typeof d.finalize === 'function' ? {finalize: d.finalize} : {}),
     ...(typeof d.portCarry === 'function' ? {portCarry: d.portCarry} : {}),
+    ...(typeof d.nameHidden === 'function' ? {nameHidden: d.nameHidden} : {}),   // nameHidden(params): the id is never written beside the symbol
     ...(typeof d.fitDisplay === 'function' ? {fitDisplay: d.fitDisplay} : {}),
     ...(typeof d.displayMaxWidth === 'function' ? {displayMaxWidth: d.displayMaxWidth} : {}),
     // cross-field rules: check(params) -> null | {param, key, args?, message} (pure; run by the inspector before Apply, with key translated)

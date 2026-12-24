@@ -32,6 +32,7 @@ const SPICE_SOFT_CEILING = {
 };
 // FastSim examples rebuilt from their netlists (GridRouter, not touched by this work): ceilings at the values measured now (the required criteria are not met yet there).
 const FAST_CEILING = {
+  'inverter-pll-pq.evlm': { throughBody: 7, uTurns: 3, crossings: 1, crossingsNearPin: 1, pinsOnWire: 1 },   // automatic rebuild only (PLL and P/Q control in submodels); the stored drawing is hand arranged and checked in the browser
   'dab-battery.json': { throughBody: 2, uTurns: 2, crossings: 1 }, // rebuild only, stored diagram verified by generator
   'anti-windup.evlm': { throughBody: 2, uTurns: 2, crossings: 1, crossingsNearPin: 1 }, 'buck-submodel.json': { throughBody: 1, uTurns: 2 },
   'inverter-motor.json': { throughBody: 4, uTurns: 5, crossings: 7, crossingsNearPin: 4 },
@@ -40,7 +41,11 @@ const FAST_CEILING = {
   'rectifier-12-pulse.json': { throughBody: 3, uTurns: 2 },   // measured when added (12 diodes, three-winding transformer, GridRouter)
   'rectifier-12-pulse-scr.json': { throughBody: 6, uTurns: 6, crossings: 1 }, // automatic rebuild only, without stored gate labels
   'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
+  'maquina-rede-falta-emt.evlm': { uTurns: 2, crossings: 3, crossingsNearPin: 3, throughBody: 1 }, 'maquina-rede-falta-rms.evlm': { uTurns: 1, crossings: 2, crossingsNearPin: 2 },   // sibling EMT/RMS examples; automatic rebuild only, the stored single-line drawing is hand arranged
+  'ieee30-gd-faltas.evlm': { throughBody: 2, uTurns: 7, crossings: 5, crossingsNearPin: 4 },   // 92 parts; automatic rebuild only (the stored drawing is arranged by scripts/lib/ieee30-example.mjs)
   'distribution-feeder.evlm': { uTurns: 4 },   // automatic rebuild only; the stored single-line drawing is hand arranged (checked below)
+  'voltage-regulator.evlm': { uTurns: 1 },   // idem
+  'swer-line.evlm': { uTurns: 4, crossings: 1 },   // idem
   // auto-layout of the bare netlist (110 blocks, three submodel instances); this test ignores `layout`/`wires`, so the ceiling is the automatic result with the unit symbol of the example (electrical pins on the right), measured with the straight shafts of the auto-layout (no net labels on mechanical nets): 5/4/6/6/0/0, was 9/9/9/9/1/3 with the default pin sides. The hand-arranged stored drawing is checked below.
   'synchronous-generators.evlm': { throughBody: 5, uTurns: 4, crossings: 6, crossingsNearPin: 6 },
 };
@@ -112,7 +117,7 @@ test('FastSim examples (rebuilt from their netlists): legibility ceilings', () =
   }
 });
 
-for (const file of ['synchronous-generators.evlm', 'distribution-feeder.evlm', 'pv-boost-mrac.evlm']) test(`${file}: the stored drawing (layout + wires, hand arranged) is clean and is restored exactly, without re-routing`, () => {
+for (const file of ['synchronous-generators.evlm', 'distribution-feeder.evlm', 'swer-line.evlm', 'voltage-regulator.evlm', 'pv-boost-mrac.evlm']) test(`${file}: the stored drawing (layout + wires, hand arranged) is clean and is restored exactly, without re-routing`, () => {
   const parsed = parseExample(file);
   assert.ok(parsed.ok && parsed.warnings.length === 0, JSON.stringify([parsed.errors, parsed.warnings]));
   const merged = mergeTextIntoModel(null, parsed);

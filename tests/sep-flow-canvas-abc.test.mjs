@@ -22,7 +22,7 @@ const flow = async (parts, representation = 'abc', members = parts.map((p) => p.
 };
 const codes = (r) => r.diagnostics.map((d) => d.code), bus = (r, pin) => r.buses.find((b) => b.pins.includes(pin)), el = (r, id) => r.elements.find((e) => e.id === id);
 const wrap = (d) => ((d + 540) % 360 + 360) % 360 - 180;
-const balance = (r) => { const t = r.totals, S = Math.hypot(t.source.P, t.source.Q) || 1; near((t.source.P - t.load.P - t.loss.P) / S, 0, 1e-7); near((t.source.Q - t.load.Q - t.loss.Q) / S, 0, 1e-7); };
+const balance = (r) => { const t = r.totals, S = Math.hypot(t.source.P, t.source.Q) || 1, g = t.ground ?? {P: 0, Q: 0}; near((t.source.P - t.load.P - t.loss.P - g.P) / S, 0, 1e-7); near((t.source.Q - t.load.Q - t.loss.Q - g.Q) / S, 0, 1e-7); };
 
 const GRID = {Vn: 69000, Scc: 1e9, xr: 10}, LINE = {lineModel: 'series', len: 5, R1: 0.12, L1: 1e-3, R0: 0.35, L0: 3e-3};
 const grid = (id, net, p = {}, n = '0') => C(id, 'equivalent_grid', {...abc(net), ...(n ? {n} : {})}, {Vn: 13800, Scc: 200e6, xr: 10, ...p});

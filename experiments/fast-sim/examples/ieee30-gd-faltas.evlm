@@ -1,0 +1,642 @@
+evlm 1
+model ieee30_gd_faltas
+  title = text(
+    en='IEEE 30-bus system with distributed generation and faults (SEP region)',
+    pt_BR='Sistema IEEE de 30 barras com geração distribuída e faltas (Região SEP)',
+    es='Sistema IEEE de 30 barras con generación distribuida y fallas (Región SEP)',
+  )
+  description = text(
+    en='The classic IEEE 30-bus test system drawn as a one-line diagram in a SEP region: 41 branches (6 transformers with taps), 21 loads, shunt capacitors, a reference source at bus 1 and synchronous machines at buses 2, 5, 8, 11 and 13 that hold the bus voltage. Two distributed generators (constant-power sources, as inverters with fixed current in a fault) feed buses 12 and 18, and six three-phase bolted faults are drawn at buses 2, 4, 5, 8, 12 and 18. The region runs the Short-circuit analysis: with no fault it gives the power flow, and a scenario turns on one fault at a time (the others are out of the simulation). Choose Power flow in the region analysis to see only the flow. This is an adaptation for teaching, not a reproduction of a paper. Network data: IEEE 30-bus test case of the University of Washington archive, as converted by MATPOWER (BSD license). Dispatch and fault buses follow Chekembou et al., Engineering, Technology and Applied Science Research 16(2), 2026, doi 10.48084/etasr.17081 (open access, CC BY 4.0); the paper uses a 50 MW photovoltaic unit in PSAT, here the distributed generation is 10 MW at bus 12 and 6 MW at bus 18. Simplifications: zero-sequence impedance equal to the positive one, illustrative machine data (transient reactance 0.3 pu, no dynamics), bus 9 taken as 11 kV. Checks against an independent solver: docs/SEP-IEEE30.md.',
+    pt_BR='O sistema de teste clássico IEEE de 30 barras, desenhado como diagrama unifilar numa região SEP: 41 ramos (6 transformadores com taps), 21 cargas, bancos de capacitores, uma fonte de referência na barra 1 e máquinas síncronas nas barras 2, 5, 8, 11 e 13 que mantêm a tensão da barra. Duas gerações distribuídas (fontes de potência constante, como inversores de corrente fixa na falta) alimentam as barras 12 e 18, e seis faltas trifásicas francas estão desenhadas nas barras 2, 4, 5, 8, 12 e 18. A região roda a análise de Curto-circuito: sem falta ela dá o fluxo de potência, e um cenário liga uma falta de cada vez (as outras ficam fora da simulação). Escolha Fluxo de potência na análise da região para ver só o fluxo. É uma adaptação didática, não a reprodução de um artigo. Dados da rede: caso IEEE de 30 barras do arquivo da Universidade de Washington, na conversão do MATPOWER (licença BSD). O despacho e as barras de falta seguem Chekembou et al., Engineering, Technology and Applied Science Research 16(2), 2026, doi 10.48084/etasr.17081 (acesso aberto, CC BY 4.0); o artigo usa uma usina fotovoltaica de 50 MW no PSAT, aqui a geração distribuída é de 10 MW na barra 12 e 6 MW na barra 18. Simplificações: impedância de sequência zero igual à positiva, dados de máquina ilustrativos (reatância transitória de 0,3 pu, sem dinâmica), barra 9 tomada como 11 kV. Conferências com um solucionador independente: docs/SEP-IEEE30.md.',
+    es='El sistema de prueba clásico IEEE de 30 barras, dibujado como diagrama unifilar en una región SEP: 41 ramas (6 transformadores con taps), 21 cargas, bancos de condensadores, una fuente de referencia en la barra 1 y máquinas síncronas en las barras 2, 5, 8, 11 y 13 que mantienen la tensión de la barra. Dos generaciones distribuidas (fuentes de potencia constante, como inversores de corriente fija en la falla) alimentan las barras 12 y 18, y hay seis fallas trifásicas francas dibujadas en las barras 2, 4, 5, 8, 12 y 18. La región ejecuta el análisis de Cortocircuito: sin falla da el flujo de potencia, y un escenario enciende una falla cada vez (las demás quedan fuera de la simulación). Elija Flujo de potencia en el análisis de la región para ver solo el flujo. Es una adaptación didáctica, no la reproducción de un artículo. Datos de la red: caso IEEE de 30 barras del archivo de la Universidad de Washington, en la conversión de MATPOWER (licencia BSD). El despacho y las barras de falla siguen a Chekembou et al., Engineering, Technology and Applied Science Research 16(2), 2026, doi 10.48084/etasr.17081 (acceso abierto, CC BY 4.0); el artículo usa una planta fotovoltaica de 50 MW en PSAT, aquí la generación distribuida es de 10 MW en la barra 12 y 6 MW en la barra 18. Simplificaciones: impedancia de secuencia cero igual a la positiva, datos de máquina ilustrativos (reactancia transitoria de 0,3 pu, sin dinámica), barra 9 tomada como 11 kV. Comprobaciones con un solucionador independiente: docs/SEP-IEEE30.md.',
+  )
+  references = works(
+    'CHEKEMBOU, M. S. et al. An Analysis of the Effect of Fault Location on the Transient Stability of a PV-Integrated IEEE 30 Bus System with FACTS Devices. Engineering, Technology & Applied Science Research, v. 16, n. 2, 2026. DOI: 10.48084/etasr.17081 (CC BY 4.0). Exemplo adaptado, não reproduz os resultados do artigo.',
+    'ZIMMERMAN, R. D.; MURILLO-SÁNCHEZ, C. E.; THOMAS, R. J. MATPOWER: Steady-State Operations, Planning and Analysis Tools for Power Systems Research and Education. IEEE Trans. Power Systems, v. 26, n. 1, 2011. DOI: 10.1109/TPWRS.2010.2051168 (dados do caso IEEE de 30 barras).',
+  )
+  parameters
+    P_gd12 = param(10000000, unit='W', label='geração distribuída na barra 12', open=true)
+    P_gd18 = param(6000000, unit='W', label='geração distribuída na barra 18', open=true)
+  end
+  scenarios
+    sem_falta = scenario(
+      label='Fluxo de potência, sem falta',
+      values={P_gd12: 10000000, P_gd18: 6000000},
+      disabled=['FLT2', 'FLT4', 'FLT5', 'FLT8', 'FLT12', 'FLT18'],
+    )
+    sem_gd = scenario(
+      label='Fluxo de potência, sem geração distribuída',
+      values={P_gd12: 0, P_gd18: 0},
+      disabled=['FLT2', 'FLT4', 'FLT5', 'FLT8', 'FLT12', 'FLT18'],
+    )
+    falta2 = scenario(
+      label='Falta trifásica na barra 2, com GD',
+      values={P_gd12: 10000000, P_gd18: 6000000},
+      disabled=['FLT4', 'FLT5', 'FLT8', 'FLT12', 'FLT18'],
+    )
+    falta4 = scenario(
+      label='Falta trifásica na barra 4, com GD',
+      values={P_gd12: 10000000, P_gd18: 6000000},
+      disabled=['FLT2', 'FLT5', 'FLT8', 'FLT12', 'FLT18'],
+    )
+    falta5 = scenario(
+      label='Falta trifásica na barra 5, com GD',
+      values={P_gd12: 10000000, P_gd18: 6000000},
+      disabled=['FLT2', 'FLT4', 'FLT8', 'FLT12', 'FLT18'],
+    )
+    falta8 = scenario(
+      label='Falta trifásica na barra 8, com GD',
+      values={P_gd12: 10000000, P_gd18: 6000000},
+      disabled=['FLT2', 'FLT4', 'FLT5', 'FLT12', 'FLT18'],
+    )
+    falta12 = scenario(
+      label='Falta trifásica na barra 12, com GD',
+      values={P_gd12: 10000000, P_gd18: 6000000},
+      disabled=['FLT2', 'FLT4', 'FLT5', 'FLT8', 'FLT18'],
+    )
+    falta18 = scenario(
+      label='Falta trifásica na barra 18, com GD',
+      values={P_gd12: 10000000, P_gd18: 6000000},
+      disabled=['FLT2', 'FLT4', 'FLT5', 'FLT8', 'FLT12'],
+    )
+    falta12_sem_gd = scenario(
+      label='Falta trifásica na barra 12, sem GD',
+      values={P_gd12: 0, P_gd18: 0},
+      disabled=['FLT2', 'FLT4', 'FLT5', 'FLT8', 'FLT18'],
+    )
+  end
+  netlist
+    LN1_2 = line(P=n1, Q=n2, lineModel=impedance, R1t=3.345408, X1t=10.0188, view=uni)
+    LN1_3 = line(P=n1, Q=n3, lineModel=impedance, R1t=7.875648, X1t=28.78445, view=uni)
+    LN2_4 = line(P=n2, Q=n4, lineModel=impedance, R1t=9.93168, X1t=30.26549, view=uni)
+    LN3_4 = line(P=n3, Q=n4, lineModel=impedance, R1t=2.299968, X1t=6.603696, view=uni)
+    LN2_5 = line(P=n2, Q=n5, lineModel=impedance, R1t=8.224128, X1t=34.55179, view=uni)
+    LN2_6 = line(P=n2, Q=n6, lineModel=impedance, R1t=10.12334, X1t=30.71851, view=uni)
+    LN4_6 = line(P=n4, Q=n6, lineModel=impedance, R1t=2.073456, X1t=7.213536, view=uni)
+    LN5_7 = line(P=n5, Q=n7, lineModel=impedance, R1t=8.01504, X1t=20.21184, view=uni)
+    LN6_7 = line(P=n6, Q=n7, lineModel=impedance, R1t=4.652208, X1t=14.28768, view=uni)
+    LN6_8 = line(P=n6, Q=n8, lineModel=impedance, R1t=2.09088, X1t=7.31808, view=uni)
+    LN12_14 = line(P=n9, Q=n10, lineModel=impedance, R1t=1.340559, X1t=2.786751, view=uni)
+    LN12_15 = line(P=n9, Q=n11, lineModel=impedance, R1t=0.720918, X1t=1.420056, view=uni)
+    LN12_16 = line(P=n9, Q=n12, lineModel=impedance, R1t=1.029105, X1t=2.163843, view=uni)
+    LN14_15 = line(P=n10, Q=n11, lineModel=impedance, R1t=2.40669, X1t=2.174733, view=uni)
+    LN16_17 = line(P=n12, Q=n13, lineModel=impedance, R1t=0.570636, X1t=2.094147, view=uni)
+    LN15_18 = line(P=n11, Q=n14, lineModel=impedance, R1t=1.168497, X1t=2.379465, view=uni)
+    LN18_19 = line(P=n14, Q=n15, lineModel=impedance, R1t=0.695871, X1t=1.406988, view=uni)
+    LN19_20 = line(P=n15, Q=n16, lineModel=impedance, R1t=0.37026, X1t=0.74052, view=uni)
+    LN10_20 = line(P=n17, Q=n16, lineModel=impedance, R1t=1.019304, X1t=2.27601, view=uni)
+    LN10_17 = line(P=n17, Q=n13, lineModel=impedance, R1t=0.352836, X1t=0.920205, view=uni)
+    LN10_21 = line(P=n17, Q=n18, lineModel=impedance, R1t=0.378972, X1t=0.815661, view=uni)
+    LN10_22 = line(P=n17, Q=n19, lineModel=impedance, R1t=0.791703, X1t=1.632411, view=uni)
+    LN21_22 = line(P=n18, Q=n19, lineModel=impedance, R1t=0.126324, X1t=0.257004, view=uni)
+    LN15_23 = line(P=n11, Q=n20, lineModel=impedance, R1t=1.089, X1t=2.19978, view=uni)
+    LN22_24 = line(P=n19, Q=n21, lineModel=impedance, R1t=1.25235, X1t=1.94931, view=uni)
+    LN23_24 = line(P=n20, Q=n21, lineModel=impedance, R1t=1.43748, X1t=2.9403, view=uni)
+    LN24_25 = line(P=n21, Q=n22, lineModel=impedance, R1t=2.052765, X1t=3.584988, view=uni)
+    LN25_26 = line(P=n22, Q=n23, lineModel=impedance, R1t=2.770416, X1t=4.1382, view=uni)
+    LN25_27 = line(P=n22, Q=n24, lineModel=impedance, R1t=1.190277, X1t=2.272743, view=uni)
+    LN27_29 = line(P=n24, Q=n25, lineModel=impedance, R1t=2.393622, X1t=4.522617, view=uni)
+    LN27_30 = line(P=n24, Q=n26, lineModel=impedance, R1t=3.486978, X1t=6.563403, view=uni)
+    LN29_30 = line(P=n25, Q=n26, lineModel=impedance, R1t=2.612511, X1t=4.936437, view=uni)
+    LN8_28 = line(P=n8, Q=n27, lineModel=impedance, R1t=11.08166, X1t=34.848, view=uni)
+    LN6_28 = line(P=n6, Q=n27, lineModel=impedance, R1t=2.944656, X1t=10.43698, view=uni)
+    TR6_9 = transformer3ph(
+      H=n6,
+      X=n28,
+      grounding1=solid,
+      grounding2=solid,
+      view=uni,
+      tap=1.022495,
+      lm=0,
+      rpar=0,
+      ll1=0.00009613468,
+      n2=0.083333333333333,
+      ll2=0.0006669343,
+    )
+    TR6_10 = transformer3ph(
+      H=n6,
+      X=n17,
+      grounding1=solid,
+      grounding2=solid,
+      view=uni,
+      tap=1.031992,
+      lm=0,
+      rpar=0,
+      ll1=0.0002569754,
+      n2=0.25,
+      ll2=0.0160449,
+    )
+    TR9_10 = transformer3ph(
+      H=n28,
+      X=n17,
+      grounding1=solid,
+      grounding2=solid,
+      view=uni,
+      lm=0,
+      rpar=0,
+      ll1=3.530587e-7,
+      n2=3.,
+      ll2=0.003174351,
+    )
+    TR4_12 = transformer3ph(
+      H=n4,
+      X=n9,
+      grounding1=solid,
+      grounding2=solid,
+      view=uni,
+      tap=1.072961,
+      lm=0,
+      rpar=0,
+      ll1=0.0001183196,
+      n2=0.25,
+      ll2=0.00738758,
+    )
+    TR12_13 = transformer3ph(
+      H=n9,
+      X=n29,
+      grounding1=solid,
+      grounding2=solid,
+      view=uni,
+      lm=0,
+      rpar=0,
+      ll1=0.000004044127,
+      n2=0.33333333333333,
+      ll2=0.0004488981,
+    )
+    TR28_27 = transformer3ph(
+      H=n27,
+      X=n24,
+      grounding1=solid,
+      grounding2=solid,
+      view=uni,
+      tap=1.033058,
+      lm=0,
+      rpar=0,
+      ll1=0.0001830256,
+      n2=0.25,
+      ll2=0.01142766,
+    )
+    LN9_11 = line(P=n28, Q=n30, lineModel=impedance, R1t=0, X1t=0.25168, view=uni)
+    CH1 = capacitor3ph(P=n1, input=power, Qn=4680000, Vn=132000, view=uni)
+    CH2 = capacitor3ph(P=n2, input=power, Qn=8440000, Vn=132000, view=uni)
+    CH3 = capacitor3ph(P=n3, input=power, Qn=2460000, Vn=132000, view=uni)
+    CH4 = capacitor3ph(P=n4, input=power, Qn=2710000, Vn=132000, view=uni)
+    CH5 = capacitor3ph(P=n5, input=power, Qn=3110000, Vn=132000, view=uni)
+    CH6 = capacitor3ph(P=n6, input=power, Qn=4270000, Vn=132000, view=uni)
+    CH7 = capacitor3ph(P=n7, input=power, Qn=1870000, Vn=132000, view=uni)
+    CH8 = capacitor3ph(P=n8, input=power, Qn=2590000, Vn=132000, view=uni)
+    CH28 = capacitor3ph(P=n27, input=power, Qn=2790000, Vn=132000, view=uni)
+    SH10 = capacitor3ph(P=n17, input=power, Qn=19000000, Vn=33000, view=uni)
+    SH24 = capacitor3ph(P=n21, input=power, Qn=4300000, Vn=33000, view=uni)
+    LD2 = cpl_ac3(S=n2, view=uni, P=21700000, Q=12700000, Imax=10000, angle=int, Vn=132000)
+    LD3 = cpl_ac3(S=n3, view=uni, P=2400000, Q=1200000, Imax=10000, angle=int, Vn=132000)
+    LD4 = cpl_ac3(S=n4, view=uni, P=7600000, Q=1600000, Imax=10000, angle=int, Vn=132000)
+    LD5 = cpl_ac3(S=n5, view=uni, P=94200000, Q=19000000, Imax=10000, angle=int, Vn=132000)
+    LD7 = cpl_ac3(S=n7, view=uni, P=22800000, Q=10900000, Imax=10000, angle=int, Vn=132000)
+    LD8 = cpl_ac3(S=n8, view=uni, P=30000000, Q=30000000, Imax=10000, angle=int, Vn=132000)
+    LD10 = cpl_ac3(S=n17, view=uni, P=5800000, Q=2000000, Imax=10000, angle=int, Vn=33000)
+    LD12 = cpl_ac3(S=n9, view=uni, P=11200000, Q=7500000, Imax=10000, angle=int, Vn=33000)
+    LD14 = cpl_ac3(S=n10, view=uni, P=6200000, Q=1600000, Imax=10000, angle=int, Vn=33000)
+    LD15 = cpl_ac3(S=n11, view=uni, P=8200000, Q=2500000, Imax=10000, angle=int, Vn=33000)
+    LD16 = cpl_ac3(S=n12, view=uni, P=3500000, Q=1800000, Imax=10000, angle=int, Vn=33000)
+    LD17 = cpl_ac3(S=n13, view=uni, P=9000000, Q=5800000, Imax=10000, angle=int, Vn=33000)
+    LD18 = cpl_ac3(S=n14, view=uni, P=3200000, Q=900000, Imax=10000, angle=int, Vn=33000)
+    LD19 = cpl_ac3(S=n15, view=uni, P=9500000, Q=3400000, Imax=10000, angle=int, Vn=33000)
+    LD20 = cpl_ac3(S=n16, view=uni, P=2200000, Q=700000, Imax=10000, angle=int, Vn=33000)
+    LD21 = cpl_ac3(S=n18, view=uni, P=17500000, Q=11200000, Imax=10000, angle=int, Vn=33000)
+    LD23 = cpl_ac3(S=n20, view=uni, P=3200000, Q=1600000, Imax=10000, angle=int, Vn=33000)
+    LD24 = cpl_ac3(S=n21, view=uni, P=8700000, Q=6700000, Imax=10000, angle=int, Vn=33000)
+    LD26 = cpl_ac3(S=n23, view=uni, P=3500000, Q=2300000, Imax=10000, angle=int, Vn=33000)
+    LD29 = cpl_ac3(S=n25, view=uni, P=2400000, Q=900000, Imax=10000, angle=int, Vn=33000)
+    LD30 = cpl_ac3(S=n26, view=uni, P=10600000, Q=1900000, Imax=10000, angle=int, Vn=33000)
+    EQ1 = equivalent_grid(S=n1, grounding=solid, Vn=132000, Scc=600000000, xr=10, flowBus=slack, Vset=1.06, view=uni)
+    GS2 = wfsm(
+      S=n2,
+      shaft=n31,
+      f=n32,
+      fn=gnd,
+      view=uni,
+      Rs=0.5808,
+      Ls=1.232496,
+      Maf=0.9350095,
+      Rf=87.12,
+      Lf=1.309527,
+      Ld=1.232496,
+      Lq=1.155465,
+      flowPm=-40000000,
+      flowExc=voltage,
+      flowV=137940,
+      flowQmin=-40000000,
+      flowQmax=50000000,
+    )
+    JG2 = inertia(p=n31, J=1000)
+    IF2 = idc(p=gnd, n=n32, I=100)
+    GS5 = wfsm(
+      S=n5,
+      shaft=n33,
+      f=n34,
+      fn=gnd,
+      view=uni,
+      Rs=0.69696,
+      Ls=1.478995,
+      Maf=1.122011,
+      Rf=104.544,
+      Lf=1.571432,
+      Ld=1.478995,
+      Lq=1.386558,
+      flowPm=-10000000,
+      flowExc=voltage,
+      flowV=133320,
+      flowQmin=-40000000,
+      flowQmax=40000000,
+    )
+    JG5 = inertia(p=n33, J=1000)
+    IF5 = idc(p=gnd, n=n34, I=100)
+    GS8 = wfsm(
+      S=n8,
+      shaft=n35,
+      f=n36,
+      fn=gnd,
+      view=uni,
+      Rs=0.69696,
+      Ls=1.478995,
+      Maf=1.122011,
+      Rf=104.544,
+      Lf=1.571432,
+      Ld=1.478995,
+      Lq=1.386558,
+      flowPm=-10000000,
+      flowExc=voltage,
+      flowV=133320,
+      flowQmin=-10000000,
+      flowQmax=40000000,
+    )
+    JG8 = inertia(p=n35, J=1000)
+    IF8 = idc(p=gnd, n=n36, I=100)
+    GS11 = wfsm(
+      S=n30,
+      shaft=n37,
+      f=n38,
+      fn=gnd,
+      view=uni,
+      Rs=0.008066667,
+      Ls=0.017118,
+      Maf=0.01298624,
+      Rf=1.21,
+      Lf=0.01818787,
+      Ld=0.017118,
+      Lq=0.01604812,
+      flowPm=-12000000,
+      flowExc=voltage,
+      flowV=11902,
+      flowQmin=-6000000,
+      flowQmax=24000000,
+    )
+    JG11 = inertia(p=n37, J=1000)
+    IF11 = idc(p=gnd, n=n38, I=100)
+    GS13 = wfsm(
+      S=n29,
+      shaft=n39,
+      f=n40,
+      fn=gnd,
+      view=uni,
+      Rs=0.008066667,
+      Ls=0.017118,
+      Maf=0.01298624,
+      Rf=1.21,
+      Lf=0.01818787,
+      Ld=0.017118,
+      Lq=0.01604812,
+      flowPm=-12000000,
+      flowExc=voltage,
+      flowV=11781,
+      flowQmin=-6000000,
+      flowQmax=24000000,
+    )
+    JG13 = inertia(p=n39, J=1000)
+    IF13 = idc(p=gnd, n=n40, I=100)
+    DG12 = cpl_ac3(S=n9, view=uni, pdir=gen, P=P_gd12, Q=0, Imax=10000, angle=int, Vn=33000)
+    DG18 = cpl_ac3(S=n14, view=uni, pdir=gen, P=P_gd18, Q=0, Imax=10000, angle=int, Vn=33000)
+    FLT2 = fault(F=n2, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
+    FLT4 = fault(F=n4, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
+    FLT5 = fault(F=n5, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
+    FLT8 = fault(F=n8, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
+    FLT12 = fault(F=n9, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni)
+    FLT18 = fault(F=n14, faultType=abc, grounding=solid, Rf=0.001, Rg=0.001, view=uni, disabled=true)
+    GN1 = ground(p=gnd)
+    GN2 = ground(p=gnd)
+    GN3 = ground(p=gnd)
+    GN4 = ground(p=gnd)
+    GN5 = ground(p=gnd)
+    GN6 = ground(p=gnd)
+    GN7 = ground(p=gnd)
+    GN8 = ground(p=gnd)
+    GN9 = ground(p=gnd)
+    GN10 = ground(p=gnd)
+  end
+  simulation = transient(tStop=0.1, dt=0.0001, decimation=1)
+  layout
+    LN1_2 = place(x=480, y=600)
+    LN1_3 = place(x=480, y=710)
+    LN2_4 = place(x=1000, y=200)
+    LN3_4 = place(x=1000, y=870)
+    LN2_5 = place(x=1000, y=-100)
+    LN2_6 = place(x=1520, y=50)
+    LN4_6 = place(x=1780, y=500)
+    LN5_7 = place(x=1520, y=-90)
+    LN6_7 = place(x=2040, y=50)
+    LN6_8 = place(x=2560, y=310)
+    LN12_14 = place(x=2040, y=890)
+    LN12_15 = place(x=2300, y=1000)
+    LN12_16 = place(x=2040, y=1110)
+    LN14_15 = place(x=2560, y=1500)
+    LN16_17 = place(x=2560, y=1850)
+    LN15_18 = place(x=3080, y=1550)
+    LN18_19 = place(x=3600, y=1540)
+    LN19_20 = place(x=4060, y=1650)
+    LN10_20 = place(x=3470, y=1110)
+    LN10_17 = place(x=3080, y=1850)
+    LN10_21 = place(x=3600, y=890)
+    LN10_22 = place(x=3470, y=1000)
+    LN21_22 = place(x=4120, y=1000)
+    LN15_23 = place(x=3080, y=1660)
+    LN22_24 = place(x=4550, y=1000)
+    LN23_24 = place(x=4030, y=2000)
+    LN24_25 = place(x=4870, y=1450)
+    LN25_26 = place(x=5320, y=1510)
+    LN25_27 = place(x=5290, y=1400)
+    LN27_29 = place(x=5810, y=900)
+    LN27_30 = place(x=5940, y=1010)
+    LN29_30 = place(x=6200, y=550)
+    LN8_28 = place(x=3080, y=-270)
+    LN6_28 = place(x=2820, y=420)
+    TR6_9 = place(x=2520, y=490)
+    TR6_10 = place(x=2780, y=600)
+    TR9_10 = place(x=3040, y=860)
+    TR4_12 = place(x=1480, y=570)
+    TR12_13 = place(x=1480, y=1300)
+    TR28_27 = place(x=4410, y=510)
+    LN9_11 = place(x=2560, y=1260)
+    CH1 = place(x=60, y=670)
+    CH2 = place(x=580, y=310)
+    CH3 = place(x=940, y=1050, mirror=true)
+    CH4 = place(x=1460, y=790, mirror=true)
+    CH5 = place(x=1460, y=170, mirror=true)
+    CH6 = place(x=2140, y=600)
+    CH7 = place(x=1980, y=230, mirror=true)
+    CH8 = place(x=3020, y=-10, mirror=true)
+    CH28 = place(x=3540, y=620, mirror=true)
+    SH10 = place(x=3540, y=1290, mirror=true)
+    SH24 = place(x=4920, y=1630, mirror=true)
+    LD2 = place(x=560, y=210)
+    LD3 = place(x=960, y=990, mirror=true)
+    LD4 = place(x=1480, y=730, mirror=true)
+    LD5 = place(x=1480, y=70, mirror=true)
+    LD7 = place(x=2000, y=170, mirror=true)
+    LD8 = place(x=3040, y=-110, mirror=true)
+    LD10 = place(x=3560, y=1230, mirror=true)
+    LD12 = place(x=1600, y=1230)
+    LD14 = place(x=2520, y=1620, mirror=true)
+    LD15 = place(x=3040, y=1780, mirror=true)
+    LD16 = place(x=2520, y=1970, mirror=true)
+    LD17 = place(x=3040, y=1970, mirror=true)
+    LD18 = place(x=3560, y=1770, mirror=true)
+    LD19 = place(x=4080, y=1770, mirror=true)
+    LD20 = place(x=4470, y=1360, mirror=true)
+    LD21 = place(x=4080, y=1120, mirror=true)
+    LD23 = place(x=3560, y=2120, mirror=true)
+    LD24 = place(x=4940, y=1570, mirror=true)
+    LD26 = place(x=5840, y=1620, mirror=true)
+    LD29 = place(x=6290, y=670, mirror=true)
+    LD30 = place(x=6550, y=910, mirror=true)
+    EQ1 = place(x=0, y=580)
+    GS2 = place(x=580, y=-120)
+    JG2 = place(x=710, y=-190)
+    IF2 = place(x=590, y=-270)
+    GS5 = place(x=1100, y=-110)
+    JG5 = place(x=1230, y=-180)
+    IF5 = place(x=1110, y=-260)
+    GS8 = place(x=2660, y=-290)
+    JG8 = place(x=2790, y=-360)
+    IF8 = place(x=2670, y=-440)
+    GS11 = place(x=2140, y=1240)
+    JG11 = place(x=2270, y=1170)
+    IF11 = place(x=2150, y=1090)
+    GS13 = place(x=1100, y=1320)
+    JG13 = place(x=1230, y=1250)
+    IF13 = place(x=1110, y=1170)
+    DG12 = place(x=1600, y=1120)
+    DG18 = place(x=3560, y=1660, mirror=true)
+    FLT2 = place(x=580, y=480)
+    FLT4 = place(x=1460, y=920, mirror=true)
+    FLT5 = place(x=1460, y=340, mirror=true)
+    FLT8 = place(x=3020, y=160, mirror=true)
+    FLT12 = place(x=1620, y=1310)
+    FLT18 = place(x=3540, y=1850, mirror=true)
+    GN1 = place(x=600, y=-190)
+    GN2 = place(x=500, y=-220)
+    GN3 = place(x=1120, y=-180)
+    GN4 = place(x=1020, y=-210)
+    GN5 = place(x=2680, y=-360)
+    GN6 = place(x=2580, y=-390)
+    GN7 = place(x=2160, y=1170)
+    GN8 = place(x=2060, y=1140)
+    GN9 = place(x=1120, y=1250)
+    GN10 = place(x=1020, y=1220)
+  end
+  wires
+    BB1 = busbar(pitch=110, x=260, y=590, rot=90)
+    BB2 = busbar(taps=10, pitch=150, x=780, y=-115, rot=90)
+    BB3 = busbar(taps=6, pitch=110, x=780, y=855, rot=90)
+    BB4 = busbar(taps=10, pitch=110, x=1300, y=485, rot=90)
+    BB5 = busbar(taps=8, pitch=150, x=1300, y=-100, rot=90)
+    BB6 = busbar(taps=8, pitch=110, x=2340, y=300, rot=90)
+    BB7 = busbar(taps=6, pitch=110, x=1820, y=35, rot=90)
+    BB8 = busbar(taps=8, pitch=150, x=2860, y=-280, rot=90)
+    BB9 = busbar(pitch=110, x=2860, y=890, rot=90)
+    BB10 = busbar(taps=10, pitch=110, x=3380, y=875, rot=90)
+    BB11 = busbar(taps=2, pitch=150, x=2340, y=1245, rot=90)
+    BB12 = busbar(taps=10, pitch=110, x=1820, y=875, rot=90)
+    BB13 = busbar(taps=2, pitch=150, x=1300, y=1325, rot=90)
+    BB14 = busbar(pitch=110, x=2340, y=1490, rot=90)
+    BB15 = busbar(taps=6, pitch=110, x=2860, y=1535, rot=90)
+    BB16 = busbar(pitch=110, x=2340, y=1840, rot=90)
+    BB17 = busbar(pitch=110, x=2860, y=1840, rot=90)
+    BB18 = busbar(taps=8, pitch=110, x=3380, y=1530, rot=90)
+    BB19 = busbar(pitch=110, x=3900, y=1640, rot=90)
+    BB20 = busbar(pitch=110, x=4290, y=1340, rot=90)
+    BB21 = busbar(pitch=110, x=3900, y=990, rot=90)
+    BB22 = busbar(pitch=110, x=4420, y=990, rot=90)
+    BB23 = busbar(pitch=110, x=3380, y=1990, rot=90)
+    BB24 = busbar(taps=6, pitch=110, x=4758, y=1435, rot=90)
+    BB25 = busbar(pitch=110, x=5070, y=1390, rot=90)
+    BB26 = busbar(taps=2, pitch=110, x=5655, y=1595, rot=90)
+    BB27 = busbar(pitch=110, x=5590, y=890, rot=90)
+    BB28 = busbar(pitch=110, x=3380, y=540, rot=90)
+    BB29 = busbar(pitch=110, x=6110, y=540, rot=90)
+    BB30 = busbar(pitch=110, x=6370, y=890, rot=90)
+    W1 = wire(LN1_2.P, BB1.T1)
+    W2 = wire(LN1_2.Q, BB2.T4, via=[740 610])
+    W3 = wire(LN1_3.P, BB1.T3)
+    W4 = wire(LN1_3.Q, BB3.T2, via=[740 720])
+    W5 = wire(LN2_4.P, BB2.T5, via=[780 210])
+    W6 = wire(LN2_4.Q, BB4.T2, via=[1260 210])
+    W7 = wire(LN3_4.P, BB3.T1, via=[780 880])
+    W8 = wire(LN3_4.Q, BB4.T4, via=[1260 880])
+    W9 = wire(LN2_5.P, BB2.T1, via=[780 -90])
+    W10 = wire(LN2_5.Q, BB5.T4, via=[1260 -90])
+    W11 = wire(LN2_6.P, BB2.T3, via=[780 60])
+    W12 = wire(LN2_6.Q, BB6.T4, via=[2300 60])
+    W13 = wire(LN4_6.P, BB4.T1, via=[1300 510])
+    W14 = wire(LN4_6.Q, BB6.T6, via=[2300 510])
+    W15 = wire(LN5_7.P, BB5.T1)
+    W16 = wire(LN5_7.Q, BB7.T2, via=[1780 -80])
+    W17 = wire(LN6_7.P, BB6.T2, via=[2300 60])
+    W18 = wire(LN6_7.Q, BB7.T1, via=[1820 60])
+    W19 = wire(LN6_8.P, BB6.T1)
+    W20 = wire(LN6_8.Q, BB8.T4, via=[2820 320])
+    W21 = wire(LN12_14.P, BB12.T1, via=[1820 900])
+    W22 = wire(LN12_14.Q, BB14.T2, via=[2300 900])
+    W23 = wire(LN12_15.P, BB12.T3, via=[1820 1010])
+    W24 = wire(LN12_15.Q, BB15.T2, via=[2820 1010])
+    W25 = wire(LN12_16.P, BB12.T5, via=[1820 1120])
+    W26 = wire(LN12_16.Q, BB16.T2, via=[2300 1120])
+    W27 = wire(LN14_15.P, BB14.T1)
+    W28 = wire(LN14_15.Q, BB15.T4, via=[2820 1510])
+    W29 = wire(LN16_17.P, BB16.T1)
+    W30 = wire(LN16_17.Q, BB17.T2)
+    W31 = wire(LN15_18.P, BB15.T1, via=[2860 1560])
+    W32 = wire(LN15_18.Q, BB18.T2, via=[3340 1560])
+    W33 = wire(LN18_19.P, BB18.T1)
+    W34 = wire(LN18_19.Q, BB19.T2, via=[3860 1550])
+    W35 = wire(LN19_20.P, BB19.T1)
+    W36 = wire(LN19_20.Q, BB20.T4, via=[4250 1660])
+    W37 = wire(LN10_20.P, BB10.T5, via=[3380 1120])
+    W38 = wire(LN10_20.Q, BB20.T2, via=[4250 1120])
+    W39 = wire(LN10_17.P, BB10.T6, via=[3340 1860])
+    W40 = wire(LN10_17.Q, BB17.T1)
+    W41 = wire(LN10_21.P, BB10.T1, via=[3380 900])
+    W42 = wire(LN10_21.Q, BB21.T2, via=[3860 900])
+    W43 = wire(LN10_22.P, BB10.T3, via=[3380 1010])
+    W44 = wire(LN10_22.Q, BB22.T4, via=[4380 1010])
+    W45 = wire(LN21_22.P, BB21.T1)
+    W46 = wire(LN21_22.Q, BB22.T2)
+    W47 = wire(LN15_23.P, BB15.T3, via=[2860 1670])
+    W48 = wire(LN15_23.Q, BB23.T2, via=[3340 1670])
+    W49 = wire(LN22_24.P, BB22.T1)
+    W50 = wire(LN22_24.Q, BB24.T2, via=[4718 1010])
+    W51 = wire(LN23_24.P, BB23.T1)
+    W52 = wire(LN23_24.Q, BB24.T4, via=[4718 2010])
+    W53 = wire(LN24_25.P, BB24.T1, via=[4758 1460])
+    W54 = wire(LN24_25.Q, BB25.T2, via=[5030 1460])
+    W55 = wire(LN25_26.P, BB25.T3)
+    W56 = wire(LN25_26.Q, BB26.T2, via=[5615 1520])
+    W57 = wire(LN25_27.P, BB25.T1)
+    W58 = wire(LN25_27.Q, BB27.T4, via=[5550 1410])
+    W59 = wire(LN27_29.P, BB27.T1)
+    W60 = wire(LN27_29.Q, BB29.T2, via=[6070 910])
+    W61 = wire(LN27_30.P, BB27.T3)
+    W62 = wire(LN27_30.Q, BB30.T4)
+    W63 = wire(LN29_30.P, BB29.T1)
+    W64 = wire(LN29_30.Q, BB30.T2, via=[6330 560])
+    W65 = wire(LN8_28.P, BB8.T1)
+    W66 = wire(LN8_28.Q, BB28.T2, via=[3340 -260])
+    W67 = wire(LN6_28.P, BB6.T3)
+    W68 = wire(LN6_28.Q, BB28.T4, via=[3340 430])
+    W69 = wire(TR6_9.H, BB6.T5)
+    W70 = wire(TR6_9.X, BB9.T2, via=[2820 540])
+    W71 = wire(TR6_10.H, BB6.T7)
+    W72 = wire(TR6_10.X, BB10.T2, via=[3340 650])
+    W73 = wire(TR9_10.H, BB9.T1)
+    W74 = wire(TR9_10.X, BB10.T4, via=[3340 910])
+    W75 = wire(TR4_12.H, BB4.T3, via=[1300 620])
+    W76 = wire(TR4_12.X, BB12.T2, via=[1780 620])
+    W77 = wire(TR12_13.H, BB12.T4, via=[1780 1350])
+    W78 = wire(TR12_13.X, BB13.T1, via=[1300 1350])
+    W79 = wire(TR28_27.H, BB28.T1)
+    W80 = wire(TR28_27.X, BB27.T2, via=[5550 560])
+    W81 = wire(LN9_11.P, BB9.T4, via=[2820 1270])
+    W82 = wire(LN9_11.Q, BB11.T1, via=[2340 1270])
+    W83 = wire(CH1.P, BB1.T4)
+    W84 = wire(EQ1.S, BB1.T2)
+    W85 = wire(CH2.P, BB2.T8, via=[740 360])
+    W86 = wire(LD2.S, BB2.T6, via=[740 210])
+    W87 = wire(GS2.S, BB2.T2, via=[740 -90])
+    W88 = wire(FLT2.F, BB2.T10, via=[740 510])
+    W89 = wire(CH3.P, BB3.T5, via=[780 1100])
+    W90 = wire(LD3.S, BB3.T3, via=[780 990])
+    W91 = wire(CH4.P, BB4.T7, via=[1300 840])
+    W92 = wire(LD4.S, BB4.T5, via=[1300 730])
+    W93 = wire(FLT4.F, BB4.T9, via=[1300 950])
+    W94 = wire(CH5.P, BB5.T5)
+    W95 = wire(LD5.S, BB5.T3)
+    W96 = wire(GS5.S, BB5.T2)
+    W97 = wire(FLT5.F, BB5.T7)
+    W98 = wire(CH6.P, BB6.T8)
+    W99 = wire(CH7.P, BB7.T5, via=[1820 280])
+    W100 = wire(LD7.S, BB7.T3, via=[1820 170])
+    W101 = wire(CH8.P, BB8.T5)
+    W102 = wire(LD8.S, BB8.T3)
+    W103 = wire(GS8.S, BB8.T2)
+    W104 = wire(FLT8.F, BB8.T7)
+    W105 = wire(SH10.P, BB10.T9, via=[3380 1340])
+    W106 = wire(LD10.S, BB10.T7, via=[3380 1230])
+    W107 = wire(GS11.S, BB11.T2, via=[2300 1270])
+    W108 = wire(LD12.S, BB12.T8, via=[1780 1230])
+    W109 = wire(DG12.S, BB12.T6, via=[1780 1120])
+    W110 = wire(FLT12.F, BB12.T10, via=[1780 1340])
+    W111 = wire(GS13.S, BB13.T2, via=[1260 1350])
+    W112 = wire(LD14.S, BB14.T3)
+    W113 = wire(LD15.S, BB15.T5, via=[2860 1780])
+    W114 = wire(LD16.S, BB16.T3)
+    W115 = wire(LD17.S, BB17.T3)
+    W116 = wire(LD18.S, BB18.T5)
+    W117 = wire(DG18.S, BB18.T3)
+    W118 = wire(FLT18.F, BB18.T7)
+    W119 = wire(LD19.S, BB19.T3)
+    W120 = wire(LD20.S, BB20.T1)
+    W121 = wire(LD21.S, BB21.T3)
+    W122 = wire(LD23.S, BB23.T3)
+    W123 = wire(SH24.P, BB24.T5, via=[4758 1680])
+    W124 = wire(LD24.S, BB24.T3, via=[4758 1570])
+    W125 = wire(LD26.S, BB26.T1, via=[5655 1620])
+    W126 = wire(CH28.P, BB28.T3)
+    W127 = wire(LD29.S, BB29.T3)
+    W128 = wire(LD30.S, BB30.T1)
+    W129 = wire(GS2.shaft, JG2.p, via=[710 -90])
+    W130 = wire(IF2.n, GS2.f, via=[600 -250])
+    W131 = wire(GS5.shaft, JG5.p, via=[1230 -80])
+    W132 = wire(IF5.n, GS5.f, via=[1120 -240])
+    W133 = wire(GS8.shaft, JG8.p, via=[2790 -260])
+    W134 = wire(IF8.n, GS8.f, via=[2680 -420])
+    W135 = wire(GS11.shaft, JG11.p, via=[2270 1270])
+    W136 = wire(IF11.n, GS11.f, via=[2160 1110])
+    W137 = wire(GS13.shaft, JG13.p, via=[1230 1350])
+    W138 = wire(IF13.n, GS13.f, via=[1120 1190])
+    W139 = wire(GS2.fn, GN1.p)
+    W140 = wire(IF2.p, GN2.p, via=[520 -250])
+    W141 = wire(GS5.fn, GN3.p)
+    W142 = wire(IF5.p, GN4.p, via=[1040 -240])
+    W143 = wire(GS8.fn, GN5.p)
+    W144 = wire(IF8.p, GN6.p, via=[2600 -420])
+    W145 = wire(GS11.fn, GN7.p)
+    W146 = wire(IF11.p, GN8.p, via=[2080 1110])
+    W147 = wire(GS13.fn, GN9.p)
+    W148 = wire(IF13.p, GN10.p, via=[1040 1190])
+  end
+  drawings
+    SEP1 = sep_region(
+      label='IEEE 30 barras',
+      width=7070,
+      height=2990,
+      representation=abc,
+      analysis='short-circuit',
+      V_base=132000,
+      show_flow=true,
+      members=['LN1_2', 'LN1_3', 'LN2_4', 'LN3_4', 'LN2_5', 'LN2_6', 'LN4_6', 'LN5_7', 'LN6_7', 'LN6_8', 'LN12_14', 'LN12_15', 'LN12_16', 'LN14_15', 'LN16_17', 'LN15_18', 'LN18_19', 'LN19_20', 'LN10_20', 'LN10_17', 'LN10_21', 'LN10_22', 'LN21_22', 'LN15_23', 'LN22_24', 'LN23_24', 'LN24_25', 'LN25_26', 'LN25_27', 'LN27_29', 'LN27_30', 'LN29_30', 'LN8_28', 'LN6_28', 'TR6_9', 'TR6_10', 'TR9_10', 'TR4_12', 'TR12_13', 'TR28_27', 'LN9_11', 'CH1', 'CH2', 'CH3', 'CH4', 'CH5', 'CH6', 'CH7', 'CH8', 'CH28', 'SH10', 'SH24', 'LD2', 'LD3', 'LD4', 'LD5', 'LD7', 'LD8', 'LD10', 'LD12', 'LD14', 'LD15', 'LD16', 'LD17', 'LD18', 'LD19', 'LD20', 'LD21', 'LD23', 'LD24', 'LD26', 'LD29', 'LD30', 'EQ1', 'GS2', 'JG2', 'IF2', 'GS5', 'JG5', 'IF5', 'GS8', 'JG8', 'IF8', 'GS11', 'JG11', 'IF11', 'GS13', 'JG13', 'IF13', 'DG12', 'DG18', 'FLT2', 'FLT4', 'FLT5', 'FLT8', 'FLT12', 'FLT18', 'GN1', 'GN2', 'GN3', 'GN4', 'GN5', 'GN6', 'GN7', 'GN8', 'GN9', 'GN10', 'BB1', 'BB2', 'BB3', 'BB4', 'BB5', 'BB6', 'BB7', 'BB8', 'BB9', 'BB10', 'BB11', 'BB12', 'BB13', 'BB14', 'BB15', 'BB16', 'BB17', 'BB18', 'BB19', 'BB20', 'BB21', 'BB22', 'BB23', 'BB24', 'BB25', 'BB26', 'BB27', 'BB28', 'BB29', 'BB30'],
+      anchor='EQ1.S',
+      x=-120,
+      y=-580,
+    )
+  end
+end

@@ -8,7 +8,8 @@ import {join} from 'node:path';
 import {LIBRARY_LIMITS, bumpVersion, compareVersions, componentHash, componentInfo, freeComponentName, identFrom, moveComponent, newLibrary, parseLibrary, printLibrary, putComponent, removeComponent, renameComponent, withDetails, withNameAndTitle} from '../assets/js/component-library/format.js';
 import {createLibraryStore} from '../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../assets/js/component-library/catalog.js';
-import {componentFromModel, placeComponent, readComponent, updateComponent, usedSubmodels} from '../assets/js/fastsim/component-library.js';
+import {componentFromModel, missingPorts, placeComponent, readComponent, updateComponent, usedSubmodels} from '../assets/js/fastsim/component-library.js';
+import {blockFromView, placeText, updateText} from '../assets/js/fastsim/component-text.js';
 import {createEvlmDocument} from '../assets/js/evlm/edit.js';
 import {applyDiagram} from '../assets/js/evlm/fastsim-sync.js';
 import {printEvlmModel} from '../assets/js/evlm/fastsim-print.js';
@@ -179,16 +180,93 @@ test('o próprio modelo aberto vira componente quando tem portas, sem os ajustes
   assert.throws(() => componentFromModel(plain.view.model, null, {name: 'x'}), (e) => e.kind === 'noPorts');
 });
 
-test('o que a cópia mudaria de sentido é recusado, na ida e na volta', () => {
-  const structural = `model bank\nparameters\nN = param(2, structural=true)\nend\n${PORTS}netlist\nfor k = 1:N\nR(k) = resistor(p=p, n=n, R=1)\nend\nend\nend`;
-  assert.equal(readComponent(structural).problems[0].kind, 'structural');
-  const replaceable = `model a\nparameters\nL = param(component('resistor', R=1))\nend\n${PORTS}netlist\nX = L(p=p, n=n)\nend\nend`;
-  assert.equal(readComponent(replaceable).problems[0].kind, 'replaceable');
-  const doc = createEvlmDocument(MAIN('X = bank(p=b, n=gnd)', `${structural}\n`));
-  assert.throws(() => componentFromModel(doc.view.model, 'bank', {name: 'bank', view: doc.view}), (e) => e.kind === 'structural');
+test('o que não serve como componente é recusado, com a linha', () => {
   assert.equal(readComponent('model a\nnetlist\nC = constant(y=x, value=1)\nG1 = gain(u=x, y=z, K=2)\nend\nend').problems.at(-1).kind, 'noPorts');
   const unknown = readComponent(`model a\n${PORTS}netlist\nQ = bloco_do_futuro(p=p, n=n)\nend\nend`);
   assert.ok(!unknown.ok && unknown.problems[0].line === 7, JSON.stringify(unknown.problems));
+});
+
+// Componentes com escolhas: o texto inteiro vai e volta, e cada instância usa a sua opção.
+const TWO = `model v   % dois tipos\n${PORTS}parameters\ntipo = param('a', choices=['a', 'b'])\nend\nvariants tipo\ncase 'a'\nnetlist\nR1 = resistor(p=p, n=n, R=1)\nend\ncase 'b'\nnetlist\nX1 = celula(p=p, n=n)\nend\nend\nend\n`;
+const BANK = `model bank\nparameters\nN = param(2, structural=true)\nend\n${PORTS}netlist\nfor k = 1:N\nR(k) = resistor(p=p, n=n, R=6)\nend\nend\nend\n`;
+const PICK = `model pick\nparameters\nL = param(component('resistor', R=4))\nend\n${PORTS}netlist\nX = L(p=p, n=n)\nend\nend\n`;
+const open = (net, subs) => createEvlmDocument(MAIN(net, subs));
+const fromText = (doc, key, extra = {}) => componentFromModel(doc.view.model, key, {name: key, view: doc.view, ...extra});
+const refused = (kind, params) => (e) => { assert.equal(e.kind, kind, e.stack); if (params) assert.deepEqual(e.params, params); return true; };
+
+test('componente com escolhas: vai para a biblioteca com todas as opções, os comentários e a peça que só uma opção usa', async () => {
+  const doc = open('X = v(p=b, n=gnd)', TWO + cell(5)), text = fromText(doc, 'v', {name: 'meu', title: {'pt-BR': 'Meu'}});
+  assert.match(text, /^model meu {3}% dois tipos\n/); assert.match(text, /title = text\(pt_BR='Meu'\)/); assert.match(text, /case 'b'/); assert.match(text, /\n {2}model celula\n/);
+  const r = read(text); assert.deepEqual(r.choices, {kind: 'variants', params: {name: 'tipo'}});
+  assert.equal(parseLibrary(printLibrary(putComponent(newLibrary('x', {id: 'user.x'}), text))).library.components[0].text, text, 'ida e volta do arquivo');
+  const other = open('X = resistor(p=b, n=gnd, R=1)', cell(100)), p = placeText(other, r, {library: 'user.x', version: '1.0.0', component: 'meu', sha256: r.sha256});
+  assert.equal(p.key, 'meu'); assert.deepEqual(p.added, ['meu', 'meu_celula'], 'a peça de mesmo nome que já estava no circuito continua dela');
+  assert.equal(p.view.model.submodels.meu.provenance.version, '1.0.0'); assert.equal(String(p.view.model.submodels.celula.diagram.components[0].params.R), '100');
+  for (const [call, i] of [['meu(p=b, n=gnd)', 10], ["meu(p=b, n=gnd, tipo='b')", 2], ['celula(p=b, n=gnd)', 0.1]]) near(await current(other.text.replace('resistor(p=b, n=gnd, R=1)', call)), i, call);
+  assert.equal(fromText(other, 'meu'), text.replace("title = text(pt_BR='Meu')", `provenance = source(library='user.x', version='1.0.0', component='meu', sha256='${r.sha256}')\n  title = text(pt_BR='Meu')`), 'de novo para a biblioteca: o mesmo texto, com o crédito');
+});
+
+test('parâmetro estrutural e parâmetro de modelo também são copiados', async () => {
+  const doc = open('X = resistor(p=b, n=gnd, R=1)', ''), bank = read(fromText(open('X = bank(p=b, n=gnd)', BANK), 'bank')), pick = read(fromText(open('X = pick(p=b, n=gnd)', PICK), 'pick'));
+  assert.equal(bank.choices.kind, 'structural'); assert.equal(pick.choices.kind, 'replaceable');
+  placeText(doc, bank); placeText(doc, pick);
+  for (const [call, i] of [['bank(p=b, n=gnd)', 10 / 3], ['bank(p=b, n=gnd, N=3)', 5], ['pick(p=b, n=gnd)', 2.5]]) near(await current(doc.text.replace('resistor(p=b, n=gnd, R=1)', call)), i, call);
+});
+
+test('com escolhas: o igual é reaproveitado, outra versão entra ao lado, desfazer tira, e um nome já usado não se mistura', () => {
+  const doc = open('X = resistor(p=b, n=gnd, R=1)', ''), before = doc.text, v1 = read(fromText(open('X = v(p=b, n=gnd)', TWO + cell(5)), 'v')), v2 = read(v1.text.replace('R=1)', 'R=3)'));
+  placeText(doc, v1, {library: 'user.x', version: '1.0.0'}); const once = doc.text;
+  assert.deepEqual(placeText(doc, v1).added, []); assert.equal(doc.text, once);
+  assert.equal(placeText(doc, v2).key, 'v_2'); assert.equal(placeText(doc, v2).key, 'v_2'); assert.equal(Object.keys(doc.view.model.submodels).length, 4);
+  doc.undo(); assert.equal(doc.text, once); doc.undo(); assert.equal(doc.text, before);
+  // uma peça interna de outro componente tem o nome do novo: o novo muda de nome, e ela não
+  const inner = open('X = caixa(p=b, n=gnd)', `model caixa\n${PORTS}netlist\nX1 = v(p=p, n=n)\nend\n${cell(9, 'v')}end\n`);
+  assert.equal(placeText(inner, v1).key, 'v_2'); assert.ok(inner.view.model.submodels.v);
+});
+
+test('com escolhas: atualizar a cópia troca o bloco, tira as peças que só ela usava e mantém as instâncias', async () => {
+  const doc = open("X = v(p=b, n=c, tipo='b')\nY = celula(p=c, n=gnd)", `${TWO.replace('% dois tipos', '')}${cell(5)}`);
+  assert.deepEqual(missingPorts(doc.view.model.submodels.v, read(TWO.replace("X1 = celula(p=p, n=n)", 'R2 = resistor(p=p, n=n, R=7)').trimEnd())), []);
+  updateText(doc, 'v', read(TWO.replace('X1 = celula(p=p, n=n)', 'R2 = resistor(p=p, n=n, R=7)').trimEnd()), {library: 'user.x', version: '2.0.0'});
+  assert.ok(doc.view.model.submodels.celula, 'outra instância usa a célula: ela fica'); assert.equal(doc.view.model.submodels.v.provenance.version, '2.0.0'); near(await current(doc.text), 10 / 12, 'nova versão, mesma escolha');
+  const alone = open("X = v(p=b, n=gnd, tipo='b')", TWO + cell(5));
+  updateText(alone, 'v', read(TWO.replace('X1 = celula(p=p, n=n)', 'R2 = resistor(p=p, n=n, R=7)').trimEnd()));
+  assert.deepEqual(Object.keys(alone.view.model.submodels), ['v'], 'a célula só servia à cópia antiga');
+});
+
+test('com escolhas: uma versão nova que não tem o tipo usado numa instância é recusada, e nada muda', async () => {
+  const doc = open("X = v(p=b, n=gnd, tipo='b')", TWO + cell(5)), before = doc.text, revision = doc.revision;
+  const only = read(`model v\n${PORTS}parameters\ntipo = param('a', choices=['a'])\nend\nvariants tipo\ncase 'a'\nnetlist\nR1 = resistor(p=p, n=n, R=1)\nend\nend\nend`);
+  assert.throws(() => updateText(doc, 'v', only, {library: 'user.x', version: '2.0.0'}), (e) => refused('conflict')(e) && assert.match(e.params.message, /b .*a/) === undefined);
+  assert.equal(doc.text, before); assert.equal(doc.revision, revision); assert.equal(doc.canUndo, false); assert.equal(doc.view.model.submodels.v.provenance, undefined);
+  // fora dos limites da versão nova: também
+  const bank = open('X = bank(p=b, n=gnd, N=3)', BANK), text = bank.text;
+  assert.throws(() => updateText(bank, 'bank', read(BANK.replace('structural=true', 'structural=true, max=2').trimEnd())), refused('conflict')); assert.equal(bank.text, text);
+  // a instância que usa um tipo que continua é atualizada; um parâmetro que deixou de existir sai da linha dela
+  const ok = open("X = v(p=b, n=gnd, tipo='a')", TWO + cell(5)); updateText(ok, 'v', only); near(await current(ok.text), 10, 'mesmo tipo');
+  const gone = open('X = bank(p=b, n=gnd, N=3)', BANK); updateText(gone, 'bank', read(cell(4, 'bank').trimEnd())); assert.match(gone.text, /X = bank\(p=b, n=gnd\)/); near(await current(gone.text), 2.5, 'sem o parâmetro');
+});
+
+test('com escolhas: o código de uma cerca vai e volta sem mudar uma letra', () => {
+  const code = 'a = 1;   \n\n\n\nb = [1 2;  \n     3 4];\t\n%  fim  ', body = TWO.replace('variants tipo', `\`\`\`evls init\n${code}\n\`\`\`\nvariants tipo`);
+  const of = (view, key) => view.model.submodels[key].scripts.init, doc = open('X = v(p=b, n=gnd)', body + cell(5)), first = of(doc.view, 'v');
+  assert.ok(first.startsWith('a = 1;   \n\n\n\nb'), JSON.stringify(first));
+  const stored = parseLibrary(printLibrary(putComponent(newLibrary('x', {id: 'user.x'}), fromText(doc, 'v')))).library.components[0].text, other = open('X = resistor(p=b, n=gnd, R=1)', '');
+  const {key, view} = placeText(other, read(stored)); assert.equal(of(view, key), first); assert.equal(read(fromText(other, key)).submodels.v.scripts.init, first);
+});
+
+test('com escolhas: o que não dá para copiar é recusado, e nada muda', () => {
+  assert.throws(() => blockFromView(open('X = v(p=b, n=gnd)', TWO + cell(5)).view, 'nada'), refused('missing', {name: 'nada'}));
+  const file = open('X = a(p=b, n=gnd)', `model a\nparameters\nL = param(component('cargas/rl.evlm'))\nend\n${PORTS}netlist\nX = L(p=p, n=n)\nend\nend\n`);
+  assert.throws(() => blockFromView(file.view, 'a'), refused('file', {name: 'cargas/rl.evlm'}));
+  const doc = open('X = resistor(p=b, n=gnd, R=1)', ''), before = doc.text;
+  assert.throws(() => placeText(doc, {key: 'z', text: `model z\n${PORTS}netlist\nR1 = resistor(p=p\nend\nend`})); assert.equal(doc.text, before);
+});
+
+test('o modelo principal com escolhas vira componente sem o que é do circuito nem os submodelos que não usa', () => {
+  const doc = createEvlmDocument(`evlm 1\n${TWO.trimEnd().replace(/end$/, '')}simulation = transient(tStop=1e-3, dt=1e-5)\nprobes\nP1 = probe(net=p)\nend\n${cell(5)}${cell(7, 'sobra')}end\n`);
+  const text = componentFromModel(doc.view.model, null, {name: 'v', view: doc.view});
+  assert.doesNotMatch(text, /simulation|probes|sobra/); assert.match(text, /model celula/); read(text);
 });
 
 test('da biblioteca para o circuito: reaproveita o igual, separa versões e guarda a procedência', () => {

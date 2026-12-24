@@ -119,6 +119,7 @@ export function compileSepRegion(region){
         if(spec.type==='pq'){
           out.q=amount(spec.q,base,'q','scalar');
           if(spec.zip!==undefined){out.zip=spec.zip;if(spec.V0!==undefined)out.v0=amount(spec.V0,base,'voltage','scalar');}
+          if(spec.freq!==undefined)out.freq=spec.freq;   // RMS: load power follows the system frequency, factor 1 + k·(f/fNom − 1)
         }else if(spec.type==='pv'){
           out.vm=amount(spec.vm,base,'voltage','scalar');
           if(spec.qMin!==undefined)out.qMin=amount(spec.qMin,base,'q','scalar');

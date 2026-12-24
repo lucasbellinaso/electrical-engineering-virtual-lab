@@ -156,7 +156,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       input.dataset.field = 'designator';
       const err = h('div', {class: 'eev-field-error', id: errId, role: 'alert'});
       const line = h('div', {class: 'eev-input-line'}, input);
-      if (!d.fixedLabel) {   // the checkbox that shows the name sits beside the name
+      if (!d.fixedLabel && !d.nameHidden?.(comp.params)) {   // the checkbox that shows the name sits beside the name
         showName = h('input', {type: 'checkbox', class: 'eev-show-param', checked: displayOf(comp).name, title: t('inspector.showName'), 'aria-label': t('inspector.showName')});
         showName.dataset.field = 'show-name';
         line.append(showName);

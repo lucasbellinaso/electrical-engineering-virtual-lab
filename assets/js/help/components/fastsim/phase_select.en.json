@@ -1,0 +1,42 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "phase_select",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Phase selector",
+  "summary": "Takes the chosen conductor of the input ABC bundle to the one-conductor output bundle. Drawing only: the simulator net is that of the conductor.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "bundle (input)",
+      "var": "A, B, C",
+      "unit": "—",
+      "text": "Input bundle (thick wire, conductors A, B and C).",
+      "example": "u=entrada"
+    },
+    {
+      "id": "y",
+      "kind": "bundle (output)",
+      "var": "A | B | C",
+      "unit": "—",
+      "text": "Output bundle with only the chosen phase.",
+      "example": "y=saida"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{fase}_{u}[\\mathrm{fase}] \\;\\equiv\\; \\text{fase}_{y}",
+      "text": "Chosen phase: the input conductor and the output conductor are the same net."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "phase": "«Phase»: which conductor (A, B or C) leaves the bundle."
+    },
+    "notes": [
+      "Switch between Join, Split, Phase order and Phase selector with the «Type» menu of the Converters item. Changing the type removes the wires on pins the new type does not have (undo restores them)."
+    ]
+  }
+}

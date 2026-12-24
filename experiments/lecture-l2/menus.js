@@ -20,21 +20,36 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
     item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
     item('duplicate', actions.duplicate, { hint: 'Ctrl+D' }),
   ];
-  const groupItems = ({ groupProblem, grouped }) => [
-    // With a finger there is no Shift to choose more than one.
-    matchMedia('(any-pointer: coarse)').matches && item('pick-more', actions.pickMore),
-    item('group', actions.group, { hint: 'Ctrl+G', disabled: !!groupProblem, disabledTip: groupProblem ? label(groupProblem) : '' }),
-    item('ungroup', actions.ungroup, { hint: 'Ctrl+Shift+G', disabled: !grouped }),
-    SEPARATOR,
+  const formatItems = ({ paintable, painted }) => [
+    paintable && item('copy-format', actions.copyFormat, { hint: 'Ctrl+Alt+C' }),
+    painted && item('paste-format', actions.pasteFormat, { hint: 'Ctrl+Alt+V' }),
   ];
-  const orderItems = orders => ['front', 'forward', 'backward', 'back'].map(where => item(where, () => actions.arrange(where), { disabled: !orders[where] }));
+  // What has nothing to do with the selection is left out. It is shown unavailable only when that tells something.
+  // In the presentation: whole, or one line at a time, at the click. A second choice of the same takes it away.
+  const appearItems = ({ appear }) => !appear ? [] : ['object', ...(appear.items ? ['items'] : [])].map(value =>
+    item(`appear-${value}`, () => actions.appear(appear.value === value ? 'none' : value), { checked: appear.value === value }));
+  const groupItems = ({ groupProblem, grouped }) => {
+    const items = [
+      // With a finger there is no Shift to choose more than one.
+      matchMedia('(any-pointer: coarse)').matches && item('pick-more', actions.pickMore),
+      !groupProblem && item('group', actions.group, { hint: 'Ctrl+G' }),
+      // Several objects that cannot be grouped: the menu says why.
+      groupProblem === 'group-kinds' && item('group', actions.group, { hint: 'Ctrl+G', disabled: true, disabledTip: label(groupProblem) }),
+      grouped && item('ungroup', actions.ungroup, { hint: 'Ctrl+Shift+G' }),
+    ].filter(Boolean);
+    return items.length ? [...items, SEPARATOR] : [];
+  };
+  // The four places of a layer stay together: who is already in front sees that place unavailable.
+  const orderItems = orders => Object.values(orders).some(Boolean)
+    ? ['front', 'forward', 'backward', 'back'].map(where => item(where, () => actions.arrange(where), { disabled: !orders[where] })) : [];
   const centerItems = () => ['x', 'y'].map(axis => item(`center-${axis}`, () => actions.center(axis)));
 
   const readingItem = ({ reading }) => reading !== undefined && item('show-in-reading', actions.toggleReading, { checked: reading });
 
   const severalItems = state => [
-    ...clipItems(state.full), item('delete', actions.remove, { hint: 'Delete' }), SEPARATOR,
-    ...groupItems(state), ...orderItems(state.orders), SEPARATOR, ...centerItems(), SEPARATOR, readingItem(state), item('properties', actions.properties),
+    ...clipItems(state.full), ...formatItems(state), item('delete', actions.remove, { hint: 'Delete' }), SEPARATOR,
+    ...groupItems(state), ...orderItems(state.orders), SEPARATOR,
+    state.align && item('align', actions.openAlign), ...centerItems(), SEPARATOR, readingItem(state), item('properties', actions.properties),
   ].filter(Boolean);
 
   function objectItems(state) {
@@ -46,6 +61,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
       reference && item('reference', actions.reference),
       numbered !== undefined && item('number-equation', actions.numberEquation, { checked: numbered }),
       ...clipItems(full),
+      ...formatItems(state),
       // With a cell chosen, the key takes only its text.
       item('delete', actions.remove, table ? { label: label('menu-table-delete') } : { hint: 'Delete' }),
       SEPARATOR,
@@ -55,12 +71,13 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
       ...(table ? [...LECTURE_TABLE_ACTIONS.map(action =>
         item(action, () => actions.table(action), { disabled: !canEditLectureTable(object.content, cell, action, end ?? cell) })), SEPARATOR,
       item('cells-join', actions.joinCells, { disabled: !!lectureMergeProblem(object.content, cell, end ?? cell), disabledTip: label(`table-join-${lectureMergeProblem(object.content, cell, end ?? cell) ?? 'one'}`) }),
-      item('cells-split', actions.splitCells, { disabled: !canSplitLectureCells(object.content, cell, end ?? cell) }), SEPARATOR] : []),
+      ...(canSplitLectureCells(object.content, cell, end ?? cell) ? [item('cells-split', actions.splitCells)] : []), SEPARATOR] : []),
       ...orderItems(orders),
       SEPARATOR,
       ...centerItems(),
-      item('automatic', actions.automatic, { disabled: !automatic }),
+      automatic && item('automatic', actions.automatic),
       SEPARATOR,
+      ...appearItems(state),
       readingItem(state),
       croppable && { id: 'crop', label: label('crop-open'), onSelect: actions.crop },
       item('properties', actions.properties),
@@ -70,7 +87,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
   }
 
   const newItems = () => [item('new-slide', () => actions.newSlide()), item('choose-slide', actions.chooseSlide), item('blank-slide', () => actions.newSlide('blank'))];
-  const slideCopy = generated => item('duplicate-slide', actions.duplicateSlide, { disabled: generated });
+  const slideCopy = generated => !generated && item('duplicate-slide', actions.duplicateSlide);
 
   const viewItems = () => {
     const { rulers: withRulers, guides } = actions.view();
@@ -80,12 +97,12 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
     guide && item('remove-guide', () => actions.removeGuide(guide), { hint: 'Delete' }),
     guide && SEPARATOR,
     ...['x', 'y'].map(axis => item(`add-guide-${axis}`, () => actions.addGuide(axis))),
-    item('clear-guides', actions.clearGuides, { disabled: !actions.view().any }),
+    actions.view().any && item('clear-guides', actions.clearGuides),
     SEPARATOR,
     ...viewItems(),
   ].filter(Boolean);
 
-  const slideItems = ({ full, single, generated }, at) => [
+  const slideItems = ({ full, single, generated, skip, slide }, at) => [
     item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
     SEPARATOR,
     ...['text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'table', 'shape', 'arrow', 'app'].map(kind => item(kind, () => actions.insert(kind, at))),
@@ -96,6 +113,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
     SEPARATOR,
     item('layout', actions.layout),
     item('background', actions.background),
+    item(skip ? 'unskip-slide' : 'skip-slide', () => actions.skipSlides(!skip, [slide])),
     item('numbering', actions.numbering),
     item('theme', actions.theme),
     SEPARATOR,
@@ -123,7 +141,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
 
   function miniature(id) {
     // The slide of the menu is the current one: the miniature is drawn again, and takes the focus.
-    const { several, up, down, single, generated, full } = actions.go(id);
+    const { several, up, down, single, generated, full, hidden } = actions.go(id);
     return {
       label: label('slides'), returnFocus: slideList.querySelector(`[data-slide="${id}"]`),
       items: [
@@ -140,6 +158,7 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
         SEPARATOR,
         // Layout, background and section are of one slide.
         ...(several ? [] : [item('layout', actions.layout), item('background', actions.background), item('section', actions.section)]),
+        item(hidden ? 'unskip-slide' : 'skip-slide', () => actions.skipSlides(!hidden)),
         item(several ? 'delete-slides' : 'delete-slide', actions.deleteSlide, { disabled: single }),
       ],
     };

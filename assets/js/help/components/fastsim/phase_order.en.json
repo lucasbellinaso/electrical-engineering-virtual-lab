@@ -1,0 +1,42 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "phase_order",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Phase order",
+  "summary": "Joins conductor i of the input bundle to conductor ORDER[i] of the output bundle (ACB swaps B and C). Drawing only: the simulator net comes from the permutation.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "bundle (input)",
+      "var": "A, B, C",
+      "unit": "—",
+      "text": "Input bundle (thick wire, conductors A, B and C).",
+      "example": "u=entrada"
+    },
+    {
+      "id": "y",
+      "kind": "bundle (output)",
+      "var": "A, B, C",
+      "unit": "—",
+      "text": "Output bundle with the phases in the new order.",
+      "example": "y=saida"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{fase } i \\;\\equiv\\; \\text{fase } \\mathrm{ordem}[i]",
+      "text": "Input phase i and output phase order[i] are the same net. Two blocks in series compose the permutations."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "order": "«Order»: how input phases A, B and C reach the output (ACB, BAC, BCA, CAB or CBA)."
+    },
+    "notes": [
+      "Switch between Join, Split and Phase order with the «Type» menu of the Converters item. Changing the type removes the wires on pins the new type does not have (undo restores them)."
+    ]
+  }
+}

@@ -1,0 +1,163 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "voltage_regulator",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Step voltage regulator",
+  "summary": "Variable ratio autotransformer per phase, between phase and neutral, with 32 steps of 0.625 % (±10 %) by default. A relay measures the output voltage and moves the tap until it is back in the band. It works in the power flow, in the short circuit and in the time simulation.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a on the input (source) side (conductor A of port P). It only exists if the phase is in phases.",
+      "example": "a=src.A"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b on the input (source) side (conductor B of port P). It only exists if the phase is in phases.",
+      "example": "b=src.B"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c on the input (source) side (conductor C of port P). It only exists if the phase is in phases.",
+      "example": "c=src.C"
+    },
+    {
+      "id": "a2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a on the output (load) side (conductor A of port Q). It only exists if the phase is in phases.",
+      "example": "a2=out.A"
+    },
+    {
+      "id": "b2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b on the output (load) side (conductor B of port Q). It only exists if the phase is in phases.",
+      "example": "b2=out.B"
+    },
+    {
+      "id": "c2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c on the output (load) side (conductor C of port Q). It only exists if the phase is in phases.",
+      "example": "c2=out.C"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Common point of the autotransformers (N in the single-line profile), only with grounding = pin. Connect it to the neutral or to ground.",
+      "example": "n=gnd"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "phases": {
+        "text": "Phases present: ABC or, on a lateral, only its own.",
+        "example": "ABC"
+      },
+      "grounding": {
+        "text": "pin: the common point is pin N (n). solid: grounded inside, with no pin.",
+        "example": "solid"
+      },
+      "control": {
+        "text": "auto: the relay chooses the taps. fixed: tapA, tapB and tapC apply.",
+        "example": "auto"
+      },
+      "gang": {
+        "text": "independent: one relay per phase. gang: all phases move together, following the voltage of the first phase present. In positive sequence they always move together.",
+        "example": "independent"
+      },
+      "Vn": {
+        "text": "Rated line voltage (V RMS), base of Vset.",
+        "example": "13800"
+      },
+      "Vset": {
+        "text": "Voltage setpoint, in pu of Vn. On a 120 V relay, 122 V corresponds to 122/120.",
+        "example": "1.02"
+      },
+      "band": {
+        "text": "Total width of the dead band, in % of the setpoint: 2 V on 120 V is 1.67 %. It cannot be smaller than one step.",
+        "example": "1.67"
+      },
+      "Rldc": {
+        "text": "Resistance (Ω per phase, primary) between the regulator and the point to be regulated. 0 = it regulates its own output.",
+        "example": "0"
+      },
+      "Xldc": {
+        "text": "Reactance (Ω per phase, at frequency f) to the regulated point.",
+        "example": "0"
+      },
+      "delay1": {
+        "text": "Time outside the band before the first operation (s). With regulators in series, the one with the smaller delay1 acts first.",
+        "example": "30"
+      },
+      "delay2": {
+        "text": "Interval between the following operations, while the voltage is not back in the band (s).",
+        "example": "5"
+      },
+      "range": {
+        "text": "Maximum raise or lower (%).",
+        "example": "10"
+      },
+      "steps": {
+        "text": "Number of steps on each side. Each step is worth range/steps.",
+        "example": "16"
+      },
+      "tapA": {
+        "text": "Tap of phase A, an integer from −steps to +steps: fixed, or the starting one in automatic.",
+        "example": "0"
+      },
+      "tapB": {
+        "text": "Tap of phase B.",
+        "example": "0"
+      },
+      "tapC": {
+        "text": "Tap of phase C.",
+        "example": "0"
+      },
+      "Rs": {
+        "text": "Series resistance per phase, on the output side (Ω).",
+        "example": "0"
+      },
+      "Ls": {
+        "text": "Series inductance per phase, on the output side (H).",
+        "example": "0"
+      },
+      "f": {
+        "text": "Network frequency (Hz): that of the relay measurement. In the power flow it must be that of the region.",
+        "example": "60"
+      }
+    },
+    "notes": [
+      "Ratio per phase: $V_{out} = a\\,V_{in}$, with $a = 1 + n\\,\\Delta$ and $\\Delta = range/(100\\,steps)$. The voltage the relay compares is $|V_{out} - (R + jX)\\,I_{out}|$.",
+      "Power flow: the taps come from the sequence of operations of the relays from the starting taps, in the order of the delays. The result is shown in the Voltage regulators table, with a warning if the regulator reaches the end of its range.",
+      "Short circuit: the taps are those before the fault, because the relay does not act during the fault.",
+      "Time simulation: the relay measures the phasors over one network period and the change happens at the current zero of the phase. The taps are recorded as RV1.tapA, RV1.tapB and RV1.tapC. With real delays (30 s and 5 s) a short simulation sees no operation: reduce delay1 and delay2.",
+      "Limits: star connection only, always regulating output Q, also with reverse power flow. Model and checks: docs/SEP-VOLTAGE-REGULATOR.md."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "transformer3ph",
+    "line",
+    "cpl_ac3",
+    "phase_tap"
+  ],
+  "todo": []
+}

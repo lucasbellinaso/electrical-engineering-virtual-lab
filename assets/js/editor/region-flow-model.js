@@ -7,6 +7,7 @@ import {rectsIntersect} from './view/geometry.js?v=1.1.183';
 const DRAWN = Object.freeze({
   line: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']], resistor3ph: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']], inductor3ph: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']], capacitor3ph: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']],
   transformer3ph: [['A', 'B', 'C', 'H'], ['a', 'b', 'c', 'X'], ['t1', 't2', 't3', 'T']], fault: [['a', 'b', 'c', 'F']],
+  voltage_regulator: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']],
   switch: [['p', 'p2', 'p3', 'P'], ['n', 'n2', 'n3', 'Q']], switch_nc: [['p', 'p2', 'p3', 'P'], ['n', 'n2', 'n3', 'Q']],
 });
 const drawnPins = (type, side) => (DRAWN[type] ?? [['a', 'b', 'c', 'S']])[side] ?? [];
@@ -73,11 +74,14 @@ export function flowTables(region, result, {report = null, names = new Map()} = 
   const buses = result.buses.map((b) => (b.live ? {id: b.id, name: name(b.id), live: true, ...phaseRows(b), V: formatFlowVoltage(b.V, u.voltage, baseOf(b, report)), pu: formatFlowVoltage(b.V, 'pu', baseOf(b, report)), angle: formatFlowAngle(b.angle)}
     : {id: b.id, name: name(b.id), live: false, V: '—', pu: '—', angle: '—'}));
   const terminals = result.elements.filter((e) => e.live).flatMap((e) => e.terminals.map((t) => {
-    const out = e.kind === 'source' ? -1 : 1, texts = (v) => ({...powerValues({P: out * v.P, Q: out * v.Q}, u.power, S), I: v.I === null ? '' : digits(v.I, 4)}), rows = perPhase(region, t)?.map(([phase, v]) => ({phase, ...texts(v)}));
+    const out = e.kind === 'source' ? -1 : 1, texts = (v) => ({...powerValues({P: out * v.P, Q: out * v.Q}, u.power, S), I: v.I === null ? '' : digits(v.I, 4)}), rows = perPhase(region, t)?.concat(t.neutral ? [['n', t.neutral]] : []).map(([phase, v]) => ({phase, ...texts(v)}));
     return {element: e.id, kind: e.kind, ...(e.closed ? {state: e.closed.every(Boolean) ? 'closed' : e.closed.some(Boolean) ? 'partial' : 'open'} : {}), ...(e.machine ? {machine: e.machine.slip === undefined ? [e.machine.field === undefined ? 'angle' : 'field', formatFlowAngle(e.machine.angle), ...(e.machine.field === undefined ? [] : [`${digits(e.machine.field, 4)} A`])] : ['slip', `${digits(100 * e.machine.slip, 3)} %`]} : {}), bus: name(t.bus), ...texts(t), ...(rows ? {rows} : {})};
   }));
   const totals = result.totals && Object.fromEntries(Object.entries(result.totals).map(([k, v]) => [k, powerValues(v, u.power, S)]));
-  return {buses, terminals, totals, byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A'}, ...(result.levels ? faultTables(region, result, name) : {})};
+  // a tensão de um neutro é pequena e interessa em volts, em qualquer unidade da região
+  const neutrals = (result.neutrals ?? []).map((q) => ({name: q.pins.join(', '), bus: name(q.bus), Vn: q.V < 1e-6 ? '0' : digits(q.V, 4), angle: q.V < 1e-6 ? '—' : formatFlowAngle(q.angle), I: q.I < 1e-9 ? '0' : digits(q.I, 4)}));
+  const regulators = result.elements.filter((e) => e.live && e.regulator).map(({id, regulator: {taps, u}}) => ({name: id, rows: taps.flatMap((tap, k) => (tap === null ? [] : [{phase: 'abc'[k], tap: tap > 0 ? `+${tap}` : minus(String(tap)), u: u[k].toFixed(4)}]))}));
+  return {buses, terminals, totals, neutrals, regulators, byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A', ...(neutrals.length ? {Vn: 'V'} : {})}, ...(result.levels ? faultTables(region, result, name) : {})};
 }
 /** Tabelas do curto-circuito, em kA: `faults` (uma linha por fase ou sequência e a corrente de terra) e `levels` (Scc na unidade de potência da região; ∞ na barra de fonte ideal). */
 function faultTables(region, {faults, levels}, name) {

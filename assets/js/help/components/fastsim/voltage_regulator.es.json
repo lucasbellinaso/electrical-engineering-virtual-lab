@@ -1,0 +1,163 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "voltage_regulator",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Regulador de tensión por escalones",
+  "summary": "Autotransformador de relación variable por fase, entre fase y neutro, con 32 escalones de 0,625 % (±10 %) por defecto. Un relé mide la tensión de salida y cambia la posición hasta que vuelve a la banda. Vale en el flujo de potencia, en el cortocircuito y en la simulación en el tiempo.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a de entrada (fuente) (conductor A del puerto P). Solo existe si la fase está en phases.",
+      "example": "a=src.A"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b de entrada (fuente) (conductor B del puerto P). Solo existe si la fase está en phases.",
+      "example": "b=src.B"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c de entrada (fuente) (conductor C del puerto P). Solo existe si la fase está en phases.",
+      "example": "c=src.C"
+    },
+    {
+      "id": "a2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a de salida (carga) (conductor A del puerto Q). Solo existe si la fase está en phases.",
+      "example": "a2=out.A"
+    },
+    {
+      "id": "b2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b de salida (carga) (conductor B del puerto Q). Solo existe si la fase está en phases.",
+      "example": "b2=out.B"
+    },
+    {
+      "id": "c2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c de salida (carga) (conductor C del puerto Q). Solo existe si la fase está en phases.",
+      "example": "c2=out.C"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Punto común de los autotransformadores (N en el perfil unifilar), solo con grounding = pin. Conéctelo al neutro o a tierra.",
+      "example": "n=gnd"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "phases": {
+        "text": "Fases presentes: ABC o, en un ramal, solo las suyas.",
+        "example": "ABC"
+      },
+      "grounding": {
+        "text": "pin: el punto común es el pin N (n). solid: puesto a tierra por dentro, sin pin.",
+        "example": "solid"
+      },
+      "control": {
+        "text": "auto: el relé elige las posiciones. fixed: valen tapA, tapB y tapC.",
+        "example": "auto"
+      },
+      "gang": {
+        "text": "independent: un relé por fase. gang: todas las fases cambian juntas, según la tensión de la primera fase presente. En secuencia positiva la operación siempre es conjunta.",
+        "example": "independent"
+      },
+      "Vn": {
+        "text": "Tensión nominal de línea (V RMS), base de Vset.",
+        "example": "13800"
+      },
+      "Vset": {
+        "text": "Tensión pedida, en pu de Vn. En un relé de base 120 V, 122 V corresponde a 122/120.",
+        "example": "1.02"
+      },
+      "band": {
+        "text": "Ancho total de la banda muerta, en % de la tensión pedida: 2 V en 120 V son 1,67 %. No puede ser menor que un escalón.",
+        "example": "1.67"
+      },
+      "Rldc": {
+        "text": "Resistencia (Ω por fase, en el primario) entre el regulador y el punto que se quiere regular. 0 = regula su propia salida.",
+        "example": "0"
+      },
+      "Xldc": {
+        "text": "Reactancia (Ω por fase, a la frecuencia f) hasta el punto regulado.",
+        "example": "0"
+      },
+      "delay1": {
+        "text": "Tiempo fuera de la banda hasta la primera operación (s). Con reguladores en serie, el de menor delay1 actúa primero.",
+        "example": "30"
+      },
+      "delay2": {
+        "text": "Intervalo entre las operaciones siguientes, mientras la tensión no vuelve a la banda (s).",
+        "example": "5"
+      },
+      "range": {
+        "text": "Elevación o reducción máxima (%).",
+        "example": "10"
+      },
+      "steps": {
+        "text": "Número de escalones a cada lado. Cada escalón vale range/steps.",
+        "example": "16"
+      },
+      "tapA": {
+        "text": "Posición de la fase A, entera, de −steps a +steps: fija, o la de partida en automático.",
+        "example": "0"
+      },
+      "tapB": {
+        "text": "Posición de la fase B.",
+        "example": "0"
+      },
+      "tapC": {
+        "text": "Posición de la fase C.",
+        "example": "0"
+      },
+      "Rs": {
+        "text": "Resistencia serie por fase, del lado de la salida (Ω).",
+        "example": "0"
+      },
+      "Ls": {
+        "text": "Inductancia serie por fase, del lado de la salida (H).",
+        "example": "0"
+      },
+      "f": {
+        "text": "Frecuencia de la red (Hz): la de la medición del relé. En el flujo debe ser la de la región.",
+        "example": "60"
+      }
+    },
+    "notes": [
+      "Relación por fase: $V_{out} = a\\,V_{in}$, con $a = 1 + n\\,\\Delta$ y $\\Delta = range/(100\\,steps)$. La tensión que el relé compara es $|V_{out} - (R + jX)\\,I_{out}|$.",
+      "Flujo de potencia: las posiciones salen de la secuencia de operaciones de los relés desde las posiciones de partida, en el orden de los retardos. El resultado aparece en la tabla Reguladores de tensión, con un aviso si el regulador llega al final de su recorrido.",
+      "Cortocircuito: las posiciones son las previas a la falla, porque el relé no actúa durante la falla.",
+      "Simulación en el tiempo: el relé mide los fasores en un período de la red y el cambio ocurre en el cero de la corriente de la fase. Las posiciones se graban como RV1.tapA, RV1.tapB y RV1.tapC. Con los retardos reales (30 s y 5 s) una simulación corta no ve ninguna operación: reduzca delay1 y delay2.",
+      "Límites: solo conexión en estrella, regulando siempre la salida Q, también con flujo de potencia inverso. Modelo y comprobación: docs/SEP-VOLTAGE-REGULATOR.md."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "transformer3ph",
+    "line",
+    "cpl_ac3",
+    "phase_tap"
+  ],
+  "todo": []
+}

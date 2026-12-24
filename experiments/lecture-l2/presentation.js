@@ -20,7 +20,7 @@ export function createPresentation({ label, onClose }) {
 
   function close() {
     if (!dialog.open) return;
-    const index = player?.index ?? 0;
+    const index = player ? player.number - 1 : 0;
     player = null;
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     dialog.close();
@@ -52,7 +52,7 @@ export function createPresentation({ label, onClose }) {
       page.title = model.title;
       page.body.replaceChildren(...[...source.body.children].filter(element => element.localName !== 'script').map(element => page.importNode(element, true)));
       player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, site, LECTURE_COMPACT_APPS), paintLectureTable, lectureReading);
-      player.show(index);
+      player.show(player.placeOf(index + 1));
       player.setReading(reading);
 
       const back = page.createElement('button');

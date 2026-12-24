@@ -1,0 +1,77 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sep_phasor_meter",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Medidor de fasor (RMS)",
+  "summary": "Mede o fasor da tensão da barra onde está ligado e o entrega como sinais reais (parte real e imaginária, módulo e ângulo) aos blocos do FastSim fora da região. Só na análise de dinâmica RMS; não altera a rede.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a (condutor A da porta agrupada S).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b (condutor B da porta agrupada S).",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c (condutor C da porta agrupada S).",
+      "example": "c=c"
+    },
+    {
+      "id": "vre",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Parte real do fasor da tensão da barra (referencial da rede).",
+      "example": "vre=vre"
+    },
+    {
+      "id": "vim",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Parte imaginária do fasor da tensão da barra.",
+      "example": "vim=vim"
+    },
+    {
+      "id": "vmag",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Módulo da tensão da barra (fase, pu da base da barra).",
+      "example": "vmag=vmag"
+    },
+    {
+      "id": "vang",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "rad",
+      "text": "Ângulo da tensão da barra no referencial da rede.",
+      "example": "vang=vang"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {}
+  },
+  "examples": [],
+  "seeAlso": [
+    "sep_region",
+    "fault"
+  ],
+  "todo": []
+}

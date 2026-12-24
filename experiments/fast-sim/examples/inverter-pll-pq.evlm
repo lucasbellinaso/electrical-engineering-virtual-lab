@@ -1,0 +1,577 @@
+evlm 1
+% EEVL FastSim: inversor com PLL e controle de P e Q numa região SEP RMS, passando por um afundamento de tensão (docs/SEP-RMS-INVERTER.md).
+% Da esquerda para a direita: a região (rede, máquina, falta, inversor e medidor de fasor), a PLL, o controle de P e Q e o comando de volta à fonte. A PLL e o controle são submodelos de blocos.
+model inversor_pll_pq
+  title = text(
+    en='Inverter with PLL and P/Q control through a voltage sag (RMS)',
+    pt_BR='Inversor com PLL e controle de P e Q passando por um afundamento de tensão (RMS)',
+    es='Inversor con PLL y control de P y Q durante un hueco de tensión (RMS)',
+  )
+  description = text(
+    en='A controlled shunt current source (the inverter) injects P and Q into a 13.8 kV bus fed by a grid and a synchronous machine. Read it left to right: the phasor meter gives the bus voltage to the PLL (dq rotation, PI, integrator), which gives the angle; the P and Q controller turns the references and the measured P and Q into Ip and Iq and rotates them by the PLL angle into the current command of the source. A three-phase fault at 1.0 s sags the voltage; the controllers ride through it. Choose the RMS dynamics analysis and Simulate; plots: voltage, P, Q, PLL angle.',
+    pt_BR='Uma fonte shunt de corrente controlada (o inversor) injeta P e Q numa barra de 13,8 kV alimentada por uma rede e uma máquina síncrona. Leia da esquerda para a direita: o medidor de fasor entrega a tensão da barra à PLL (rotação dq, PI, integrador), que dá o ângulo; o controle de P e Q transforma as referências e o P e o Q medidos em Ip e Iq e os gira pelo ângulo da PLL no comando de corrente da fonte. Uma falta trifásica em 1,0 s afunda a tensão; os controles atravessam o afundamento. Escolha a análise de dinâmica RMS e Simule; gráficos: tensão, P, Q e ângulo da PLL.',
+    es='Una fuente shunt de corriente controlada (el inversor) inyecta P y Q en una barra de 13,8 kV alimentada por una red y una máquina síncrona. Léalo de izquierda a derecha: el medidor de fasor entrega la tensión de la barra a la PLL (rotación dq, PI, integrador), que da el ángulo; el control de P y Q convierte las referencias y el P y el Q medidos en Ip e Iq y los gira con el ángulo de la PLL en el comando de corriente de la fuente. Una falla trifásica en 1,0 s hunde la tensión; los controles atraviesan el hueco. Elija el análisis de dinámica RMS y Simule; gráficos: tensión, P, Q y ángulo de la PLL.',
+  )
+  parameters
+    Pref = param(0.15, unit='pu', label='P de referência (base 10 MVA)', open=true)
+    Qref0 = param(0.03, unit='pu', label='Q de referência inicial', open=true)
+    Qref1 = param(0.06, unit='pu', label='Q depois do degrau em 0,4 s', open=true)
+    Kppll = param(60, unit='rad/s', label='ganho proporcional da PLL', open=true)
+    Kipll = param(1200, unit='rad/s²', label='ganho integral da PLL', open=true)
+    Kpp = param(0.5, unit='pu/pu', label='ganho proporcional do controle de P e Q', open=true)
+    Kip = param(8, unit='pu/(pu s)', label='ganho integral do controle de P e Q', open=true)
+    Ilim = param(1.2, unit='pu', label='limite do módulo da corrente', open=true)
+    Rflt = param(2, unit='ohm', label='resistência da falta por fase', open=true)
+    th0 = param(
+      0.058292852531678846,
+      unit='rad',
+      label='ângulo inicial da PLL (ângulo da tensão da barra na partida)',
+      open=true,
+    )
+  end
+  netlist
+    EQ = equivalent_grid(S=n1, grounding=solid, Scc=300e6, view=uni)
+    L1 = line(P=n1, Q=n2, lineModel=series, grounding=solid, len=8, R0=0.3, L0=3e-3, view=uni)
+    L2 = line(P=n2, Q=n3, lineModel=series, grounding=solid, len=5, R0=0.3, L0=3e-3, view=uni)
+    G = wfsm(
+      S=n3,
+      shaft=gnd,
+      f=n4,
+      fn=gnd,
+      view=uni,
+      Rs=0.01,
+      Ls=0.012,
+      Rf=4,
+      Lf=1,
+      J=3000,
+      B=60,
+      Ld=0.012,
+      Lq=0.010,
+      flowPm=-3.2e6,
+      flowExc=voltage,
+    )
+    F = fault(F=n2, Fn=gnd, faultType=abc, Rf=Rflt, t_on=1, t_off=1.1, view=uni)
+    INV = sep_shunt_current(S=n2, ire=cire, iim=ciim, P=pm, Q=qm, P0=1.5e6, Q0=3e5, view=uni)
+    FM = sep_phasor_meter(S=n2, vre=n5, vim=n6, vmag=vmag, view=uni)
+    GND = ground(p=gnd)
+    MG = mech_ground(p=gnd)
+    VF = vdc(p=n4, n=gnd, V=60)
+    PLLU = pll_dq(vre=n5, vim=n6, vmag=vmag, th=n7, sinth=sinth, costh=costh, Kp=Kppll, Ki=Kipll, th0=th0)
+    PLOOP = p_loop(pm=pm, vmag=vmag, pref=n8, ip=n9, Kp=Kpp, Ki=Kip, Ilim=Ilim)
+    QLOOP = q_loop(qm=qm, vmag=vmag, qref=n10, iq=n11, Kp=Kpp, Ki=Kip, Ilim=Ilim)
+    LIM = current_limit(ip=n9, iq=n11, ips=n12, iqs=n13, Ilim=Ilim)
+    CMD = current_command(cire=cire, ciim=ciim, sinth=sinth, costh=costh, ip=n12, iq=n13)
+    PREF = constant(y=n8, value=Pref)
+    QREF = step(y=n10, t0=0.4, before=Qref0, after=Qref1)
+    PRV = probe(u=vmag, name='V (pu)')
+    PRP = probe(u=pm, name='P (pu)')
+    PRQ = probe(u=qm, name='Q (pu)')
+    PRT = probe(u=n7, name='theta PLL (rad)')
+    GND1 = ground(p=gnd)
+    GND2 = ground(p=gnd)
+  end
+  simulation = transient(tStop=3, dt=0.002, decimation=1)
+  layout
+    EQ = place(x=40, y=210)
+    L1 = place(x=150, y=200)
+    L2 = place(x=450, y=530)
+    G = place(x=600, y=530)
+    F = place(x=210, y=500)
+    INV = place(x=470, y=290)
+    FM = place(x=470, y=90)
+    GND = place(x=660, y=510, rot=180)
+    MG = place(x=680, y=580, rot=270)
+    VF = place(x=580, y=660)
+    PLLU = place(x=860, y=40)
+    PLOOP = place(x=1060, y=230)
+    QLOOP = place(x=1060, y=400)
+    LIM = place(x=1260, y=320)
+    CMD = place(x=1460, y=320)
+    PREF = place(x=860, y=230)
+    QREF = place(x=860, y=400)
+    PRV = place(x=1060, y=40)
+    PRP = place(x=1660, y=260)
+    PRQ = place(x=1660, y=380)
+    PRT = place(x=1260, y=40)
+    GND1 = place(x=220, y=600)
+    GND2 = place(x=660, y=700, rot=270)
+  end
+  wires
+    NL1 = net_label('sinth', x=960, y=70)
+    NL2 = net_label('sinth', x=1440, y=370, mirror=true)
+    NL3 = net_label('costh', x=1040, y=90)
+    NL4 = net_label('costh', x=1450, y=420, rot=90)
+    NL5 = net_label('ciim', x=510, y=270, rot=270)
+    NL6 = net_label('ciim', x=1560, y=350)
+    NL7 = net_label('cire', x=480, y=270, rot=270)
+    NL8 = net_label('cire', x=1640, y=330)
+    NL9 = net_label('vmag', x=570, y=140)
+    NL10 = net_label('vmag', x=840, y=90, mirror=true)
+    NL11 = net_label('vmag', x=1040, y=280, mirror=true)
+    NL12 = net_label('vmag', x=1040, y=450, mirror=true)
+    NL13 = net_label('vmag', x=1030, y=40, rot=270)
+    NL14 = net_label('qm', x=570, y=390)
+    NL15 = net_label('qm', x=1030, y=420, rot=270)
+    NL16 = net_label('qm', x=1640, y=390, mirror=true)
+    NL17 = net_label('pm', x=650, y=370)
+    NL18 = net_label('pm', x=1030, y=250, rot=270)
+    NL19 = net_label('pm', x=1640, y=270, mirror=true)
+    BB1 = busbar(taps=6, pitch=110, x=330, y=30, rot=90)
+    W1 = wire(EQ.S, L1.P, via=[150 240])
+    W7 = wire(L2.Q, G.S, via=[600 580])
+    W10 = wire(PREF.y, PLOOP.pref)
+    W11 = wire(QREF.y, QLOOP.qref)
+    W12 = wire(G.shaft, MG.p)
+    W13 = wire(G.fn, GND.p)
+    W14 = wire(F.Fn, GND1.p)
+    W15 = wire(VF.n, GND2.p)
+    W16 = wire(G.f, VF.p, via=[620 520; 570 520; 570 680])
+    W17 = wire(BB1.T6, L1.Q, via=[270 270; 270 250])
+    W18 = wire(BB1.T5, L2.P, via=[350 270; 350 580])
+    W19 = wire(BB1.T4, F.F, via=[260 160; 260 320; 200 320; 200 530])
+    W20 = wire(BB1.T3, INV.S, via=[360 160; 360 360; 470 360])
+    W21 = wire(BB1.T1, FM.S, via=[350 50; 350 140; 470 140])
+    W22 = wire(QLOOP.iq, LIM.iq, via=[1160 420; 1160 360])
+    W23 = wire(PLOOP.ip, LIM.ip, via=[1160 250; 1160 340])
+    W46 = wire(LIM.ips, CMD.ip)
+    W47 = wire(LIM.iqs, CMD.iq)
+    W24 = wire(PLLU.th, PRT.u, via=[960 60; 960 20; 1140 20; 1140 60])
+    W25 = wire(FM.vim, PLLU.vim, via=[550 130; 570 130; 570 80])
+    W26 = wire(FM.vre, PLLU.vre, via=[560 110; 560 60])
+    W27 = wire(PLLU.sinth, NL1.p)
+    W28 = wire(CMD.sinth, NL2.p)
+    W29 = wire(PLLU.costh, NL3.p)
+    W30 = wire(CMD.costh, NL4.p, via=[1440 400])
+    W31 = wire(INV.iim, NL5.p)
+    W32 = wire(CMD.ciim, NL6.p)
+    W33 = wire(INV.ire, NL7.p)
+    W34 = wire(CMD.cire, NL8.p)
+    W35 = wire(FM.vmag, NL9.p, via=[550 150])
+    W36 = wire(PLLU.vmag, NL10.p)
+    W37 = wire(PLOOP.vmag, NL11.p)
+    W38 = wire(QLOOP.vmag, NL12.p)
+    W39 = wire(PRV.u, NL13.p, via=[1040 60])
+    W40 = wire(INV.Q, NL14.p)
+    W41 = wire(QLOOP.qm, NL15.p, via=[1040 440])
+    W42 = wire(PRQ.u, NL16.p)
+    W43 = wire(INV.P, NL17.p, via=[550 380])
+    W44 = wire(PLOOP.pm, NL18.p, via=[1040 270])
+    W45 = wire(PRP.u, NL19.p)
+  end
+  drawings
+    SEP1 = sep_region(
+      label='Rede, máquina e inversor',
+      width=760,
+      height=720,
+      mode=rms,
+      rms_step=0.002,
+      rms_t_stop=3,
+      S_base=10000000,
+      members=['EQ', 'L1', 'L2', 'G', 'INV', 'FM', 'F'],
+      x=0,
+      y=0,
+    )
+  end
+
+  model pll_dq
+    title = text(
+      en='PLL (dq rotation, PI, integrator)',
+      pt_BR='PLL (rotação dq, PI e integrador)',
+      es='PLL (rotación dq, PI e integrador)',
+    )
+    description = text(
+      en='Rotates the voltage phasor (vre, vim) by the angle th, divides the q component by the magnitude and drives it to zero with a PI whose output is the angular speed; the integrator gives th. Outputs sin(th) and cos(th) for the current command.',
+      pt_BR='Gira o fasor da tensão (vre, vim) pelo ângulo th, divide a componente q pelo módulo e a leva a zero com um PI cuja saída é a velocidade angular; o integrador dá th. Entrega sen(th) e cos(th) para o comando de corrente.',
+      es='Gira el fasor de la tensión (vre, vim) con el ángulo th, divide la componente q por el módulo y la lleva a cero con un PI cuya salida es la velocidad angular; el integrador da th. Entrega sen(th) y cos(th) para el comando de corriente.',
+    )
+    ports
+      vre = input()
+      vim = input()
+      vmag = input()
+      th = output()
+      sinth = output()
+      costh = output()
+    end
+    parameters
+      Kp = param(60, unit='rad/s', label='ganho proporcional')
+      Ki = param(1200, unit='rad/s²', label='ganho integral')
+      th0 = param(0, unit='rad', label='ângulo inicial')
+    end
+    netlist
+      SIN = mathfn(u=th, y=sinth, fn=sin)
+      COS = mathfn(u=th, y=costh, fn=cos)
+      PQ1 = product(u1=vim, u2=costh, y=pq1)
+      PQ2 = product(u1=vre, u2=sinth, y=n1)
+      VQ = sum(u1=pq1, u2=n1, y=n2)
+      VQN = divide(n=n2, d=vmag, y=n3)
+      WP = gain(u=n3, y=n4, K=Kp)
+      WI = integrator(u=n3, y=n5, ki=Ki)
+      WS = sum(u1=n4, u2=n5, y=n6, signs='++')
+      TH = integrator(u=n6, y=th, x0=th0)
+    end
+    layout
+      SIN = place(x=1550, y=190)
+      COS = place(x=1550, y=310)
+      PQ1 = place(x=1780, y=280)
+      PQ2 = place(x=250, y=90)
+      VQ = place(x=460, y=60)
+      VQN = place(x=670, y=180)
+      WP = place(x=890, y=190)
+      WI = place(x=880, y=310)
+      WS = place(x=1110, y=230)
+      TH = place(x=1320, y=240)
+      vre = place(x=40, y=100)
+      vim = place(x=40, y=220)
+      vmag = place(x=40, y=340)
+      th = place(x=1560, y=430)
+      sinth = place(x=1780, y=160)
+      costh = place(x=1780, y=420)
+    end
+    wires
+      NL1 = net_label('vmag', x=710, y=260, rot=90)
+      NL2 = net_label('vmag', x=120, y=350)
+      NL3 = net_label('sinth', x=1650, y=200)
+      NL4 = net_label('sinth', x=290, y=170, rot=90)
+      NL5 = net_label('sinth', x=1760, y=170, mirror=true)
+      NL6 = net_label('pq1', x=1860, y=300)
+      NL7 = net_label('pq1', x=440, y=80, mirror=true)
+      NL8 = net_label('vim', x=1760, y=300, mirror=true)
+      NL9 = net_label('vim', x=120, y=230)
+      J1 = junction(x=870, y=210)
+      J2 = junction(x=1760, y=350)
+      J3 = junction(x=1540, y=260)
+      J4 = junction(x=1540, y=330)
+      W1 = wire(PQ2.u1, vre)
+      W2 = wire(WS.y, TH.u)
+      W3 = wire(PQ2.y, VQ.u2, via=[330 120; 330 130; 490 130])
+      W4 = wire(WP.y, WS.u1, via=[970 210; 970 260])
+      W5 = wire(WI.y, WS.u2, via=[1140 330])
+      W6 = wire(VQ.y, VQN.n, via=[540 90; 540 210])
+      W7 = wire(VQN.y, J1)
+      W8 = wire(WP.u, J1)
+      W9 = wire(WI.u, J1, via=[870 330])
+      W10 = wire(COS.y, J2, via=[1650 330; 1650 350])
+      W11 = wire(PQ1.u2, J2, via=[1810 350])
+      W12 = wire(costh, J2, via=[1760 440])
+      W13 = wire(SIN.u, J3, via=[1540 210])
+      W14 = wire(COS.u, J4)
+      W15 = wire(TH.y, J3)
+      W16 = wire(th, J4, via=[1540 450])
+      W17 = wire(J4, J3)
+      W18 = wire(VQN.d, NL1.p)
+      W19 = wire(vmag, NL2.p)
+      W20 = wire(SIN.y, NL3.p)
+      W21 = wire(PQ2.u2, NL4.p)
+      W22 = wire(sinth, NL5.p)
+      W23 = wire(PQ1.y, NL6.p)
+      W24 = wire(VQ.u1, NL7.p)
+      W25 = wire(PQ1.u1, NL8.p)
+      W26 = wire(vim, NL9.p)
+    end
+    external
+      vre = pin(side=left, order=1)
+      vim = pin(side=left, order=2)
+      vmag = pin(side=left, order=3)
+      th = pin(side=right, order=1)
+      sinth = pin(side=right, order=2)
+      costh = pin(side=right, order=3)
+    end
+  end
+
+  model p_loop
+    title = text(en='P control', pt_BR='Controle de P', es='Control de P')
+    description = text(
+      en='Ip = P*/|V| plus a PI on the P error (P* - P), limited to Ilim.',
+      pt_BR='Ip = P*/|V| mais um PI sobre o erro de P (P* - P), limitado a Ilim.',
+      es='Ip = P*/|V| más un PI sobre el error de P (P* - P), limitado a Ilim.',
+    )
+    ports
+      pref = input()
+      pm = input()
+      vmag = input()
+      ip = output()
+    end
+    parameters
+      Kp = param(0.5, unit='pu/pu', label='ganho proporcional')
+      Ki = param(8, unit='pu/(pu s)', label='ganho integral')
+      Ilim = param(1.2, unit='pu', label='limite da corrente')
+    end
+    netlist
+      EP = sum(u1=pref, u2=pm, y=n1)
+      FFP = divide(n=pref, d=vmag, y=ipff)
+      KPP = gain(u=n1, y=n2, K=Kp)
+      KIP = integrator(u=n1, y=n3, ki=Ki)
+      SP = sum(u1=ipff, u2=n2, u3=n3, y=n4, signs='+++')
+      LP = saturation(u=n4, y=ip, lower=-Ilim, upper=Ilim)
+    end
+    layout
+      EP = place(x=250, y=240)
+      FFP = place(x=250, y=160, rot=180, mirror=true)
+      KPP = place(x=470, y=250)
+      KIP = place(x=460, y=370)
+      SP = place(x=690, y=230)
+      LP = place(x=900, y=240)
+      pref = place(x=40, y=180)
+      pm = place(x=40, y=300)
+      vmag = place(x=40, y=60)
+      ip = place(x=1130, y=240)
+    end
+    wires
+      NL1 = net_label('ipff', x=330, y=120)
+      NL2 = net_label('ipff', x=670, y=250, mirror=true)
+      J1 = junction(x=450, y=270)
+      J2 = junction(x=230, y=200)
+      W1 = wire(SP.y, LP.u)
+      W2 = wire(LP.y, ip)
+      W3 = wire(EP.u2, pm, via=[280 320])
+      W4 = wire(FFP.d, vmag, via=[280 80])
+      W5 = wire(KPP.y, SP.u2, via=[550 270; 550 300; 720 300])
+      W6 = wire(EP.y, J1)
+      W7 = wire(KPP.u, J1)
+      W8 = wire(KIP.u, J1, via=[450 390])
+      W9 = wire(EP.u1, J2, via=[230 270])
+      W10 = wire(FFP.n, J2, via=[230 130])
+      W11 = wire(pref, J2)
+      W12 = wire(KIP.y, SP.u3, via=[560 390; 560 220; 720 220])
+      W13 = wire(FFP.y, NL1.p)
+      W14 = wire(SP.u1, NL2.p)
+    end
+    external
+      pref = pin(side=left, order=1)
+      pm = pin(side=left, order=2)
+      vmag = pin(side=left, order=3)
+      ip = pin(side=right, order=1)
+    end
+  end
+
+  model q_loop
+    title = text(en='Q control', pt_BR='Controle de Q', es='Control de Q')
+    description = text(
+      en='Iq = Q*/|V| plus a PI on the Q error (Q* - Q), limited to Ilim.',
+      pt_BR='Iq = Q*/|V| mais um PI sobre o erro de Q (Q* - Q), limitado a Ilim.',
+      es='Iq = Q*/|V| más un PI sobre el error de Q (Q* - Q), limitado a Ilim.',
+    )
+    ports
+      qref = input()
+      qm = input()
+      vmag = input()
+      iq = output()
+    end
+    parameters
+      Kp = param(0.5, unit='pu/pu', label='ganho proporcional')
+      Ki = param(8, unit='pu/(pu s)', label='ganho integral')
+      Ilim = param(1.2, unit='pu', label='limite da corrente')
+    end
+    netlist
+      EQE = sum(u1=qref, u2=qm, y=n1)
+      FFQ = divide(n=qref, d=vmag, y=iqff)
+      KPQ = gain(u=n1, y=n2, K=Kp)
+      KIQ = integrator(u=n1, y=n3, ki=Ki)
+      SQ2 = sum(u1=iqff, u2=n2, u3=n3, y=n4, signs='+++')
+      LQ = saturation(u=n4, y=iq, lower=-Ilim, upper=Ilim)
+    end
+    layout
+      EQE = place(x=250, y=240)
+      FFQ = place(x=250, y=160, rot=180, mirror=true)
+      KPQ = place(x=470, y=250)
+      KIQ = place(x=460, y=370)
+      SQ2 = place(x=690, y=230)
+      LQ = place(x=900, y=240)
+      qref = place(x=40, y=180)
+      qm = place(x=40, y=300)
+      vmag = place(x=40, y=60)
+      iq = place(x=1130, y=240)
+    end
+    wires
+      NL1 = net_label('iqff', x=330, y=120)
+      NL2 = net_label('iqff', x=670, y=250, mirror=true)
+      J1 = junction(x=450, y=270)
+      J2 = junction(x=230, y=200)
+      W1 = wire(SQ2.y, LQ.u)
+      W2 = wire(LQ.y, iq)
+      W3 = wire(EQE.u2, qm, via=[280 320])
+      W4 = wire(FFQ.d, vmag, via=[280 80])
+      W5 = wire(KPQ.y, SQ2.u2, via=[550 270; 550 300; 720 300])
+      W6 = wire(EQE.y, J1)
+      W7 = wire(KPQ.u, J1)
+      W8 = wire(KIQ.u, J1, via=[450 390])
+      W9 = wire(EQE.u1, J2, via=[230 270])
+      W10 = wire(FFQ.n, J2, via=[230 130])
+      W11 = wire(qref, J2)
+      W12 = wire(KIQ.y, SQ2.u3, via=[560 390; 560 220; 720 220])
+      W13 = wire(FFQ.y, NL1.p)
+      W14 = wire(SQ2.u1, NL2.p)
+    end
+    external
+      qref = pin(side=left, order=1)
+      qm = pin(side=left, order=2)
+      vmag = pin(side=left, order=3)
+      iq = pin(side=right, order=1)
+    end
+  end
+
+  model current_limit
+    title = text(en='Current limit', pt_BR='Limite de corrente', es='Límite de corriente')
+    description = text(
+      en='Limits the modulus of the current vector: if |I| = sqrt(Ip² + Iq²) exceeds Ilim, both components are scaled by Ilim/|I| (the P/Q ratio is kept).',
+      pt_BR='Limita o módulo do vetor de corrente: se |I| = raiz(Ip² + Iq²) passa de Ilim, as duas componentes são multiplicadas por Ilim/|I| (a proporção P/Q é mantida).',
+      es='Limita el módulo del vector de corriente: si |I| = raíz(Ip² + Iq²) supera Ilim, las dos componentes se multiplican por Ilim/|I| (se mantiene la proporción P/Q).',
+    )
+    ports
+      ip = input()
+      iq = input()
+      ips = output()
+      iqs = output()
+    end
+    parameters
+      Ilim = param(1.2, unit='pu', label='limite do módulo da corrente')
+    end
+    netlist
+      SQP = product(u1=ip, u2=ip, y=n1)
+      SQQ = product(u1=iq, u2=iq, y=n2)
+      SS = sum(u1=n1, u2=n2, y=n3, signs='++')
+      RT = mathfn(u=n3, y=n4, fn=sqrt)
+      LC = constant(y=n5, value=Ilim)
+      MX = minmax(u1=n4, u2=n5, y=n6, op=max)
+      DV = divide(n=n5, d=n6, y=n7)
+      OP = product(u1=ip, u2=n7, y=ips)
+      OQ = product(u1=iq, u2=n7, y=iqs)
+    end
+    layout
+      SQP = place(x=230, y=80)
+      SQQ = place(x=230, y=300)
+      SS = place(x=420, y=190)
+      RT = place(x=590, y=200)
+      LC = place(x=590, y=330)
+      MX = place(x=760, y=240)
+      DV = place(x=940, y=250)
+      OP = place(x=1130, y=100)
+      OQ = place(x=1130, y=380)
+      ip = place(x=40, y=100)
+      iq = place(x=40, y=320)
+      ips = place(x=1320, y=100)
+      iqs = place(x=1320, y=380)
+    end
+    wires
+      NL3 = net_label('ip', x=210, y=100, mirror=true)
+      NL4 = net_label('ip', x=270, y=160, rot=90)
+      NL5 = net_label('ip', x=1110, y=120, mirror=true)
+      NL6 = net_label('ip', x=130, y=140, rot=90)
+      NL7 = net_label('iq', x=210, y=320, mirror=true)
+      NL8 = net_label('iq', x=270, y=380, rot=90)
+      NL9 = net_label('iq', x=1110, y=400, mirror=true)
+      NL10 = net_label('iq', x=130, y=360, rot=90)
+      J3 = junction(x=700, y=350)
+      J4 = junction(x=1040, y=270)
+      W7 = wire(SQP.y, SS.u1, via=[360 110; 360 210; 420 210])
+      W8 = wire(SQQ.y, SS.u2, via=[360 330; 360 240; 450 240])
+      W9 = wire(SS.y, RT.u)
+      W10 = wire(RT.y, MX.u1, via=[700 220; 700 250; 760 250])
+      W11 = wire(LC.y, J3)
+      W12 = wire(MX.u2, J3, via=[700 280])
+      W13 = wire(MX.y, DV.d, via=[970 270])
+      W14 = wire(DV.n, J3, via=[880 280; 880 350])
+      W15 = wire(DV.y, J4, via=[1040 280])
+      W16 = wire(OP.u2, J4, via=[1040 160])
+      W17 = wire(OQ.u2, J4, via=[1040 440])
+      W20 = wire(OP.y, ips, via=[1320 130])
+      W21 = wire(OQ.y, iqs, via=[1320 410])
+      W22 = wire(SQP.u1, NL3.p)
+      W23 = wire(SQP.u2, NL4.p)
+      W24 = wire(OP.u1, NL5.p)
+      W25 = wire(ip, NL6.p, via=[120 120])
+      W26 = wire(SQQ.u1, NL7.p)
+      W27 = wire(SQQ.u2, NL8.p)
+      W28 = wire(OQ.u1, NL9.p)
+      W29 = wire(iq, NL10.p, via=[120 340])
+    end
+    external
+      ip = pin(side=left, order=1)
+      iq = pin(side=left, order=2)
+      ips = pin(side=right, order=1)
+      iqs = pin(side=right, order=2)
+    end
+  end
+
+  model current_command
+    title = text(
+      en='Current command (rotation by the PLL angle)',
+      pt_BR='Comando de corrente (rotação pelo ângulo da PLL)',
+      es='Comando de corriente (rotación con el ángulo de la PLL)',
+    )
+    description = text(
+      en='I = e^{j th}(Ip - j Iq): cire = Ip cos(th) + Iq sin(th), ciim = Ip sin(th) - Iq cos(th). cire and ciim command the current source in the network frame.',
+      pt_BR='I = e^{j th}(Ip - j Iq): cire = Ip cos(th) + Iq sen(th), ciim = Ip sen(th) - Iq cos(th). cire e ciim comandam a fonte de corrente no referencial da rede.',
+      es='I = e^{j th}(Ip - j Iq): cire = Ip cos(th) + Iq sen(th), ciim = Ip sen(th) - Iq cos(th). cire y ciim comandan la fuente de corriente en el referencial de la red.',
+    )
+    ports
+      ip = input()
+      iq = input()
+      sinth = input()
+      costh = input()
+      cire = output()
+      ciim = output()
+    end
+    netlist
+      CA = product(u1=ip, u2=costh, y=n1)
+      CB = product(u1=iq, u2=sinth, y=n2)
+      CRE = sum(u1=n1, u2=n2, y=cire, signs='++')
+      CC = product(u1=ip, u2=sinth, y=cc)
+      CD = product(u1=iq, u2=costh, y=n3)
+      CIM = sum(u1=cc, u2=n3, y=ciim)
+    end
+    layout
+      CA = place(x=250, y=240)
+      CB = place(x=250, y=380)
+      CRE = place(x=460, y=300)
+      CC = place(x=250, y=100)
+      CD = place(x=250, y=520)
+      CIM = place(x=460, y=440)
+      ip = place(x=40, y=60)
+      iq = place(x=40, y=420)
+      sinth = place(x=40, y=180)
+      costh = place(x=40, y=300)
+      cire = place(x=670, y=310)
+      ciim = place(x=670, y=450)
+    end
+    wires
+      NL1 = net_label('costh', x=300, y=310)
+      NL2 = net_label('costh', x=290, y=600, rot=90)
+      NL3 = net_label('costh', x=120, y=310)
+      NL4 = net_label('sinth', x=300, y=450)
+      NL5 = net_label('sinth', x=300, y=170)
+      NL6 = net_label('sinth', x=120, y=190)
+      NL7 = net_label('cc', x=330, y=120)
+      NL8 = net_label('cc', x=450, y=490, rot=90)
+      J1 = junction(x=230, y=440)
+      J2 = junction(x=230, y=130)
+      W1 = wire(CRE.y, cire)
+      W2 = wire(CIM.y, ciim)
+      W3 = wire(CA.y, CRE.u1, via=[330 270; 330 330])
+      W4 = wire(CB.y, CRE.u2, via=[490 410])
+      W5 = wire(CD.y, CIM.u2, via=[490 550])
+      W6 = wire(CB.u1, J1, via=[230 410])
+      W7 = wire(CD.u1, J1, via=[230 550])
+      W8 = wire(iq, J1)
+      W9 = wire(CA.u1, J2, via=[230 270])
+      W10 = wire(CC.u1, J2)
+      W11 = wire(ip, J2, via=[230 80])
+      W12 = wire(CA.u2, NL1.p, via=[280 320])
+      W13 = wire(CD.u2, NL2.p)
+      W14 = wire(costh, NL3.p)
+      W15 = wire(CB.u2, NL4.p, via=[280 460])
+      W16 = wire(CC.u2, NL5.p, via=[280 180])
+      W17 = wire(sinth, NL6.p)
+      W18 = wire(CC.y, NL7.p)
+      W19 = wire(CIM.u1, NL8.p, via=[440 470])
+    end
+    external
+      ip = pin(side=left, order=1)
+      iq = pin(side=left, order=2)
+      sinth = pin(side=left, order=3)
+      costh = pin(side=left, order=4)
+      cire = pin(side=right, order=1)
+      ciim = pin(side=right, order=2)
+    end
+  end
+end

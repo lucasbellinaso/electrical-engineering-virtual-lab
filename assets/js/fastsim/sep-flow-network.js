@@ -11,7 +11,8 @@
 import * as c from '../core/complex.js';
 import { cadd, ceye, cinv, cmmul, cscale, csub } from '../core/cmatrix.js';
 import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
-import { isIdealLine, lineMatrices, phaseToSequence } from '../editor/line-parameters.js?v=1.1.183';
+import { isIdealLine, lineMatrices, lineNeutral, phaseToSequence } from '../editor/line-parameters.js?v=1.1.183';
+import { regulatorParams } from './voltage-regulator.js';
 import { timedSwitch } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { returnPin } from '../editor/port-profile.js?v=1.1.183';
 import { isLateral, phaseList, switchPoles, windingPhases } from '../editor/phase-sets.js?v=1.1.183';
@@ -35,8 +36,8 @@ export function flowTerminals(type, params = {}) {
 }
 function fullTerminals(type, params) {
   switch (type) {
-    case 'equivalent_grid': case 'vsine3': case 'vsine3p': case 'cpl_ac3': case 'fault': case 'induction_motor': case 'pmsm': case 'wfsm': return [ABC];
-    case 'line': return [ABC, ABC2];
+    case 'equivalent_grid': case 'vsine3': case 'vsine3p': case 'cpl_ac3': case 'fault': case 'induction_motor': case 'pmsm': case 'wfsm': case 'sep_shunt_current': case 'sep_shunt_voltage': case 'sep_phasor_meter': return [ABC];
+    case 'line': case 'voltage_regulator': return [ABC, ABC2];
     case 'resistor3ph': case 'inductor3ph': case 'capacitor3ph': return String(params.role) === 'series' ? [ABC, ABC2] : [ABC];
     case 'switch': case 'switch_nc': return Number(params.poles) >= 3 ? [['p', 'p2', 'p3'], ['n', 'n2', 'n3']] : null;
     case 'transformer3ph': return WINDINGS.slice(0, String(params.windings ?? '2') === '3' ? 3 : 2);
@@ -61,7 +62,7 @@ export const singlePole = (x) => isSwitch(x) && !(Number(x.params?.poles) > 1);
 /** Contatos das fases de uma chave (sem o do neutro), a partir dos de `switchPoles`. */
 const phaseContacts = (e) => e.closed.filter((_, i) => e.poles[i] < 3);
 /** Pinos de neutro e de retorno e o lado (terminal trifásico) a que pertencem; o `n` do transformador é do lado 2. */
-const NEUTRAL_PINS = Object.freeze([['N', 0], ['tn', 2], ['n', 1], ['n', 0], ['g', 0], ['an', 0], ['p4', 0], ['n4', 1]]);
+const NEUTRAL_PINS = Object.freeze([['N', 0], ['tn', 2], ['n', 1], ['n', 0], ['g', 0], ['an', 0], ['p4', 0], ['n4', 1], ['pn', 0], ['qn', 1]]);
 export const METERS = new Set(['voltmeter', 'ammeter', 'power_meter', 'power_split', 'harmonic_meter', 'probe', 'pll']);
 const topId = (id) => String(id).split('/')[0];
 const on = (v) => v === true || v === 1 || v === 'true' || v === '1';
@@ -88,8 +89,8 @@ export function cascadePi(z, y, n) {
  *   Em ABC e 012 a mesma entrada dá barras, ilhas e bases (os circuitos por fase são de sep-flow-abc.js); `node(x, pino)` é a rede de um pino (`null` = referência) e `members` os componentes.
  */
 export function regionFlowNetwork(comps, region) {
-  // retorno da rede equivalente e da falta ligado à terra por dentro (`grounding` = solid): o pino `n` é a referência
-  comps = comps.map((x) => ((x.type === 'equivalent_grid' || x.type === 'fault') && !returnPin(x.params) ? { ...x, ports: { ...x.ports, n: '0' } } : x));
+  // retorno da rede equivalente, da falta e do regulador ligado à terra por dentro (`grounding` = solid): o pino `n` é a referência
+  comps = comps.map((x) => (['equivalent_grid', 'fault', 'voltage_regulator'].includes(x.type) && !returnPin(x.params) ? { ...x, ports: { ...x.ports, n: '0' } } : x));
   const diagnostics = [], say = (code, severity, details = {}) => { diagnostics.push({ code, severity, region: region.id, ...details }); };
   const fail = () => ({ input: null, buses: [], elements: [], islands: [], diagnostics });
   if (region.base?.phases === 'single') { say('flow-single-phase', 'error'); return fail(); }
@@ -122,7 +123,11 @@ export function regionFlowNetwork(comps, region) {
   for (const x of mine) if (state.get(x.id) === null && !singlePole(x)) say('flow-switch-command', 'error', { component: x.id });
 
   const laterals = byPhase ? [] : mine.filter((x) => (x.type === 'phase_tap' || flowTerminals(x.type, x.params)) && isLateral(x.params) && !(isSwitch(x) && Number(x.params.poles) < 3)).map((x) => x.id);
-  if (laterals.length) say('flow-lateral', 'error', { component: laterals[0], components: laterals });
+  // `region.lateral = 'balanced'` (dinâmica RMS, sequência positiva): o ramal vira o equivalente trifásico equilibrado, com a mesma potência total; as linhas e os transformadores de n fases
+  // ficam com impedância 3/n vezes maior (as mesmas perdas e a mesma queda de tensão) e a capacitância n/3. É uma aproximação: não há desequilíbrio nem retorno pelo neutro.
+  const equiv = region.lateral === 'balanced';
+  if (laterals.length) say(equiv ? 'flow-lateral-balanced' : 'flow-lateral', equiv ? 'warning' : 'error', { component: laterals[0], components: laterals });
+  const share = (x, n) => (equiv && isLateral(x.params) && !byPhase ? n(x.params) / 3 : 1);   // fração dos condutores que o componente tem
 
   /* barras: as redes das fases de cada terminal, na posição da fase; terminais que têm uma rede em comum são a mesma barra, mesmo que cada um tenha só parte das fases */
   const busOfNet = new Map(), found = new Map(), sides = new Map(), last = (b) => { while (b.into) b = b.into; return b; };
@@ -151,14 +156,25 @@ export function regionFlowNetwork(comps, region) {
   for (const [id, list] of sides) sides.set(id, list.map((b) => b && last(b).id));
   for (const [n, v] of busOfNet) busOfNet.set(n, { ...v, bus: last(v.bus) });
   /* por fase também valem os neutros e os elementos monofásicos: `circuit` leva cada rede do circuito à barra a que ela pertence */
-  const circuit = new Map([...busOfNet].map(([n, v]) => [n, v.bus.id])), single = [];
+  const circuit = new Map([...busOfNet].map(([n, v]) => [n, v.bus.id])), single = [], neutrals = new Map(), earthing = new Set();
   if (byPhase) {
     const own = (n, bus) => { if (n !== undefined && !refRoots.has(n) && !circuit.has(n)) { circuit.set(n, bus); return true; } return false; };
-    for (const x of mine) for (const [pin, side] of NEUTRAL_PINS) { const bus = pin === 'g' && isSwitch(x) ? null : sides.get(x.id)?.[side]; if (bus) own(net(x, pin), bus); }
+    for (const x of mine) for (const [pin, side] of NEUTRAL_PINS) {
+      const bus = pin === 'g' && isSwitch(x) ? null : sides.get(x.id)?.[side], n = net(x, pin);
+      if (!bus) continue;
+      own(n, bus);
+      if (n !== undefined && !refRoots.has(n) && !busOfNet.has(n)) { if (!neutrals.has(n)) neutrals.set(n, { net: n, bus: circuit.get(n), pins: [] }); const q = neutrals.get(n), name = `${x.id}.${pin}`; if (!q.pins.includes(name)) q.pins.push(name); }
+    }
     const rest = mine.filter((x) => SINGLE_PHASE.has(x.type) || (singlePole(x) && state.get(x.id)?.[0]));
     for (let more = true; more;) {   // cadeias de elementos em série até o neutro ou a terra
       more = false;
       for (const x of rest) { const [p, n] = [net(x, 'p'), net(x, 'n')], bus = circuit.get(p) ?? circuit.get(n); if (bus && !single.includes(x)) { single.push(x); own(p, bus); own(n, bus); more = true; } }
+    }
+    /* aterramento: elementos monofásicos entre um neutro e a terra (ou outro neutro), sem tocar numa fase; a perda deles não é carga */
+    const reached = new Set(neutrals.keys());
+    for (let more = true; more;) {
+      more = false;
+      for (const x of single) { const ends = [net(x, 'p'), net(x, 'n')]; if (!earthing.has(x.id) && !ends.some((n) => busOfNet.has(n)) && ends.some((n) => reached.has(n))) { earthing.add(x.id); for (const n of ends) if (n !== undefined && !refRoots.has(n)) reached.add(n); more = true; } }
     }
   }
   /* o que está ligado às barras e o fluxo não representa: membro sem modelo, ou componente de fora da região */
@@ -221,10 +237,13 @@ export function regionFlowNetwork(comps, region) {
     line(x, [from, to]) {
       const p = x.params, N = num(x, 'sections', 1);
       if (!(Number.isInteger(N) && N >= 1)) return say('flow-parameter', 'error', { component: x.id, param: 'sections', value: p.sections });
+      // sequência positiva: só os condutores das fases; a soma das correntes é nula e o neutro fica sem corrente numa linha transposta
       const m = lineMatrices({ ...p, model: String(p.lineModel ?? 'pi'), input: String(p.input ?? 'sequence') });
+      if (lineNeutral(p)) for (const k of ['R', 'L', 'C']) if (m[k]) m[k] = m[k].slice(0, -1).map((r) => r.slice(0, -1));
       if (!byPhase && [m.R, m.L, m.C].some((M) => M && !balanced(M))) say('flow-untransposed', 'warning', { component: x.id });
       const pos = (M) => (M.length === 3 ? phaseToSequence(M).x1 : M[0][0] - (M[0][1] ?? 0)) / N, r = cascadePi([[c.make(pos(m.R), W * pos(m.L))]], m.C ? [[c.make(0, W * pos(m.C))]] : null, N);
-      branches.push({ id: x.id, kind: 'line', from, to, z: r.z[0][0], ...(r.y ? { yShunt: r.y[0][0] } : {}) });
+      const f = share(x, (q) => phaseList(q).length);
+      branches.push({ id: x.id, kind: 'line', from, to, z: c.scale(r.z[0][0], 1 / f), ...(r.y ? { yShunt: c.scale(r.y[0][0], f) } : {}) });
       elements.push({ id: x.id, type: x.type, kind: 'line', terminals: [{ bus: from, branch: x.id, end: 'from' }, { bus: to, branch: x.id, end: 'to' }] });
     },
     bank(x, [from, to]) {
@@ -254,12 +273,21 @@ export function regionFlowNetwork(comps, region) {
       if (turns.some((n) => !(n > 0))) return say('flow-parameter', 'error', { component: x.id, param: 'n1', value: turns.join(' : ') });
       const z = ends.map((_, k) => (ideal ? c.make() : c.make(num(x, `r${k + 1}`, 0) / wye[k], W * num(x, `ll${k + 1}`, 0) / wye[k]))), m = inner(`${x.id}.m`, ends[0]);
       if (byPhase && num(x, 'lm0', 0) !== 0 && !(num(x, 'lm0', 0) > 0 && !ideal && num(x, 'lm', 0.1) > 0)) return say('flow-parameter', 'error', { component: x.id, param: 'lm0', value: x.params.lm0 });
-      const lm = ideal ? 0 : num(x, 'lm', 0.1), rp = ideal ? 0 : num(x, 'rpar', 1e8);
-      if (lm > 0) addShunt(m, c.make(0, -wye[0] / (W * lm)));
-      if (rp > 0) addShunt(m, c.make(wye[0] / rp, 0));
-      branches.push({ id: `${x.id}#1`, kind: 'line', from: ends[0], to: m, z: z[0] });
-      for (let k = 1; k < ends.length; k++) branches.push({ id: `${x.id}#${k + 1}`, kind: 'transformer', from: m, to: ends[k], z: z[k], ratio: c.scale(c.div(lambda[0], lambda[k]), turns[k] / turns[0]) });
+      const f = share(x, (q) => windingPhases(q, 0).length), lm = ideal ? 0 : num(x, 'lm', 0.1), rp = ideal ? 0 : num(x, 'rpar', 1e8);   // f < 1: o ramal tem menos unidades
+      if (lm > 0) addShunt(m, c.make(0, -wye[0] * f / (W * lm)));
+      if (rp > 0) addShunt(m, c.make(wye[0] * f / rp, 0));
+      branches.push({ id: `${x.id}#1`, kind: 'line', from: ends[0], to: m, z: c.scale(z[0], 1 / f) });
+      for (let k = 1; k < ends.length; k++) branches.push({ id: `${x.id}#${k + 1}`, kind: 'transformer', from: m, to: ends[k], z: c.scale(z[k], 1 / f), ratio: c.scale(c.div(lambda[0], lambda[k]), turns[k] / turns[0]), nominal: c.scale(c.div(lambda[0], lambda[k]), (turns[k] / (k === 1 ? num(x, 'tap', 1) : 1)) / turns[0]) });
       elements.push({ id: x.id, type: x.type, kind: 'transformer', terminals: ends.map((bus, k) => ({ bus, branch: `${x.id}#${k + 1}`, end: k === 0 ? 'from' : 'to' })) });
+    },
+    voltage_regulator(x, [from, to]) {
+      frequency(x);
+      let p; try { p = regulatorParams(x.params); } catch (e) { return say('flow-parameter', 'error', { component: x.id, ...e.diag }); }
+      // posições em uso: o fluxo as muda (settleTaps); em sequência positiva há uma relação só, a média das fases
+      const taps = [...p.taps], regulator = { p, taps, single: !byPhase, set(now) { now.forEach((v, k) => { taps[k] = v; }); regulator.changed?.(regulator.mean()); }, mean: () => p.phases.reduce((s, k) => s + p.ratio(taps[k]), 0) / p.phases.length };
+      if (!byPhase && !p.auto && new Set(taps).size > 1) say('flow-regulator-taps', 'warning', { component: x.id });
+      branches.push({ id: x.id, kind: 'transformer', from, to, z: c.make(p.R, W * p.L), ratio: c.make(regulator.mean()), nominal: c.make(1), regulator });
+      elements.push({ id: x.id, type: x.type, kind: 'transformer', regulator, terminals: [{ bus: from, branch: x.id, end: 'from' }, { bus: to, branch: x.id, end: 'to' }] });
     },
     cpl_ac3(x, [bus]) {
       const p = cplAc3Params(x.params), mode = String(p.pqmode ?? 'pq'), cfg = { pqmode: mode, sigmaP: p.pdir === 'gen' ? -1 : 1, sigmaQ: p.qdir === 'cap' ? -1 : 1 };
@@ -272,6 +300,14 @@ export function regionFlowNetwork(comps, region) {
       spec.get(bus).loads.push({ id: x.id, P, Q, ...(zip ? { V0: zip.V0 * Math.sqrt(1.5), zip: { p: frac(zip.zp, zip.ip), q: frac(zip.zq, zip.iq) } } : {}) });
       elements.push({ id: x.id, type: x.type, kind: 'load', terminals: [{ bus, load: x.id }], load: { parts, zip, per }, limits: { Imax: num(x, 'Imax', Infinity), Vmin: num(x, 'Vmin', 0), Slim: num(x, 'Slim', 0) } });
     },
+    // fontes shunt comandadas e medidor de fasor da RMS (docs/SEP-RMS-INVERTER.md): no fluxo a fonte é a geração P + jQ de partida (carga negativa, marcada `inverter`) e o medidor não conduz
+    inverter(x, [bus]) {
+      const P = num(x, 'P0', 0), Q = num(x, 'Q0', 0);
+      if (!Number.isFinite(P) || !Number.isFinite(Q)) return say('flow-parameter', 'error', { component: x.id, param: 'P0', value: x.params.P0 });
+      spec.get(bus).loads.push({ id: x.id, P: -P, Q: -Q, inverter: true });
+      elements.push({ id: x.id, type: x.type, kind: 'load', inverter: true, terminals: [{ bus, load: x.id }], load: { parts: [[-P, -Q]], zip: null, per: false }, limits: { Imax: Infinity, Vmin: 0, Slim: 0 } });
+    },
+    phasorMeter(x, [bus]) { elements.push({ id: x.id, type: x.type, kind: 'shunt', y: c.make(), meter: true, terminals: [{ bus, shunt: true }] }); },
     machine(x, [bus]) {
       const machine = phasorMachine(x, region.fNom);
       /** P e Q trifásicas (W, var) com a tensão de linha V, e as derivadas em relação a ela. */
@@ -303,6 +339,7 @@ export function regionFlowNetwork(comps, region) {
   };
   build.switch_nc = build.switch;
   build.induction_motor = build.pmsm = build.wfsm = build.machine;
+  build.sep_shunt_current = build.sep_shunt_voltage = build.inverter; build.sep_phasor_meter = build.phasorMeter;
   for (const x of mine) {
     const ends = sides.get(x.id);
     if (!ends) continue;
@@ -317,7 +354,7 @@ export function regionFlowNetwork(comps, region) {
     const on = ['p', 'n'].map((p) => busOfNet.get(net(x, p))?.bus.id).filter(Boolean), home = on[0] ?? circuit.get(net(x, 'p')) ?? circuit.get(net(x, 'n'));
     if (net(x, 'p') === undefined || net(x, 'n') === undefined) say('flow-open-phase', 'error', { component: x.id, pins: ['p', 'n'].filter((p) => net(x, p) === undefined).map((p) => `${x.id}.${p}`) });
     else if (new Set(on).size > 1) say('flow-unsupported', 'error', { component: x.id, type: x.type });   // um condutor só entre duas barras não é um ramo trifásico
-    else elements.push({ id: x.id, type: x.type, kind: isSwitch(x) ? 'switch' : 'shunt', ...(isSwitch(x) ? { closed: [true], open: false } : {}), single: true, terminals: [{ bus: home }] });
+    else elements.push({ id: x.id, type: x.type, kind: isSwitch(x) ? 'switch' : 'shunt', ...(isSwitch(x) ? { closed: [true], open: false } : {}), single: true, ...(earthing.has(x.id) ? { earthing: true } : {}), terminals: [{ bus: home }] });
   }
   if (byPhase) for (const x of mine) {   // chave de um polo aberta: não conduz, mas aparece com o seu estado
     const bus = singlePole(x) && state.get(x.id)?.[0] === false ? ['p', 'n'].map((p) => circuit.get(net(x, p))).find(Boolean) : null;
@@ -336,9 +373,9 @@ export function regionFlowNetwork(comps, region) {
     const held = list.map((k) => spec.get(k)).filter((b) => b.source).sort((p, q) => (p.source.element < q.source.element ? -1 : 1)), slack = held.find((b) => b.source.type === 'slack');
     const names = list.filter((k) => !spec.get(k).internal).sort();
     if (!slack) { for (const k of list) dead.add(k); say('flow-no-reference', 'warning', { buses: names }); islands.push({ buses: names, reference: null }); continue; }
-    // base de tensão de cada barra: a da fonte de referência, levada pelas relações nominais; num laço de relações diferentes, a diferença fica no tap do ramo
+    // base de tensão de cada barra: a da fonte de referência, levada pelas relações nominais (sem o tap, que é ajuste e não muda a base); num laço de relações diferentes, a diferença fica no tap do ramo
     Vbase.set(slack.id, c.abs(slack.source.V));
-    for (const queue = [slack.id]; queue.length;) { const at = queue.shift(); for (const b of near.get(at)) { const to = b.from === at ? b.to : b.from, k = b.ratio ? c.abs(b.ratio) : 1; if (!Vbase.has(to)) { Vbase.set(to, Vbase.get(at) * (b.from === at ? k : 1 / k)); queue.push(to); } } }
+    for (const queue = [slack.id]; queue.length;) { const at = queue.shift(); for (const b of near.get(at)) { const to = b.from === at ? b.to : b.from, k = b.ratio ? c.abs(b.nominal ?? b.ratio) : 1; if (!Vbase.has(to)) { Vbase.set(to, Vbase.get(at) * (b.from === at ? k : 1 / k)); queue.push(to); } } }
     islands.push({ buses: names, reference: slack.source.element, phase: c.arg(slack.source.V) });
   }
   if (islands.every((i) => i.reference === null)) { diagnostics.length = 0; say('flow-no-source', 'error', { buses: islands.flatMap((i) => i.buses) }); return fail(); }
@@ -366,16 +403,18 @@ export function regionFlowNetwork(comps, region) {
       return { ...out, type: 'pq', p: { value: 0, unit: 'W' }, q: { value: 0, unit: 'var' } };
     }),
     branches: branches.filter((b) => live(b.from)).map((b) => {
-      const floor = MIN_Z * Zb(b.to), z = c.abs(b.z) > floor ? b.z : c.make(0, floor), out = { id: b.id, kind: b.kind, from: b.from, to: b.to, z: { value: z, unit: 'ohm' } };
+      const floor = (b.regulator ? 10 : 1) * MIN_Z * Zb(b.to),   // o regulador sem impedância série é resolvido muitas vezes, com taps: um piso maior o afasta do arredondamento
+        z = c.abs(b.z) > floor ? b.z : c.make(0, floor), out = { id: b.id, kind: b.kind, from: b.from, to: b.to, z: { value: z, unit: 'ohm' } };
       if (b.yShunt) out.yShunt = { value: b.yShunt, unit: 'S' };
-      if (b.ratio) { const vf = Vbase.get(b.from), vt = Vbase.get(b.to); Object.assign(out, { VnomFrom: vf, VnomTo: vt, tap: c.div(c.make(vt / vf, 0), b.ratio) }); }
+      if (b.ratio) { const vf = Vbase.get(b.from), vt = Vbase.get(b.to); Object.assign(out, { VnomFrom: vf, VnomTo: vt, tap: c.div(c.make(vt / vf, 0), b.ratio) }); if (b.regulator) b.regulator.changed = (ratio) => { b.ratio = c.make(ratio); out.tap = c.make(vt / vf / ratio, 0); startVoltages(input, branches, spec); }; }
       return out;
     }) };
-  startAngles(input, branches, spec);
+  startVoltages(input, branches, spec);
   /** Fases (0, 1, 2) do terminal `k` de um elemento. */
   const sidesOf = new Map(mine.map((x) => [x.id, flowTerminals(x.type, x.params)?.map((pins) => pins.flatMap((p, q) => (p === undefined ? [] : [q])))])), whole = [0, 1, 2];
   return { input, islands, diagnostics, members: mine, sides: (id, k) => sidesOf.get(id)?.[k] ?? whole, node: (x, pin) => { const n = net(x, pin); return n === undefined ? undefined : refRoots.has(n) ? null : n; },
     buses: [...buses.values()].map((b) => ({ id: b.id, pins: b.pins, nets: b.nets, live: live(b.id), Vnom: Vbase.get(b.id) ?? null, island: islands.findIndex((i) => i.buses.includes(b.id)) })),
+    neutrals: [...neutrals.values()].map((q) => ({ ...q, live: live(q.bus) })),
     elements: elements.map((e) => ({ ...e, live: e.kind === 'switch' ? e.terminals.some((t) => live(t.bus)) : live(e.terminals[0].bus) })) };
 }
 /**
@@ -409,14 +448,14 @@ function balanced(M) {
   const tol = 1e-9 * Math.max(...M.flat().map(Math.abs)), d = M[0][0], m = M[0][1];
   return M.every((row, i) => row.every((v, j) => Math.abs(v - (i === j ? d : m)) <= tol));
 }
-/** Partida do Newton: a tensão nominal de cada barra com a defasagem acumulada dos transformadores desde a fonte (sem ela um Δ–Y partiria 30° fora). */
-function startAngles(input, branches, spec) {
-  const angle = new Map(), near = new Map(input.buses.map((b) => [b.id, []]));
+/** Partida do Newton: a tensão da fonte levada pelas relações dos transformadores, com a defasagem (sem ela um Δ–Y partiria 30° fora) e o tap (sem ele, num ramo de impedância quase nula, a partida teria uma corrente enorme e o Newton poderia ir à solução de tensão colapsada). */
+function startVoltages(input, branches, spec) {
+  const angle = new Map(), size = new Map(), near = new Map(input.buses.map((b) => [b.id, []]));
   for (const b of branches) if (near.has(b.from)) { near.get(b.from).push(b); near.get(b.to).push(b); }
-  const queue = input.buses.filter((b) => b.type === 'slack').map((b) => { angle.set(b.id, c.arg(spec.get(b.id).source.V)); return b.id; });
+  const queue = input.buses.filter((b) => b.type === 'slack').map((b) => { angle.set(b.id, c.arg(spec.get(b.id).source.V)); size.set(b.id, 1); return b.id; });
   for (const at of queue) for (const b of near.get(at)) {
-    const forward = b.from === at, to = forward ? b.to : b.from, shift = b.ratio ? c.arg(b.ratio) : 0;
-    if (!angle.has(to)) { angle.set(to, angle.get(at) + (forward ? shift : -shift)); queue.push(to); }
+    const forward = b.from === at, to = forward ? b.to : b.from, shift = b.ratio ? c.arg(b.ratio) : 0, off = b.ratio && b.nominal ? c.abs(b.ratio) / c.abs(b.nominal) : 1;
+    if (!angle.has(to)) { angle.set(to, angle.get(at) + (forward ? shift : -shift)); size.set(to, size.get(at) * (forward ? off : 1 / off)); queue.push(to); }
   }
-  for (const b of input.buses) if (b.type !== 'slack') b.initial = { value: c.fromPolar(b.type === 'pv' ? b.vm.value : b.Vbase, angle.get(b.id)), unit: 'Vline' };
+  for (const b of input.buses) if (b.type !== 'slack') b.initial = { value: c.fromPolar(b.type === 'pv' ? b.vm.value : b.Vbase * size.get(b.id), angle.get(b.id)), unit: 'Vline' };
 }

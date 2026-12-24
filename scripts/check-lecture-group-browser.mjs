@@ -144,18 +144,20 @@ try {
 
   // Groups: menu with icons, keys and panel.
   await board();
-  assert.deepEqual((await menuAt(at(A))).filter(id => id.includes('group')), ['group-', 'ungroup-']);
+  assert.deepEqual((await menuAt(at(A))).filter(id => id.includes('group')), []);
   await press('Escape');
   await tap(at(A)); await tap(at(B), SHIFT);
-  assert.deepEqual(await menuAt(at(B)), ['cut', 'copy', 'paste-', 'duplicate', 'delete', 'group', 'ungroup-', 'front', 'forward', 'backward-', 'back-', 'center-x', 'center-y', 'show-in-reading', 'properties']);
+  assert.deepEqual(await menuAt(at(B)), ['cut', 'copy', 'paste-', 'duplicate', 'delete', 'group', 'front', 'forward', 'backward-', 'back-', 'align', 'center-x', 'center-y', 'show-in-reading', 'properties']);
   const iconsOf = root => ev(`['group', 'ungroup'].map(id => document.querySelector('${root}'.replace('*', id))?.getAttribute('d'))`);
   const icons = await iconsOf('.s-ctx [data-id="*"] .s-ctx-icon path');
-  assert.ok(icons.every(Boolean) && icons[0] !== icons[1]);
+  assert.ok(icons[0] && !icons[1], 'Sem grupo, o menu não oferece desagrupar');
   await page.shot('grupo-menu');
   await choose('group');
   assert.ok(await ev("(() => { const x = document.querySelector('.inspector'); return x.scrollWidth <= x.clientWidth; })()"), 'O painel não rola para o lado');
-  assert.deepEqual(await iconsOf('#object-properties [data-group="*"] path'), icons);
-  assert.deepEqual(await ev("['group', 'ungroup'].map(id => document.querySelector(`#object-properties [data-group=${id}]`).disabled)"), [true, false]);
+  const drawn = await iconsOf('#object-properties [data-group="*"] path');
+  assert.equal(drawn[0], icons[0]);
+  assert.ok(drawn[1] && drawn[0] !== drawn[1]);
+  assert.deepEqual(await ev("['group', 'ungroup'].map(id => document.querySelector(`#object-properties [data-group=${id}]`).getClientRects().length > 0)"), [false, true], 'No painel, só o que serve');
   await page.shot('grupo-painel');
   await tap(await spot(800, 60));
   await tap(at(A));

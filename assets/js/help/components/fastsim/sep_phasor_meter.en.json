@@ -1,0 +1,77 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sep_phasor_meter",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Phasor meter (RMS)",
+  "summary": "Measures the voltage phasor of the bus it is connected to and delivers it as real signals (real and imaginary parts, magnitude and angle) to FastSim blocks outside the region. RMS dynamics only; it does not change the network.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a (conductor A of the grouped port S).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b (conductor B of the grouped port S).",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c (conductor C of the grouped port S).",
+      "example": "c=c"
+    },
+    {
+      "id": "vre",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Real part of the bus voltage phasor (network frame).",
+      "example": "vre=vre"
+    },
+    {
+      "id": "vim",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Imaginary part of the bus voltage phasor.",
+      "example": "vim=vim"
+    },
+    {
+      "id": "vmag",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "pu",
+      "text": "Bus voltage magnitude (phase, pu of the bus base).",
+      "example": "vmag=vmag"
+    },
+    {
+      "id": "vang",
+      "kind": "signal (output)",
+      "var": "signal",
+      "unit": "rad",
+      "text": "Bus voltage angle in the network frame.",
+      "example": "vang=vang"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {}
+  },
+  "examples": [],
+  "seeAlso": [
+    "sep_region",
+    "fault"
+  ],
+  "todo": []
+}

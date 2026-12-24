@@ -34,7 +34,7 @@ async function same(parts, representation) {
   const S = Math.hypot(q.totals.source.P, q.totals.source.Q), wrap = (d) => ((d + 540) % 360 + 360) % 360 - 180;
   r.buses.forEach((b, k) => { const p = q.buses[k]; near(b.V / p.V, 1, 1e-7, b.id); near(wrap(b.angle - p.angle), 0, 1e-5); (b.phases ?? []).forEach((f, j) => near(f.V / p.Vnom, p.phases[j].V / p.Vnom, 1e-7)); });
   r.elements.forEach((e, k) => e.terminals.forEach((t, j) => { near(t.P / S, q.elements[k].terminals[j].P / S, 1e-6, e.id); near(t.Q / S, q.elements[k].terminals[j].Q / S, 1e-6, e.id); }));
-  for (const k of ['P', 'Q']) near((r.totals.source[k] - r.totals.load[k] - r.totals.loss[k]) / S, 0, 1e-7);
+  for (const k of ['P', 'Q']) near((r.totals.source[k] - r.totals.load[k] - r.totals.loss[k] - (r.totals.ground?.[k] ?? 0)) / S, 0, 1e-7);
   return r;
 }
 const LINE = {lineModel: 'series', len: 5, R1: 0.12, L1: 1e-3, R0: 0.35, L0: 3e-3}, ZW1 = 69000 ** 2 / (10e6 / 3), ZW2 = (13800 / S3) ** 2 / (10e6 / 3);

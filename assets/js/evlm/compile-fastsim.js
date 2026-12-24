@@ -238,10 +238,10 @@ class Compiler {
 /**
  * What the run needs beyond the submodels as the text defines them (flattenModel and runner.js read it; the editor and the file never do):
  * `versions`, the submodels built with other values than the defaults; `use`, which instance of which model (or version; '' is the root) takes
- * which version; `constants`, the expressions of the constants that read a parameter, by submodel, calculated again where an instance changes one.
+ * which version; `constants`, the expressions of the constants and of the default values that read a parameter, by submodel, calculated again where an instance changes one.
  */
 function elaborationOf(ir, b, subs, taken, levels) {
-  const constants = {}, derived = (m) => Object.fromEntries(Object.entries(m.constants).filter(([, e]) => e.derived).map(([k, e]) => [k, e.expr]));
+  const constants = {}, derived = (m) => Object.fromEntries([...Object.entries(m.parameters), ...Object.entries(m.constants)].filter(([, e]) => e.derived).map(([k, e]) => [k, e.expr]));
   for (const [k, m] of Object.entries(ir.models)) { const d = derived(m); if (Object.keys(d).length) constants[k === ir.root ? '' : k] = d; }
   const versions = {}, use = {}, seen = b.engine.length;
   for (const [id, v] of Object.entries(ir.instances?.versions ?? {})) {

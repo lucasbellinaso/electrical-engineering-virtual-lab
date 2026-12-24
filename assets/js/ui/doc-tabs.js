@@ -22,6 +22,7 @@ export function uniqueTabName(name, taken) {
  * API: open({name, load}) -> result of load(); a failed load (throws, or returns {ok:false}) leaves the previous project untouched.
  *      duplicate(), markDirty(), markClean(), setActiveName(name), list(), activeId, activeName, revision,
  *      fileHandle, setFileHandle(handle), refreshLabels(), switchTo(id), close(id).
+ *      peekStates(name): the state of a provider kept for the other tabs, read-only.
  *      registerState(name, {capture, restore, clone}): extra per-tab state (simulation results, figures, ...). capture() runs when the tab is left,
  *        restore(value) when it is entered (value null = a fresh tab: clear). clone(value) is used by duplicate() (default structuredClone; return null for "start empty").
  *        Optional size(value) -> bytes and budget (bytes): the states of the least recently used tabs are dropped (onEvict(tabName)) past the budget.
@@ -237,5 +238,7 @@ export function createDocTabs({host, tr, capture, restore, captureAux = null, re
     registerState(name, {capture: captureState, restore: restoreState, clone = structuredClone, size = null, budget = 0, onEvict = null}) { providers.set(name, {size, budget, onEvict, capture: captureState, restore: restoreState, clone: (v) => (v == null ? null : clone(v))}); },
     setAuxiliaryState({capture: captureState, restore: restoreState}) { providers.set('aux', {capture: captureState, restore: restoreState, clone: (v) => (v == null ? null : structuredClone(v))}); },
     get count() { return tabs.length; },
+    /** Read-only look at the state a provider kept for each OTHER tab (the active tab's own is live in the page): [{id, name, state}] for the tabs that hold one. */
+    peekStates(name) { return tabs.filter((t) => t !== active && t.states?.[name] != null).map((t) => ({id: t.id, name: t.name, state: t.states[name]})); },
   };
 }

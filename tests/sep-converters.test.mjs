@@ -11,7 +11,7 @@ test('o papel de cada pino é o mesmo nos dois lados da família', () => {
   for (let i = 1; i <= 6; i++) assert.equal(role(`u${i}`, 'mux'), role(`y${i}`, 'demux'), `elemento ${i}`);
   assert.equal(role('y', 'mux'), role('u', 'demux'), 'a linha / o feixe');
   assert.notEqual(role('u1', 'mux'), role('u2', 'mux'));
-  assert.deepEqual(fastsimDomain.types.demux.variants.options.map((o) => o.type), ['mux', 'demux']);
+  assert.deepEqual(fastsimDomain.types.demux.variants.options.map((o) => o.type), ['mux', 'demux', 'phase_order', 'phase_select']);
 });
 test('toda troca leva cada pino a exatamente um pino do outro tipo (feixe ABC e vetor)', () => {
   for (const params of [{n: 3, as: 'bundle', conductors: 'ABC'}, {n: 2}, {n: 4}]) {

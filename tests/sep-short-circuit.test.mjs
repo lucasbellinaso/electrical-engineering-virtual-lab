@@ -27,7 +27,7 @@ const study = async (parts, o = {}) => {
 };
 const codes = (r) => r.diagnostics.map((d) => d.code), bus = (r, pin) => r.buses.find((b) => b.pins.includes(pin)), el = (r, id) => r.elements.find((e) => e.id === id);
 const level = (r, pin) => r.levels.find((l) => l.bus === bus(r, pin).id), wrap = (d) => ((d + 540) % 360 + 360) % 360 - 180;
-const balance = (r) => { const t = r.totals, S = Math.hypot(t.source.P, t.source.Q) || 1, f = t.fault ?? {P: 0, Q: 0}; for (const k of ['P', 'Q']) near((t.source[k] - t.load[k] - t.loss[k] - f[k]) / S, 0, 1e-7, k); };
+const balance = (r) => { const t = r.totals, S = Math.hypot(t.source.P, t.source.Q) || 1, f = t.fault ?? {P: 0, Q: 0}, g = t.ground ?? {P: 0, Q: 0}; for (const k of ['P', 'Q']) near((t.source[k] - t.load[k] - t.loss[k] - f[k] - g[k]) / S, 0, 1e-7, k); };
 
 const GRID = {Vn: 13800, Scc: 200e6, xr: 10, z0z1: 2}, LINE = {lineModel: 'series', len: 5, R1: 0.12, L1: 1e-3, R0: 0.35, L0: 3e-3};
 const grid = (id, net, p = {}, n = '0') => C(id, 'equivalent_grid', {...abc(net), ...(n ? {n} : {})}, {...GRID, ...p});

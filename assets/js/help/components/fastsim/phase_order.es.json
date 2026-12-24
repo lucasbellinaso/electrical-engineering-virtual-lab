@@ -1,0 +1,42 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "phase_order",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Orden de las fases",
+  "summary": "Une el conductor i del haz de entrada con el conductor ORDEN[i] del haz de salida (ACB cambia B y C). Solo visual: la red del simulador sale de la permutación.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "haz (entrada)",
+      "var": "A, B, C",
+      "unit": "—",
+      "text": "Haz de entrada (hilo grueso, conductores A, B y C).",
+      "example": "u=entrada"
+    },
+    {
+      "id": "y",
+      "kind": "haz (salida)",
+      "var": "A, B, C",
+      "unit": "—",
+      "text": "Haz de salida con las fases en el nuevo orden.",
+      "example": "y=saida"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{fase } i \\;\\equiv\\; \\text{fase } \\mathrm{ordem}[i]",
+      "text": "La fase i de la entrada y la fase orden[i] de la salida son la misma red. Dos bloques en serie componen las permutaciones."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "order": "«Orden»: cómo llegan a la salida las fases A, B y C de la entrada (ACB, BAC, BCA, CAB o CBA)."
+    },
+    "notes": [
+      "Cambie entre Agrupar, Separar y Orden de las fases con el menú «Tipo» del elemento Conversores. Cambiar el tipo elimina los hilos de los pines que el nuevo tipo no tiene (deshacer los recupera)."
+    ]
+  }
+}

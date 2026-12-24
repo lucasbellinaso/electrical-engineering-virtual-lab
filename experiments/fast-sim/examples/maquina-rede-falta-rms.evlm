@@ -1,0 +1,92 @@
+evlm 1
+model maquina_rede_falta_rms
+  title = text(
+    en='Synchronous machine, strong grid and fault: RMS phasor (SEP region)',
+    pt_BR='Máquina síncrona, rede forte e falta: RMS fasorial (Região SEP)',
+    es='Máquina síncrona, red fuerte y falla: RMS fasorial (Región SEP)',
+  )
+  description = text(
+    en='The same circuit as the example "Synchronous machine, strong grid and fault: three-phase EMT" (3 MW machine, 13.8 kV grid, two 10 km lines, 60 ms three-phase fault at t = 0.2 s; scenario 2 opens line B when the fault clears), now in the SEP region phasor mode (RMS, positive sequence, third-order machine with transient saliency). The initial condition comes from the power flow (3 MW, 13.8 kV at the terminal), and the region accepts no field source or shaft torque, so this is a separate file. It records M.speed (speed, pu minus 1) and M.d_delta (variation of the rotor angle since steady state, rad, the integral of ω0·(ω − 1)) with the same names and units as the EMT sibling, plus M.Vt (terminal voltage), M.delta (rotor angle relative to the reference bus) and M.Pe. To overlay the two modes: run this example, press "Save run" in the Workspace tab, open the sibling from the Examples menu and run it, click M.speed or M.d_delta in its Workspace to plot them, and open "Compare": the run saved in the other tab is listed with the name of that tab, and its curves appear dashed over the current ones. The two modes overlaid, with their errors, are also in docs/SEP-EMT-VS-RMS.md. Expected differences: no DC component or 60 Hz ripple in the phasor model.',
+    pt_BR='O mesmo circuito do exemplo "Máquina síncrona, rede forte e falta: EMT trifásico" (máquina de 3 MW, rede de 13,8 kV, duas linhas de 10 km, falta trifásica de 60 ms em t = 0,2 s; o cenário 2 abre a linha B ao eliminar a falta), agora no modo fasorial da Região SEP (RMS, sequência positiva, máquina de 3ª ordem com saliência transitória). A condição inicial vem do fluxo de potência (3 MW, 13,8 kV no terminal) e a região não aceita fonte de campo nem torque no eixo, por isso é um arquivo separado. Ela registra M.speed (velocidade, pu menos 1) e M.d_delta (variação do ângulo do rotor desde o regime, em rad, a integral de ω0·(ω − 1)) com os mesmos nomes e unidades do irmão EMT, além de M.Vt (tensão no terminal), M.delta (ângulo do rotor em relação à barra de referência) e M.Pe. Para sobrepor os dois modos: rode este exemplo, use "Salvar execução" na aba Espaço de trabalho, abra o irmão pelo menu Exemplos e rode-o, clique em M.speed ou M.d_delta no Espaço de trabalho dele para traçá-los e abra "Comparar": a execução salva na outra aba aparece com o nome dessa aba, e suas curvas surgem tracejadas sobre as atuais. Os dois modos sobrepostos, com os erros, estão também em docs/SEP-EMT-VS-RMS.md. Diferenças esperadas: no modelo fasorial não há componente contínua nem ondulação de 60 Hz.',
+    es='El mismo circuito del ejemplo "Máquina síncrona, red fuerte y falla: EMT trifásico" (máquina de 3 MW, red de 13,8 kV, dos líneas de 10 km, falla trifásica de 60 ms en t = 0,2 s; el escenario 2 abre la línea B al despejar la falla), ahora en el modo fasorial de la Región SEP (RMS, secuencia positiva, máquina de 3.er orden con saliencia transitoria). La condición inicial viene del flujo de potencia (3 MW, 13,8 kV en el terminal) y la región no acepta fuente de campo ni torque en el eje, por eso es un archivo separado. Registra M.speed (velocidad, pu menos 1) y M.d_delta (variación del ángulo del rotor desde el régimen, en rad, la integral de ω0·(ω − 1)) con los mismos nombres y unidades que el hermano EMT, además de M.Vt (tensión en el terminal), M.delta (ángulo del rotor respecto de la barra de referencia) y M.Pe. Para superponer los dos modos: ejecute este ejemplo, use "Guardar ejecución" en la pestaña Espacio de trabajo, abra el hermano desde el menú Ejemplos y ejecútelo, haga clic en M.speed o M.d_delta en su Espacio de trabajo para graficarlos y abra "Comparar": la ejecución guardada en la otra pestaña aparece con el nombre de esa pestaña, y sus curvas se muestran punteadas sobre las actuales. Los dos modos superpuestos, con sus errores, están también en docs/SEP-EMT-VS-RMS.md. Diferencias esperadas: en el modelo fasorial no hay componente continua ni ondulación de 60 Hz.',
+  )
+  parameters
+    T_abre = param(-1, unit='s', label='instante em que a linha B abre (−1: não abre)', open=true)
+  end
+  scenarios
+    so_falta = scenario(label='Falta de 60 ms, as duas linhas ficam', values={T_abre: -1})
+    falta_abre_linha = scenario(label='Falta de 60 ms e a linha B abre ao eliminá-la', values={T_abre: 0.26})
+  end
+  netlist
+    EQ1 = equivalent_grid(S=n1, grounding=solid, Scc=500000000, xr=10, view=uni)
+    LA = line(P=n1, Q=n2, lineModel=series, len=10, R0=0.3, L0=0.003, view=uni)
+    LB = line(P=n1, Q=n3, lineModel=series, len=10, R0=0.3, L0=0.003, view=uni)
+    SW = switch(P=n3, Q=n2, symbolStyle=timed, tFlip=T_abre, poles='3', opening=zero, view=uni)
+    F1 = fault(F=n2, faultType=abc, grounding=solid, Rf=2, t_on=0.2, t_off=0.26, view=uni)
+    M = wfsm(
+      S=n2,
+      shaft=n4,
+      f=n5,
+      fn=gnd,
+      view=uni,
+      Rs=0.01,
+      Ls=0.008,
+      Maf=0.05,
+      Rf=2,
+      Lf=1,
+      J=3000,
+      B=0,
+      Ld=0.008,
+      Lq=0.008,
+      flowPm=-3000000,
+      flowExc=voltage,
+    )
+    JG = inertia(p=n4, J=0.001)
+    IF1 = idc(p=gnd, n=n5, I=100)
+    GN1 = ground(p=gnd)
+  end
+  simulation = transient(tStop=2, dt=0.001, decimation=1)
+  layout
+    EQ1 = place(x=240, y=120)
+    LA = place(x=740, y=100)
+    LB = place(x=630, y=260)
+    SW = place(x=870, y=290)
+    F1 = place(x=1280, y=280)
+    M = place(x=1280, y=120)
+    JG = place(x=1400, y=60)
+    IF1 = place(x=1240, y=10)
+    GN1 = place(x=1170, y=60)
+  end
+  wires
+    BB1 = busbar(pitch=160, x=460, y=130, rot=90)
+    BB2 = busbar(pitch=160, x=1160, y=130, rot=90)
+    W1 = wire(EQ1.S, BB1.T2)
+    W2 = wire(LA.P, BB1.T1)
+    W3 = wire(LA.Q, BB2.T2)
+    W4 = wire(LB.P, BB1.T3)
+    W5 = wire(LB.Q, SW.P)
+    W6 = wire(SW.Q, BB2.T4)
+    W7 = wire(M.S, BB2.T1)
+    W8 = wire(F1.F, BB2.T3)
+    W9 = wire(M.shaft, JG.p, via=[1400 150])
+    W10 = wire(IF1.n, M.f)
+    W11 = wire(IF1.p, GN1.p, via=[1190 30])
+    W12 = wire(M.fn, GN1.p, via=[1190 120])
+  end
+  drawings
+    SEP1 = sep_region(
+      label='RMS fasorial',
+      width=1580,
+      height=700,
+      mode=rms,
+      rms_step=0.001,
+      rms_t_stop=2,
+      S_base=10000000,
+      V_base=13800,
+      members=['BB1', 'BB2', 'EQ1', 'LA', 'LB', 'SW', 'F1', 'M', 'JG', 'IF1', 'GN1'],
+      anchor='EQ1.S',
+      x=120,
+      y=-150,
+    )
+  end
+end

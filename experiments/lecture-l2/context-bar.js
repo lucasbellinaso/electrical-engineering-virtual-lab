@@ -2,22 +2,51 @@
 // present value by a drawing and opens the others, also drawn. The properties at the side keep the same fields, and more.
 import { LECTURE_CODE_LANGUAGES } from '../../assets/js/lecture/code.js';
 import { LECTURE_FILL_COLORS } from '../../assets/js/lecture/fill.js';
-import { LECTURE_FONT_KEYS } from '../../assets/js/lecture/font.js';
+import { LECTURE_FONT_KEYS, LECTURE_SPACINGS, LECTURE_VERTICAL_PLACES } from '../../assets/js/lecture/font.js';
+import { LECTURE_ALIGNMENTS, LECTURE_DISTRIBUTIONS } from '../../assets/js/lecture/group.js';
 import { lectureAlignOf, lectureFontOf } from '../../assets/js/lecture/rich-text.js';
 import { isLectureLine, LECTURE_SHAPE_DEFAULTS, LECTURE_SHAPE_OPTIONS } from '../../assets/js/lecture/shape.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { makeElement } from './canvas.js';
 import { closeFloating, isFloatingOf, openFloating } from './floating.js';
-import { createAlignChoice, createFontChoice } from './font-choice.js';
+import { colorOptions, colorSample, createAlignChoice, createFontChoice } from './font-choice.js';
 import { LECTURE_STROKE_WIDTHS, shapeSample } from './shape-panel.js';
 
 const ORDER = Object.freeze(['front', 'forward', 'backward', 'back']);
 const OPACITIES = Object.freeze(['1', '0.75', '0.5', '0.25']);
 const CUSTOM = '#d9480f';
 
+/** Drawings of the alignments: the edge or middle line, and two objects against it; for the spacing, three of them. */
+const ALIGN_PATHS = Object.freeze({
+  left: 'M4 3v18M7 6h13v4H7zM7 14h8v4H7z',
+  center: 'M12 3v3M12 10v4M12 18v3M5 6h14v4H5zM8 14h8v4H8z',
+  right: 'M20 3v18M4 6h13v4H4zM9 14h8v4H9z',
+  top: 'M3 4h18M6 7v13h4V7zM14 7v8h4V7z',
+  middle: 'M3 12h3M10 12h4M18 12h3M6 5v14h4V5zM14 8v8h4V8z',
+  bottom: 'M3 20h18M6 4v13h4V4zM14 9v8h4V9z',
+  'distribute-x': 'M4 3v18M20 3v18M10 7h4v10h-4z',
+  'distribute-y': 'M3 4h18M3 20h18M7 10h10v4H7z',
+});
+const SPACING_PATH = 'M11 6h9M11 12h9M11 18h9M5 4v16M2.5 6.5 5 4l2.5 2.5M2.5 17.5 5 20l2.5-2.5';
+/** Drawings of how an object comes: at once, at a click, or line by line. */
+const APPEAR_PATHS = Object.freeze({
+  none: 'M4 6h16v12H4z',
+  object: 'M4 4h12v7M4 4v10h5M13 12l8 4-3.5 1L20 21l-2 1-2.5-4-2.5 2.5z',
+  items: 'M4 6h2M10 6h10M4 12h2M10 12h10M4 18h2M10 18h3M15 18h1M18 18h2',
+});
+const alignIcon = name => lineIcon(ALIGN_PATHS[name]);
+function lineIcon(drawing) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'aria-hidden': 'true', class: 'tool-icon' })) svg.setAttribute(key, value);
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', drawing);
+  svg.append(path);
+  return svg;
+}
+
 /**
  * `colorOf(name)` is a color of the theme of the slide. `actions`: shape(name, value), font(key, value), align(value),
- * language(value), order(where) and crop().
+ * language(value), box(name, value), order(where), painter(), appear(value), arrange(where) to align or distribute, and crop().
  */
 export function createContextBar({ bar, label, colorOf, actions }) {
   const group = (name, ...items) => {
@@ -129,7 +158,37 @@ export function createContextBar({ bar, label, colorOf, actions }) {
     const now = lectureAlignOf(content);
     sides.show(now === undefined ? alignment : now);
     for (const item of sides.elements) { item.dataset.context = `align-${item.dataset.alignChoice}`; delete item.dataset.alignChoice; }
-    return group(label('format'), ...fonts.elements, ...sides.elements);
+    const color = lectureFontOf(content, 'color');
+    const names = colorOptions(label, 'color');
+    const ink = menu('text-color', label('text-color'), colorSample('color', color), color, names.find(([value]) => value === color)?.[1] ?? '—',
+      names.map(([value, name]) => [value, name, colorSample('color', value)]), value => actions.font('color', value));
+    return group(label('format'), ...fonts.elements, ink, ...sides.elements);
+  }
+
+  /** The space between the lines and the place of the text in the height of the box. */
+  function boxTools({ spacing, valign }) {
+    const spacingName = value => value === 'theme' ? label('text-theme') : new Intl.NumberFormat(document.documentElement.lang).format(Number(value));
+    const spaced = menu('spacing', label('line-spacing'), lineIcon(SPACING_PATH), spacing, spacingName(spacing),
+      ['theme', ...LECTURE_SPACINGS].map(value => [value, spacingName(value), makeElement('span', 'context-text', spacingName(value))]), value => actions.box('spacing', value));
+    const placed = menu('valign', label('text-valign'), strokeIcon(`valign-${valign}`, { className: 'tool-icon' }), valign, label(`valign-${valign}`),
+      LECTURE_VERTICAL_PLACES.map(value => [value, label(`valign-${value}`), strokeIcon(`valign-${value}`, { className: 'tool-icon' })]), value => actions.box('valign', value));
+    return group(label('text-valign'), spaced, placed);
+  }
+
+  /** The brush: takes the looks of the selection, and the next press on an object gives them to it. */
+  function painterTools({ armed }) {
+    const item = button('painter', label('format-painter'), lineIcon('M7 3h10v7H7zM6 10h12v3H6zM10 13v5a2 2 0 0 0 4 0v-5'));
+    item.setAttribute('aria-pressed', String(armed));
+    item.addEventListener('click', actions.painter);
+    return group(label('format-painter'), item);
+  }
+
+  /** How the object comes in the presentation. */
+  function appearTools({ value, items }) {
+    const drawing = name => lineIcon(APPEAR_PATHS[name]);
+    const name = choice => label(`appear-${choice}`);
+    return group(label('appear'), menu('appear', label('appear'), drawing(value), value, name(value),
+      ['none', 'object', ...(items ? ['items'] : [])].map(choice => [choice, name(choice), drawing(choice)]), actions.appear));
   }
 
   function codeTools(language) {
@@ -140,6 +199,38 @@ export function createContextBar({ bar, label, colorOf, actions }) {
     for (const [value, name] of [['', label('code-plain')], ...Object.entries(LECTURE_CODE_LANGUAGES)]) select.add(new Option(name, value, false, value === language));
     select.addEventListener('change', () => actions.language(select.value));
     return group(label('code-language'), select);
+  }
+
+  /** Panel with the alignments, and the spacing when there are three objects or more. They are actions: none of them stays chosen. */
+  function openAlign({ distribute, ...place }) {
+    const items = [...LECTURE_ALIGNMENTS, ...(distribute ? LECTURE_DISTRIBUTIONS : [])].map(where => {
+      const name = label(where.startsWith('distribute') ? where : `align-objects-${where}`);
+      const item = button(where, name, alignIcon(where));
+      delete item.dataset.context;
+      item.dataset.value = where;
+      item.setAttribute('role', 'menuitem');
+      item.tabIndex = -1;
+      item.addEventListener('click', () => {
+        closeFloating();
+        actions.arrange(where);
+        bar.querySelector('[data-context="align"]')?.focus();
+      });
+      return item;
+    });
+    const row = makeElement('div', 'context-choices');
+    row.append(...items);
+    openFloating({ ...place, title: label('align-objects'), className: 'context-menu', content: [row], buttons: items, first: items[0] });
+  }
+  function alignTools({ distribute }) {
+    const title = label('align-objects');
+    const opener = button('align', title, alignIcon('left'));
+    opener.setAttribute('aria-haspopup', 'menu');
+    opener.setAttribute('aria-expanded', 'false');
+    opener.addEventListener('click', () => {
+      if (isFloatingOf(opener)) closeFloating();
+      else openAlign({ anchor: opener, distribute });
+    });
+    return group(title, opener);
   }
 
   function orderTools(possible) {
@@ -157,21 +248,26 @@ export function createContextBar({ bar, label, colorOf, actions }) {
   }
 
   return {
+    openAlign,
     /**
      * What is selected: { attrs } of a shape, { text, alignment } of what takes a font, { language } of a code, `crop` for an image
-     * and `order` ({ front, forward, backward, back }) for objects. Nothing shows the hint.
+     * `align` ({ distribute }) for several of them and `order` ({ front, forward, backward, back }) for objects. Nothing shows the hint.
      */
-    show({ attrs, text, alignment, language, crop, order } = {}) {
+    show({ attrs, text, alignment, language, box, crop, align, order, painter, appear } = {}) {
       const groups = [];
+      if (painter) groups.push(painterTools(painter));
       if (attrs) groups.push(shapeTools(attrs));
       if (text) groups.push(textTools(text, alignment));
+      if (box) groups.push(boxTools(box));
       if (language !== undefined) groups.push(codeTools(language));
       if (crop) {
         const item = button('crop', label('crop-open'), strokeIcon('crop', { className: 'tool-icon' }), label('crop'));
         item.addEventListener('click', actions.crop);
         groups.push(group(label('crop'), item));
       }
-      if (order) groups.push(orderTools(order));
+      if (appear) groups.push(appearTools(appear));
+      if (align) groups.push(alignTools(align));
+      if (order && Object.values(order).some(Boolean)) groups.push(orderTools(order));
       if (!groups.length) groups.push(makeElement('p', 'hint', label('selection-hint')));
       // The bar is made again at each change. Who was using one of its controls stays on it, or on the next one that serves.
       const used = bar.contains(document.activeElement) ? document.activeElement.dataset.context : null;

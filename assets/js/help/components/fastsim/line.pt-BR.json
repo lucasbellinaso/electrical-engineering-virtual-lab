@@ -62,6 +62,22 @@
       "unit": "V",
       "text": "Terra de referência das capacitâncias (pino G no perfil unifilar); ligue ao terra. Só existe com lineModel = pi e grounding = pin.",
       "example": "g=g"
+    },
+    {
+      "id": "pn",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Neutro na ponta 1 (pino Pn no perfil unifilar), só com neutral = wire.",
+      "example": "pn=pn"
+    },
+    {
+      "id": "qn",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Neutro na ponta 2 (pino Qn no perfil unifilar), só com neutral = wire.",
+      "example": "qn=qn"
     }
   ],
   "variations": {},
@@ -76,8 +92,12 @@
         "example": "solid"
       },
       "input": {
-        "text": "sequence: R, L e C de sequência positiva (1) e zero (0) por km; matrix: matrizes 3×3 por km.",
+        "text": "sequence: R, L e C de sequência positiva (1) e zero (0) por km; matrix: matrizes 3×3 por km; geometry: matrizes calculadas pelo condutor, pelas posições e pela resistividade do solo, já com o retorno pela terra (Carson).",
         "example": "sequence"
+      },
+      "neutral": {
+        "text": "none: a linha só tem as fases. wire: um condutor de neutro próprio, acoplado às fases, com um pino em cada ponta (pn e qn; Pn e Qn no perfil unifilar); pede matrizes 4×4 ou condutores e solo, e a referência das capacitâncias é a terra. grounded: neutro multiaterrado, em potencial de terra ao longo da linha, reduzido nas fases (Kron), sem pinos; só com condutores e solo. Não vale no modelo de impedância total.",
+        "example": "wire"
       },
       "len": {
         "text": "Comprimento (km).",
@@ -128,7 +148,7 @@
         "example": "6e-9"
       },
       "Rm": {
-        "text": "Matriz de resistências (Ω/km), simétrica e semidefinida positiva; os mútuos vêm do retorno pelo solo.",
+        "text": "Matriz de resistências (Ω/km), simétrica e semidefinida positiva; os mútuos vêm do retorno pelo solo. Com neutral = wire são matrizes 4×4, na ordem A, B, C e neutro, também num ramal.",
         "example": "[0.18 0.08 0.08; 0.08 0.18 0.08; 0.08 0.08 0.18]"
       },
       "Lm": {
@@ -138,6 +158,54 @@
       "Cm": {
         "text": "Matriz nodal de capacitâncias (F/km): fora da diagonal, menos a capacitância entre as duas fases (≤ 0).",
         "example": "[9e-9 -1.7e-9 -0.7e-9; -1.7e-9 9.3e-9 -1.7e-9; -0.7e-9 -1.7e-9 9e-9]"
+      },
+      "Rc": {
+        "text": "Resistência do condutor (Ω/km), na temperatura de operação, só com input = geometry. O retorno pela terra é somado pelo cálculo (0,059 Ω/km em 60 Hz). As fases usam o mesmo condutor.",
+        "example": "0.19"
+      },
+      "gmr": {
+        "text": "Raio médio geométrico do condutor (mm), do catálogo do cabo.",
+        "example": "7.4"
+      },
+      "diam": {
+        "text": "Diâmetro externo do condutor (mm). Só é lido no modelo π, para as capacitâncias.",
+        "example": "18.3"
+      },
+      "xc": {
+        "text": "Posições horizontais dos condutores (m): um vetor com uma por fase. Num ramal, uma por fase presente ou as três da linha trifásica. Com uma fase só, não é lido.",
+        "example": "[-1.1 0 1.1]"
+      },
+      "hc": {
+        "text": "Altura média dos condutores sobre o solo (m), já descontada a flecha: um número para todos ou um vetor com um valor por fase. Com uma fase só, conta apenas para a capacitância.",
+        "example": "10"
+      },
+      "Rn": {
+        "text": "Resistência do condutor de neutro (Ω/km), só com input = geometry e neutro.",
+        "example": "0.37"
+      },
+      "gmrn": {
+        "text": "Raio médio geométrico do neutro (mm).",
+        "example": "2.5"
+      },
+      "diamn": {
+        "text": "Diâmetro externo do neutro (mm). Só é lido no modelo π.",
+        "example": "14.3"
+      },
+      "xn": {
+        "text": "Posição horizontal do neutro (m), na mesma referência de xc. Com uma fase só, é a distância horizontal até ela.",
+        "example": "0"
+      },
+      "hn": {
+        "text": "Altura média do neutro sobre o solo (m).",
+        "example": "8.5"
+      },
+      "rho": {
+        "text": "Resistividade do solo (Ω·m). De 10 a 100 em solo úmido, de 500 a 5000 em solo seco ou rochoso.",
+        "example": "100"
+      },
+      "fg": {
+        "text": "Frequência (Hz) em que o retorno pela terra é calculado: a da rede. R e L ficam constantes nesse valor.",
+        "example": "60"
       },
       "sections": {
         "text": "Número de células π iguais em cascata (1 a 20). Mais células representam melhor linhas longas e transitórios rápidos, com mais estados.",
@@ -154,6 +222,8 @@
     },
     "notes": [
       "Linha transposta: para R, L e C, próprio = (X0 + 2·X1)/3 e mútuo = (X0 − X1)/3. Entre fases há a capacitância (C1 − C0)/3 e de cada fase à terra, C0.",
+      "Condutores e solo (input = geometry): Carson com o primeiro termo da série. Com a profundidade $D_e = 659\\sqrt{\\rho/f}$ m e o raio médio geométrico $r_g$, $Z_{ii} = R_c + \\pi^2 f 10^{-4} + j\\omega\\, 2\\cdot 10^{-4} \\ln(D_e/r_g)$ e $Z_{ij} = \\pi^2 f 10^{-4} + j\\omega\\, 2\\cdot 10^{-4} \\ln(D_e/D_{ij})$, em Ω/km. As capacitâncias usam as imagens dos condutores no solo. É o usual em redes de distribuição, inclusive na monofilar com retorno por terra (MRT); num transitório rápido o solo real tem R maior e L menor.",
+      "Neutro próprio (neutral = wire): ligue Pn e Qn ao neutro de cada barra: os neutros das cargas e dos transformadores e as hastes de aterramento, que são resistores à terra. A corrente de retorno se divide entre o condutor e o solo, e a tensão de cada neutro aparece na tabela Neutros do fluxo. Um neutro sem nenhum caminho à terra deixa a rede sem referência.",
       "Impedância da linha: num fio agrupado ABC de uma Região SEP, o clique duplo pede R e X e põe este componente em série no trecho clicado. Sem valor (ou com R = X = 0), a linha é uma ligação ideal. Sem reatância, R0t deve ser igual a R1t.",
       "L e C são grandezas físicas: não há frequência de referência. R é constante com a frequência (sem efeito pelicular).",
       "Validade: a célula π é um modelo concentrado, bom enquanto cada célula é curta diante do comprimento de onda. Não há tempo de propagação: ondas viajantes (energização, descargas) pedem um modelo de Bergeron, que ainda não existe aqui. Em 60 Hz, uma célula basta até cerca de 100 km; use mais células em linhas longas.",
