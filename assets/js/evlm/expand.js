@@ -158,6 +158,7 @@ class ModelExpander {
       }
       const v = this.lookup(name);
       if (json(v) !== undefined) p.value = v;
+      if (typeof v !== 'string' && this.readsParameter(s.value.args[0])) p.derived = true;   // `b = param(a)`: it follows the `a` of each instance
       for (const k of ['unit', 'label', 'group']) { const x = kwOf(c, k); if (x?.type === 'string') p[k] = x.value; }
       for (const k of ['min', 'max']) { const x = kwOf(c, k); if (x) Object.assign(p, { [k]: valueOf(x, this.lookup) ?? formatExpr(x) }); }
       const ch = kwOf(c, 'choices');

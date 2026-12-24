@@ -789,7 +789,8 @@ export function flattenModel(model, library) {
         for (const [k, v] of Object.entries(sub.constants ?? {})) sc.constants[k] = isObj(v) && !Array.isArray(v) ? v.value : v;
         for (const [k, p] of Object.entries(sub.parameters ?? {})) {
           const dflt = isObj(p) && !Array.isArray(p) ? p.value : p, over = c.params?.[k];
-          sc.params[k] = over !== undefined && String(over).trim() !== fmt(p) ? { raw: over, from: 'parent' } : { raw: dflt, from: 'self' };
+          const follows = Object.hasOwn(sc.derived ?? {}, k);   // `b = param(a)`: a `b` the instance gives counts, even equal to the default
+          sc.params[k] = over !== undefined && (follows || String(over).trim() !== fmt(p)) ? { raw: over, from: 'parent' } : { raw: dflt, from: 'self' };
         }
         flat.scopes.push(sc);
         for (const [k, e] of Object.entries(sub.states ?? {})) { flat.states[ctag + k] = e; flat.stateScope[ctag + k] = cp; }

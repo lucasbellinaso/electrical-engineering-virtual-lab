@@ -41,6 +41,18 @@ test('parâmetro estrutural e constante por instância', async () => {
   assert.deepEqual(await currents(bench({ A: 'bank()', B: 'bank(N=3)', C: 'bank(N=2, R=10)' }, BANK)), { A: 1, B: 3, C: 4 });
   assert.deepEqual(await currents(bench({ A: 'load()', B: 'load(P=40)', C: 'load(P=40, V=40)' }, LOAD)), { A: 0.5, B: 2, C: 0.5 });
 });
+test('um padrão que lê outro parâmetro segue o valor que a instância dá', async () => {
+  const sub = `model div\n${PORTS}parameters\na = param(1)\nb = param(a)\nc = param(2*b + k)\nend\nconstants\nk = const(a - 1)\nend\nnetlist\nR1 = resistor(p=p, n=m, R=b)\nR2 = resistor(p=m, n=n, R=c)\nend\nend\n`;
+  // a=1: 1 + 2; a=4: 4 + 11; b dado, mesmo igual ao padrão, vale: 1 + (2 + 3); c dado: 4 + 1
+  assert.deepEqual(await currents(bench({ A: 'div()', B: 'div(a=4)', C: 'div(a=4, b=1)', D: 'div(a=4, c=1)' }, sub)), { A: 6.66666667, B: 1.33333333, C: 3.33333333, D: 4 });
+  // de um submodelo de fora, e pedido na simulação
+  const outer = `model fora\n${PORTS}parameters\nq = param(1)\nr = param(q)\nend\nnetlist\nX1 = div(p=p, n=n, a=r)\nend\nend\n${sub}`, text = bench({ A: 'fora(q=4)', B: 'fora()', C: 'div(a=y)' }, outer, { params: 'x = param(1)\ny = param(x)' });
+  assert.deepEqual(await currents(text), { A: 1.33333333, B: 6.66666667, C: 6.66666667 }); assert.deepEqual(await currents(text, { x: 4 }), { A: 1.33333333, B: 6.66666667, C: 1.33333333 });
+  assert.deepEqual(await currents(text, { x: 4, y: 1 }), { A: 1.33333333, B: 6.66666667, C: 6.66666667 });
+  // o init do submodelo já vê o valor certo
+  const init = `model s\n${PORTS}parameters\na = param(1)\nb = param(a)\nend\n\`\`\`evls init\nRx = 2*b;\n\`\`\`\nnetlist\nR1 = resistor(p=p, n=n, R=Rx)\nend\nend\n`;
+  assert.deepEqual(await currents(bench({ A: 's()', B: 's(a=5)' }, init)), { A: 10, B: 2 });
+});
 test('o valor vem de um parâmetro do modelo de cima, também com outro valor na simulação', async () => {
   const text = bench({ A: 'bank(N=M)', B: 'conv(tipo=t0)', C: 'load(P=10*M)' }, BANK + CONV + LOAD, { params: "M = param(2)\nt0 = param('b', choices=['a', 'b'])" });
   assert.deepEqual(await currents(text), { A: 2, B: 1, C: 1 });
