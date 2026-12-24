@@ -27,7 +27,8 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content ol { list-style-type: decimal; }
 .object-content ol ol { list-style-type: lower-alpha; }
 .object-content ol ol ol { list-style-type: lower-roman; }
-.object-content li > :is(ul, ol) { font-size: .92em; }
+/* As in the presentations of PowerPoint and Google: each level of a list is visibly smaller than the one above. */
+.object-content li > :is(ul, ol) { font-size: .85em; }
 .object-content pre { background: var(--lecture-surface); border: 1px solid var(--lecture-line); padding: 7px; white-space: pre-wrap; }
 .object-content code { font: .86em/1.35 ui-monospace, monospace; white-space: pre-wrap; }
 ${LECTURE_CODE_STYLE}

@@ -265,6 +265,9 @@ try {
   await page.cdp('Page.navigate', { url: pathToFileURL(file).href });
   await page.wait(() => ev("!!document.querySelector('.lecture-bar')"), 'Aula no navegador');
   assert.equal(await ev("document.querySelector('main li li li').textContent"), 'pico');
+  // Each level of the list is visibly smaller than the one above, as in PowerPoint and Google Slides.
+  const sizes = await ev("['main li', 'main li li', 'main li li li'].map(x => parseFloat(getComputedStyle(document.querySelector(x)).fontSize))");
+  assert.ok(sizes[1] < sizes[0] * 0.9 && sizes[2] < sizes[1] * 0.9, `tamanho por nível: ${sizes}`);
 
   // A cell of the table, a heading of the table and a label in the example.
   await open('?example=sistemas-arquivos');
