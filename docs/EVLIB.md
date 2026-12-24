@@ -72,6 +72,7 @@ instâncias podem usar opções diferentes. A partir daí o documento é um text
 
 - no caminho para a biblioteca, as peças que qualquer opção usa entram no bloco, mesmo as que o desenho não mostra;
 - um componente que usa um arquivo do projeto (`component('cargas/rl.evlm')`) é recusado: a biblioteca é um arquivo só;
+- ao atualizar uma cópia, uma versão nova que não serve a uma instância (um tipo ou um valor que ela usa e a versão não aceita) é recusada, com o motivo, e nada muda;
 - o texto do circuito precisa poder ser escrito: se as mudanças do diagrama não cabem nele, nada é copiado e o motivo aparece.
 
 O script `post`, os ajustes da simulação, as pontas de prova e os `checks` são do circuito e não vão para a biblioteca.

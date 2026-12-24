@@ -234,6 +234,27 @@ test('com escolhas: atualizar a cópia troca o bloco, tira as peças que só ela
   assert.deepEqual(Object.keys(alone.view.model.submodels), ['v'], 'a célula só servia à cópia antiga');
 });
 
+test('com escolhas: uma versão nova que não tem o tipo usado numa instância é recusada, e nada muda', async () => {
+  const doc = open("X = v(p=b, n=gnd, tipo='b')", TWO + cell(5)), before = doc.text, revision = doc.revision;
+  const only = read(`model v\n${PORTS}parameters\ntipo = param('a', choices=['a'])\nend\nvariants tipo\ncase 'a'\nnetlist\nR1 = resistor(p=p, n=n, R=1)\nend\nend\nend`);
+  assert.throws(() => updateText(doc, 'v', only, {library: 'user.x', version: '2.0.0'}), (e) => refused('conflict')(e) && assert.match(e.params.message, /b .*a/) === undefined);
+  assert.equal(doc.text, before); assert.equal(doc.revision, revision); assert.equal(doc.canUndo, false); assert.equal(doc.view.model.submodels.v.provenance, undefined);
+  // fora dos limites da versão nova: também
+  const bank = open('X = bank(p=b, n=gnd, N=3)', BANK), text = bank.text;
+  assert.throws(() => updateText(bank, 'bank', read(BANK.replace('structural=true', 'structural=true, max=2').trimEnd())), refused('conflict')); assert.equal(bank.text, text);
+  // a instância que usa um tipo que continua é atualizada; um parâmetro que deixou de existir sai da linha dela
+  const ok = open("X = v(p=b, n=gnd, tipo='a')", TWO + cell(5)); updateText(ok, 'v', only); near(await current(ok.text), 10, 'mesmo tipo');
+  const gone = open('X = bank(p=b, n=gnd, N=3)', BANK); updateText(gone, 'bank', read(cell(4, 'bank').trimEnd())); assert.match(gone.text, /X = bank\(p=b, n=gnd\)/); near(await current(gone.text), 2.5, 'sem o parâmetro');
+});
+
+test('com escolhas: o código de uma cerca vai e volta sem mudar uma letra', () => {
+  const code = 'a = 1;   \n\n\n\nb = [1 2;  \n     3 4];\t\n%  fim  ', body = TWO.replace('variants tipo', `\`\`\`evls init\n${code}\n\`\`\`\nvariants tipo`);
+  const of = (view, key) => view.model.submodels[key].scripts.init, doc = open('X = v(p=b, n=gnd)', body + cell(5)), first = of(doc.view, 'v');
+  assert.ok(first.startsWith('a = 1;   \n\n\n\nb'), JSON.stringify(first));
+  const stored = parseLibrary(printLibrary(putComponent(newLibrary('x', {id: 'user.x'}), fromText(doc, 'v')))).library.components[0].text, other = open('X = resistor(p=b, n=gnd, R=1)', '');
+  const {key, view} = placeText(other, read(stored)); assert.equal(of(view, key), first); assert.equal(read(fromText(other, key)).submodels.v.scripts.init, first);
+});
+
 test('com escolhas: o que não dá para copiar é recusado, e nada muda', () => {
   assert.throws(() => blockFromView(open('X = v(p=b, n=gnd)', TWO + cell(5)).view, 'nada'), refused('missing', {name: 'nada'}));
   const file = open('X = a(p=b, n=gnd)', `model a\nparameters\nL = param(component('cargas/rl.evlm'))\nend\n${PORTS}netlist\nX = L(p=p, n=n)\nend\nend\n`);

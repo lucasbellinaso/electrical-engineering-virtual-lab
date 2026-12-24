@@ -76,7 +76,7 @@ function blockText(text, m, cuts = []) {
     s = s.slice(0, lineStart(text, from) - a) + s.slice((end < 0 ? b : end + 1) - a);
   }
   const pad = a - lineStart(text, a), lines = s.replace(/\r\n?/g, '\n').split('\n');
-  return lines.map((l, i) => (i ? l.slice(Math.min(pad, /^[ \t]*/.exec(l)[0].length)) : l)).join('\n').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n');
+  return lines.map((l, i) => (i ? l.slice(Math.min(pad, /^[ \t]*/.exec(l)[0].length)) : l)).join('\n');   // o resto como escrito: um espaço ou uma linha em branco pode estar no código de uma cerca
 }
 const indented = (block) => block.split('\n').map((l) => (l ? `  ${l}` : l));
 const beforeEnd = (block, blocks) => { const L = block.split('\n'), end = L.pop(); return [...L, ...blocks.flatMap((b) => ['', ...indented(b)]), end].join('\n'); };
@@ -115,8 +115,15 @@ const identity = (block) => componentHash(withTexts(block, { name: 'c' }));
 function keepsTheRest(before, after, except = new Set()) {
   for (const [k, m] of Object.entries(before.model.submodels ?? {})) if (!except.has(k) && JSON.stringify(after.model.submodels?.[k]) !== JSON.stringify(m)) throw new TextError('twice', { name: k });
 }
+const errorsOf = (v) => [...v.problems.syntax, ...v.problems.validation.filter((p) => p.severity === 'error'), ...v.problems.engine];
+/**
+ * A vista do texto novo só serve sem erros que o de antes não tinha: uma instância pode ter escolhido um tipo que a versão nova não tem, ou um valor
+ * fora dos limites dela. Uma porta nova por ligar não impede: ela se liga no diagrama, como nos outros componentes.
+ */
 const checked = (before, except) => (after) => {
   if (after.stale || !after.model) throw new TextError('invalid', { message: after.problems.syntax[0]?.message ?? '' });
+  const had = new Set(errorsOf(before).map((p) => p.message)), fresh = errorsOf(after).find((p) => p.kind !== 'missingPin' && !had.has(p.message));
+  if (fresh) throw new TextError('conflict', { message: fresh.message });
   keepsTheRest(before, after, except);
 };
 
@@ -134,6 +141,8 @@ export function placeText(doc, component, provenance = null) {
   return { key, added: Object.keys(view.model.submodels).filter((k) => !Object.hasOwn(before.model.submodels ?? {}, k)), view };
 }
 
+/** Os nomes dos parâmetros de um bloco. */
+const componentParameters = (block) => parseEvlm(`evlm 1\nmodel w\n${block}\nend\n`).model.items.find((i) => i.type === 'model').items.filter((i) => i.type === 'section' && i.name === 'parameters').flatMap((s) => s.statements.map((x) => x.name));
 export function updateText(doc, key, component, provenance = null) {
   const before = doc.view, { root, all } = treeOf(before.text), old = all.get(key);
   if (!old || old === root) throw new TextError('missing', { name: key });
@@ -142,6 +151,14 @@ export function updateText(doc, key, component, provenance = null) {
   const inside = within(old), others = reached([...all.values()].filter((m) => !inside.includes(m) && !reached([old], all).has(m)).concat(root), new Map([...all].filter(([k]) => k !== key)));
   const orphans = childrenOf(root).filter((m) => m !== old && reached([old], all).has(m) && !others.has(m));
   const except = new Set([...inside, ...orphans.flatMap(within)].map((m) => m.name));
-  const { view } = doc.transaction([['setModel', { model: key, lines }], ...orphans.map((m) => ['removeModel', { model: m.name }])], doc.viewRevision, { accept: checked(before, except) });
+  // os valores que as instâncias dão a parâmetros que a versão nova não tem saem das linhas delas
+  const still = new Set(componentParameters(component.text)), dropped = [], seen = new Set();
+  for (const [model, ir] of Object.entries(before.ir.models)) if (!except.has(model)) for (const c of ir.components) {
+    if (c.type !== key || seen.has(c.source.span[0])) continue;
+    seen.add(c.source.span[0]);
+    const id = Object.entries(before.ids[model] ?? {}).find(([, name]) => name === c.name)?.[0] ?? c.name;
+    for (const name of Object.keys(before.ir.models[key].parameters)) if (!still.has(name) && c.params[name]) dropped.push(['setFlag', { id, model, name, on: false, all: true }]);
+  }
+  const { view } = doc.transaction([...dropped, ['setModel', { model: key, lines }], ...orphans.map((m) => ['removeModel', { model: m.name }])], doc.viewRevision, { accept: checked(before, except) });
   return { view };
 }
