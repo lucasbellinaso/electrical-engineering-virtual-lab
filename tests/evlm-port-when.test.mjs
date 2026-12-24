@@ -56,6 +56,33 @@ test('ligar uma porta que a instância não tem é aviso, e a ligação fica for
   near(await current(text), 10, 'tipo a');
 });
 
+// O nó do meio existe em todos os casos: 1 ohm de p a m e 1 ohm de m a n. A porta o é o nó m, e fora dela há 1 ohm de ext a gnd.
+const MID = (when, params) => `model w\nports\np = electrical()\nn = electrical()\no = electrical(net=m, when=${when})\nend\nparameters\n${params}\nend\nnetlist\nRa = resistor(p=p, n=m, R=1)\nRb = resistor(p=m, n=n, R=1)\nend\nend\n`;
+const NET = (lines, subs) => `evlm 1\nmodel t\nparameters\nk = param(1)\nend\nnetlist\nG = ground(p=gnd)\nV1 = vdc(p=a, n=gnd, V=10)\nAM = ammeter(p=a, n=e, i=ia)\n${lines}\nend\nsimulation = transient(tStop=1e-3, dt=1e-5)\n${subs}end\n`;
+const LOAD = 'R9 = resistor(p=ext, n=gnd, R=1)', KIND = "tipo = param('a', choices=['a', 'b'])", ON = 10 / 1.5, OFF = 5;
+test('a ligação de uma porta que a instância não tem não conduz, com ou sem variants', async () => {
+  const kind = MID("tipo == 'b'", KIND), flag = MID('on', 'on = param(false)'), number = MID('on', 'on = param(0)');
+  for (const [line, sub, i] of [['w(p=e, n=gnd, o=ext)', kind, OFF], ["w(p=e, n=gnd, o=ext, tipo='b')", kind, ON], ['w(p=e, n=gnd, o=ext)', flag, OFF], ['w(p=e, n=gnd, o=ext, on=true)', flag, ON],
+    ['w(p=e, n=gnd, o=ext)', number, OFF], ['w(p=e, n=gnd, o=ext, on=2)', number, ON], ['w(p=e, n=gnd, o=ext, on=k)', number, ON], ['w(p=e, n=gnd, o=ext, on=k-1)', number, OFF]]) near(await current(NET(`X = ${line}\n${LOAD}`, sub)), i, line);
+  // duas instâncias de condições opostas, em qualquer ordem
+  const two = ['X = w(p=e, n=gnd, o=ext)', "Y = w(p=e, n=gnd, o=ext, tipo='b')"];
+  for (const lines of [two, [...two].reverse()]) near(await current(NET(`${lines.join('\n')}\n${LOAD}`, kind)), OFF + ON, lines[0]);
+});
+test('a ligação inativa não conta na rede, e o editor e a simulação leem a condição do mesmo jeito', () => {
+  const text = NET(`X = w(p=e, n=gnd, o=ext)\n${LOAD}`, MID('on', 'on = param(0)')), {issues} = validateEvlm(text), view = createEvlmDocument(text).view;
+  assert.deepEqual(issues.map((i) => i.kind).filter((k) => ['portOff', 'singleTerminal'].includes(k)).sort(), ['portOff', 'singleTerminal'], 'ext fica com um só terminal');
+  assert.deepEqual(portsOf(view), ['p', 'n']); assert.equal(view.ir.models.t.components.find((c) => c.name === 'X').pins.o, undefined); assert.equal(view.ir.models.w.ports.find((p) => p.name === 'o').active, false);
+  assert.deepEqual(diagramSteps(view, structuredClone(view.model)).steps, []); assert.match(view.text, /o=ext/, 'o texto continua como escrito');
+});
+test('a escolha passada por um submodelo de fora chega à porta e ao tipo do de dentro', async () => {
+  const outer = (param, pass) => `model fora\nports\np = electrical()\nn = electrical()\nend\nparameters\n${param}\nend\nconstants\nc = const(${pass})\nend\nnetlist\nX1 = w(p=p, n=n, o=ext, on=c)\n${LOAD.replace('gnd', 'n')}\nend\nend\n`;
+  const inner = MID('on', 'on = param(0)');
+  for (const [v, i] of [[0, OFF], [1, ON]]) near(await current(NET(`X = fora(p=e, n=gnd, liga=${v})`, outer('liga = param(0)', 'liga') + inner)), i, `liga=${v}`);
+  near(await current(NET('X = fora(p=e, n=gnd)\nY = fora(p=e, n=gnd, liga=1)', outer('liga = param(0)', 'liga') + inner)), OFF + ON, 'as duas juntas');
+  const typed = `model fora\nports\np = electrical()\nn = electrical()\nend\nparameters\nt = param('a', choices=['a', 'b'])\nend\nnetlist\nX1 = v(p=p, n=n, tipo=t)\nend\nend\n${T('').slice(T('').indexOf('model v'), T('').lastIndexOf('end\n'))}`;
+  near(await current(NET("X = fora(p=e, n=gnd, t='b')", typed)), 5, 'o tipo b tem 2 ohm'); near(await current(NET('X = fora(p=e, n=gnd)', typed)), 10, 'o tipo a tem 1 ohm');
+});
+
 test('os nomes das opções: um texto ou um por idioma; o valor gravado não muda; um nome de opção que não existe é erro', () => {
   const view = createEvlmDocument(T(WIRED)).view, p = createFastSimRegistry(view.model.submodels).getType('sub.v').params.tipo;
   assert.deepEqual({...p.optionLabels}, {"'a'": 'Direto', "'b'": {'pt-BR': 'Com meio', en: 'With middle'}}); assert.deepEqual([...p.options], ["'a'", "'b'"]);

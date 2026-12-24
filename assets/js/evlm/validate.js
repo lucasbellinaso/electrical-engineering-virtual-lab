@@ -253,6 +253,20 @@ export function validateMessage(kind, params = {}, lang = 'pt-BR') {
 
 /* ----------------------------- helpers ----------------------------- */
 const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
+/** What the value of a `when=` says: any known value counts as true or false (0 is false), and one that is not known yet does not hide. The same rule in the window, in the symbol and in the run. */
+export const conditionHolds = (value) => value === undefined || !!value;
+/**
+ * Whether an instance (`call`) has the port `port` (a statement of the submodel's `ports`), with the values it gives: `specs` are the submodel's
+ * `param(...)` calls by name, for the defaults, and `lookup` the names of the model the instance is in. A condition reads parameters only.
+ */
+export function instanceHasPort(port, call, specs, lookup) {
+  const when = port.value.kwargs.find((x) => x.name === 'when')?.value;
+  if (!when) return true;
+  return conditionHolds(tryEval(when, (n) => {
+    const given = call.kwargs.find((x) => x.name === n), d = specs.get(n)?.args[0];
+    return given && specs.has(n) ? tryEval(given.value, lookup) : d ? tryEval(d, () => undefined) : undefined;
+  }));
+}
 /** Every name an expression reads (functions included: they never collide with a parameter that is read). */
 export function namesOf(node, out = new Set()) {
   if (!node || typeof node !== 'object') return out;
@@ -1029,11 +1043,11 @@ class ModelCheck {
       used.add(k.name);
       if (universal(k)) continue;
       const p = ports.get(k.name);
+      if (p && this.portOff(k, p, call, specs, env, name, once)) continue;   // out of the nets: it connects nothing
       if (p) {
         const role = SECTION_CALLS.ports[p.value.callee]?.role;
         const isBus = p.value.kwargs.some((x) => x.name === 'type' && plain(x.value) === 'bus');
         pin(k, isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in', PHYSICAL.has(role) && !isBus ? physicalAttrs(p.value, () => undefined) : {});
-        once(() => this.checkPortOff(k, p, call, specs, env, name));
         continue;
       }
       if (params.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) { once(() => this.checkExpr(k.value)); if (specs.has(k.name)) { this.checkInstanceValue(k, specs, env, name); once(() => this.checkInstanceUse(k, sub, specs, env, name)); } continue; }
@@ -1092,12 +1106,11 @@ class ModelCheck {
     if (structural || sub.items.some((i) => i.type === 'variants' && i.param === k.name)) this.add('instanceChoiceIgnored', k, { name: `${instance}.${k.name}`, type: sub.sourceName ?? sub.name, value: formatExpr(dflt) });
   }
   /** W213: a connection of a port that this instance does not have, with the values it gives (`o = electrical(when=type == 'npc')`). */
-  checkPortOff(k, port, call, specs, env, instance) {
-    const when = port.value.kwargs.find((x) => x.name === 'when')?.value;
-    if (!when) return;
-    const parent = this.env(), lookup = (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n));
-    const value = tryEval(when, (n) => { const g = call.kwargs.find((x) => x.name === n), d = specs.get(n)?.args[0]; return g ? tryEval(g.value, lookup) : d ? tryEval(d, () => undefined) : undefined; });
-    if (value === false) this.add('portOff', k, { name: instance, pin: k.name, when: formatExpr(when) });
+  portOff(k, port, call, specs, env, instance, once) {
+    const parent = this.env();
+    if (instanceHasPort(port, call, specs, (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n)))) return false;
+    once(() => this.add('portOff', k, { name: instance, pin: k.name, when: formatExpr(port.value.kwargs.find((x) => x.name === 'when').value) }));
+    return true;
   }
   /** A field of a bus written in this netlist must be one of its arguments (a bus port's fields come from outside and are not checked). */
   checkBusMember(head, member, node, once = (fn) => fn()) {

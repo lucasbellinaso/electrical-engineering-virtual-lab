@@ -4,7 +4,7 @@
  * @module fastsim/param-when
  */
 import { parseEvlm } from '../evlm/parser.js';
-import { tryEval } from '../evlm/validate.js';
+import { conditionHolds, tryEval } from '../evlm/validate.js';
 import { valueOfText } from './param-window.js';
 
 const parsed = new Map();
@@ -20,6 +20,6 @@ export function whenActive(expr, values = {}) {
   if (!node) return true;
   let v;
   try { v = tryEval(node, (name) => (Object.hasOwn(values, name) ? valueOfText(values[name]) : undefined)); } catch { return true; }
-  return v === undefined ? true : !!v;
+  return conditionHolds(v);
 }
 
