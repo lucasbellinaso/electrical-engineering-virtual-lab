@@ -25,6 +25,16 @@ import { SECTION_CALLS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, UNIVERS
 
 /** The texts of `'a'` or `['a', 'b']`; [] for anything else. */
 const textsOf = (n) => (n?.type === 'string' ? [n.value] : n?.type === 'list' ? n.rows.flat().filter((x) => x.type === 'string').map((x) => x.value) : []).filter((t) => t.trim());
+/** What each option is called: `labels={a: 'Two levels', b: text(pt_BR='...', en='...')}` -> {a: 'Two levels', b: {'pt-BR': ..., en: ...}}, or null. */
+export function optionLabels(node) {
+  if (node?.type !== 'map') return null;
+  const out = {};
+  for (const { key, value: v } of node.entries) {
+    if (v.type === 'string') out[key] = v.value;
+    else if (v.type === 'call' && v.callee === 'text') out[key] = Object.fromEntries(v.kwargs.filter((k) => k.value.type === 'string').map((k) => [k.name.replace('_', '-'), k.value.value]));
+  }
+  return out;
+}
 export const IR_FORMAT = 'evlm-ir';
 export const IR_VERSION = 1;
 const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
@@ -162,6 +172,8 @@ class ModelExpander {
       for (const k of ['min', 'max']) { const x = kwOf(c, k); if (x) Object.assign(p, { [k]: valueOf(x, this.lookup) ?? formatExpr(x) }); }
       const ch = kwOf(c, 'choices');
       if (ch?.type === 'list') p.choices = ch.rows.flat().map((x) => (x.type === 'string' ? x.value : formatExpr(x)));
+      const names = optionLabels(kwOf(c, 'labels'));
+      if (names) p.labels = names;
       const when = kwOf(c, 'when');
       if (when) p.when = formatExpr(when);
       for (const k of ['structural', 'open']) if (plain(kwOf(c, k)) === 'true') p[k] = true;

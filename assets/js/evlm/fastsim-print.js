@@ -240,7 +240,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
     L.push(`${I(1)}ports`);
     for (const p of ports) {
       const kind = PORT_WORD[p.params?.portKind] ? p.params.portKind : 'e', pn = portName.get(p.id), net = p.ports[PORT_PIN[kind]];
-      L.push(`${I(2)}${pn} = ${PORT_WORD[kind]}(${net && net !== pn ? `net=${net}` : ''})`);
+      L.push(`${I(2)}${pn} = ${PORT_WORD[kind]}(${[...(net && net !== pn ? [`net=${net}`] : []), ...(model.portWhen?.[p.params?.name] ? [`when=${model.portWhen[p.params.name]}`] : [])].join(', ')})`);
     }
     L.push(`${I(1)}end`);
   }
@@ -256,6 +256,8 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
       // what the parameter window needs, as the text had it (`structural` stays out: the loops it counts are already unrolled here)
       for (const w of ['min', 'max']) if (isObj(p) && typeof p[w] === 'number') extra.push(`${w}=${num(p[w])}`);
       if (isObj(p) && Array.isArray(p.choices) && p.choices.length) extra.push(`choices=[${p.choices.map(quote).join(', ')}]`);
+      const names = isObj(p) && isObj(p.labels) ? Object.entries(p.labels).filter(([o]) => IDENT.test(o)) : [];
+      if (names.length) extra.push(`labels={${names.map(([o, t]) => `${o}: ${typeof t === 'string' ? quote(t) : `text(${textMap(t)})`}`).join(', ')}}`);
       if (isObj(p) && typeof p.group === 'string' && p.group) extra.push(`group=${quote(p.group)}`);
       if (isObj(p) && typeof p.when === 'string' && p.when) extra.push(`when=${p.when}`);
       if (isObj(p) && p.open === true) extra.push('open=true');

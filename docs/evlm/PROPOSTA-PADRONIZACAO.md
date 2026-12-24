@@ -347,6 +347,7 @@ Correção: R1 = resistor(p=vo, n=gnd, R=10)
 | W209 | Valor de uma instância que escolhe um `case` de `variants` ou é estrutural, mas depende do `init`: a instância é montada com o padrão | aviso |
 | W210 | `variants` dentro de um `case`: o conteúdo fica fora da simulação | aviso |
 | W211 | Tamanho ou desenho em `external` com valor inválido ou acima do limite: fica fora do símbolo | aviso |
+| W213 | Ligação de uma porta que a instância não tem com os valores que recebe (`when=`): fica fora | aviso |
 | E120 | Submodelos em ciclo, direto ou por um parâmetro de modelo, com a cadeia inteira (`a1 > b1 > M: a1`) | erro |
 | W201 | Parâmetro declarado e nunca usado | aviso |
 | W202 | Nó ligado a um único terminal | aviso |

@@ -123,7 +123,7 @@ function normalizeParamSchema(name, s, where) {
   if (typeof s.label === 'string' && s.label) out.label = s.label;
   if (typeof s.group === 'string' && s.group) out.group = s.group;
   if (typeof s.whenExpr === 'string' && s.whenExpr) out.whenExpr = s.whenExpr;
-  if (s.type === 'enum' && isObj(s.optionLabels)) out.optionLabels = Object.freeze(Object.fromEntries(Object.entries(s.optionLabels).filter(([, v]) => typeof v === 'string')));
+  if (s.type === 'enum' && isObj(s.optionLabels)) out.optionLabels = Object.freeze(Object.fromEntries(Object.entries(s.optionLabels).filter(([, v]) => typeof v === 'string' || isObj(v)).map(([k, v]) => [k, isObj(v) ? Object.freeze({...v}) : v])));   // a text, or one per language
   if (s.type === 'string' && isObj(s.range)) {
     const r = {};
     for (const k of ['min', 'max']) if (s.range[k] !== undefined) { if (typeof s.range[k] !== 'number' || !Number.isFinite(s.range[k])) fail('invalid-descriptor', `${where}.${name}: range.${k} deve ser finito.`); r[k] = s.range[k]; }

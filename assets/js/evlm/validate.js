@@ -64,7 +64,7 @@ const MESSAGES = {
     twoSources: 'A rede de sinal {net} tem duas saídas: {first} e {second}.', mixedDomains: 'A rede {net} mistura {a} ({first}) e {b} ({second}).',
     vectorScalar: 'A rede {net} leva um vetor ({from}) a um pino escalar ({to}).', noReference: 'A rede elétrica {net} não chega ao gnd: ligue o circuito à referência.',
     inheritNoSource: '{name} herda o período, mas nenhuma origem discreta alimenta suas entradas: dê um Ts numérico.',
-    variantsParam: 'variants {param} precisa de um parâmetro com choices.', variantMissing: 'Falta case {value} em variants {param}.',
+    portOff: '{name} não tem a porta {pin} com os valores que recebe (when={when}): a ligação fica fora.', variantsParam: 'variants {param} precisa de um parâmetro com choices.', variantMissing: 'Falta case {value} em variants {param}.',
     variantUnknown: '{value} não é opção de {param}: as opções são {choices}.', requirementFailed: 'Requisito não atendido: {message}',
     instanceChoiceIgnored: 'O valor de {name} muda a montagem de {type} e precisa ser conhecido antes de simular; aqui ele depende do script init, e a instância usa o valor padrão ({value}).',
     tooManyVersions: 'As instâncias de {type} pedem mais de {max} montagens diferentes. Reduza as combinações dos parâmetros que mudam o circuito.',
@@ -132,7 +132,7 @@ const MESSAGES = {
     twoSources: 'The signal net {net} has two outputs: {first} and {second}.', mixedDomains: 'The net {net} mixes {a} ({first}) and {b} ({second}).',
     vectorScalar: 'The net {net} takes a vector ({from}) to a scalar pin ({to}).', noReference: 'The electrical net {net} does not reach gnd: connect the circuit to the reference.',
     inheritNoSource: '{name} inherits its period, but no discrete source feeds its inputs: give it a numeric Ts.',
-    variantsParam: 'variants {param} needs a parameter with choices.', variantMissing: 'case {value} is missing in variants {param}.',
+    portOff: '{name} does not have the port {pin} with the values it is given (when={when}): the connection is left out.', variantsParam: 'variants {param} needs a parameter with choices.', variantMissing: 'case {value} is missing in variants {param}.',
     variantUnknown: '{value} is not an option of {param}: the options are {choices}.', requirementFailed: 'Requirement not met: {message}',
     instanceChoiceIgnored: 'The value of {name} changes how {type} is built and must be known before simulating; here it depends on the init script, so the instance uses the default value ({value}).',
     tooManyVersions: 'The instances of {type} need more than {max} different versions. Reduce the combinations of the parameters that change the circuit.',
@@ -200,7 +200,7 @@ const MESSAGES = {
     twoSources: 'La red de señal {net} tiene dos salidas: {first} y {second}.', mixedDomains: 'La red {net} mezcla {a} ({first}) y {b} ({second}).',
     vectorScalar: 'La red {net} lleva un vector ({from}) a un pin escalar ({to}).', noReference: 'La red eléctrica {net} no llega a gnd: conecte el circuito a la referencia.',
     inheritNoSource: '{name} hereda el período, pero ningún origen discreto alimenta sus entradas: dele un Ts numérico.',
-    variantsParam: 'variants {param} necesita un parámetro con choices.', variantMissing: 'Falta case {value} en variants {param}.',
+    portOff: '{name} no tiene el puerto {pin} con los valores que recibe (when={when}): la conexión queda fuera.', variantsParam: 'variants {param} necesita un parámetro con choices.', variantMissing: 'Falta case {value} en variants {param}.',
     variantUnknown: '{value} no es una opción de {param}: las opciones son {choices}.', requirementFailed: 'Requisito no cumplido: {message}',
     instanceChoiceIgnored: 'El valor de {name} cambia el montaje de {type} y debe conocerse antes de simular; aquí depende del script init, y la instancia usa el valor predeterminado ({value}).',
     tooManyVersions: 'Las instancias de {type} piden más de {max} montajes diferentes. Reduzca las combinaciones de los parámetros que cambian el circuito.',
@@ -236,7 +236,7 @@ const CODE = {
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117', badConductors: 'E117', conductorsSize: 'E118', conductorsMismatch: 'E118', badConductorRef: 'E118',
   scenarioTop: 'E102', scenarioValues: 'E123', scenarioValue: 'E123', scenarioTime: 'E123', scenarioParam: 'W212', groupText: 'E123', groupName: 'E123', fileParamName: 'E123', badTable: 'E123', scenarioOffList: 'E123', scenarioShows: 'E123', checkScenario: 'E123', unknownScenario: 'E106', matchReference: 'E103', scenarioOff: 'W212',
   systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseIssue: 'E122', baseNote: 'W208', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
-  variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
+  portOff: 'W213', variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
   modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204', instanceChoiceIgnored: 'W209', tooManyVersions: 'E117', nestedVariants: 'W210', symbolIgnored: 'W211',
 };
 /** Code (E101, W201, ...) of a kind of diagnostic. */
@@ -680,6 +680,9 @@ class ModelCheck {
           const v = given ? String(this.values[s.name]) : dflt.type === 'string' ? dflt.value : plain(dflt);
           if (v !== null && !opts.includes(v)) this.add('badChoice', dflt, { value: v, arg: s.name, choices: opts.join(', '), did: closest(v, opts) ?? undefined });
         }
+        // the names of the options: only of options there are
+        const names = kw('labels'), known = choices?.type === 'list' ? choices.rows.flat().map((x) => (x.type === 'string' ? x.value : plain(x))) : [];
+        for (const e of names?.type === 'map' ? names.entries : []) if (!known.includes(e.key)) this.add('badChoice', e.value, { value: e.key, arg: `${s.name}.labels`, choices: known.join(', ') || '-', did: closest(e.key, known) ?? undefined });
         // min and max hold for the default and for a value given for the run
         const value = this.env()(s.name);
         for (const [k, bad] of [['min', (v, l) => v < l], ['max', (v, l) => v > l]]) {
@@ -1030,6 +1033,7 @@ class ModelCheck {
         const role = SECTION_CALLS.ports[p.value.callee]?.role;
         const isBus = p.value.kwargs.some((x) => x.name === 'type' && plain(x.value) === 'bus');
         pin(k, isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in', PHYSICAL.has(role) && !isBus ? physicalAttrs(p.value, () => undefined) : {});
+        once(() => this.checkPortOff(k, p, call, specs, env, name));
         continue;
       }
       if (params.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) { once(() => this.checkExpr(k.value)); if (specs.has(k.name)) { this.checkInstanceValue(k, specs, env, name); once(() => this.checkInstanceUse(k, sub, specs, env, name)); } continue; }
@@ -1086,6 +1090,14 @@ class ModelCheck {
     if (tryEval(k.value, (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n))) !== undefined) return;
     const structural = specs.get(k.name).kwargs.some((x) => x.name === 'structural' && plain(x.value) === 'true');
     if (structural || sub.items.some((i) => i.type === 'variants' && i.param === k.name)) this.add('instanceChoiceIgnored', k, { name: `${instance}.${k.name}`, type: sub.sourceName ?? sub.name, value: formatExpr(dflt) });
+  }
+  /** W213: a connection of a port that this instance does not have, with the values it gives (`o = electrical(when=type == 'npc')`). */
+  checkPortOff(k, port, call, specs, env, instance) {
+    const when = port.value.kwargs.find((x) => x.name === 'when')?.value;
+    if (!when) return;
+    const parent = this.env(), lookup = (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n));
+    const value = tryEval(when, (n) => { const g = call.kwargs.find((x) => x.name === n), d = specs.get(n)?.args[0]; return g ? tryEval(g.value, lookup) : d ? tryEval(d, () => undefined) : undefined; });
+    if (value === false) this.add('portOff', k, { name: instance, pin: k.name, when: formatExpr(when) });
   }
   /** A field of a bus written in this netlist must be one of its arguments (a bus port's fields come from outside and are not checked). */
   checkBusMember(head, member, node, once = (fn) => fn()) {

@@ -195,7 +195,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const value = params[name];
       // option text: `opt.<type>.<value>` (a type naming the options of its own symbol, e.g. the voltmeter's circle / amplifier / name / signs),
       // then `opt.<param>.<value>` (a value that needs a label of its own for that parameter, e.g. fn = sin), then `opt.<value>`
-      const optText = (o) => s.optionLabels?.[o] ?? [`opt.${comp.type}.${o}`, `opt.${name}.${o}`, 'opt.' + o].map((k) => [k, t(k)]).find(([k, v]) => v !== k)?.[1] ?? o;
+      const named = (v) => { if (typeof v !== 'object' || !v) return v; const l = document.documentElement.lang; return v[l] || v.en || v['pt-BR'] || Object.values(v).find(Boolean); };   // a name per language
+      const optText = (o) => named(s.optionLabels?.[o]) ?? [`opt.${comp.type}.${o}`, `opt.${name}.${o}`, 'opt.' + o].map((k) => [k, t(k)]).find(([k, v]) => v !== k)?.[1] ?? o;
       // options that draw the same symbol (`sameSymbol: [[a, b]]`, e.g. the diode's automatic and standard styles): one icon per group, the stored one when it belongs to it
       const shownOptions = s.type === 'enum' ? s.options.filter((o) => { const g = (s.sameSymbol ?? []).find((x) => x.includes(o)); return !g || (g.includes(value) ? o === value : g[0] === o); }) : null;
       if (s.type === 'enum') {

@@ -123,6 +123,10 @@ ports
   sync = trigger(edge=rising, runAtStart=true)   % roda em t = 0 e a cada borda
 end
 ```
+
+**Porta com `when=`:** a instância só mostra a porta quando a condição vale com os valores dela, e as outras não saem do lugar. Ao trocar o tipo no editor, o fio da porta que some
+sai com ela, num só passo de desfazer, e o argumento sai da linha. Uma ligação escrita para uma porta que a instância não tem dá o aviso **W213** e fica fora da simulação. Se a condição
+depende de um valor que só o `init` conhece, a porta aparece.
 - Uma porta por linha; a ordem aqui é a ordem dos pinos do bloco. A porta é a rede de mesmo nome, a menos que `net=` diga outra.
 - `unit=` e `label=` são opcionais e só documentam: não mudam a simulação.
 - O editor recusa misturar porta elétrica com sinal ou domínios físicos diferentes; uma rede de sinal tem uma só saída.
@@ -161,7 +165,7 @@ escolhe o controle pelo valor:
 | `inherit` ou `continuous` (um período) | seletor Contínuo \| Discreto com Herdar; também aceita um número |
 | `const(valor, ...)`, em `constants` | não aparece (protegida); só `unit` e `label` |
 
-Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`, `structural`, `open` e, no parâmetro de modelo, `interface`.
+Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `labels`, `group`, `when`, `structural`, `open` e, no parâmetro de modelo, `interface`.
 
 **Parâmetro liberado** (`open=true`): num modelo aberto protegido no FastSim, o leitor pode mudar o valor. Não muda a simulação. `simulation = transient(..., open=true)`
 libera do mesmo modo o tempo, o passo e o método. Vale só no modelo principal ([Modo protegido](../FAST-SIM.md#modo-protegido)). Um EEVL anterior a esta versão recusa o argumento.
@@ -185,6 +189,7 @@ FastSim troca esses valores ([FAST-SIM.md](../FAST-SIM.md#cenários)). Não muda
 **Parâmetro estrutural** (`structural=true`): muda a topologia, como o número de fases `N` de um `for`. Mudar o valor monta a
 netlist de novo; os outros parâmetros só mudam valores e não reconstroem o modelo. Um `for` só pode usar parâmetros estruturais.
 
+- `labels` dá nome às opções de `choices` na janela: `labels={two: 'Dois níveis', npc: text(pt_BR='Três níveis', en='Three levels')}`. O valor gravado continua o de `choices`; uma opção sem nome aparece como está.
 - `group` é a aba ou o grupo da janela; `when` é uma condição sobre outros parâmetros (`when=method=='dsogi'`) e o campo só aparece
   quando ela vale.
 - **Valor de uma instância:** o validador avalia o valor que cada instância dá a um parâmetro do submodelo onde ele está escrito (com os

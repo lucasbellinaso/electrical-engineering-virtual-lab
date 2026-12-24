@@ -39,6 +39,12 @@ export function portDirOf(c) {
   if (c.type === 'port') return ['e', 'm', 'th', 'in', 'out'].includes(c.params?.portKind) ? c.params.portKind : 'e';
   return null;
 }
+/**
+ * Portas que dependem de uma escolha (`o = electrical(when=tipo == 'b')`): a condição de cada uma vem do texto, em `sub.portWhen` ({nome: expressão}).
+ * Quem lê o .evlm (evlm/fastsim-view.js) traz o avaliador; sem ele, como no Worker da simulação, todas as portas existem, e uma porta sem fio não muda nada.
+ */
+let portActive = () => true;
+export const setPortCondition = (fn) => { portActive = fn; };
 /** Portas externas de um submodelo (componentes `port_*` do diagrama ou `port` do netlist): `{ports:[{name,dir,componentId}], issues:[string]}`. */
 export function listSubPorts(sub) {
   const comps = sub?.diagram?.components ?? sub?.netlist?.components ?? [];
@@ -98,8 +104,11 @@ export function deriveSubSpec(key, sub) {
   }
   const params = Object.fromEntries(orderByGroup(Object.keys(specs), specs).map((k) => [k, specs[k]]));
   const label = typeof symbol?.label === 'string' ? symbol.label : '';
+  // a port whose condition is false for the values of an instance is not there; the others keep their places, so no wire moves
+  const conditions = isObj(sub?.portWhen) ? sub.portWhen : {}, defaults = Object.fromEntries(Object.entries(params).map(([k, s]) => [k, s.default]));
+  const shown = out.some((p) => conditions[p.id]) ? (values = {}) => { const v = { ...defaults, ...values }; return out.filter((p) => portActive(conditions[p.id], v)); } : null;
   const title = String(label || (drawings.length ? '' : sub?.name || key));   // a drawn symbol has a title only when the author writes one
-  return { type: subTypeName(key), key, title, W, H, drawings, base: { W, H }, ports: out, params, issues, sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
+  return { type: subTypeName(key), key, title, W, H, drawings, base: { W, H }, ports: out, ...(shown ? { shown } : {}), params, issues, sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
 }
 
 const SPECS = new Map();
@@ -165,6 +174,18 @@ const orthogonal = (pts) => pts.every((p, i) => i === 0 || p.x === pts[i - 1].x 
 
 /** Port ids of a component (empty when its parameters do not give a valid port list yet). */
 const portIds = (registry, c) => { try { return componentPorts(registry, c).map((p) => p.id); } catch { return []; } };
+
+/** As portas com fio que instâncias de submodelos perderam ao mudar de valores (`when=`), entre dois estados do diagrama: `['X1.o']`. */
+export function portsLost(before, after, registry) {
+  const old = new Map((before?.components ?? []).map((c) => [c.id, c])), out = new Set();
+  for (const c of after?.components ?? []) {
+    const b = old.get(c.id);
+    if (!b || b === c || b.type !== c.type || b.params === c.params || subKeyOf(c.type) === null || !registry.hasType(c.type)) continue;
+    const now = new Set(portIds(registry, c));
+    for (const w of before.wires ?? []) for (const e of [w.from, w.to]) if (e.componentId === c.id && !now.has(e.portId)) out.add(`${c.id}.${e.portId}`);
+  }
+  return [...out];
+}
 
 /**
  * Ajusta um diagrama (JSON do editor) às interfaces atuais dos submodelos: instâncias de tipos removidos saem (com seus fios),

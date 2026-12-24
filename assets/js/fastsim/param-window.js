@@ -27,6 +27,8 @@ function fieldText(v) {
 }
 const textOf = (d) => (typeof d === 'string' ? d : isObj(d) ? d.en ?? Object.values(d)[0] ?? '' : '');
 
+/** The name of an option: a text, or {'pt-BR', en, es} for the inspector to choose from; null when there is none. */
+const labelOf = (t) => (typeof t === 'string' ? t.trim() || null : isObj(t) && Object.values(t).some((x) => typeof x === 'string' && x.trim()) ? t : null);
 /** The inspector schema of one parameter of a model (`p` is {value, ...} or the bare value). */
 export function paramControl(p) {
   const e = isObj(p) ? p : { value: p };
@@ -35,7 +37,7 @@ export function paramControl(p) {
   if (typeof e.value === 'boolean') return { type: 'boolean', default: e.value, ...extra };
   if (Array.isArray(e.choices) && e.choices.length) {
     const options = [...new Set(e.choices.map(String))].map(quote), now = unquote(e.value) ?? String(e.value);
-    return { type: 'enum', options, optionLabels: Object.fromEntries(options.map((o) => [o, unquote(o)])), default: options.includes(quote(now)) ? quote(now) : options[0], ...extra };
+    return { type: 'enum', options, optionLabels: Object.fromEntries(options.map((o) => [o, labelOf(e.labels?.[unquote(o)]) ?? unquote(o)])), default: options.includes(quote(now)) ? quote(now) : options[0], ...extra };
   }
   const range = { ...(typeof e.min === 'number' && Number.isFinite(e.min) ? { min: e.min } : {}), ...(typeof e.max === 'number' && Number.isFinite(e.max) ? { max: e.max } : {}) };
   return { type: 'string', default: fieldText(e.value), ...(typeof e.unit === 'string' && e.unit ? { unit: e.unit } : {}), ...(Object.keys(range).length ? { range } : {}), ...extra };

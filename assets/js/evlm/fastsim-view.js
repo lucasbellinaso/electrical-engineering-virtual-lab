@@ -27,7 +27,11 @@ import { drawingComponent } from './symbol-drawings.js';
 import { SEP_REGION_TYPE } from '../editor/regions.js?v=1.1.183';
 import { SEP_REGION_PARAMS, regionParamDefaults } from '../editor/region-component.js?v=1.1.183';
 import { VISUAL_BLOCK_TYPES } from '../fastsim/visual-blocks.js?v=1.1.183';
+import { setPortCondition } from '../fastsim/submodel.js';
+import { whenActive } from '../fastsim/param-when.js';
 import { mergeTextIntoModel } from '../fastsim/text-model.js?v=1.1.183';
+
+setPortCondition(whenActive);
 
 /** Pin of a port component by its kind (port_in writes `y` inside the model, port_out reads `u`). */
 const PORT_PIN = { e: 'p', m: 'p', th: 'p', in: 'y', out: 'u' };

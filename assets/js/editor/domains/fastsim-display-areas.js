@@ -49,7 +49,8 @@ export function subSizeKeys(params, ports = []) {
   const unique = name => { while (Object.prototype.hasOwnProperty.call(params, name) || ports.includes(name)) name += '_'; return name; };
   return {cols: unique('symbolCols'), rows: unique('symbolRows')};
 }
-export function sizedSubSpec(spec, params = {}) {
+export function sizedSubSpec(all, params = {}) {
+  const spec = all.shown ? {...all, ports: all.shown(params)} : all;   // the ports this instance has (submodel.js deriveSubSpec)
   const keys = spec.sizeKeys;
   if (!keys) return spec;
   const maxW = Math.max(400, spec.W), maxH = Math.max(240, spec.H);
