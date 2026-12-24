@@ -1,6 +1,6 @@
 # Componentes personalizados: símbolos, seletores e catálogo de bibliotecas
 
-Estado em 24/12/2026: **em parte implementado.** Na `main`: F0, F1, S1, S3 e P1. Faltam C1, C2, C3, S2, L1 e P2; as bibliotecas oficiais (B1, B2+) estão em espera por decisão do autor (seção 8). Pedido pelo autor em 22/12/2026. Estende as bibliotecas `.evlib`
+Estado em 24/12/2026: **em parte implementado.** Na `main`: F0, F1, S1, S3, P1, C1 (#831), C2 (#830, na parte de biblioteca) e C3 (#831). Faltam S2, L1 e P2, e a parte de miniaturas do C2; as bibliotecas oficiais (B1, B2+) estão em espera por decisão do autor (seção 8). Pedido pelo autor em 22/12/2026. Estende as bibliotecas `.evlib`
 ([EVLIB.md](EVLIB.md), contrato; [BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md), decisões 1 a 22) para que um componente feito por
 professores e pesquisadores tenha símbolo, seletores e ajuda como os do EEVL, sem mudar o código do simulador.
 
@@ -409,9 +409,9 @@ Cada PR parte da `main`, traz testes, três idiomas e documentação do que muda
 | **S1** | Ler, guardar, desenhar e copiar para a biblioteca o `external` que a linguagem **já aceita** | médio | módulo novo de símbolo; `component-library.js` | **feito** (#681) |
 | **S2** | Primitivas novas, cores por papel, `glyph`, ícone, condição e exportação; uso no Spice | médio | módulo de símbolo; `language.js` | falta |
 | **S3** | Modo Símbolo no Canvas | médio | editor compartilhado | **feito** (#731) |
-| **C1** | Portas condicionais no símbolo; `labels` e rótulos por idioma | pequeno | `submodel.js` | falta |
-| **C2** | `role` no Inspetor com miniaturas; biblioteca aceita `variants`, estrutural e modelo trocável | médio | `param-window.js`, `inspector.js` | falta |
-| **C3** | Troca que preserva fios e parâmetros, diagnóstico e um só desfazer | médio | `submodel.js`, `commands.js` | falta |
+| **C1** | Portas condicionais no símbolo; `labels` e rótulos por idioma | pequeno | `submodel.js` | **feito** (#831) |
+| **C2** | `role` no Inspetor com miniaturas; biblioteca aceita `variants`, estrutural e modelo trocável | médio | `param-window.js`, `inspector.js` | **parcial**: biblioteca feita (#830); `role` com miniaturas no Inspetor não conferido |
+| **C3** | Troca que preserva fios e parâmetros, diagnóstico e um só desfazer | médio | `submodel.js`, `commands.js` | **feito** (#831) |
 | **L1** | `extras`, índice gerado, aba Catálogo, busca e atualização | médio | `component-library/`, `ui/component-library-panel.js` | falta |
 | **P1** | Perfil SEP declarado e conferido; componente sem perfil fica fora da região, com o motivo | médio | `regions.js`, depois da #647 | **feito** (#694, #715) |
 | **P2** | Moldura `single` e portas agrupadas de componente | médio | `port-profile.js`, depois da #646 | falta |
@@ -480,4 +480,4 @@ Respondidas pelo autor em 22/12/2026, salvo a D9, que segue a recomendação e a
 | **D9** | O nível «permanente» fica fora até existir análise de regime fora da SEP? | Sim | Pendente; vale a recomendação |
 | **D10** | Referências científicas de cada componente | Só as que o autor fornecer ou conferir; este plano não cita trabalhos | **Só as que o autor fornecer ou conferir** |
 
-**F0**, **F1** e **S1** já estão na `main` (#681). A seguir vêm **C1** e **C2** (seletor com miniaturas) e **S2** e **S3** (desenhar o símbolo). L1, B1 e B2+ esperam o autor retomá-las (D8).
+**F0**, **F1** e **S1** já estão na `main` (#681). A seguir vêm **S2** (primitivas do símbolo) e a parte de miniaturas do **C2** (seletor no Inspetor). L1, B1 e B2+ esperam o autor retomá-las (D8).
