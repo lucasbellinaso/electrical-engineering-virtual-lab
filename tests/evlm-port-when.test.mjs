@@ -68,6 +68,26 @@ test('a ligação de uma porta que a instância não tem não conduz, com ou sem
   const two = ['X = w(p=e, n=gnd, o=ext)', "Y = w(p=e, n=gnd, o=ext, tipo='b')"];
   for (const lines of [two, [...two].reverse()]) near(await current(NET(`${lines.join('\n')}\n${LOAD}`, kind)), OFF + ON, lines[0]);
 });
+test('padrão que depende de outro parâmetro ou de uma constante: a porta segue o valor que a instância dá, no motor e no editor', async () => {
+  const cases = [['a = param(0)\non = param(a)', ''], ["a = param(0)\non = param(max(a - 2, 0))", ''], ['a = param(0)\nb = param(c - 1)\non = param(b)', 'constants\nc = const(a + 1)\nend\n']];
+  for (const [params, constants] of cases) {
+    const sub = MID('on', params).replace('netlist\n', `${constants}netlist\n`);
+    for (const [args, on] of [['', false], [', a=3', true], [', on=1', true], [', a=3, on=0', false], [', a=k-1', false]]) {
+      const text = NET(`X = w(p=e, n=gnd, o=ext${args})\n${LOAD}`, sub), label = `${params} ${args}`;
+      near(await current(text), on ? ON : OFF, label); assert.equal(validateEvlm(text).issues.some((i) => i.kind === 'portOff'), !on, label);
+      // no campo, um valor igual ao padrão guardado não se distingue do próprio padrão: na dúvida, o editor mostra a porta
+      if (args === ', a=3, on=0') assert.ok(portsOf(createEvlmDocument(text).view).includes('o')); else if (!args.includes('k')) assert.equal(portsOf(createEvlmDocument(text).view).includes('o'), on, `editor: ${label}`);
+    }
+  }
+  // o valor derivado é o mesmo na porta e nas peças: Rb = 1 + on
+  const both = MID('on', 'a = param(0)\non = param(a)').replace('Rb = resistor(p=m, n=n, R=1)', 'Rb = resistor(p=m, n=n, R=1+on)');
+  near(await current(NET(`X = w(p=e, n=gnd, a=1)\n${LOAD}`, both)), 10 / 3, 'peças'); near(await current(NET(`X = w(p=e, n=gnd)\n${LOAD}`, both)), 5, 'padrão'); near(await current(NET(`X = w(p=e, n=gnd, a=1, on=0)\n${LOAD}`, both)), 5, 'valor dado igual ao padrão');
+  // e passado por fora
+  const outer = `model fora\nports\np = electrical()\nn = electrical()\nend\nparameters\nq = param(0)\nliga = param(q)\nend\nnetlist\nX1 = w(p=p, n=n, o=ext, a=liga)\n${LOAD.replace('gnd', 'n')}\nend\nend\n${MID('on', 'a = param(0)\non = param(a)')}`;
+  near(await current(NET('X = fora(p=e, n=gnd, q=1)', outer)), ON, 'q=1'); near(await current(NET('X = fora(p=e, n=gnd)', outer)), OFF, 'q=0');
+  // um ciclo não trava: é o erro de sempre
+  assert.ok(validateEvlm(NET('X = w(p=e, n=gnd, o=ext)', MID('on', 'a = param(on)\non = param(a)'))).issues);
+});
 test('a ligação inativa não conta na rede, e o editor e a simulação leem a condição do mesmo jeito', () => {
   const text = NET(`X = w(p=e, n=gnd, o=ext)\n${LOAD}`, MID('on', 'on = param(0)')), {issues} = validateEvlm(text), view = createEvlmDocument(text).view;
   assert.deepEqual(issues.map((i) => i.kind).filter((k) => ['portOff', 'singleTerminal'].includes(k)).sort(), ['portOff', 'singleTerminal'], 'ext fica com um só terminal');

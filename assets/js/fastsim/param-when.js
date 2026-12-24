@@ -8,18 +8,29 @@ import { conditionHolds, tryEval } from '../evlm/validate.js';
 import { valueOfText } from './param-window.js';
 
 const parsed = new Map();
-/** Whether a field whose condition is `expr` is shown with `values` ({name: value or field text}); true when it cannot be read. */
-export function whenActive(expr, values = {}) {
-  if (typeof expr !== 'string' || !expr.trim()) return true;
+function parse(expr) {
   if (!parsed.has(expr)) {
     const r = parseEvlm(`w = ${expr}`, { fragment: true, lang: 'en' });
     parsed.set(expr, r.errors.length ? null : r.items?.[0]?.value ?? null);
     if (parsed.size > 500) parsed.delete(parsed.keys().next().value);
   }
-  const node = parsed.get(expr);
-  if (!node) return true;
-  let v;
-  try { v = tryEval(node, (name) => (Object.hasOwn(values, name) ? valueOfText(values[name]) : undefined)); } catch { return true; }
-  return conditionHolds(v);
+  return parsed.get(expr);
 }
-
+/**
+ * Whether a field or port whose condition is `expr` is shown with `values` ({name: value or field text}); true when it cannot be read. `derived`:
+ * {name: {expr, field}}, the names worked out from others unless `values` holds something other than `field`.
+ */
+export function whenActive(expr, values = {}, derived = {}) {
+  if (typeof expr !== 'string' || !expr.trim()) return true;
+  const node = parse(expr), busy = new Set();
+  if (!node) return true;
+  const lookup = (name) => {
+    const d = Object.hasOwn(derived, name) && (!Object.hasOwn(values, name) || String(values[name]) === String(derived[name].field)) ? derived[name] : null;
+    if (!d) return Object.hasOwn(values, name) ? valueOfText(values[name]) : undefined;
+    const from = busy.has(name) ? null : parse(d.expr);
+    if (!from) return undefined;
+    busy.add(name);
+    try { return from.type === 'string' ? from.value : tryEval(from, lookup); } finally { busy.delete(name); }
+  };
+  try { return conditionHolds(tryEval(node, lookup)); } catch { return true; }
+}

@@ -106,7 +106,9 @@ export function deriveSubSpec(key, sub) {
   const label = typeof symbol?.label === 'string' ? symbol.label : '';
   // a port whose condition is false for the values of an instance is not there; the others keep their places, so no wire moves
   const conditions = isObj(sub?.portWhen) ? sub.portWhen : {}, defaults = Object.fromEntries(Object.entries(params).map(([k, s]) => [k, s.default]));
-  const shown = out.some((p) => conditions[p.id]) ? (values = {}) => { const v = { ...defaults, ...values }; return out.filter((p) => portActive(conditions[p.id], v)); } : null;
+  // a default that follows another parameter (`on = param(a)`): its field has the value it had, and counts as given only when it was changed
+  const derived = Object.fromEntries(Object.entries(isObj(sub?.portNames) ? sub.portNames : {}).map(([k, e]) => [k, { expr: e.expr, field: params[k]?.default }]));
+  const shown = out.some((p) => conditions[p.id]) ? (values = {}) => { const v = { ...defaults, ...values }; return out.filter((p) => portActive(conditions[p.id], v, derived)); } : null;
   const title = String(label || (drawings.length ? '' : sub?.name || key));   // a drawn symbol has a title only when the author writes one
   return { type: subTypeName(key), key, title, W, H, drawings, base: { W, H }, ports: out, ...(shown ? { shown } : {}), params, issues, sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
 }

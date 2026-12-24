@@ -344,15 +344,15 @@ class ModelExpander {
       for (const k of call.kwargs) { const n = net(k.value); if (n) pins[k.name] = { net: n, kind: '?' }; }
     } else if (this.lib[call.callee]) {
       c.origin = 'submodel';
-      const sub = this.lib[call.callee], ports = new Map(), names = new Map();
+      const sub = this.lib[call.callee], ports = new Map(), names = new Set();
       for (const it of sub.items.filter((i) => i.type === 'section')) {
         if (it.name === 'ports') for (const p of calls(it.statements)) ports.set(p.name, p);
-        if (it.name === 'parameters') for (const p of calls(it.statements)) names.set(p.name, p.value);
+        if (it.name === 'parameters') for (const p of calls(it.statements)) names.add(p.name);
       }
       for (const k of call.kwargs) {
         if (flag(k)) continue;
         const p = ports.get(k.name);
-        if (p && !instanceHasPort(p, call, names, this.lookup)) continue;   // W213: this instance has no such port, so what the line says of it connects nothing
+        if (p && !instanceHasPort(p, call, sub, this.lookup)) continue;   // W213: this instance has no such port, so what the line says of it connects nothing
         if (p) {
           const role = SECTION_CALLS.ports[p.value.callee]?.role;
           const isBus = plain(kwOf(p.value, 'type')) === 'bus';
@@ -468,25 +468,32 @@ class ModelExpander {
 /** Versions of one submodel a model may need: more than this is a mistake (or a cycle being drawn), and would only fill the memory. */
 export const MAX_VERSIONS = 64;
 /**
- * Parameters that change how a submodel is built, by submodel: the structural ones, those that choose a `case` of `variants`, and those whose value
- * reaches, through an instance inside it, one of these or the condition of a port (`X1 = conv(..., topology=t)` makes `t` one of them).
+ * Parameters that change how a submodel is built, by submodel: the structural ones, those that choose a `case` of `variants`, those a port's `when=` reads,
+ * and those whose value reaches one of these: through a default (`on = param(a)`), a constant, or an instance inside it (`X1 = conv(..., topology=t)`).
  */
 function buildParams(lib) {
   const known = new Map(), sectionOf = (items, name) => items.filter((i) => i.type === 'section' && i.name === name).flatMap((s) => s.statements);
   const itemsOf = (m) => m.items.flatMap((i) => (i.type === 'variants' ? i.cases.flatMap((c) => c.items) : [i]));
   const flat = (list) => list.flatMap((s) => (s.type === 'for' ? flat(s.statements ?? []) : [s]));
-  const conditions = (m) => new Set(calls(sectionOf(m.items, 'ports')).flatMap((p) => { const w = kwOf(p.value, 'when'); return w ? [...namesOf(w)] : []; }));
   const of = (name) => {
     if (known.has(name)) return known.get(name);
     const m = lib[name], out = new Set();
     known.set(name, out);   // a submodel that contains itself is an error said elsewhere
     const params = new Map(calls(sectionOf(m.items, 'parameters')).map((s) => [s.name, s.value])), consts = new Map(calls(sectionOf(m.items, 'constants')).map((s) => [s.name, s.value.args[0]]));
-    for (const [n, c] of params) if (plain(kwOf(c, 'structural')) === 'true') out.add(n);
-    for (const v of m.items) if (v.type === 'variants') out.add(v.param);
-    const read = (node, seen) => { for (const n of namesOf(node)) if (params.has(n)) out.add(n); else if (consts.has(n) && !seen.has(n)) read(consts.get(n), seen.add(n)); };
+    const seen = new Set();
+    const take = (n) => {
+      if (seen.has(n) || (!params.has(n) && !consts.has(n))) return;
+      seen.add(n);
+      if (params.has(n)) out.add(n);
+      const from = params.has(n) ? params.get(n).args[0] : consts.get(n);
+      if (from) namesOf(from).forEach(take);
+    };
+    for (const [n, c] of params) if (plain(kwOf(c, 'structural')) === 'true') take(n);
+    for (const v of m.items) if (v.type === 'variants') take(v.param);
+    for (const p of calls(sectionOf(m.items, 'ports'))) { const w = kwOf(p.value, 'when'); if (w) namesOf(w).forEach(take); }
     for (const s of calls(flat(sectionOf(itemsOf(m), 'netlist')))) if (Object.hasOwn(lib, s.value.callee)) {
-      const inner = new Set([...of(s.value.callee), ...conditions(lib[s.value.callee])]);
-      for (const k of s.value.kwargs) if (inner.has(k.name)) read(k.value, new Set());
+      const inner = of(s.value.callee);
+      for (const k of s.value.kwargs) if (inner.has(k.name)) namesOf(k.value).forEach(take);
     }
     return out;
   };
@@ -500,6 +507,7 @@ function buildParams(lib) {
  * elaborated with its values too. Only the values that change the netlist make a version: the others stay parameters of the run.
  */
 function elaborateInstances({ root, models, lib, expand, tooMany, failed, warned }) {
+  const follow = (type, name) => { const d = calls(lib[type].items.filter((i) => i.type === 'section' && i.name === 'parameters').flatMap((s) => s.statements)).find((s) => s.name === name)?.value.args[0]; return !!d && d.type !== 'string' && [...namesOf(d)].some((n) => !['true', 'false', 'inf', 'pi', 'inherit', 'continuous', 'auto', 'none'].includes(n)); };
   const building = buildParams(lib), versions = {}, use = {}, byValues = new Map(), count = new Map();
   const queue = [[root.name, root], ...Object.entries(models)];
   for (let i = 0; i < queue.length; i++) {
@@ -510,7 +518,10 @@ function elaborateInstances({ root, models, lib, expand, tooMany, failed, warned
       const values = {};
       for (const name of [...building(c.type)].sort()) {
         const v = c.params[name]?.value;
-        if (v !== undefined && base.parameters[name] && JSON.stringify(v) !== JSON.stringify(base.parameters[name].value)) values[name] = v;
+        if (v === undefined || !base.parameters[name]) continue;
+        // the same value as the default still counts when the default follows another parameter, that this instance may give too (`a=3, on=0` with `on = param(a)`)
+        const follows = follow(c.type, name);
+        if (follows || JSON.stringify(v) !== JSON.stringify(base.parameters[name].value)) values[name] = v;
       }
       if (!Object.keys(values).length) continue;
       const key = `${c.type} ${JSON.stringify(values)}`;

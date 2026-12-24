@@ -255,17 +255,37 @@ export function validateMessage(kind, params = {}, lang = 'pt-BR') {
 const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
 /** What the value of a `when=` says: any known value counts as true or false (0 is false), and one that is not known yet does not hide. The same rule in the window, in the symbol and in the run. */
 export const conditionHolds = (value) => value === undefined || !!value;
+/** The defaults of a submodel by name: `params` and `constants`, each name with its expression. Read once per submodel. */
+const defaultsBySub = new WeakMap();
+function defaultsOf(sub) {
+  if (!defaultsBySub.has(sub)) {
+    const of = (name) => new Map(sub.items.filter((i) => i.type === 'section' && i.name === name).flatMap((i) => i.statements).filter((s) => s.value?.type === 'call' && s.value.args[0]).map((s) => [s.name, s.value.args[0]]));
+    defaultsBySub.set(sub, { params: of('parameters'), constants: of('constants') });
+  }
+  return defaultsBySub.get(sub);
+}
 /**
- * Whether an instance (`call`) has the port `port` (a statement of the submodel's `ports`), with the values it gives: `specs` are the submodel's
- * `param(...)` calls by name, for the defaults, and `lookup` the names of the model the instance is in. A condition reads parameters only.
+ * The parameters and constants of the submodel `sub` as the instance `call` has them: the value it gives, or the default, worked out with the values of
+ * the other ones (`on = param(a)` follows an `a` the instance gives). `lookup`: the names of the model the instance is in.
  */
-export function instanceHasPort(port, call, specs, lookup) {
+export function instanceEnv(sub, call, lookup) {
+  const { params, constants } = defaultsOf(sub), done = new Map(), busy = new Set();
+  const env = (n) => {
+    if (done.has(n)) return done.get(n);
+    if (busy.has(n)) return undefined;   // a cycle is an error said elsewhere
+    const given = params.has(n) ? call.kwargs.find((x) => x.name === n) : null, d = params.get(n) ?? constants.get(n);
+    if (!given && !d) return undefined;
+    busy.add(n);
+    const value = given ? tryEval(given.value, lookup) : tryEval(d, env);
+    busy.delete(n); done.set(n, value);
+    return value;
+  };
+  return env;
+}
+/** Whether the instance `call` of the submodel `sub` has the port `port` (a statement of its `ports`), with the values it gives. */
+export function instanceHasPort(port, call, sub, lookup) {
   const when = port.value.kwargs.find((x) => x.name === 'when')?.value;
-  if (!when) return true;
-  return conditionHolds(tryEval(when, (n) => {
-    const given = call.kwargs.find((x) => x.name === n), d = specs.get(n)?.args[0];
-    return given && specs.has(n) ? tryEval(given.value, lookup) : d ? tryEval(d, () => undefined) : undefined;
-  }));
+  return !when || conditionHolds(tryEval(when, instanceEnv(sub, call, lookup)));
 }
 /** Every name an expression reads (functions included: they never collide with a parameter that is read). */
 export function namesOf(node, out = new Set()) {
@@ -1043,7 +1063,7 @@ class ModelCheck {
       used.add(k.name);
       if (universal(k)) continue;
       const p = ports.get(k.name);
-      if (p && this.portOff(k, p, call, specs, env, name, once)) continue;   // out of the nets: it connects nothing
+      if (p && this.portOff(k, p, call, sub, env, name, once)) continue;   // out of the nets: it connects nothing
       if (p) {
         const role = SECTION_CALLS.ports[p.value.callee]?.role;
         const isBus = p.value.kwargs.some((x) => x.name === 'type' && plain(x.value) === 'bus');
@@ -1106,9 +1126,9 @@ class ModelCheck {
     if (structural || sub.items.some((i) => i.type === 'variants' && i.param === k.name)) this.add('instanceChoiceIgnored', k, { name: `${instance}.${k.name}`, type: sub.sourceName ?? sub.name, value: formatExpr(dflt) });
   }
   /** W213: a connection of a port that this instance does not have, with the values it gives (`o = electrical(when=type == 'npc')`). */
-  portOff(k, port, call, specs, env, instance, once) {
+  portOff(k, port, call, sub, env, instance, once) {
     const parent = this.env();
-    if (instanceHasPort(port, call, specs, (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n)))) return false;
+    if (instanceHasPort(port, call, sub, (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n)))) return false;
     once(() => this.add('portOff', k, { name: instance, pin: k.name, when: formatExpr(port.value.kwargs.find((x) => x.name === 'when').value) }));
     return true;
   }

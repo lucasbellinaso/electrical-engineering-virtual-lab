@@ -126,7 +126,7 @@ end
 
 **Porta com `when=`:** a instância só mostra a porta quando a condição vale com os valores dela, e as outras não saem do lugar. Ao trocar o tipo no editor, o fio da porta que some
 sai com ela, num só passo de desfazer, e o argumento sai da linha. Uma ligação escrita para uma porta que a instância não tem dá o aviso **W213** e não conecta nada,
-nem na simulação nem na conferência da rede. A condição lê os parâmetros do submodelo; 0 e `false` são falso, e qualquer outro valor conhecido é verdadeiro. Se depende de um valor que só o
+nem na simulação nem na conferência da rede. A condição lê os parâmetros e as constantes do submodelo, com os valores da instância (`on = param(a)` segue o `a` que ela dá); 0 e `false` são falso, e qualquer outro valor conhecido é verdadeiro. Se depende de um valor que só o
 `init` conhece, a porta existe.
 - Uma porta por linha; a ordem aqui é a ordem dos pinos do bloco. A porta é a rede de mesmo nome, a menos que `net=` diga outra.
 - `unit=` e `label=` são opcionais e só documentam: não mudam a simulação.
