@@ -1,6 +1,6 @@
 # Componentes personalizados: símbolos, seletores e catálogo de bibliotecas
 
-Estado: **plano para revisão; nada daqui está implementado.** Pedido pelo autor em 22/12/2026. Estende as bibliotecas `.evlib`
+Estado em 24/12/2026: **em parte implementado.** Na `main`: F0, F1, S1, S3 e P1. Faltam C1, C2, C3, S2, L1 e P2; as bibliotecas oficiais (B1, B2+) estão em espera por decisão do autor (seção 8). Pedido pelo autor em 22/12/2026. Estende as bibliotecas `.evlib`
 ([EVLIB.md](EVLIB.md), contrato; [BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md), decisões 1 a 22) para que um componente feito por
 professores e pesquisadores tenha símbolo, seletores e ajuda como os do EEVL, sem mudar o código do simulador.
 
@@ -14,7 +14,7 @@ Regras que já valem e não se repetem aqui: [AGENTS.md](../AGENTS.md), [SHARED-
 
 1. **A linguagem já tem quase tudo.** A seção `external` aceita tamanho, pinos e desenhos; `variants` troca a netlist; `param` tem opções,
    grupos e condições. O que falta é o FastSim **usar** o que o leitor aceita.
-2. **Há um problema a corrigir primeiro.** Hoje o FastSim aceita e **ignora sem aviso** o tipo escolhido numa instância
+2. **Havia um problema a corrigir primeiro, já resolvido (F0 e F1, #671).** Na auditoria, o FastSim aceitava e **ignorava sem aviso** o tipo escolhido numa instância
    (`X1 = conversor(..., tipo='b')`), o parâmetro estrutural de uma instância e o valor de instância usado em `constants`. A simulação
    termina bem e o resultado é o do valor padrão (seção 2.2). Sem isso, nenhum seletor é confiável.
 3. **Uma definição, quatro escolhas independentes:** tipo, nível de modelagem, símbolo e representação (seção 3). Um resolvedor único por
@@ -46,6 +46,8 @@ Dos 147 tipos registrados no FastSim, 54 têm seletor de variantes, 14 têm nív
 usados; faltam só aos submodelos e às bibliotecas.
 
 ### 2.2 Defeitos e lacunas medidos
+
+Medidos na `main` `a2b9d76`, antes de F0 e F1. As escolhas por instância já funcionam.
 
 Cada linha foi executada com `runEvlm` e `runModel`: fonte de 20 V e um componente com resistores, em regime.
 
@@ -400,21 +402,21 @@ A última linha merece atenção: corrigir o defeito **muda o resultado** de um 
 
 Cada PR parte da `main`, traz testes, três idiomas e documentação do que muda, e serve sozinha.
 
-| PR | Conteúdo | Tamanho | Arquivos principais |
-|---|---|---|---|
-| **F0** | Avisar, em vez de ignorar: tipo, estrutural ou constante de instância que não será usado; `variants` dentro de `case`; desenho de `external` que será perdido | pequeno | `evlm/validate.js` |
-| **F1** | Resolvedor por instância: `variants`, estrutural, `component(...)` e `constants`; retira os avisos que deixam de valer | grande | módulo novo; chamada em `expand.js` e `compile-fastsim.js` |
-| **S1** | Ler, guardar, desenhar e copiar para a biblioteca o `external` que a linguagem **já aceita** | médio | módulo novo de símbolo; `component-library.js` |
-| **S2** | Primitivas novas, cores por papel, `glyph`, ícone, condição e exportação; uso no Spice | médio | módulo de símbolo; `language.js` |
-| **S3** | Modo Símbolo no Canvas | médio | editor compartilhado |
-| **C1** | Portas condicionais no símbolo; `labels` e rótulos por idioma | pequeno | `submodel.js` |
-| **C2** | `role` no Inspetor com miniaturas; biblioteca aceita `variants`, estrutural e modelo trocável | médio | `param-window.js`, `inspector.js` |
-| **C3** | Troca que preserva fios e parâmetros, diagnóstico e um só desfazer | médio | `submodel.js`, `commands.js` |
-| **L1** | `extras`, índice gerado, aba Catálogo, busca e atualização | médio | `component-library/`, `ui/component-library-panel.js` |
-| **P1** | Perfil SEP declarado e conferido; componente sem perfil fica fora da região, com o motivo | médio | `regions.js`, depois da #647 |
-| **P2** | Moldura `single` e portas agrupadas de componente | médio | `port-profile.js`, depois da #646 |
-| **B1** | Biblioteca CC-CC (Buck, Boost, Buck-Boost, ponte H) com dois níveis e testes numéricos | médio | `assets/libraries/` |
-| **B2+** | Uma PR por família: inversores, DAB, controle com rede, LCC, VSC-HVDC, MMC | médias | `assets/libraries/` |
+| PR | Conteúdo | Tamanho | Arquivos principais | Situação |
+|---|---|---|---|---|
+| **F0** | Avisar, em vez de ignorar: tipo, estrutural ou constante de instância que não será usado; `variants` dentro de `case`; desenho de `external` que será perdido | pequeno | `evlm/validate.js` | **feito** (#671) |
+| **F1** | Resolvedor por instância: `variants`, estrutural, `component(...)` e `constants`; retira os avisos que deixam de valer | grande | módulo novo; chamada em `expand.js` e `compile-fastsim.js` | **feito** (#671) |
+| **S1** | Ler, guardar, desenhar e copiar para a biblioteca o `external` que a linguagem **já aceita** | médio | módulo novo de símbolo; `component-library.js` | **feito** (#681) |
+| **S2** | Primitivas novas, cores por papel, `glyph`, ícone, condição e exportação; uso no Spice | médio | módulo de símbolo; `language.js` | falta |
+| **S3** | Modo Símbolo no Canvas | médio | editor compartilhado | **feito** (#731) |
+| **C1** | Portas condicionais no símbolo; `labels` e rótulos por idioma | pequeno | `submodel.js` | falta |
+| **C2** | `role` no Inspetor com miniaturas; biblioteca aceita `variants`, estrutural e modelo trocável | médio | `param-window.js`, `inspector.js` | falta |
+| **C3** | Troca que preserva fios e parâmetros, diagnóstico e um só desfazer | médio | `submodel.js`, `commands.js` | falta |
+| **L1** | `extras`, índice gerado, aba Catálogo, busca e atualização | médio | `component-library/`, `ui/component-library-panel.js` | falta |
+| **P1** | Perfil SEP declarado e conferido; componente sem perfil fica fora da região, com o motivo | médio | `regions.js`, depois da #647 | **feito** (#694, #715) |
+| **P2** | Moldura `single` e portas agrupadas de componente | médio | `port-profile.js`, depois da #646 | falta |
+| **B1** | Biblioteca CC-CC (Buck, Boost, Buck-Boost, ponte H) com dois níveis e testes numéricos | médio | `assets/libraries/` | em espera (D8) |
+| **B2+** | Uma PR por família: inversores, DAB, controle com rede, LCC, VSC-HVDC, MMC | médias | `assets/libraries/` | em espera (D8) |
 
 F1 pode ser dividida: primeiro `constants`, depois `variants` e estrutural, por fim `component(...)`.
 
