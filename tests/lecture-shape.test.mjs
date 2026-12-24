@@ -6,7 +6,7 @@ import { blankLecture } from '../assets/js/lecture/editor-state.js';
 import { buildLecturePage } from '../assets/js/lecture/page.js';
 import { LECTURE_SHAPE_CATALOG } from '../assets/js/lecture/shape-catalog.js';
 import {
-  changeLectureShape, LECTURE_SHAPE_DEFAULTS, LECTURE_SHAPE_DIRECTIONS, LECTURE_SHAPE_OPTIONS, lectureLineEnds, lectureLineLayout, lectureShapeOutline, lectureShapeProblem,
+  changeLectureShape, LECTURE_SHAPE_DEFAULTS, LECTURE_SHAPE_DIRECTIONS, LECTURE_SHAPE_OPTIONS, lectureLineEnds, lectureLineLayout, lectureShapeGrips, lectureShapeOutline, lectureShapeProblem,
 } from '../assets/js/lecture/shape.js';
 
 const layout = { x: 10, y: 20, width: 200, height: 80, layer: 0 };
@@ -151,4 +151,37 @@ test('Lecture formas: direções próprias de cada forma, e troca de forma', () 
   assert.deepEqual(attrs, { 'data-shape': 'chevron', 'data-direction': 'left', 'data-fill': 'accent' });
   changeLectureShape(attrs, 'double-arrow');
   assert.deepEqual(attrs, { 'data-shape': 'double-arrow', 'data-fill': 'accent' });
+});
+
+test('Lecture L4: ajustes das setas em bloco mudam a haste e a ponta, e cada alça corresponde ao seu valor', () => {
+  const plain = lectureShapeOutline('block-arrow', 'right', 200, 80).points;
+  assert.deepEqual(lectureShapeOutline('block-arrow', 'right', 200, 80, { shaft: .5, head: .6 }).points, plain);
+  assert.equal(lectureShapeOutline('block-arrow', 'right', 200, 80, { shaft: 1 }).points[0][1], 0);
+  for (const shape of ['block-arrow', 'double-arrow', 'quad-arrow', 'chevron']) for (const direction of LECTURE_SHAPE_DIRECTIONS[shape] ?? ['right']) {
+    const attrs = { 'data-shape': shape, 'data-direction': direction, 'data-shaft': '0.4', 'data-head': '0.4' };
+    for (const grip of lectureShapeGrips(attrs, 180, 140)) assert.ok(Math.abs(grip.value(grip.x, grip.y) - .4) < .02, `${shape} ${direction} ${grip.name}`);
+  }
+  assert.deepEqual(lectureShapeGrips({ 'data-shape': 'box' }, 100, 100), []);
+  assert.doesNotThrow(() => validateLecture(lesson({ 'data-shape': 'block-arrow', 'data-shaft': '0.8', 'data-head': '1.2' })));
+  for (const name of ['data-shaft', 'data-head']) assert.equal(lectureShapeProblem({ 'data-shape': 'block-arrow', [name]: '3' })?.name, name);
+  const attrs = { 'data-shape': 'block-arrow', 'data-shaft': '0.8' };
+  changeLectureShape(attrs, 'chevron');
+  assert.equal(attrs['data-shaft'], undefined);
+});
+
+test('Lecture L4: forma sem espaço dentro do traço não tem alças, e os ajustes param onde o desenho para de mudar', () => {
+  for (const shape of ['block-arrow', 'double-arrow', 'quad-arrow', 'chevron']) for (const direction of LECTURE_SHAPE_DIRECTIONS[shape] ?? ['right']) {
+    const attrs = { 'data-shape': shape, 'data-direction': direction, 'data-stroke-width': '32' };
+    for (const [width, height] of [[24, 24], [200, 24], [24, 200], [32, 32]]) assert.deepEqual(lectureShapeGrips(attrs, width, height), []);
+    for (const [width, height] of [[33, 33], [180, 60], [60, 180]]) for (const grip of lectureShapeGrips({ ...attrs, 'data-stroke-width': '3' }, width, height)) {
+      for (const at of [[grip.x, grip.y], [-500, -500], [500, 500], [width / 2, height / 2]]) {
+        const value = grip.value(...at);
+        assert.ok(Number.isFinite(value) && value >= .05 && value <= grip.max, `${shape} ${direction} ${grip.name} ${value}`);
+      }
+    }
+  }
+  const [, head] = lectureShapeGrips({ 'data-shape': 'double-arrow' }, 103, 83);
+  assert.equal(head.max, .63);
+  const outline = value => JSON.stringify(lectureShapeOutline('double-arrow', 'right', 100, 80, { head: value }).points);
+  assert.notEqual(outline(head.max - .05), outline(head.max));
 });

@@ -28,7 +28,8 @@ export function createThemePanel({ label, say, edit, endGroup, refresh, lesson, 
     { base: storage.get('eevl-theme') === 'dark' ? 'eevl-dark' : LECTURE_DEFAULT_THEME },
     person ? { base: person } : null, course?.theme,
   ];
-  const resolve = item => resolveLectureTheme([...defaults(), lesson().theme, item?.theme]);
+  const resolveFor = (from, item) => resolveLectureTheme([...defaults(), from.theme, item?.theme]);
+  const resolve = item => resolveFor(lesson(), item);
   /** A new base theme changes the colors. The background image is chosen apart and stays. */
   const keptImage = draft => {
     const own = target(draft).theme;
@@ -170,6 +171,7 @@ export function createThemePanel({ label, say, edit, endGroup, refresh, lesson, 
   return {
     render,
     resolve,
+    resolveFor,
     defaults,
     show,
     start: model => course ? { ...model, theme: { ...course.theme } } : model,

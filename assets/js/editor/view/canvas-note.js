@@ -178,7 +178,8 @@ function draw(g, doc, size, fontFamily, mirror, layout, {bold, italic, underline
           // a link: underlined, and the editor opens it in a new tab on a click that is not a drag (editor-view.js); exported SVG keeps it
           node.setAttribute('text-decoration', 'underline');
           const a = svg(doc, 'a', {href: run.href, target: '_blank', rel: 'noopener noreferrer', class: 'eev-note-link', 'data-eevl-link': run.href});
-          a.append(node);
+          // the place to press is the whole line, with some room around the letters: small text is hard to touch
+          a.append(svg(doc, 'rect', {x: x - 2, y: top - size * .15, width: run.width + 4, height: ascent + descent + size * .3, fill: 'none', stroke: 'none', class: 'eev-note-link-hit'}), node);
           content.append(a);
         } else content.append(node);
       }

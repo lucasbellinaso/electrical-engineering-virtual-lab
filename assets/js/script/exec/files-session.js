@@ -2,7 +2,7 @@
 // Módulo ESM puro, sem DOM. O condutor cria uma sessão por execução a partir da configuração que a página manda em `run`
 // ({files, folder, problems}) e a entrega ao runtime pelos ganchos `readTextFile(nome)` / `writeTextFile(nome, texto)` de
 // `setSession`; as funções de dados (readmatrix, writematrix...) só chamam esses ganchos (runtime/io.js):
-//   - `files`: {nome: texto} que a página leu da pasta aberta (só a raiz); `folder`: nome da pasta ou null (sem pasta);
+//   - `files`: {caminho: texto} que a página leu da pasta aberta (`dados/a.csv` numa subpasta); `folder`: nome da pasta ou null (sem pasta);
 //   - `problems`: {nome: {code, params}} para arquivos que a página não entregou (grande demais, ilegível, não enviado): o erro
 //     só aparece quando o script pede esse arquivo;
 //   - `writeTextFile` acumula em memória (o último vence) e atualiza `files`: uma leitura posterior no mesmo script vê o escrito;
@@ -10,7 +10,7 @@
 // O nome é validado só pelo runtime (io.js) antes de chamar os ganchos. Também exporta o que a página reutiliza: validação de nome e limites.
 import { createVirtualFiles, validateFilePath, FILE_LIMITS as VIRTUAL_LIMITS } from '../../virtual-files.js';
 import { fail } from '../runtime/errors.js';
-import { isValidFileName } from '../runtime/io.js';
+import { isValidFileName, isValidProjectPath } from '../runtime/io.js';
 
 export const FILE_LIMITS = Object.freeze({
   maxFileBytes: 20 * 1024 * 1024, // por arquivo, lido ou escrito
@@ -42,6 +42,7 @@ export function createFileSession(cfg = {}, { onWrite = null } = {}) {
   const written = new Map(); // nome -> texto (tudo o que foi escrito)
   let dirty = new Set(); // nomes escritos desde o último take()
   return {
+    validFileName: isValidProjectPath,   // subpastas sim; `..`, caminho absoluto e `\` não
     /** Gancho `readTextFile` do runtime: texto (o nome já foi validado pelo runtime), ou erro fileTooLarge / fileReadError / fileNotSent / fileNotFound. */
     readTextFile(name) {
       if (has(files, name)) return String(files[name]);

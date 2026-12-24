@@ -1,7 +1,7 @@
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
 import { guardReload, reloadConfirmed } from '../../assets/js/ui/reload-guard.js?v=1.1.183';
-import { createLectureMath } from '../../assets/js/lecture/math.js';
+import { createLectureMath, lectureEquations } from '../../assets/js/lecture/math.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import {
   flattenLectureCrop, LECTURE_CROP_ATTRIBUTES, lectureRecropLayout, readLectureCrop,
@@ -9,7 +9,7 @@ import {
 import { isLectureLine, isLectureShape } from '../../assets/js/lecture/shape.js';
 import { lectureBounds, turnLectureLayout } from '../../assets/js/lecture/placement.js';
 import { lectureBackgroundImage, pruneLectureImages, setLectureBackground } from '../../assets/js/lecture/background.js';
-import { addLectureCopies, adoptLectureContent, arrangeLectureObjects, centerLectureLayout, duplicateLectureSlide } from '../../assets/js/lecture/objects.js';
+import { addLectureCopies, adoptLectureContent, arrangeLectureObjects, addLectureSlides, centerLectureLayout, duplicateLectureSlides, moveLectureSlides } from '../../assets/js/lecture/objects.js';
 import {
   editLectureTable, lectureArea, lectureCellPaths, lectureCellsIn, mergeLectureCells, newLectureTable, nextLectureCell, setLectureColumns, setLectureHeading, setLectureRows, splitLectureCells,
 } from '../../assets/js/lecture/table.js';
@@ -19,7 +19,8 @@ import { isReferencesSlide, removeLectureSlide, repairLectureEquations, setLectu
 import { canGroupLecture, groupLectureObjects, lectureGroupOf, lectureUnion, tidyLectureGroups, ungroupLectureObjects } from '../../assets/js/lecture/group.js';
 import { lectureWords } from '../../assets/js/lecture/sources.js';
 import { lectureGuidesOf } from '../../assets/js/lecture/guides.js';
-import { isLectureNote, joinLectureNotes } from '../../assets/js/lecture/notes.js';
+import { joinLectureNotes, settleLectureReading } from '../../assets/js/lecture/notes.js';
+import { isLectureOnSlide, isLectureReadingText } from '../../assets/js/lecture/reading.js';
 import { createLectureEditor, lectureNodeAt, nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { isLecturePlaceholder, LECTURE_LAYOUTS, lectureLayoutBox } from '../../assets/js/lecture/layouts.js';
 import {
@@ -44,6 +45,7 @@ import { createAppDialog, loadApps } from './app-dialog.js';
 import { findLectureApp, isLectureApp, lectureAppLink } from '../../assets/js/lecture/app.js';
 import { createFilesPanel } from './files-panel.js';
 import { createImportDialog } from './import-dialog.js';
+import { openContentRuler } from './content-ruler.js';
 import { createBackgroundDialog } from './background-dialog.js';
 import { createObjectClipboard } from './clipboard.js';
 import { closeFloating, isFloatingOf } from './floating.js';
@@ -54,10 +56,12 @@ import { createMenus } from './menus.js';
 import { createNotesPanel } from './notes-panel.js';
 import { createRulers } from './rulers.js';
 import { readLectureImage } from './image-file.js';
+import { drawLectureDiagrams } from '../../assets/js/lecture/diagram.js';
 import { importLectureHtml } from '../../assets/js/lecture/import.js';
 import { createPresentation } from './presentation.js';
 import { createThumbnails } from './thumbnail.js';
 import { bindSlideSort } from './slide-sort.js';
+import { createSlideSelection } from './slide-selection.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { bindSplitter } from '../../assets/js/ui/panel-layout.js?v=1.1.138';
 import { prepareOfflineMath } from './offline-math.js';
@@ -148,6 +152,11 @@ const canvas = createLectureCanvas({
     selectObject(id);
     insertions[kind]();
   },
+  onAdjust(id, name, value) {
+    editor.endGroup();
+    edit(draft => { changeObject(draft, id).content.attrs[`data-${name}`] = value; });
+    canvas.focus(id, name);
+  },
   onColumns(id, sizes) {
     editor.endGroup();
     edit(draft => setLectureColumns(changeObject(draft, id).content, sizes));
@@ -175,11 +184,12 @@ rulers = createRulers({
   guides: () => lectureGuidesOf(lesson), edit: operation => { editor.endGroup(); return edit(operation); }, bounds: canvas.selectedBounds,
   onReveal: () => toggleView('guides', true),
 });
-const notes = createNotesPanel({ stage: get('stage-area'), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), bindMarks: textPanel.bindMarks, slide: currentSlide });
+const notes = createNotesPanel({ stage: get('stage-area'), edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), bindMarks: textPanel.bindMarks, slide: currentSlide, label, onShow: () => showView() });
 
-/** Shows or hides the rulers, the guides or the notes. */
-function toggleView(name, visible = name === 'notes' ? !notes.visible : !view[name]) {
-  if (name === 'notes') { notes.show(visible); if (visible) notes.focus(); }
+const SIDE_TEXTS = ['notes', 'reading'];
+/** Shows or hides the rulers, the guides or a text below the slide. */
+function toggleView(name, visible = SIDE_TEXTS.includes(name) ? notes.visible !== name : !view[name]) {
+  if (SIDE_TEXTS.includes(name)) { notes.show(visible); if (visible) notes.focus(name); }
   else {
     storage.set(`eevl-lecture-${name}`, visible ? 'on' : 'off');
     if (name === 'guides') view.guides = visible;
@@ -189,10 +199,10 @@ function toggleView(name, visible = name === 'notes' ? !notes.visible : !view[na
 }
 function showView() {
   rulers.show({ rulers: view.rulers, guides: view.guides });
-  for (const [name, on] of [['rulers', view.rulers], ['guides', view.guides], ['notes', notes.visible]]) get(`show-${name}`).setAttribute('aria-pressed', String(on));
+  for (const [name, on] of [['rulers', view.rulers], ['guides', view.guides], ...SIDE_TEXTS.map(name => [name, notes.visible === name])]) get(`show-${name}`).setAttribute('aria-pressed', String(on));
   get('clear-guides').disabled = !rulers.any;
 }
-for (const name of ['rulers', 'guides', 'notes']) get(`show-${name}`).addEventListener('click', () => toggleView(name));
+for (const name of ['rulers', 'guides', ...SIDE_TEXTS]) get(`show-${name}`).addEventListener('click', () => toggleView(name));
 for (const axis of ['x', 'y']) get(`add-guide-${axis}`).addEventListener('click', () => rulers.add(axis));
 get('clear-guides').addEventListener('click', () => rulers.clear());
 showView();
@@ -322,11 +332,11 @@ function editText(id, cell) {
 
 const presentation = createPresentation({
   label,
-  onClose(index) {
+  onClose(index, reading) {
     slideId = lesson.slides[index]?.id ?? slideId;
     clearSelection();
     render();
-    get('present').focus();
+    get(!reading ? 'present' : toolbar.compact ? 'more-menu' : 'read').focus();
   },
 });
 // On a narrow screen the properties open when there is something to change.
@@ -353,9 +363,9 @@ function status() {
   get('save-lesson').disabled = busy;
   const index = lesson.slides.indexOf(currentSlide());
   get('position').textContent = `${label('slide')} ${index + 1} / ${lesson.slides.length}`;
-  get('earlier').disabled = index === 0;
-  get('later').disabled = index === lesson.slides.length - 1;
-  get('delete-slide').disabled = isOnlySlide();
+  get('earlier').disabled = !selection.canMove(-1);
+  get('later').disabled = !selection.canMove(1);
+  get('delete-slide').disabled = !selection.canRemove();
   const { broken } = numbers;
   get('broken-references').hidden = !broken.length;
   if (broken.length) get('broken-references').textContent = label(broken.length === 1 ? 'broken-one' : 'broken-many').replace('{n}', String(broken.length));
@@ -495,8 +505,46 @@ function cropPanel(panel, object) {
   if (picture.attrs['data-crop']) panel.append(makeElement('p', 'hint', label('crop-hint')));
 }
 
+/** The selected objects that can be left out of the reading mode. The title, the references and an empty area cannot. */
+const readingObjects = () => currentSlide().objects.filter(object => objectIds.includes(object.id) && !object.generated && !isLecturePlaceholder(object));
+/** True when all of them are in the reading, or undefined when there is none. */
+function inReading() {
+  const objects = readingObjects();
+  return objects.length ? objects.every(({ show }) => !show) : undefined;
+}
+function toggleReading() {
+  const [ids, shown] = [readingObjects().map(({ id }) => id), inReading()];
+  editor.endGroup();
+  edit(draft => {
+    for (const id of ids) {
+      const object = changeObject(draft, id);
+      if (shown) object.show = 'slides';
+      else delete object.show;
+    }
+  });
+}
+/** What is only for the talk stays out of the reading mode. */
+function readingPanel(panel) {
+  const shown = inReading();
+  if (shown === undefined) return;
+  const field = makeElement('label', 'check');
+  const box = makeElement('input');
+  box.type = 'checkbox';
+  box.dataset.field = 'show';
+  box.checked = shown;
+  box.indeterminate = !shown && readingObjects().some(({ show }) => !show);
+  box.addEventListener('change', () => {
+    toggleReading();
+    get('object-properties').querySelector('[data-field="show"]')?.focus();
+  });
+  field.title = label('show-in-reading-hint');
+  field.append(box, label('show-in-reading'));
+  panel.append(makeElement('h3', '', label('read')), field);
+}
+
 function goToSlide(id) {
   editor.endGroup();
+  selection.clear();
   slideId = id;
   clearSelection();
   get('workspace').scrollTo(0, 0);
@@ -510,15 +558,16 @@ function slideItem(slide, index, grid = false) {
   button.type = 'button';
   button.dataset.slide = slide.id;
   if (slide.id === slideId) button.setAttribute('aria-current', 'true');
+  if (!grid && selection.several(slide.id)) { button.dataset.selected = ''; button.setAttribute('aria-pressed', 'true'); }
   const theme = themes.resolve(slide);
   const thumb = thumbnails(resolveLectureSlide(lesson, index, numbers), theme, lectureBackgroundImage(lesson, theme), grid ? 'grid' : 'list');
   paintTheme(thumb, theme);
   thumb.setAttribute('aria-hidden', 'true');
   button.append(thumb, makeElement('span', 'slide-caption', slide.title ? `${index + 1} · ${slide.title}` : `${index + 1}`));
   button.title = name;
-  button.addEventListener('click', () => {
+  button.addEventListener('click', event => {
     if (grid) get('slide-grid').close();
-    goToSlide(slide.id);
+    if (grid || !selection.click(slide.id, event)) goToSlide(slide.id);
     get('slide-list').querySelector(`[data-slide="${slide.id}"]`)?.focus();
   });
   if (slide.section) {
@@ -607,6 +656,7 @@ function inspector() {
 
   cropPanel(panel, object);
   files.properties(panel, object);
+  readingPanel(panel);
   panel.append(makeElement('h3', '', label('position')));
   const grid = makeElement('div', 'dimensions');
   const layout = canvas.layoutOf(object.id);
@@ -700,7 +750,9 @@ function severalPanel(panel) {
     });
     grid.append(field);
   }
-  panel.append(grid, orderTools(), removeButton());
+  panel.append(grid, orderTools());
+  readingPanel(panel);
+  panel.append(removeButton());
 }
 
 /** Why the selection cannot become a group, or null: a key of the messages. */
@@ -737,7 +789,7 @@ function selectAll() {
   const { title, objects } = currentSlide();
   themes.show(false);
   editor.endGroup();
-  selectObject([...objects.filter(object => !isLecturePlaceholder(object) && !isLectureNote(object)).map(({ id }) => id), ...(title ? [TITLE] : [])]);
+  selectObject([...objects.filter(object => !isLecturePlaceholder(object) && isLectureOnSlide(object)).map(({ id }) => id), ...(title ? [TITLE] : [])]);
   if (objectIds.length) canvas.focus(objectIds[0]);
 }
 
@@ -766,7 +818,7 @@ function render({ preserveFields = false } = {}) {
 function edit(operation, options = {}) {
   const missing = numbers.broken.length;
   try {
-    if (!editor.change(draft => { operation(draft); joinLectureNotes(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
+    if (!editor.change(draft => { operation(draft); settleLectureReading(draft, lesson); joinLectureNotes(draft); tidyLectureGroups(draft); repairLectureEquations(draft); syncLectureReferences(draft); pruneLectureImages(draft); }, options.group)) return false;
   } catch (error) {
     say('error-change', error);
     return false;
@@ -808,7 +860,9 @@ async function openFile(file, handle, version) {
     try { model = parseLectureHtml(source); } catch (error) {
       // Whatever says it is a lesson has its own mistake explained: converting it would lose layout and theme.
       if (declaresLecture(source)) throw error;
-      const result = importLectureHtml(source, window, { apps: await loadApps().catch(() => []) });
+      const page = importLectureHtml(source, window, { apps: await loadApps().catch(() => []) });
+      // Without the drawings the lesson is complete, with each diagram in a line of text.
+      const result = await drawLectureDiagrams(page, slide => openContentRuler(slide, themes.resolveFor(page.lesson, slide), { label, math })).catch(() => page);
       if (loadVersion !== version || editor.revision !== revision || !await importDialog.confirm(file.name, result)) return;
       // The original file is never overwritten: saving creates another one.
       const name = `${file.name.replace(/\.[^.]*$/, '')}-lecture.html`;
@@ -870,7 +924,7 @@ async function save() {
   }
 }
 
-async function present(fromStart = false) {
+async function present({ fromStart = false, reading = false } = {}) {
   if (busy) return;
   document.activeElement?.blur();
   const { model } = editor;
@@ -878,15 +932,44 @@ async function present(fromStart = false) {
   const version = loadVersion;
   try {
     const equations = await math.all(model);
-    if (version === loadVersion) presentation.open(model, equations, index);
+    if (version === loadVersion) presentation.open(model, equations, index, reading);
   } catch (error) { say('error-present', error); }
+}
+
+/**
+ * A new object goes to the end of the flow. When all the others have a place, as in an imported slide with a diagram, the flow does not know
+ * where there is room: a new one that would cover another goes below all of them, in the same step of the history.
+ */
+function keepApart(id, group) {
+  const { objects } = currentSlide();
+  const added = objects.find(object => object.id === id);
+  const others = objects.filter(object => object !== added && isLectureOnSlide(object) && !isLecturePlaceholder(object));
+  if (!added || added.layout || !others.length || others.some(({ layout }) => !layout)) return;
+  const own = canvas.layoutOf(id);
+  const layouts = others.map(object => canvas.layoutOf(object.id));
+  if (!layouts.map(lectureBounds).some(box => box.x < own.x + own.width && own.x < box.x + box.width && box.y < own.y + own.height && own.y < box.y + box.height)) return;
+  const below = lectureUnion(layouts);
+  const [area, y] = [canvas.slideArea(), Math.ceil(below.y + below.height) + 10];
+  // A text has the rest of the slide to grow.
+  const height = isLectureTextBox(added.content) ? Math.max(own.height, Math.floor(area.y + area.height - 40 - y)) : own.height;
+  edit(draft => { changeObject(draft, id).layout = { ...own, y, height, layer: Math.max(...layouts.map(({ layer }) => layer)) }; }, { group, preserveFields: true });
+}
+/** An equation and an image only have their size after they are drawn. */
+function settleNew(id, content, group) {
+  const waits = [...lectureEquations({ slides: [{ objects: [{ content }] }] }).filter(({ latex, mode }) => !math.get(latex, mode)).map(math.request),
+    ...Array.from(get('blocks').querySelectorAll(`[data-object="${id}"] img`), image => image.decode().catch(() => {}))];
+  if (!waits.length) { keepApart(id, group); return; }
+  const [version, slide] = [loadVersion, slideId];
+  void Promise.all(waits).then(() => { if (version === loadVersion && slide === slideId) keepApart(id, group); });
 }
 
 function addObject(prefix, content, slide = slideId, layout = null) {
   if (!lesson.slides.some(item => item.id === slide)) return;
   if (!layout && fillArea(content, slide)) return;
   const id = nextLectureId(lesson, prefix);
-  if (edit(draft => { changeSlide(draft, slide).objects.push({ id, content, ...(layout ? { layout } : {}) }); }) && slide === slideId) {
+  const group = `add:${id}`;
+  if (edit(draft => { changeSlide(draft, slide).objects.push({ id, content, ...(layout ? { layout } : {}) }); }, { group }) && slide === slideId) {
+    if (!layout) settleNew(id, content, group);
     // A new shape is usually placed first: the arrow keys move it.
     showNew(id, !layout);
   }
@@ -1016,7 +1099,8 @@ get('broken-references').addEventListener('click', () => {
   seen = (seen + 1) % numbers.broken.length;
   const { slideId: slide, objectId: object } = numbers.broken[seen];
   goToSlide(slide);
-  if (currentSlide().objects.some(item => item.id === object && isLectureNote(item))) { notes.focus(); return; }
+  const found = currentSlide().objects.find(item => item.id === object);
+  if (found && !isLectureOnSlide(found)) { notes.focus(isLectureReadingText(found) ? 'reading' : 'notes'); return; }
   selectObject(object);
   canvas.focus(object);
 });
@@ -1042,6 +1126,7 @@ function bindTitle(id, property) {
 }
 
 function reorder(offset, id = slideId) {
+  if (selection.several(id)) { selection.move(offset); return; }
   const index = lesson.slides.findIndex(slide => slide.id === id);
   if (index === -1) return;
   if (index + offset < 0 || index + offset >= lesson.slides.length) return;
@@ -1049,28 +1134,48 @@ function reorder(offset, id = slideId) {
 }
 
 function moveSlide(id, index) {
-  edit(draft => {
-    const from = draft.slides.findIndex(slide => slide.id === id);
-    draft.slides.splice(index, 0, ...draft.slides.splice(from, 1));
-  });
+  edit(draft => moveLectureSlides(draft, selection.chosen(id), index));
 }
-bindSlideSort(get('slide-list'), { onMove: moveSlide, onHold: (id, at) => menus.slideAt(id, at) });
-get('slide-list').addEventListener('keydown', event => {
-  const { slide } = event.target.dataset;
-  // Delete on a slide of the column, as in the presentation programs. The focus stays there for the next one.
-  if (slide && (event.key === 'Delete' || event.key === 'Backspace') && !event.ctrlKey && !event.metaKey && !event.altKey) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (slide !== slideId) goToSlide(slide);
-    if (deleteSlide()) get('slide-list').querySelector(`[data-slide="${slideId}"]`)?.focus();
-    return;
-  }
-  const offset = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-  if (!slide || !offset || !(event.ctrlKey || event.metaKey) || event.altKey) return;
-  event.preventDefault();
-  reorder(offset, slide);
+const selection = createSlideSelection({
+  list: get('slide-list'), lesson: () => lesson, current: () => slideId, origin: () => origin, label,
+  busy: () => inlineEdit.open || !!document.querySelector('dialog[open]'),
+  /** Makes a slide the current one, without forgetting the others that are chosen. */
+  show(id) {
+    editor.endGroup();
+    slideId = id;
+    clearSelection();
+    render();
+    get('slide-list').querySelector(`[data-slide="${id}"]`)?.focus();
+  },
+  redraw() { renderSlides(); status(); },
+  move(ids, index) { edit(draft => moveLectureSlides(draft, ids, index)); },
+  duplicate(ids) {
+    let added;
+    if (edit(draft => { added = duplicateLectureSlides(draft, ids); })) chooseSlides(added);
+  },
+  paste(slides, options) {
+    const after = lesson.slides.findLastIndex(slide => selection.ids().includes(slide.id));
+    let added;
+    if (edit(draft => { added = addLectureSlides(draft, slides, after + 1, options); })) chooseSlides(added);
+  },
+  remove: removeSlides,
 });
-
+/** The slides that arrive are the chosen ones, and the first is shown. */
+function chooseSlides(ids) {
+  goToSlide(ids[0]);
+  selection.choose(ids);
+  get('slide-list').querySelector(`[data-slide="${slideId}"]`)?.focus();
+}
+function removeSlides(ids) {
+  const gone = lesson.slides.filter(slide => ids.includes(slide.id));
+  const listed = gone.some(isReferencesSlide);
+  if (!edit(draft => { for (const { id } of gone) removeLectureSlide(draft, id); })) return false;
+  selection.clear();
+  if (listed) say('references-off');
+  themes.show(false);
+  return true;
+}
+bindSlideSort(get('slide-list'), { onMove: moveSlide, chosen: id => selection.chosen(id), onHold: (id, at) => menus.slideAt(id, at) });
 // The column of the slides is resized by its edge, and the miniatures follow.
 const RAIL = { min: 130, def: 200, max: 440 };
 const editorBox = document.querySelector('.editor');
@@ -1145,6 +1250,7 @@ get('organize').addEventListener('click', () => {
 get('close-grid').addEventListener('click', () => get('slide-grid').close());
 get('save-lesson').addEventListener('click', save);
 get('present').addEventListener('click', () => void present());
+get('read').addEventListener('click', () => void present({ reading: true }));
 get('theme').addEventListener('click', () => { if (get('theme').getAttribute('aria-pressed') === 'true') toolbar.showPanel('inspector', true); });
 get('undo').addEventListener('click', () => { editor.undo(); render(); });
 get('redo').addEventListener('click', () => { editor.redo(); render(); });
@@ -1189,16 +1295,9 @@ for (const [id, change] of [['choose-layout', false], ['change-layout', true]]) 
 get('earlier').addEventListener('click', () => reorder(-1));
 get('later').addEventListener('click', () => reorder(1));
 function deleteSlide() {
-  if (isOnlySlide() || !window.confirm(label('delete-slide-question'))) return false;
-  const listed = isReferencesSlide(currentSlide());
-  const index = lesson.slides.indexOf(currentSlide());
-  if (edit(draft => removeLectureSlide(draft, lesson.slides[index].id))) {
-    if (listed) say('references-off');
-    themes.show(false);
-    get('slide-title').focus();
-    return true;
-  }
-  return false;
+  if (!selection.remove()) return false;
+  get('slide-title').focus();
+  return true;
 }
 get('delete-slide').addEventListener('click', deleteSlide);
 /**
@@ -1235,7 +1334,8 @@ function addTable(rows, columns) {
     const { objects } = changeSlide(draft);
     if (area) objects.find(object => object.id === area).content = content;
     else objects.push({ id, content });
-  })) return;
+  }, { group: `add:${id}` })) return;
+  if (!area) keepApart(id, `add:${id}`);
   themes.show(false);
   editText(id, null);
 }
@@ -1339,7 +1439,7 @@ function newLayers(where) {
   // The title takes part when it is one of those that move. In the flow it has no layer.
   const titled = objectIds.includes(TITLE) && !!slide.layout;
   const ids = objectIds.filter(id => id !== TITLE || titled);
-  const objects = slide.objects.filter(object => ids.includes(object.id) || (!isLecturePlaceholder(object) && !isLectureNote(object)));
+  const objects = slide.objects.filter(object => ids.includes(object.id) || (!isLecturePlaceholder(object) && isLectureOnSlide(object)));
   return arrangeLectureObjects(titled ? [titleOf(slide), ...objects] : objects, ids, where, id => {
     const box = lectureBounds(canvas.layoutOf(id));
     return own.some(item => box.x < item.x + item.width && item.x < box.x + box.width && box.y < item.y + item.height && item.y < box.y + box.height);
@@ -1419,7 +1519,7 @@ function canBeAutomatic(object) {
 
 /** What the menus of one object and of several have in common. */
 const shared = () => ({
-  full: clipboard.full, groupProblem: groupProblem(), grouped: canUngroup(),
+  full: clipboard.full, groupProblem: groupProblem(), grouped: canUngroup(), reading: inReading(),
   orders: objectIds.length ? Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])) : {},
 });
 const menus = createMenus({
@@ -1471,6 +1571,7 @@ const menus = createMenus({
     editText: () => editText(objectId, cellPath),
     reference: () => openReferences(),
     numberEquation,
+    toggleReading: () => { const id = objectId; toggleReading(); canvas.focus(id); },
     numbering: () => numbering.open(),
     section: () => numbering.open('numbers', { section: true }),
     list: setList,
@@ -1500,18 +1601,21 @@ const menus = createMenus({
     properties: showProperties,
     insert: (kind, at) => insertions[kind](at),
     go(id) {
-      if (id !== slideId) goToSlide(id);
-      return { index: lesson.slides.indexOf(currentSlide()), count: lesson.slides.length, single: isOnlySlide(), generated: isReferencesSlide(currentSlide()) };
+      if (id !== slideId) selection.several(id) ? selection.show(id) : goToSlide(id);
+      const several = selection.ids().length > 1;
+      return {
+        several, up: selection.canMove(-1), down: selection.canMove(1), single: !selection.canRemove(),
+        generated: !several && isReferencesSlide(currentSlide()), full: selection.full,
+      };
     },
     newSlide: addSlide,
     chooseSlide: () => openGallery(false),
     layout: () => openGallery(true),
-    duplicateSlide() {
-      const source = slideId;
-      let id;
-      if (edit(draft => { id = duplicateLectureSlide(draft, source); })) goToSlide(id);
-      get('slide-list').querySelector(`[data-slide="${slideId}"]`)?.focus();
-    },
+    duplicateSlide: () => selection.duplicate(),
+    copySlides: () => selection.copy(),
+    cutSlides: () => selection.cut(),
+    pasteSlides: () => selection.paste(),
+    pickSlides() { selection.pickMore(); say('pick-slides'); },
     deleteSlide,
     moveSlide: offset => reorder(offset),
     background: openBackground,
@@ -1525,7 +1629,7 @@ document.addEventListener('keydown', event => {
   // As in PowerPoint: F5 starts at the first slide, Shift+F5 at the current one.
   if (event.key === 'F5' && !event.ctrlKey && !event.metaKey && !document.querySelector('dialog[open]')) {
     event.preventDefault();
-    void present(!event.shiftKey);
+    void present({ fromStart: !event.shiftKey });
     return;
   }
   if ((event.key === 'Delete' || event.key === 'Backspace') && objectIds.length && onStage()

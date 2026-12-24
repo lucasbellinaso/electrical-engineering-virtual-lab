@@ -393,7 +393,9 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 /* ---- text notes ---- */
 .eev-svg[data-tool=text]{cursor:text}
 .eev-note-text{font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif;white-space:pre}
-.eev-note-link{cursor:pointer}
+.eev-svg .eev-note-link *{cursor:pointer;pointer-events:all}   /* after .eev-svg *: the press must land on the link */
+.eev-svg[data-drawing-tool] .eev-note-link *{pointer-events:none}
+.eev-note-link .eev-note-text{fill:var(--blue)}
 .eev-note-link:focus-visible .eev-note-text{outline:2px solid currentColor}
 .eev-note-editor{position:absolute;z-index:6;margin:0;padding:3px 4px;box-sizing:content-box;border:1.5px dashed var(--blue);border-radius:3px;background:color-mix(in srgb,var(--paper) 92%,transparent);color:var(--ink);font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif;line-height:1.25;resize:none;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;min-width:3ch}
 

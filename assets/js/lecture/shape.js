@@ -15,12 +15,18 @@ export const LECTURE_SHAPE_OPTIONS = Object.freeze({
 });
 export const LECTURE_SHAPE_RANGES = Object.freeze({
   'stroke-width': Object.freeze([1, 32]), 'corner-radius': Object.freeze([0, 256]), opacity: Object.freeze([0, 1]),
+  shaft: Object.freeze([.05, 1]), head: Object.freeze([.05, 2]),
+});
+/** The proportions of a block arrow that can be changed. Without the attribute each shape keeps its own. */
+export const LECTURE_SHAPE_ADJUSTMENTS = Object.freeze({
+  'block-arrow': Object.freeze(['shaft', 'head']), 'double-arrow': Object.freeze(['shaft', 'head']),
+  'quad-arrow': Object.freeze(['shaft', 'head']), chevron: Object.freeze(['head']),
 });
 export const LECTURE_SHAPE_DEFAULTS = Object.freeze({
   direction: 'right', stroke: 'accent', fill: 'none', 'stroke-width': '3', 'stroke-style': 'solid',
   'arrow-start': 'none', 'arrow-end': 'open', 'corner-radius': '8', opacity: '1',
 });
-export const LECTURE_SHAPE_ATTRIBUTES = Object.freeze(['shape', ...Object.keys(LECTURE_SHAPE_DEFAULTS)].map(name => `data-${name}`));
+export const LECTURE_SHAPE_ATTRIBUTES = Object.freeze(['shape', 'shaft', 'head', ...Object.keys(LECTURE_SHAPE_DEFAULTS)].map(name => `data-${name}`));
 
 /**
  * Where each shape can point to. The first one is what it does without data-direction. In a right triangle it is the corner of the
@@ -41,6 +47,9 @@ export const lectureShapeDirection = attrs => attrs['data-direction'] ?? LECTURE
 /** Another shape in the same place, with the same colors. A direction that it does not have is left out. */
 export function changeLectureShape(attrs, shape) {
   attrs['data-shape'] = shape;
+  // The same number means another proportion in another shape.
+  delete attrs['data-shaft'];
+  delete attrs['data-head'];
   if (attrs['data-direction'] && !LECTURE_SHAPE_DIRECTIONS[shape]?.includes(attrs['data-direction'])) delete attrs['data-direction'];
 }
 
@@ -92,10 +101,10 @@ export function lectureLineLayout(start, end) {
 
 /**
  * Outline of a shape with straight sides, in a box of width x height: { points, text }, or null for the others.
- * `text` is the box of the label, [left, top, right, bottom].
+ * `text` is the box of the label, [left, top, right, bottom]. `shaft` and `head` are the adjustments of a block arrow.
  * Its source is embedded in the saved file: it must not use anything outside its own body.
  */
-export function lectureShapeOutline(shape, direction, width, height) {
+export function lectureShapeOutline(shape, direction, width, height, { shaft = null, head: tip = null } = {}) {
   const mirror = (points, back, over) => points.map(([x, y]) => [back ? width - x : x, over ? height - y : y]);
   const boxOf = ([[x1, y1], [x2, y2]]) => [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
   if (shape === 'diamond') {
@@ -103,7 +112,10 @@ export function lectureShapeOutline(shape, direction, width, height) {
   }
   if (shape === 'quad-arrow') {
     const side = Math.min(width, height);
-    const [x, y, half, wing, head] = [width / 2, height / 2, side * .14, side * .26, side * .22];
+    const wing = side * .26;
+    const half = shaft === null ? side * .14 : wing * shaft;
+    const head = tip === null ? side * .22 : Math.max(0, Math.min(side / 2 - wing, side * .22 * tip / .6));
+    const [x, y] = [width / 2, height / 2];
     return { points: [
       [x - half, y - half], [x - half, head], [x - wing, head], [x, 0], [x + wing, head], [x + half, head], [x + half, y - half],
       [width - head, y - half], [width - head, y - wing], [width, y], [width - head, y + wing], [width - head, y + half], [x + half, y + half],
@@ -122,7 +134,8 @@ export function lectureShapeOutline(shape, direction, width, height) {
   }
   if (shape === 'block-arrow' && words.length === 2) {
     // From one corner to the other: drawn to the right and down.
-    const [head, half] = [.62, .14];
+    const head = tip === null ? .62 : Math.min(.9, .62 * tip / .6);
+    const half = Math.min(head / 2, shaft === null ? .14 : .28 * shaft);
     const points = [[1, 1 - head], [1, 1], [1 - head, 1], [1 - head / 2 - half, 1 - head / 2 + half], [0, 2 * half], [2 * half, 0], [1 - head / 2 + half, 1 - head / 2 - half]]
       .map(([x, y]) => [x * width, y * height]);
     return { points: mirror(points, words.includes('left'), words.includes('up')), text: [width / 4, height / 4, 3 * width / 4, 3 * height / 4] };
@@ -138,20 +151,69 @@ export function lectureShapeOutline(shape, direction, width, height) {
     return { points: turn([[0, 0], [length, slope], [length, breadth - slope], [0, breadth]]), text: boxOf(turn([[0, slope], [length, breadth - slope]])) };
   }
   if (shape === 'chevron') {
-    const notch = Math.min(breadth, length) * .4;
+    const notch = tip === null ? Math.min(breadth, length) * .4 : Math.min(breadth * tip, length * .9);
     return { points: turn([[0, 0], [length - notch, 0], [length, half], [length - notch, breadth], [0, breadth], [notch, half]]), text: boxOf(turn([[notch, 0], [length - notch, breadth]])) };
   }
   if (shape === 'block-arrow') {
-    const neck = length - Math.min(breadth, length) * .6;
-    return { points: turn([[0, breadth / 4], [neck, breadth / 4], [neck, 0], [length, half], [neck, breadth], [neck, 3 * breadth / 4], [0, 3 * breadth / 4]]),
-      text: boxOf(turn([[0, breadth / 4], [(neck + length) / 2, 3 * breadth / 4]])) };
+    const neck = length - (tip === null ? Math.min(breadth, length) * .6 : Math.min(breadth * tip, length));
+    const side = shaft === null ? breadth / 4 : breadth * (1 - shaft) / 2;
+    return { points: turn([[0, side], [neck, side], [neck, 0], [length, half], [neck, breadth], [neck, breadth - side], [0, breadth - side]]),
+      text: boxOf(turn([[0, side], [(neck + length) / 2, breadth - side]])) };
   }
   if (shape === 'double-arrow') {
-    const head = Math.min(breadth * .6, length * .35);
-    return { points: turn([[0, half], [head, 0], [head, breadth / 4], [length - head, breadth / 4], [length - head, 0], [length, half],
-      [length - head, breadth], [length - head, 3 * breadth / 4], [head, 3 * breadth / 4], [head, breadth]]), text: boxOf(turn([[head / 2, breadth / 4], [length - head / 2, 3 * breadth / 4]])) };
+    const head = tip === null ? Math.min(breadth * .6, length * .35) : Math.min(breadth * tip, length / 2);
+    const side = shaft === null ? breadth / 4 : breadth * (1 - shaft) / 2;
+    return { points: turn([[0, half], [head, 0], [head, side], [length - head, side], [length - head, 0], [length, half],
+      [length - head, breadth], [length - head, breadth - side], [head, breadth - side], [head, breadth]]), text: boxOf(turn([[head / 2, side], [length - head / 2, breadth - side]])) };
   }
   return null;
+}
+
+/**
+ * The handles of the adjustments, in the box of the shape: [{ name, x, y, value(x, y) }].
+ * `value` is the proportion that puts the handle at that point, and `max` the largest one that still changes the drawing.
+ * A shape with no room inside of its stroke has no handles.
+ */
+export function lectureShapeGrips(attrs, width, height) {
+  const shape = attrs['data-shape'];
+  const names = LECTURE_SHAPE_ADJUSTMENTS[shape];
+  if (!names) return [];
+  const read = name => attrs[`data-${name}`] === undefined ? null : Number(attrs[`data-${name}`]);
+  const direction = lectureShapeDirection(attrs);
+  const words = direction.split('-');
+  const inset = (attrs['data-stroke-style'] === 'none') ? 0 : Math.min(Number(attrs['data-stroke-width'] ?? 3) / 2, width / 2, height / 2);
+  const [w, h] = [width - 2 * inset, height - 2 * inset];
+  // Nothing to measure from: the proportions would be 0/0.
+  if (!(w >= 1 && h >= 1)) return [];
+  const { points } = lectureShapeOutline(shape, direction, w, h, { shaft: read('shaft'), head: read('head') });
+  const grip = (name, [x, y], value, limit = Infinity) => {
+    const [low, high] = LECTURE_SHAPE_RANGES[name];
+    const max = Math.max(low, Math.ceil(Math.min(high, limit) * 100 - 1e-6) / 100);
+    return { name, x: x + inset, y: y + inset, max,
+      value: (atX, atY) => Math.round(Math.max(low, Math.min(max, value(atX - inset, atY - inset))) * 100) / 100 };
+  };
+  if (shape === 'quad-arrow') {
+    const side = Math.min(w, h);
+    return [grip('shaft', points[1], x => Math.abs(w / 2 - x) / (side * .26)), grip('head', points[2], (x, y) => y * .6 / (side * .22), (side / 2 - side * .26) * .6 / (side * .22))];
+  }
+  if (shape === 'block-arrow' && words.length === 2) {
+    const down = y => words.includes('up') ? h - y : y;
+    // The shaft is at most as wide as the head is long.
+    const drawn = Math.min(.9, read('head') === null ? .62 : .62 * read('head') / .6);
+    return [grip('shaft', points[4], (x, y) => down(y) / h / .56, drawn / .56), grip('head', points[0], (x, y) => (1 - down(y) / h) * .6 / .62, .9 * .6 / .62)];
+  }
+  // Back to the drawing to the right: the length from where it starts, and the breadth.
+  const upright = direction === 'up' || direction === 'down';
+  const [length, breadth] = upright ? [h, w] : [w, h];
+  const along = (x, y) => direction === 'left' ? w - x : direction === 'up' ? h - y : upright ? y : x;
+  const across = (x, y) => upright ? x : y;
+  const thickness = (x, y) => Math.abs(breadth / 2 - across(x, y)) * 2 / breadth;
+  if (shape === 'chevron') return [grip('head', points[1], (x, y) => (length - along(x, y)) / breadth, .9 * length / breadth)];
+  if (shape === 'double-arrow') {
+    const middle = [(points[2][0] + points[3][0]) / 2, (points[2][1] + points[3][1]) / 2];
+    return [grip('shaft', middle, thickness), grip('head', points[1], (x, y) => along(x, y) / breadth, length / 2 / breadth)];
+  }
+  return [grip('shaft', points[0], thickness), grip('head', points[2], (x, y) => (length - along(x, y)) / breadth, length / breadth)];
 }
 
 /**
@@ -192,7 +254,9 @@ export function drawLectureShape(element, width, height, { arrowHead, outlineOf,
     const [w, h] = [width - 2 * inset, height - 2 * inset];
     const radius = Math.min(Number(data('corner-radius') ?? 8), w / 2, h / 2);
     // The shapes that do not point to the right by themselves.
-    const drawn = outlineOf(shape, data('direction') ?? ({ triangle: 'up', trapezoid: 'up', 'right-triangle': 'left-down' }[shape] ?? 'right'), w, h);
+    const adjust = name => data(name) === null ? null : Number(data(name));
+    const drawn = outlineOf(shape, data('direction') ?? ({ triangle: 'up', trapezoid: 'up', 'right-triangle': 'left-down' }[shape] ?? 'right'), w, h,
+      { shaft: adjust('shaft'), head: adjust('head') });
     room = drawn && [drawn.text[1] + inset, width - inset - drawn.text[2], height - inset - drawn.text[3], drawn.text[0] + inset];
     const path = drawn && `M ${drawn.points.map(point => point.map(value => Math.round((value + inset) * 100) / 100).join(' ')).join(' L ')} Z`;
     const outline = attributes => drawn ? make('path', { d: path, ...attributes }) : shape === 'box' ? make('rect', { x: inset, y: inset, width: w, height: h, rx: radius, ...attributes })

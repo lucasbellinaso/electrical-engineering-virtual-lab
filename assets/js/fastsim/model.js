@@ -495,6 +495,17 @@ export function lineElements(c, { zero } = {}) {
 /** Pins of a three-phase R/L/C bank: shunt `a b c` (+ `n` when grounded wye, `connection` = Yg), series `a b c` to `a2 b2 c2`. */
 const shuntPins = (params = {}) => [...presentPins(params, ['a', 'b', 'c']), ...(String(params.role) === 'series' ? presentPins(params, ['a2', 'b2', 'c2']) : bankConnection(params) === 'Yg' ? ['n'] : [])];
 const SHUNT_ELEMENT = { capacitor3ph: ['capacitor', 'C'], inductor3ph: ['inductor', 'L'], resistor3ph: ['resistor', 'R'] };
+/** The nets that carry the terminal current of an inductor, or of each inductor of a bank (withProbes): [[id of the element, net], ...]. */
+const terminalNetsOf = (c) => [...(c.terminalNet ? [[c.id, c.terminalNet]] : []), ...Object.entries(c.terminalNets ?? {}).map(([ph, net]) => [`${c.id}_${ph}`, net])];
+const bankLegs = (p) => { const there = phaseList(p); return there.filter((k) => String(p.role) === 'series' || bankConnection(p) !== 'D' || there.includes((k + 1) % 3)); };
+/** The current that enters the bank by pin `pid`, from the currents of its elements: [[phase, +1 or -1], ...]; null when the bank has no such pin. */
+function bankPinCurrent(p, pid) {
+  const legs = bankLegs(p), one = legs.filter((k) => 'abc'[k] === pid[0]).map((k) => ['abc'[k], pid.length > 1 ? -1 : 1]);
+  if (!shuntPins(p).includes(pid)) return null;
+  if (String(p.role) === 'series') return one;
+  if (pid === 'n') return legs.map((k) => ['abc'[k], -1]);
+  return bankConnection(p) === 'D' ? [...one, ...legs.filter((k) => 'abc'[(k + 1) % 3] === pid).map((k) => ['abc'[k], -1])] : one;   // delta: element k goes from phase k to the next one
+}
 /**
  * Three-phase R/L/C bank (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 9): three identical single-phase elements. `role` = shunt (`connection` Y: star with an isolated
  * neutral, Yg: star with the neutral on pin `n`, D: delta) or series (phase k from `a`/`b`/`c` to `a2`/`b2`/`c2`). `input` = element (the value C, L or R of ONE element, kept as
@@ -505,7 +516,7 @@ const SHUNT_ELEMENT = { capacitor3ph: ['capacitor', 'C'], inductor3ph: ['inducto
 export function shuntBank(c) {
   const spec = SHUNT_ELEMENT[c.type];
   if (!spec) return [c];
-  const [type, key] = spec, p = c.params, series = String(p.role) === 'series', connection = bankConnection(p), there = phaseList(p), legs = there.filter((k) => series || connection !== 'D' || there.includes((k + 1) % 3));
+  const [type, key] = spec, p = c.params, series = String(p.role) === 'series', connection = bankConnection(p), legs = bankLegs(p);
   if (!series && !['Y', 'Yg', 'D'].includes(connection)) throw new Error(`fastsim: ${c.id}: ligação desconhecida "${connection}" (use Y, Yg ou D)`);
   let value = p[key];
   if (String(p.input) === 'power') {
@@ -859,7 +870,7 @@ export function validateFlat(flat, { flow = false } = {}) {
       if (p.dir === 'out') info.drivers.push(`${c.id}.${p.id}`);
       else if (p.dir === 'in') info.sinks.push(`${c.id}.${p.id}`);
     }
-    if (c.terminalNet) netInfo.get(c.terminalNet)?.drivers.push(`${c.id}.iTerminal`);   // read by a probe (withProbes)
+    for (const [id, net] of terminalNetsOf(c)) netInfo.get(net)?.drivers.push(`${id}.iTerminal`);   // read by a probe (withProbes)
     if (c.type === 'shaft_torque' && c.ports.p === undefined && c.ports.p2 === undefined) errors.push(`${c.id}.p: porta não conectada`);
     // with several poles a spare one may stay open, but at least one must be wired
     if (CONTACTS[c.type] && poleCount(c.params) > 1 && !switchContacts(c).length) errors.push(`${c.id}.p: porta não conectada`);
@@ -1118,11 +1129,18 @@ export function withProbes(flat, resolved = {}) {   // eslint-disable-line no-pa
         const w = `${tag}_theta_w`;
         extra.push({ id: `${tag}_theta_w`, type: 'speed_sensor', params: {}, ports: { p: net, w } }, { id: `${tag}_theta`, type: 'integrator', params: {}, ports: { u: w, y: sig } }); rec(v, sig);
       } else if (v === 'T' && dir === 'th') { extra.push({ id: `${tag}_T`, type: 'temp_sensor', params: {}, ports: { p: net, T: sig } }); rec(v, sig); }
-      else if (v === 'i' && ci >= 0 && INTERNAL_CURRENT.includes(comps[ci].type) && ['p', 'n'].includes(pid)) {   // read inside the engine, positive p -> n: no sensor, so the circuit does not change
+      else if (v === 'i' && ci >= 0 && comps[ci].type !== 'inductor3ph' && INTERNAL_CURRENT.includes(comps[ci].type) && ['p', 'n'].includes(pid)) {   // read inside the engine, positive p -> n: no sensor, so the circuit does not change
         const inner = comps[ci].terminalNet ?? `__mt_${safe(comps[ci].id)}_${ci}`;
         comps[ci] = { ...comps[ci], terminalNet: inner };
         if (pid === 'p') rec(v, inner);
         else { extra.push({ id: `${tag}_i`, type: 'gain', params: { K: -1 }, ports: { u: inner, y: sig } }); rec(v, sig); }
+      }
+      else if (v === 'i' && ci >= 0 && comps[ci].type === 'inductor3ph' && bankPinCurrent({ ...defaultParams('inductor3ph'), ...comps[ci].params }, pid)?.length) {   // the same for a three-phase bank: the current of the pin is a sum of those of its inductors
+        const parts = bankPinCurrent({ ...defaultParams('inductor3ph'), ...comps[ci].params }, pid), at = ci, nets = { ...comps[at].terminalNets };
+        for (const [ph] of parts) nets[ph] ??= `__mt_${safe(comps[at].id)}_${at}_${ph}`;
+        comps[at] = { ...comps[at], terminalNets: nets };
+        if (parts.length === 1 && parts[0][1] > 0) rec(v, nets[parts[0][0]]);
+        else { extra.push({ id: `${tag}_i`, type: 'sum', params: { signs: parts.map(([, s]) => (s > 0 ? '+' : '-')).join('') }, ports: { ...Object.fromEntries(parts.map(([ph], j) => [`u${j + 1}`, nets[ph]])), y: sig } }); rec(v, sig); }
       }
       else if (flows.includes(v)) series(dir === 'e' ? 'ammeter' : dir === 'm' ? 'torque_meter' : 'heat_meter', dir === 'e' ? 'i' : dir === 'm' ? 'T' : 'q', v);
     }
@@ -1222,9 +1240,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const sensorSig = new Map(), terminalSig = new Map();
   const analyses = [];   // period analyses asked on the meters (voltmeter / ammeter properties): {sig, name, id, period, fields}
   for (const c of comps.values()) {
-    if (c.terminalNet) {   // terminal current of an inductor read by a probe (withProbes)
-      const s = newSig(`${c.id}.iTerminal`, undefined);
-      sigOfNet.set(c.terminalNet, s); scalarSigs.push(s); terminalSig.set(c.id, s);
+    for (const [id, net] of terminalNetsOf(c)) {   // terminal current of an inductor read by a probe (withProbes)
+      const s = newSig(`${id}.iTerminal`, undefined);
+      sigOfNet.set(net, s); scalarSigs.push(s); terminalSig.set(id, s);
     }
     // command inputs left open read 0 (a constant block feeds the pin)
     for (const pin of COMMAND_PINS[c.type] ?? []) {

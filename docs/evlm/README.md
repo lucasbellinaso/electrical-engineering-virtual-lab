@@ -65,6 +65,10 @@ evlm 1   % EEVL 1.1.183                       ← versão do formato; o comentá
 model nome                                    ← o modelo principal; as portas do bloco são as de `ports`
   title = text(pt_BR='...', en='...')         ← título e descrição por idioma
   description = text(pt_BR='...')
+  authors = [person('Nome', institution='...', orcid='...'), 'Outra Pessoa']   ← quem fez o modelo ou o trabalho; opcional, só informação
+  version = '1.0.0'                            ← versão do modelo, texto livre; opcional
+  license = 'CC-BY-4.0'                        ← licença do modelo, não a do EEVL; opcional
+  publication = paper(authors='Nome; Nome', title='...', year=2027, venue='...', volume='...', number='...', pages='...', doi='...', url='...', repository='...')   ← o trabalho que o modelo acompanha; opcional
   references = works('AUTOR. Título. Ano. DOI: ...')   ← os trabalhos a citar por quem usa o modelo; opcional, só informação
   provenance = source(library='...', ...)       ← de que biblioteca o modelo foi copiado (docs/EVLIB.md); só informação
   tested = eevl(version='1.0.0', date='2026-12-23')   ← com que versão do EEVL o autor simulou o modelo, e quando; opcional, só informação
@@ -245,9 +249,11 @@ end
   nomes próprios (um `rl` do arquivo não se confunde com um `rl` do texto principal) e sem o que só vale no principal (`simulation`,
   `analysis`, `system`, `checks`). Um erro dentro do arquivo sai na linha do `component(...)` como `cargas/rl.evlm:12: ...`. O IR traz
   `dependencies` com o SHA-256 de cada arquivo. Quem lê os arquivos é quem chama: o EEVL Scripts (subpastas incluídas) e a linha de
-  comando passam `files` ao compilador; a página do FastSim ainda não lê arquivos da pasta, e diz isso no erro. Passar de 32
+  comando passam `files` ao compilador; a página do FastSim os junta ao abrir o modelo (abaixo), e uma referência escrita depois, no texto, dá E119. Passar de 32
   arquivos, de 8 níveis de arquivos que pedem arquivos ou de 2 milhões de caracteres num arquivo é um erro próprio, diferente de
   arquivo ausente.
+- **Um arquivo só:** ao abrir um modelo que usa arquivos, por link ou da pasta, o FastSim os junta a ele (`assets/js/evlm/pack.js`). Cada arquivo vira um submodelo com nome próprio, com um comentário que diz
+  de onde veio e o `sha256`, e a referência passa a `component('#nome')`. O resto do texto não muda. Do arquivo juntado, `simulation`, `analysis`, `system` e `checks` ficam comentados, porque só valem num modelo principal.
 - **Exemplos:** [cargas_substituiveis.evlm](examples/cargas_substituiveis.evlm) (resistor, RL ou RC na mesma fonte) e
   [controladores_substituiveis.evlm](examples/controladores_substituiveis.evlm) (P ou PI na mesma malha, com o check que só o PI
   cumpre), cada um com a comparação pelo EEVL Scripts no comentário do começo. [buck_perdas.evlm](examples/buck_perdas.evlm) escolhe MOSFET ou IGBT e a frequência de um buck e grava perdas e temperatura de junção (validação em `tests/script-table-buck.test.mjs`).
@@ -470,9 +476,10 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 | `peak(sinal, ...)` | máximo ≤ `max` e mínimo ≥ `min` | `min`, `max`, `after`, `before` |
 | `rms(sinal, ...)`, `mean(sinal, ...)` | valor eficaz ou médio igual a `target` com `tol` relativa, ou entre `min` e `max` | `target`, `tol`, `min`, `max`, `after`, `before` |
 | `overshoot(sinal, ...)` | sobressinal relativo ≤ `max` | `max`, `after` |
+| `match(sinal, reference='dados.csv', ...)` | a maior diferença entre o sinal e a referência é ≤ `abs` + `rel`·(maior módulo da referência) | `reference`, `column`, `abs`, `rel`, `after`, `before` |
 | `expect(expressão, ...)` | a expressão do EEVL Scripts dá verdadeiro; os sinais são vetores e `t` é o tempo | `after`, `before` |
 
-- O sinal é o nome de uma rede ou de uma ponta de prova, sem aspas. Todos aceitam `label=`. `after` e `before` em segundos.
+- O sinal é o nome de uma rede ou de uma ponta de prova, sem aspas. Todos aceitam `label=` e `scenario='nome'` (ou uma lista): o check só vale quando a simulação é desse cenário. `after` e `before` em segundos.
 - **Como cada um mede** (um só avaliador, `assets/js/evlm/checks.js`, para a página, o EEVL Scripts e a linha de comando), sobre as amostras
   gravadas na janela `after ≤ t ≤ before` (a simulação toda quando faltam):
   - `steady` e `peak`: a menor e a maior amostra; um limite que falta fica aberto. Um sinal vetorial é lido em todos os elementos.
@@ -484,6 +491,10 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
   - `rms` e `mean`: integral no tempo sobre a janela (trapézios; degraus para um sinal discreto, que segura cada amostra). Com `target`,
     `tol` é relativa e vale 0,01 quando falta; com `target=0` ela não deixa margem, então use `min` e `max` para um valor perto de zero.
   - `overshoot`: a maior excursão além do valor final dividida por |valor final − primeiro valor|, a partir de `after` (0,1 = 10 %).
+  - `match`: compara com uma tabela do modelo (cerca `csv file=nome`, o tempo na primeira coluna). `column` conta depois da coluna do tempo e vale 1 quando falta. A comparação é nos instantes da
+    referência, com o sinal interpolado entre as amostras (ou segurado, se discreto). Sem `abs` nem `rel`, vale `rel=0.01`. A tolerância relativa usa o maior módulo da referência na janela, e não
+    o de cada ponto, para não ficar sem margem perto de zero. Por isso, um erro num trecho pequeno ao lado de um valor muito maior pode passar: confira esse trecho
+    com outro `match`, com `after` e `before`, ou use `abs`. Numa referência só de zeros, `rel` não dá margem nenhuma. Num degrau, ponha um ponto de cada lado, e não dois no mesmo instante. Uma simulação que não cobre a referência na janela falha. No FastSim, cada `match` desenha uma figura **R1**, **R2**… com o sinal e os pontos da referência.
   - `expect`: verdadeiro em todos os elementos. Os sinais gravados chegam como vetores nos instantes `t` da simulação (um discreto, segurado
     entre suas amostras), com os parâmetros e constantes do workspace; `t` e os sinais são cortados à janela `after`–`before` antes de a
     expressão ser avaliada, então um transitório fora dela não é lido. Uma janela sem instantes faz o check falhar.

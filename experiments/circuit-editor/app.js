@@ -50,6 +50,7 @@ import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
+import {personName} from '../../assets/js/evlm/work.js';
 import {localText, withTexts} from '../../assets/js/component-library/format.js';
 import {readSpiceComponent, placeSpiceComponent, updateSpiceComponent, componentFromSubckt, componentFromCircuit, originOf} from '../../assets/js/circuits/component-library.js';
 import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
@@ -212,7 +213,7 @@ function subcircuitNames() {
   const files = Object.entries(libraryFiles() ?? {}).filter(([path]) => included.has(path.split('/').pop().toLowerCase())).map(([, t]) => t);
   return [text, ...files].flatMap((t) => scanSubcircuits(t).filter((s) => !s.nested).map((s) => s.name));
 }
-const originFor = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256, ...(Object.values(c.description).some(Boolean) ? {description: c.description} : {}), ...(c.references.length ? {references: c.references} : {}), ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+const originFor = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256, ...(Object.values(c.description).some(Boolean) ? {description: c.description} : {}), ...(c.references.length ? {references: c.references} : {}), ...(lib.authors.length ? {authors: lib.authors.map(personName).join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
 /** Changes the copies with this name for the one the library has now, as ONE undoable change; wires, sides and parameter values stay. */
 function updateCopy(comp, {entry, component: c}) {
   const r = libraryComponent(c.text), name = localText(c.title, lang, c.name);

@@ -2,10 +2,10 @@ import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
 import { cropLectureImage, LECTURE_CROP_ATTRIBUTES } from '../../assets/js/lecture/crop.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../assets/js/lecture/layouts.js';
 import { isLectureReference } from '../../assets/js/lecture/numbering.js';
-import { isLectureNote } from '../../assets/js/lecture/notes.js';
+import { isLectureOnSlide } from '../../assets/js/lecture/reading.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureApp } from '../../assets/js/lecture/app.js';
-import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
+import { isLectureLine, lectureShapeGrips, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { LECTURE_STYLE_ATTRIBUTES } from '../../assets/js/lecture/font.js';
 import { LECTURE_CELL_ATTRIBUTES, LECTURE_ROW_ATTRIBUTES, LECTURE_TABLE_ATTRIBUTES, lectureArea, lectureCellBeside, paintLectureTable } from '../../assets/js/lecture/table.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
@@ -105,6 +105,8 @@ export function objectView({ content, area, generated }, label) {
   return element;
 }
 
+const ADJUSTMENTS = Object.freeze(['shaft', 'head']);
+
 /** Border and handles of the selected object, or of several ones together, above all the others. */
 function createSelection(label) {
   const element = makeElement('div', 'selection');
@@ -127,6 +129,15 @@ function createSelection(label) {
     grips.set(kind, grip);
     element.append(grip);
   }
+  // The proportions of a block arrow, by handles inside of it.
+  for (const name of ADJUSTMENTS) {
+    const grip = makeElement('button', 'grip');
+    grip.type = 'button';
+    grip.dataset.adjust = name;
+    grip.hidden = true;
+    grips.set(name, grip);
+    element.append(grip);
+  }
   const ANGLES = { e: 0, se: 45, s: 90, sw: 135, w: 180, nw: 225, n: 270, ne: 315 };
   const CURSORS = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'];
   return {
@@ -135,13 +146,13 @@ function createSelection(label) {
     name() {
       for (const [kind, grip] of grips) {
         if (kind === 'move') continue;
-        const text = grip.dataset.resize ? `${label('resize')}${kind === 'se' ? '' : ` · ${label(`crop-${kind}`)}`}` : label(kind);
+        const text = grip.dataset.resize ? `${label('resize')}${kind === 'se' ? '' : ` · ${label(`crop-${kind}`)}`}` : label(grip.dataset.adjust ? `adjust-${kind}` : kind);
         grip.title = text;
         grip.setAttribute('aria-label', text);
       }
     },
     /** `outlines`: layouts of the objects, when there are several. Together they are only moved and resized by a corner. */
-    place(layout, { line = false, scale, area, turning, outlines = [] }) {
+    place(layout, { line = false, scale, area, turning, outlines = [], adjust = [] }) {
       const several = outlines.length > 0;
       while (members.length > outlines.length) members.pop().remove();
       while (members.length < outlines.length) { const outline = makeElement('div', 'member-edge'); edge.after(outline); members.push(outline); }
@@ -160,6 +171,12 @@ function createSelection(label) {
       const small = { width: layout.width * scale < 40, height: layout.height * scale < 40 };
       for (const [kind, grip] of grips) {
         const side = grip.dataset.resize;
+        if (grip.dataset.adjust) {
+          const found = adjust.find(item => item.name === kind);
+          grip.hidden = !found;
+          if (found) { grip.style.left = `${found.x}px`; grip.style.top = `${found.y}px`; }
+          continue;
+        }
         grip.hidden = kind === 'start' || kind === 'end' ? !line : line || (several && !(side && kind.length === 2) && kind !== 'move') || (kind.length === 1 && small[/[ns]/.test(kind) ? 'width' : 'height']);
         if (side) grip.style.cursor = CURSORS[Math.round((ANGLES[side] + rotation) / 45) % 4];
       }
@@ -178,7 +195,7 @@ function createSelection(label) {
   };
 }
 
-export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, guides, onSelect, onLayout, onColumns, onRows, onEdit, onOffer, onView }) {
+export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, guides, onSelect, onLayout, onAdjust, onColumns, onRows, onEdit, onOffer, onView }) {
   let views = new Map();
   // Ids of the selection, in the order of the slide, and the only one of them, or null when there are none or several.
   let chosen = [];
@@ -333,10 +350,28 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     return { x: (area.x - own.x) / scale, y: (area.y - own.y) / scale, width: 960, height: area.height / scale };
   }
 
+  const adjustGrips = (view, id) => {
+    const layout = view.shape && !view.line ? layoutOf(id) : null;
+    return layout ? lectureShapeGrips(Object.fromEntries(Array.from(view.shape.attributes, ({ name, value }) => [name, value])), layout.width, layout.height) : [];
+  };
+  /** Puts the handle `name` at a point of the slide, and gives the proportion that this makes. */
+  function adjusted(view, id, name, at, shift = null) {
+    const layout = layoutOf(id);
+    const grip = adjustGrips(view, id).find(item => item.name === name);
+    if (!grip) return null;
+    const center = lectureCenter(layout);
+    // Back to the sides of the object, which can be rotated.
+    const local = at && rotateLecturePoint({ x: at.x - center.x, y: at.y - center.y }, -(layout.rotation ?? 0));
+    const value = local ? grip.value(local.x + layout.width / 2, local.y + layout.height / 2) : grip.value(grip.x + shift.x, grip.y + shift.y);
+    view.shape.setAttribute(`data-${name}`, String(value));
+    paintLectureShape(view.shape, layout.width, layout.height);
+    return String(value);
+  }
+
   function placeSelection() {
     const view = views.get(selected);
     tableGrips.place(view);
-    if (view) selection.place(stateOf(view, selected), { line: view.line, scale: scaleOf(), area: slideArea(), turning: gesture?.kind === 'rotate' });
+    if (view) selection.place(stateOf(view, selected), { line: view.line, scale: scaleOf(), area: slideArea(), turning: gesture?.kind === 'rotate', adjust: adjustGrips(view, selected) });
     else if (chosen.length) {
       const outlines = chosen.map(layoutOf);
       selection.place(lectureUnion(outlines), { scale: scaleOf(), area: slideArea(), outlines });
@@ -526,6 +561,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     // The scale can change after the press, when the properties open. Read the first point again.
     Object.assign(gesture, { started: true, start: point({ clientX, clientY }), items, original: items.length > 1 ? lectureUnion(items.map(item => item.original)) : items[0].original });
     const { kind, original } = gesture;
+    if (ADJUSTMENTS.includes(kind)) gesture.initial = items[0].view.shape.getAttribute(`data-${kind}`);
     const other = kind === 'start' || kind === 'end' ? lectureLineEnds(original, original.direction)[kind === 'start' ? 1 : 0] : null;
     if (kind !== 'rotate') gesture.guides = targetsOf(chosen, other && { ...other, width: 0, height: 0 });
     if (kind.length < 3 && /[ns]/.test(kind)) for (const item of items) if (item.view.table) item.rows = tableGrips.measure(item.view);
@@ -566,6 +602,11 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     }
     const { view, start, kind } = gesture;
     const current = point(event);
+    if (ADJUSTMENTS.includes(kind)) {
+      gesture.value = adjusted(view, gesture.id, kind, current) ?? gesture.value;
+      placeSelection();
+      return;
+    }
     const [dx, dy] = [current.x - start.x, current.y - start.y];
     const [item] = gesture.items;
     if (gesture.items.length > 1) dragTogether(gesture, dx, dy, event);
@@ -579,11 +620,20 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   }
   function finish(keep) {
     if (!gesture) return;
-    const { started, id, items } = gesture;
+    const { started, id, items, kind, value, initial } = gesture;
     gesture = null;
     if (!started) return;
     showGuides();
     skipClick();
+    if (ADJUSTMENTS.includes(kind)) {
+      if (keep && value !== undefined && value !== initial) { onAdjust(id, kind, value); return; }
+      const { view } = items[0];
+      if (initial === null) view.shape.removeAttribute(`data-${kind}`);
+      else view.shape.setAttribute(`data-${kind}`, initial);
+      paint(view, view.live);
+      placeSelection();
+      return;
+    }
     const states = items.map(item => ({ id: item.id, state: stateOf(item.view, item.id), rows: item.heights }));
     if (keep && states.some(({ state }, index) => JSON.stringify(state) !== JSON.stringify(items[index].original))) {
       commit(states, id, 'object');
@@ -714,6 +764,11 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
         resizeTogether(items, from, resizeLectureLayout(from, kind, x, y, { keep: true, single: true }), kind);
       }
       commit(items.map(item => ({ id: item.id, state: stateOf(item.view, item.id), rows: item.heights })), id, kind === 'move' ? 'object' : kind);
+      return;
+    }
+    if (ADJUSTMENTS.includes(kind)) {
+      const value = adjusted(view, id, kind, null, { x, y });
+      if (value !== null) onAdjust(id, kind, value);
       return;
     }
     const original = stateOf(view, id);
@@ -950,8 +1005,8 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       numberSheet(sheet, slide);
       if (image !== background) paintBackground(sheet, background = image);
       flow = lectureHasFlow(slide);
-      // The notes of the presenter have their field below the slide.
-      const objects = slide.objects.filter(object => !isLectureNote(object));
+      // The notes of the presenter and the reading text have their field below the slide.
+      const objects = slide.objects.filter(object => isLectureOnSlide(object));
       views = new Map(objects.map(object => [object.id, makeView(object)]));
       blocks.replaceChildren(...Array.from(views.values(), view => view.slot));
       showTitle(slide);

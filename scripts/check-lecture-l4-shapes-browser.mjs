@@ -67,9 +67,33 @@ try {
   await set(field('shape'), 'ellipse');
   await set(field('x'), '620');
   await set(field('y'), '300');
-  await set(field('stroke-style'), 'dashed');
+  await click('[data-choice="stroke-style"] [data-value="dashed"]');
   await set(field('text-1'), 'Servidor', 'input');
   assert.equal(await ev("document.querySelector('[data-object=\"forma-2\"] ellipse').getAttribute('stroke-dasharray')"), '9 6');
+
+  // The handles of a block arrow change its shaft and its head, by dragging, by the keyboard and in the properties.
+  await click('#add-shape'); await click('[data-choice="block-arrow-right"]');
+  const arrow = () => ev("(() => { const shape = [...document.querySelectorAll('.stage-object [data-shape=\\\"block-arrow\\\"]')].at(-1); return [shape.getAttribute('data-shaft'), shape.getAttribute('data-head'), shape.querySelector('path').getAttribute('d')]; })()");
+  const [, , before] = await arrow();
+  await drag('.selection [data-adjust="shaft"]', 0, -12);
+  let [shaft, head, path] = await arrow();
+  assert.ok(Number(shaft) > .5 && head === null && path !== before, `${shaft} ${head}`);
+  await drag('.selection [data-adjust="head"]', -30, 0);
+  [, head] = await arrow();
+  assert.ok(Number(head) > .6, head);
+  await ev("document.querySelector('.selection [data-adjust=\"head\"]').focus()");
+  await press('ArrowRight', 39);
+  assert.ok(Number((await arrow())[1]) < Number(head));
+  assert.equal(await ev("document.activeElement.dataset.adjust"), 'head');
+  assert.equal(await ev("document.querySelector('[data-field=\"shaft\"]').value"), String(Math.round(Number(shaft) * 100)));
+  await set(field('shaft'), '20', 'input');
+  assert.equal((await arrow())[0], '0.2');
+  await click('[data-choice="stroke-width"] [data-value="8"]');
+  assert.equal(await ev("document.querySelector('[data-field=\"stroke-width\"]').value"), '8');
+  if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/setas.png`, Buffer.from((await page.cdp('Page.captureScreenshot')).data, 'base64'));
+  // The whole arrow goes away with the steps of the history, and the rest of this check does not see it.
+  for (let step = 0; step < 6; step++) await click('#undo');
+  assert.equal(await ev("document.querySelectorAll('.stage-object [data-shape=\"block-arrow\"]').length"), 0);
 
   await click('#add-arrow');
   assert.deepEqual(await layout(), { x: 328, y: 168, width: 220, height: 16 });
@@ -87,7 +111,7 @@ try {
   assert.equal((await layout()).height, 105);
   assert.equal(await ev("document.activeElement.hasAttribute('data-end')"), true);
   await press('ArrowUp', 38);
-  await set(field('arrow-end'), 'closed');
+  await click('[data-choice="arrow-end"] [data-value="closed"]');
   await set(field('description'), 'Do cliente ao servidor', 'input');
   // The stage draws the tip exactly at the grip.
   const tip = await ev(`(() => { const path = document.querySelector('[data-object="seta-1"] svg path'), [, x, y] = / L (\\S+) (\\S+) L/.exec(path.getAttribute('d'));

@@ -5,14 +5,15 @@
  */
 import * as c from '../core/complex.js';
 import { runSepRegion } from './sep-region.js';
-import { regionFlowNetwork } from './sep-flow-network.js';
+import { regionFlowNetwork, MIN_Z } from './sep-flow-network.js';
 import { solveRegionFlow } from './sep-flow.js';
 import { compileRmsControl } from './sep-rms-control.js';
+import { timedSwitch } from '../editor/controlled-source-symbols.js?v=1.1.183';
 
 const TAU = 2 * Math.PI, num = (x, k, d = 0) => (x.params[k] === undefined || x.params[k] === '' ? d : Number(x.params[k]));
 /** Métodos de integração aceitos e seus valores padrão: o Tustin implícito (passo fixo) é o padrão do editor. */
 export const RMS_METHODS = Object.freeze(['trapezoidal', 'ode45']);
-export const RMS_DEFAULTS = Object.freeze({ method: 'trapezoidal', step: 0.005, tStop: 5, maxStep: 0.01, relTol: 1e-6, absTol: 1e-9 });
+export const RMS_DEFAULTS = Object.freeze({ method: 'trapezoidal', step: 0.005, tStop: 5, maxStep: 0.01, relTol: 1e-6, absTol: 1e-9, zipVmin: 0.7 });
 
 /**
  * @param {object[]} comps componentes achatados com parâmetros avaliados
@@ -42,7 +43,7 @@ export function solveRegionRms(comps, region, options = {}) {
   const at = new Map(flow.buses.map((b) => [b.id, b])), flowEl = new Map(flow.elements.map((e) => [e.id, e]));
 
   const input = cloneInput(net.input), byId = new Map(input.buses.map((b) => [b.id, b]));
-  const machines = [], held = new Set(), info = new Map(), Zb = (id) => byId.get(id).Vbase ** 2 / S;
+  const zipBuses = new Set(), machines = [], held = new Set(), info = new Map(), Zb = (id) => byId.get(id).Vbase ** 2 / S;
   for (const e of net.elements) {
     if (!e.live) continue;
     if (e.kind === 'machine') {
@@ -62,9 +63,22 @@ export function solveRegionRms(comps, region, options = {}) {
   for (const b of input.buses) {
     if (held.has(b.id) || b.type === 'slack') { if (b.type === 'slack') delete b.loads; continue; }
     const loads = b.loads ?? [];
-    if (loads.some((l) => l.law || l.zip)) { say('rms-load-model', 'error', { bus: b.id }); continue; }
-    // as cargas de potência constante da barra viram uma só injeção PQ (a RMS a converte em admitância no ponto de operação)
-    b.p = { value: -loads.reduce((s, l) => s + l.p.value, 0), unit: 'W' }; b.q = { value: -loads.reduce((s, l) => s + l.q.value, 0), unit: 'var' }; delete b.loads;
+    if (loads.some((l) => l.law)) { say('rms-load-model', 'error', { bus: b.id }); continue; }
+    // as cargas da barra viram uma só injeção PQ; a parte ZIP (Z, I e potência constante em P e em Q) vira o ZIP da barra, ponderado pela potência de cada carga
+    b.p = { value: -loads.reduce((s, l) => s + l.p.value, 0), unit: 'W' }; b.q = { value: -loads.reduce((s, l) => s + l.q.value, 0), unit: 'var' };
+    if (loads.some((l) => l.zip)) {
+      const v0 = loads.filter((l) => l.zip).map((l) => l.V0.value), P = loads.reduce((s, l) => s + l.p.value, 0), Q = loads.reduce((s, l) => s + l.q.value, 0);
+      if (v0.some((v) => Math.abs(v - v0[0]) > 1e-9 * v0[0])) { say('rms-load-zip-v0', 'error', { bus: b.id }); continue; }
+      const mix = (k, T) => [0, 1, 2].map((j) => (T === 0 ? (j === 2 ? 1 : 0) : loads.reduce((s, l) => s + l[k].value * (l.zip ? l.zip[k][j] : j === 2 ? 1 : 0), 0) / T));
+      // cargas que se cancelam na tensão nominal (indutiva e capacitiva) com partes que dependem da tensão: sem coeficientes absolutos o ZIP da barra perderia essa potência
+      const cancels = (k, T) => Math.abs(T) <= 1e-9 * loads.reduce((s, l) => s + Math.abs(l[k].value), 0) && loads.some((l) => l.zip && l.zip[k][2] < 1 - 1e-12 && l[k].value !== 0);
+      if (cancels('p', P) || cancels('q', Q)) { say('rms-load-zip-mix', 'error', { bus: b.id }); continue; }
+      const zp = mix('p', P), zq = mix('q', Q);
+      if ([...zp, ...zq].some((f) => f < -1e-12 || f > 1 + 1e-12)) { say('rms-load-zip-mix', 'error', { bus: b.id }); continue; }
+      b.zip = { p: zp.map((f) => Math.max(0, f)), q: zq.map((f) => Math.max(0, f)) }; b.V0 = { value: v0[0], unit: 'Vline' };
+      zipBuses.add(b.id);
+    }
+    delete b.loads;
   }
   if (!machines.length) say('rms-no-machine', 'error');
 
@@ -81,6 +95,21 @@ export function solveRegionRms(comps, region, options = {}) {
     if (on <= opt.tStop) events.push({ time: on, type: 'shunt', id: bus, value: { re: y.re, im: y.im } });
     if (off > on && off <= opt.tStop) events.push({ time: off, type: 'shunt', id: bus, value: { re: 0, im: 0 } });
   }
+  // chaves com comando próprio (estilo "timed"): contatos em `contact0`, mudam em `tFlip` e voltam em `tBack`; cada mudança é um evento de ramo (abre ou fecha a impedância Ron)
+  for (const e of net.elements) {
+    if (e.kind !== 'switch' || !e.live || e.single || e.terminals.length !== 2) continue;
+    const x = net.members.find((m) => m.id === e.id);
+    if (!x || !timedSwitch(x.params)) continue;   // chave de comando constante: o estado do fluxo vale a simulação toda
+    let r;
+    const [from, to] = [e.terminals[0].bus, e.terminals[1].bus], closed0 = String(x.params.contact0 ?? 'closed') === 'closed';
+    if (from === to) continue;
+    if (e.open && !input.branches.some((b) => b.id === e.id)) input.branches.push({ id: e.id, kind: 'line', from, to, z: { value: (r = num(x, 'Ron', 1e-3)) > MIN_Z * Zb(to) ? c.make(r, 0) : c.make(0, MIN_Z * Zb(to)), unit: 'ohm' }, enabled: false });   // aberta no início: o ramo existe, desligado
+    const at = (k) => { const v = x.params[k]; return v === undefined || v === '' ? -1 : Number(v); };
+    const flip = at('tFlip'), back = at('tBack');
+    if (!Number.isFinite(flip) || !Number.isFinite(back)) { say('rms-switch-time', 'error', { component: e.id }); continue; }
+    if (flip >= 0 && flip <= opt.tStop) events.push({ time: flip, type: 'branch', id: e.id, enabled: !closed0 });
+    if (flip >= 0 && back > flip && back <= opt.tStop) events.push({ time: back, type: 'branch', id: e.id, enabled: closed0 });
+  }
   // controladores desenhados fora da região (sep-rms-control.js): blocos de sinal, sensores e atuadores ligados às máquinas
   const control = compileRmsControl(comps, net, info, { others: new Set(opt.otherMembers ?? []), multi: !!opt.multi, dt: opt.step });
   diagnostics.push(...control.diagnostics.map((d) => ({ region: region.id, ...d })));
@@ -89,7 +118,7 @@ export function solveRegionRms(comps, region, options = {}) {
 
   let out;
   try {
-    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
+    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, zipVmin: opt.zipVmin, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
   } catch (e) {
     const later = control.diagnostics.slice(reported);   // a inicialização do controlador diz por quê (sep-rms-control.js)
     if (later.length) diagnostics.push(...later.map((d) => ({ region: region.id, ...d })));
@@ -104,6 +133,7 @@ export function solveRegionRms(comps, region, options = {}) {
       push(`${m.id}.delta`, m.delta); push(`${m.id}.speed`, m.speed); push(`${m.id}.f`, m.frequency); push(`${m.id}.Pe`, m.pe * S); push(`${m.id}.Pm`, (m.pmMech ?? m.pm) * S);
       push(`${m.id}.Vt`, m.vt * byId.get(machines.find((q) => q.id === m.id).bus).Vbase); push(`${m.id}.Efd`, m.efd ?? m.emf);
     }
+    for (const l of s.loads ?? []) { push(`${l.bus}.Pload`, l.p * S); push(`${l.bus}.Qload`, l.q * S); }   // potência absorvida pela carga ZIP (W, var)
     for (const b of s.buses) {
       const Vb = byId.get(b.id)?.Vbase ?? 1;
       push(`${b.id}.V`, c.abs(b.voltage) * Vb); push(`${b.id}.angle`, ((c.arg(b.voltage) - (ref.get(b.id) ?? 0)) * 180 / Math.PI + 540) % 360 - 180);

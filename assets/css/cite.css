@@ -16,6 +16,7 @@ dialog.eevl-cite::backdrop{background:#0006}
 .eevl-cite button{font:inherit;font-size:12px;padding:3px 10px;border:1px solid #c9d3da;border-radius:6px;background:transparent;color:inherit;cursor:pointer}
 .eevl-cite a{color:inherit}
 .eevl-cite .note{font-size:12px;opacity:.8;margin:8px 0 0}
+.eevl-cite h4{font-size:12px;margin:0}.eevl-cite [data-part]>.row:first-child h3{font-size:14px;margin:0}.eevl-cite [data-part=simulator]>h3:first-child{font-size:14px;margin:0 0 6px}.eevl-cite [data-part]>.meta{margin:0}
 .eevl-cite .works{margin:14px 0 0;padding:10px 0 0;border-top:1px solid #c9d3da88}.eevl-cite .works .row{margin:10px 0 4px}.eevl-cite .copies{display:flex;gap:6px}
 @media (max-width:900px){.eevl-cite .works button{min-height:44px}}
 .eevl-cite-remind{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:1000;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;width:max-content;max-width:min(560px,calc(100vw - 24px));box-sizing:border-box;padding:10px 14px;border:1px solid #c9d3da;border-radius:10px;font-size:13px;line-height:1.4;color:#17283a;background:#fff;box-shadow:0 8px 28px #0003}

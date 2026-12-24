@@ -3,6 +3,7 @@
 // o que a página anexa em runtime (EditorState, handle de arquivo) fica em `tab.rt` e nunca é serializado.
 // Formato da sessão e decisões: docs/SCRIPT-EXECUTION.md ("Arquivos e abas").
 
+import { validLink } from './research-core.js';
 import { conflictingFile } from '../../assets/js/script/translate/protected-names.js';
 
 export const APPLICATION = 'script-studio';
@@ -119,12 +120,12 @@ export function createTabs(state = {}) {
      * Reinsere uma aba fechada (desfazer de fechar) na posição `index`, com o mesmo id (nunca reaproveitado: nextId só cresce).
      * Não restaura histórico nem breakpoints. Erros: 'tooManyTabs', 'badName'; id já em uso → 'duplicateId'. O nome ganha sufixo se colidir.
      */
-    insert({ id, name, text = '', savedText = text, cursor = 0, rt = {} }, index = tabs.length, { activate = false } = {}) {
+    insert({ id, name, text = '', savedText = text, cursor = 0, rt = {}, link = null, analysisOf = null }, index = tabs.length, { activate = false } = {}) {
       if (tabs.length >= LIMITS.maxTabs) throw new FilesError('tooManyTabs', { max: LIMITS.maxTabs });
       if (find(id)) throw new FilesError('duplicateId');
       const v = validateName(name);
       if (!v.ok) throw new FilesError('badName', { reason: v.error });
-      const tab = { id, name: uniqueName(v.name, names()), text, savedText, breakpoints: [], cursor: Math.min(Math.max(cursor | 0, 0), text.length), rt: { ...rt, state: null } };
+      const tab = { id, name: uniqueName(v.name, names()), text, savedText, breakpoints: [], cursor: Math.min(Math.max(cursor | 0, 0), text.length), rt: { ...rt, state: null }, ...(link ? { link } : {}), ...(analysisOf ? { analysisOf } : {}) };
       tabs.splice(Math.min(Math.max(index, 0), tabs.length), 0, tab);
       if (id >= nextId) nextId = id + 1;
       if (activate) active = id;
@@ -154,6 +155,8 @@ export function createTabs(state = {}) {
         nextId,
         tabs: tabs.map((t) => {
           const o = { id: t.id, name: t.name, text: t.text, breakpoints: t.breakpoints, cursor: t.cursor };
+          if (t.link) o.link = t.link; // script de link: continua protegido depois de recarregar
+          if (t.analysisOf) o.analysisOf = t.analysisOf;
           if (t.savedText !== t.text) o.savedText = t.savedText; // ausente = igual ao texto (não duplica o conteúdo)
           return o;
         }),
@@ -187,7 +190,7 @@ export function parseSession(text) {
     ids.add(t.id);
     lower.add(v.name.toLowerCase());
     const cursor = Number.isInteger(t.cursor) ? Math.min(Math.max(t.cursor, 0), t.text.length) : 0;
-    return { id: t.id, name: v.name, text: t.text, savedText: t.savedText === undefined ? t.text : t.savedText, breakpoints: cleanLines(t.breakpoints), cursor };
+    return { id: t.id, name: v.name, text: t.text, savedText: t.savedText === undefined ? t.text : t.savedText, breakpoints: cleanLines(t.breakpoints), cursor, ...(validLink(t.link) ? { link: validLink(t.link) } : {}), ...(Number.isInteger(t.analysisOf) ? { analysisOf: t.analysisOf } : {}) };
   });
   const maxId = Math.max(...ids);
   return { tabs, active: ids.has(d.active) ? d.active : tabs[0].id, nextId: Number.isInteger(d.nextId) && d.nextId > maxId ? d.nextId : maxId + 1 };

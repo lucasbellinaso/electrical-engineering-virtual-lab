@@ -44,7 +44,7 @@ function adoptLectureContents(lesson, sources, targetOf, { foreign = false } = {
 export const adoptLectureContent = (lesson, source, ...rest) => adoptLectureContents(lesson, [source], ...rest)[0];
 
 /**
- * Adds copies of `sources`, a list of { id, content, layout?, area?, group? }, to a slide, after the object `after` or at the end, and
+ * Adds copies of `sources`, a list of { id, content, layout?, area?, group?, show? }, to a slide, after the object `after` or at the end, and
  * returns their ids. They keep the places among them and, when a whole group is copied, a group of their own. A copy never covers
  * exactly another object. The sources may come from another lesson (`foreign`).
  */
@@ -56,7 +56,7 @@ export function addLectureCopies(lesson, slideId, sources, after = null, options
   const contents = adoptLectureContents(lesson, sources.map(({ content }) => content), target => ids.get(target) ?? (known.has(target) ? target : null), options);
   const groups = new Map();
   const copies = sources.map((source, index) => {
-    const copy = { id: ids.get(source.id), content: contents[index], ...(source.area === undefined ? {} : { area: source.area }), ...(source.file ? { file: { ...source.file } } : {}) };
+    const copy = { id: ids.get(source.id), content: contents[index], ...(source.area === undefined ? {} : { area: source.area }), ...(source.file ? { file: { ...source.file } } : {}), ...(source.show === undefined ? {} : { show: source.show }) };
     if (source.group !== undefined && sources.filter(({ group }) => group === source.group).length > 1) {
       if (!groups.has(source.group)) groups.set(source.group, freeLectureGroup(objects, [...groups.values()]));
       copy.group = groups.get(source.group);
@@ -80,23 +80,62 @@ export function addLectureCopies(lesson, slideId, sources, after = null, options
   return copies.map(({ id }) => id);
 }
 
-/** Copies a slide after itself. The links between its objects point to the copies. Returns the id of the new slide. */
-export function duplicateLectureSlide(lesson, id) {
-  const index = lesson.slides.findIndex(slide => slide.id === id);
-  const copy = structuredClone(lesson.slides[index]);
-  // The section goes on, and the copy of a list of references is ordinary text.
-  delete copy.section;
-  const ids = new Map([[id, copy.id = nextLectureId(lesson, 'slide')]]);
-  lesson.slides.splice(index + 1, 0, { ...copy, objects: [] });
-  const target = lesson.slides[index + 1];
-  for (const { generated, ...object } of copy.objects) {
-    renameEquations(lesson, object.content, ids);
-    const next = nextLectureId(lesson, prefixOf(object.id));
-    ids.set(object.id, next);
-    target.objects.push({ ...object, id: next });
+/**
+ * Adds copies of the slides `sources` before the slide at `index` and returns their ids. The links among them point to the copies.
+ * What was cut keeps its ids, and so the links to it; so does its section. From another lesson (`foreign`), the same ids are of other
+ * things, and `images`, the background images of that lesson, come with the slides that use them.
+ */
+export function addLectureSlides(lesson, sources, index, { foreign = false, images = [] } = {}) {
+  const used = new Set(lectureIds(lesson));
+  const ids = new Map();
+  const free = id => !foreign && typeof id === 'string' && !used.has(id) && ![...ids.values()].includes(id);
+  const take = (old, prefix) => { const next = free(old) ? old : nextLectureId(lesson, prefix, ids.values()); ids.set(old, next); return next; };
+  const slides = structuredClone(sources);
+  for (const slide of slides) slide.id = take(slide.id, 'slide');
+  for (const slide of slides) {
+    // A section of a copy would be there twice.
+    if (slide.section && !free(slide.section.id)) delete slide.section;
+    else if (slide.section) ids.set(slide.section.id, slide.section.id);
+    for (const object of slide.objects) {
+      // The copy of a list of references is ordinary text.
+      if (!free(object.id)) delete object.generated;
+      renameEquations(lesson, object.content, ids, free);
+      object.id = take(object.id, prefixOf(object.id));
+    }
+    const src = images.find(({ id }) => id === slide.theme?.image)?.src;
+    if (src === undefined) continue;
+    let known = lesson.images?.find(image => image.src === src);
+    if (!known) {
+      known = { id: nextLectureId(lesson, 'fundo', ids.values()), src };
+      lesson.images = [...(lesson.images ?? []), known];
+    }
+    slide.theme = { ...slide.theme, image: known.id };
   }
-  for (const object of target.objects) [object.content] = relink(object.content, name => ids.get(name) ?? name, name => ids.get(name) ?? name);
-  return copy.id;
+  const targetOf = target => ids.get(target) ?? (!foreign && used.has(target) ? target : null);
+  const referenceOf = target => {
+    if (foreign && !ids.has(target)) ids.set(target, nextLectureId(lesson, 'ausente', ids.values()));
+    return ids.get(target) ?? target;
+  };
+  for (const slide of slides) for (const object of slide.objects) [object.content] = relink(object.content, targetOf, referenceOf);
+  lesson.slides.splice(index, 0, ...slides);
+  return slides.map(({ id }) => id);
+}
+
+/** Copies a slide after itself. Returns the id of the new slide. */
+export const duplicateLectureSlide = (lesson, id) => duplicateLectureSlides(lesson, [id])[0];
+
+/** Copies several slides, together, after the last of them. */
+export function duplicateLectureSlides(lesson, ids) {
+  const sources = lesson.slides.filter(slide => ids.includes(slide.id));
+  return addLectureSlides(lesson, sources, lesson.slides.indexOf(sources.at(-1)) + 1);
+}
+
+/** Moves several slides, together and in their order, to before the slide now at `index`. */
+export function moveLectureSlides(lesson, ids, index) {
+  const moving = lesson.slides.filter(slide => ids.includes(slide.id));
+  const before = lesson.slides.slice(0, index).filter(slide => !ids.includes(slide.id)).length;
+  lesson.slides = lesson.slides.filter(slide => !ids.includes(slide.id));
+  lesson.slides.splice(before, 0, ...moving);
 }
 
 /**

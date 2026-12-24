@@ -209,8 +209,9 @@ test('a link in a note, [text](https://…), is drawn as its underlined text ins
   assert.equal(links[0].attrs.href, 'https://exemplo.com/ds.pdf');
   assert.equal(links[0].attrs.target, '_blank');
   assert.equal(links[0].attrs.rel, 'noopener noreferrer');
-  assert.equal(links[0].children.map((n) => n.textContent).join(''), 'datasheet');
-  assert.equal(links[0].children[0].attrs['text-decoration'], 'underline');
+  const [hit, label] = links[0].children; assert.equal(links[0].children.length, 2);
+  assert.equal(hit.name, 'rect', 'the place to press, larger than the letters'); assert.ok(Number(hit.attrs.height) > 12 && Number(hit.attrs.width) > 0); assert.equal(hit.attrs.fill, 'none');
+  assert.equal(label.textContent, 'datasheet'); assert.equal(label.attrs['text-decoration'], 'underline');
   const plain = content.filter((n) => n.name === 'text').map((n) => n.textContent).join('');
   assert.ok(plain.includes('[mau](javascript:alert(1))') && plain.includes('[relativo](ds.pdf)'), 'anything else stays as written');
   assert.ok(!plain.includes('https://'), 'the address itself is not drawn');

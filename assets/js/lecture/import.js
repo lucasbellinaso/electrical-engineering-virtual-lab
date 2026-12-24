@@ -1,8 +1,10 @@
 // Converts HTML written without the Lecture convention into a lesson, with a report of every loss.
 // The source is read as inert data: no script runs, no resource is loaded and no element reaches the page.
 import { findLectureApp, lectureAppContent } from './app.js';
+import { lectureArrowOf, lectureDiagramLine, splitLectureArrow } from './diagram.js';
 import { LECTURE_VERSION, LectureFormatError, validateLecture } from './document.js';
 import { readOuterTags } from './html.js';
+import { selectorWeight, splitSelectors, withoutImports } from './selector.js';
 import { cleanLectureSvg } from './svg.js';
 import { LECTURE_SPAN_MAX } from './table.js';
 import { isLectureList, isPlainTextBox, LECTURE_TEXT_BLOCKS, lectureTextBox } from './text.js';
@@ -17,16 +19,28 @@ const PLAIN_INLINE = new Set(['abbr', 'acronym', 'bdi', 'bdo', 'big', 'data', 'f
   'small', 'span', 'time', 'wbr']);
 const IGNORED = new Set(['base', 'link', 'meta', 'noscript', 'script', 'style', 'template', 'title']);
 const CONTROLS = new Set(['button', 'datalist', 'input', 'meter', 'nav', 'progress', 'select', 'textarea']);
+const BARS = '.toolbar, .controls, [role="toolbar"], [role="navigation"]';
 const EMBEDS = new Set(['applet', 'audio', 'canvas', 'embed', 'iframe', 'object', 'video']);
 const MATH_TEXT = /\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g;
 const NOTE = '[data-role="speaker-note"], aside.notes, .speaker-note, .speaker-notes';
+// Names that pages give to a diagram and to its parts. Many style sheets have a class `flow` for ordinary text.
+const DIAGRAM = /(?:^|[-_])(?:diagrama?|flowchart|fluxograma|pipeline)(?:$|[-_])/i;
+const ARROW = /(?:^|[-_])(?:arrow|seta|flecha|connector|conector)(?:$|[-_])/i;
+const NAMED = '[class*="title"], [class*="titulo"], [class*="caption"], [class*="legend"]';
+const NODE_TEXT = 90;
 const RASTER = /^data:image\/(?:png|jpeg|gif|webp);base64,/i;
 const MAX_SOURCE = 40 * 1024 * 1024;
 
+// Words of the names of an answer, and of the button that opens it.
+const ANSWER = /(?:^|[^\p{L}])(?:answers?|respostas?|respuestas?|solutions?|solu[cç](?:ão|ões|ao|oes|ión|iones|ion)|gabaritos?)(?:$|[^\p{L}])/iu;
+const EXPLAINS = /(?:^|[^\p{L}])(?:explanations?|explica[cç](?:ão|ao|ión|ion)|feedbacks?)(?:$|[^\p{L}])/iu;
+const OPENS = /^(?:ver|veja|mostrar|mostre|exibir|revelar|abrir|show|see|view|reveal|open|check|conferir|confira)\b/iu;
+// What the reading text of a slide cannot have.
+const NOT_TEXT = 'table, img, svg, figure, iframe, video, audio, canvas, object, embed, applet, aside';
 const KINDS = {
-  pt: { image: 'Imagem', drawing: 'Desenho', video: 'Vídeo', audio: 'Áudio', canvas: 'Gráfico interativo', iframe: 'Página incorporada', other: 'Conteúdo incorporado' },
-  en: { image: 'Image', drawing: 'Drawing', video: 'Video', audio: 'Audio', canvas: 'Interactive graphic', iframe: 'Embedded page', other: 'Embedded content' },
-  es: { image: 'Imagen', drawing: 'Dibujo', video: 'Video', audio: 'Audio', canvas: 'Gráfico interactivo', iframe: 'Página incrustada', other: 'Contenido incrustado' },
+  pt: { answer: 'Resposta', image: 'Imagem', drawing: 'Desenho', video: 'Vídeo', audio: 'Áudio', canvas: 'Gráfico interativo', iframe: 'Página incorporada', other: 'Conteúdo incorporado' },
+  en: { answer: 'Answer', image: 'Image', drawing: 'Drawing', video: 'Video', audio: 'Audio', canvas: 'Interactive graphic', iframe: 'Embedded page', other: 'Embedded content' },
+  es: { answer: 'Respuesta', image: 'Imagen', drawing: 'Dibujo', video: 'Video', audio: 'Audio', canvas: 'Gráfico interactivo', iframe: 'Página incrustada', other: 'Contenido incrustado' },
 };
 
 const node = (tag, children = [], attrs = {}) => ({ tag, attrs, children });
@@ -72,21 +86,92 @@ function findSlides(document) {
   return slides;
 }
 
+/**
+ * What the page keeps closed until someone opens it: display: none, or max-height: 0 with what overflows out of sight, in the element or in
+ * the rules of the page, and the attribute hidden. The style sheet is only read: it is never in use. A step of a slide, that the presentation
+ * shows later, is not closed. Returns { always(element), sometimes(element) }: a rule for some sizes of the screen only closes sometimes,
+ * and one for paper never does.
+ */
+function closedReader(sheets, window) {
+  const rules = [];
+  const conditional = [];
+  if (sheets.some(css => /display\s*:\s*none|max-height\s*:\s*0/i.test(css))) {
+    const probe = window.document.createElement('i');
+    // A selector that this browser does not know closes nothing: the rest of the page goes on.
+    const isKnown = selector => { try { probe.matches(selector); return true; } catch { return false; } };
+    const read = (list, target) => {
+      for (const rule of list) {
+        if (rule.selectorText) {
+          const { selectorText, style } = rule;
+          if (!style.display && !style.maxHeight && !style.overflowY) continue;
+          for (const selector of splitSelectors(selectorText)) if (isKnown(selector)) target.push({ selector, style, weight: selectorWeight(selector) });
+        } else if (rule.media) {
+          const media = rule.media.mediaText.trim().toLowerCase();
+          if (/^(?:all|(?:only )?screen|not print|)$/.test(media)) read(rule.cssRules, target);
+          else if (!/\bprint\b/.test(media)) read(rule.cssRules, conditional);
+        }
+      }
+    };
+    for (const css of sheets) {
+      const sheet = new window.CSSStyleSheet();
+      // An @import is not allowed here, and it would only be ignored with a warning.
+      sheet.replaceSync(withoutImports(css));
+      read(sheet.cssRules, rules);
+    }
+    rules.sort((a, b) => a.weight - b.weight);
+  }
+  const known = new WeakMap();
+  const valueOf = (element, name) => {
+    let [value, important] = ['', false];
+    const take = style => {
+      const own = style.getPropertyValue(name);
+      const strong = style.getPropertyPriority(name) === 'important';
+      if (own && (strong || !important)) [value, important] = [own, strong];
+    };
+    for (const { selector, style } of rules) if (style.getPropertyValue(name) && element.matches(selector)) take(style);
+    // The security policy of the editor leaves element.style empty: the attribute is read as a rule.
+    const own = element.getAttribute('style') ?? '';
+    if (/display|max-height|overflow/i.test(own)) {
+      const sheet = new window.CSSStyleSheet();
+      sheet.replaceSync(`x { ${own} }`);
+      if (sheet.cssRules[0]?.style) take(sheet.cssRules[0].style);
+    }
+    return value;
+  };
+  const isStep = element => element.matches('.fragment, .step, [data-fragment], [data-step]');
+  const always = element => {
+    if (!known.has(element)) {
+      const display = valueOf(element, 'display');
+      known.set(element, !isStep(element) && (display === 'none' || (!display && element.hasAttribute('hidden'))
+        || (/^0(?:px|%|r?em)?$/.test(valueOf(element, 'max-height')) && /^(?:hidden|clip|auto|scroll)$/.test(valueOf(element, 'overflow-y')))));
+    }
+    return known.get(element);
+  };
+  const sometimes = element => !isStep(element) && !always(element) && conditional.some(({ selector, style }) => style.display === 'none' && element.matches(selector));
+  return { always, sometimes };
+}
+
 const HEAD = /^(?:title|meta|link|base|style)$/;
 
 /**
  * The page as an inert fragment, the same way the lessons are read: nothing runs and nothing is requested.
- * A fragment has no html, head or body elements, so what they hold is read apart.
+ * A fragment has no html, head or body elements, so what they hold is read apart. New ones take their place, with the names of the first
+ * ones, for the rules of the page that start from them.
  */
 function readPage(source, ownerDocument) {
   const template = ownerDocument.createElement('template');
   const { content } = template;
   const outer = readOuterTags(source, ownerDocument);
   template.innerHTML = source;
-  const body = content.ownerDocument.createElement('div');
+  const [html, head, body] = ['html', 'head', 'body'].map(tag => {
+    const element = content.ownerDocument.createElement(tag);
+    for (const { name, value } of outer[tag].attributes) if (/^(?:class|id|data-(?!eevl)[\w-]+)$/.test(name)) element.setAttribute(name, value);
+    return element;
+  });
+  html.append(head, body);
   // One at a time: a large page has more nodes than a call can have arguments.
   for (const item of Array.from(content.childNodes)) if (!HEAD.test(item.localName ?? '')) body.append(item);
-  content.append(body);
+  content.append(html);
   return {
     body, outer: Object.values(outer), lang: outer.html.getAttribute('lang') ?? '',
     title: [...content.children].find(item => item.localName === 'title')?.textContent ?? '',
@@ -98,7 +183,11 @@ function readPage(source, ownerDocument) {
   };
 }
 
-/** `apps` is the EEVL catalog: frames and links of its applications become applications of the lesson. */
+/**
+ * `apps` is the EEVL catalog: frames and links of its applications become applications of the lesson.
+ * Returns { lesson, report, diagrams }. A diagram made of boxes and arrows is a line of text in the lesson, and `diagrams` has what
+ * drawLectureDiagrams (diagram.js) needs to draw it, by the id of that object.
+ */
 export function importLectureHtml(source, window = globalThis, { apps = [] } = {}) {
   if (typeof source !== 'string' || !source.trim() || source.includes('\0') || source.length > MAX_SOURCE) {
     throw new LectureFormatError('invalid-source', 'html', 'Forneça um arquivo HTML de texto, com até 40 MB.');
@@ -129,9 +218,28 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
   const repeated = given.find((id, index) => given.indexOf(id) !== index);
   if (repeated) throw new LectureFormatError('duplicate-id', 'aula', `Identificador de slide repetido: ${excerpt(repeated)}.`);
 
-  const css = [...document.querySelectorAll('style')].map(style => style.textContent).join('\n');
+  const sheets = [...document.querySelectorAll('style')].map(style => style.textContent);
+  const css = sheets.join('\n');
   const hiddenNote = /\.notes?\s*\{[^}]*display\s*:\s*none/i.test(css);
   const isNote = element => element.matches(NOTE) || (hiddenNote && element.matches('.note, .notes'));
+  const closed = closedReader(sheets, window);
+  const isClosed = closed.always;
+  // The closed answers of a slide, that go to its reading text. While one of them is read, nothing else is closed.
+  let shut = null;
+  const isContent = element => !!shut && element.nodeType === ELEMENT && !IGNORED.has(element.localName) && !CONTROLS.has(element.localName) && !isNote(element)
+    && !element.matches(BARS) && !!element.textContent.trim();
+  /** Tabs and panels are also closed, but they are the content of the slide: they stay on it, and the report says so. */
+  const shown = [];
+  const isInsideShown = element => shown.some(other => other !== element && other.contains(element));
+  // Inside of a closed panel an answer can have no rule of its own. Then only its name counts, and not the text before it.
+  const isShut = element => isContent(element) && (isClosed(element) ? answers(element) : isInsideShown(element) && isNamedAnswer(element));
+  const noteShown = element => {
+    if (!isContent(element)) return;
+    if (closed.sometimes(element) && answers(element)) note('closed-sometimes', element.textContent, false);
+    if (element.hasAttribute('hidden') || !isClosed(element) || isInsideShown(element) || shown.includes(element)) return;
+    shown.push(element);
+    note('closed-shown', element.textContent, false);
+  };
 
   const ids = new Set();
   const renamed = new Map();
@@ -264,7 +372,7 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
       useText(element);
       return true;
     }
-    if (CONTROLS.has(element.localName) || element.matches('.toolbar, .controls, [role="toolbar"], [role="navigation"]')) {
+    if (CONTROLS.has(element.localName) || element.matches(BARS)) {
       note('control', element.getAttribute('aria-label') ?? element.textContent);
       useText(element);
       return true;
@@ -283,6 +391,8 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
       if (child.nodeType !== ELEMENT) continue;
       const math = mathOf(child);
       if (math) { result.push(math); continue; }
+      // Part of a sentence cannot go to another place: it stays, and the report says so.
+      noteShown(child);
       if (isIgnored(child)) continue;
       const tag = INLINE[child.localName];
       if (tag === 'br') result.push(node('br'));
@@ -345,12 +455,12 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
   };
   const hasContent = children => children.some(child => typeof child !== 'string' || child.trim());
 
-  function list(element) {
+  function listOf(element) {
     const items = [];
     for (const child of element.children) {
       if (child.localName !== 'li') {
         // Some pages put a nested list directly inside a list.
-        if (child.matches('ul, ol') && items.length) items.at(-1).children.push(list(child));
+        if (child.matches('ul, ol') && items.length) items.at(-1).children.push(listOf(child));
         else if (!isIgnored(child)) items.push(node('li', trimEnds(inline([child]))));
         continue;
       }
@@ -362,7 +472,8 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
         if (hasContent(text)) parts.push(...(parts.length ? [node('p', text)] : text));
       };
       for (const inner of child.childNodes) {
-        if (inner.nodeType === ELEMENT && inner.matches('ul, ol')) { flush(); parts.push(list(inner)); }
+        if (isShut(inner) && !inner.querySelector(NOT_TEXT)) { flush(); close(inner, element.localName === 'ol' ? { number: items.length + 1 } : labelOf(inner)); }
+        else if (inner.nodeType === ELEMENT && inner.matches('ul, ol')) { flush(); parts.push(listOf(inner)); }
         else run.push(inner);
       }
       flush();
@@ -413,6 +524,175 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
     return node('table', parts);
   }
 
+  const flows = new Map();
+  const named = (element, pattern) => [...element.classList].some(name => pattern.test(name));
+  /** An arrow between two boxes: { axis, start, end, text, label }, or null. It is a sign, or an element with the name of an arrow. */
+  function arrowOf(part) {
+    if (part.nodeType === TEXT) { const found = lectureArrowOf(part.data); return found && { ...found, text: part.data.trim(), label: '' }; }
+    const text = part.textContent.replace(/\s+/g, ' ').trim();
+    const found = text.length <= 8 && lectureArrowOf(text);
+    if (found) return { ...found, text, label: '' };
+    if (!named(part, ARROW) || text.length > 40 || part.querySelector('a, button, img')) return null;
+    const { signs, label } = splitLectureArrow(text);
+    const drawn = lectureArrowOf(signs) ?? (named(part, /down|baixo|vertical/i) ? lectureArrowOf('↓') : named(part, /left|esquerda/i) ? lectureArrowOf('←') : lectureArrowOf('→'));
+    return { ...drawn, text: signs || (drawn.axis === 'y' ? '↓' : drawn.start ? '←' : '→'), label };
+  }
+  const isPart = item => item.nodeType === ELEMENT || (item.nodeType === TEXT && !!item.data.trim());
+  /** A box has a short text, and nothing that the label of a shape cannot have. */
+  function isBox(part) {
+    if (part.nodeType !== ELEMENT || IGNORED.has(part.localName) || CONTROLS.has(part.localName) || part.hasAttribute('hidden') || isClosed(part)) return false;
+    const text = part.textContent.replace(/\s+/g, ' ').trim();
+    if (!text || text.length > NODE_TEXT || arrowOf(part) || /^(?:h[1-6]|ul|ol|li|dl|pre|table|figure|blockquote|details|form|hr|br)$/.test(part.localName)) return false;
+    return ![part, ...part.querySelectorAll('*')].some(item => isNote(item) || EMBEDS.has(item.localName) || CONTROLS.has(item.localName) || IGNORED.has(item.localName)
+      || item.hasAttribute('hidden') || isClosed(item) || /^(?:img|svg|h1|h2|ul|ol|dl|table|pre|details|blockquote)$/.test(item.localName) || (item !== part && arrowOf(item)));
+  }
+  /** Boxes and arrows, in the order of the page: { boxes, arrows }, with the arrow after each box or null. Returns null for anything else. */
+  function sequenceOf(parts, loose) {
+    const boxes = [];
+    const arrows = [];
+    for (const part of parts) {
+      const arrow = arrowOf(part);
+      if (arrow) {
+        if (arrows.length >= boxes.length) return null;
+        arrows.push({ ...arrow, part });
+      } else {
+        if (!isBox(part)) return null;
+        while (arrows.length < boxes.length) { if (!loose) return null; arrows.push(null); }
+        boxes.push(part);
+      }
+    }
+    return boxes.length < 2 || arrows.length >= boxes.length ? null : { boxes, arrows };
+  }
+  /** A container with a diagram and nothing else, except for a title before it and a caption after it: { boxes, arrows, before, after }, or null. */
+  function diagramIn(element) {
+    if (!/^(?:div|section|figure)$/.test(element.localName)) return null;
+    const parts = [...element.childNodes].filter(isPart);
+    if (parts.length < 2 || parts.length > 60) return null;
+    const known = named(element, DIAGRAM);
+    const paragraphs = parts.every(part => part.localName === 'p');
+    const isText = part => part.nodeType === ELEMENT && (/^(?:h[1-6]|figcaption)$/.test(part.localName) || part.matches(NAMED) || (part.localName === 'p' && !paragraphs));
+    const [before, after] = [[], []];
+    while (isText(parts[0]) && parts.length > 2 && !arrowOf(parts[1])) before.push(parts.shift());
+    while (isText(parts.at(-1)) && parts.length > 2 && !arrowOf(parts.at(-2))) after.unshift(parts.pop());
+    const found = sequenceOf(parts, known);
+    if (!found) return null;
+    // Words of a sentence joined by an arrow are still a sentence.
+    if (!known && found.arrows.some(({ part }) => part.nodeType === TEXT) && found.boxes.some(box => !isBlock(box) && !box.classList.length)) return null;
+    return { ...found, before, after };
+  }
+  /** Blocks joined by arrows among other contents, from `at`: { boxes, arrows, end }, or null. */
+  function diagramAt(nodes, at) {
+    const parts = [nodes[at]];
+    let end = at;
+    for (let next = at + 1; next < nodes.length; next++) {
+      if (!isPart(nodes[next])) continue;
+      const wanted = parts.length % 2 ? arrowOf(nodes[next]) : nodes[next].nodeType === ELEMENT && isBlock(nodes[next]) && isBox(nodes[next]);
+      if (!wanted) break;
+      parts.push(nodes[next]);
+      if (parts.length % 2) end = next;
+    }
+    if (!(parts.length % 2)) parts.pop();
+    const found = parts.length > 2 && isBox(nodes[at]) ? sequenceOf(parts, false) : null;
+    return found && { ...found, end };
+  }
+  /** What the diagram says, for diagram.js. */
+  function readDiagram({ boxes, arrows }) {
+    const blocky = boxes.some(isBlock);
+    const nodes = boxes.map(box => {
+      const children = trimEnds(inline(isBlock(box) ? box.childNodes : [box]));
+      const last = [...box.children].at(-1);
+      // The lines after the first one describe the box when they are in a smaller text or below a heading.
+      const small = !!last && (last.matches('small, .small, .sub, [class*="desc"], [class*="caption"]') || (box.children.length > 1 && /^(?:h[3-6]|strong|b)$/.test(box.children[0].localName) && !/^(?:strong|b)$/.test(last.localName)));
+      return { children, small, kind: blocky && !isBlock(box) ? 'label' : 'box' };
+    });
+    const links = arrows.map(arrow => {
+      if (!arrow) return null;
+      useText(arrow.part);
+      return { text: arrow.text, label: arrow.label, start: arrow.start, end: arrow.end };
+    });
+    // One that turns, as in A → B ↓ C, is the same sequence in a line.
+    return { nodes, links, axis: arrows.some(arrow => arrow?.axis === 'y') && !arrows.some(arrow => arrow?.axis === 'x') ? 'y' : 'x' };
+  }
+
+  /** What a closed answer is about: { lead } for a name as "Question 1", { question } for the question itself, or null. */
+  function labelOf(element) {
+    const before = [];
+    for (let item = element.previousSibling; item; item = item.previousSibling) if (isPart(item) && !(item.nodeType === ELEMENT && (CONTROLS.has(item.localName) || item.localName === 'br'))) before.unshift(item);
+    const clean = value => value.replace(/\s+/g, ' ').trim();
+    const words = clean(before.map(item => item.textContent).join(' '));
+    const first = before[0]?.nodeType === ELEMENT ? before[0].matches('strong, b, h3, h4, h5, h6') ? before[0] : before[0].querySelector('strong, b') : null;
+    const lead = first ? clean(first.textContent) : '';
+    if (lead && lead.length <= 40 && words.startsWith(lead) && words !== lead) return { lead: lead.replace(/\s*[:.–—-]$/, '') };
+    const question = before.length ? clean(before.at(-1).textContent) : '';
+    return question.endsWith('?') && question.length <= NODE_TEXT ? { question } : null;
+  }
+  const hasName = (element, pattern) => pattern.test(`${element.getAttribute('class') ?? ''} ${element.id}`.replace(/[-_\d]+/g, ' '));
+  /** The element has the name of an answer, or has nothing but elements with that name. */
+  function hasNameOf(element, pattern) {
+    if (hasName(element, pattern)) return true;
+    const named = [...element.querySelectorAll('[class], [id]')].filter(item => hasName(item, pattern));
+    if (!named.length) return false;
+    const walker = document.createTreeWalker(element, 4);
+    while (walker.nextNode()) {
+      const { currentNode } = walker;
+      if (currentNode.data.trim() && !CONTROLS.has(currentNode.parentElement.localName) && !named.some(item => item.contains(currentNode))) return false;
+    }
+    return true;
+  }
+  const isNamedAnswer = element => hasNameOf(element, ANSWER) || hasNameOf(element, EXPLAINS);
+  /** Is it an answer? Its name says it, or the button that opens it, or the question before it. */
+  function isAnswer(element) {
+    const opener = element.previousElementSibling;
+    return hasNameOf(element, ANSWER) || (!!opener && CONTROLS.has(opener.localName) && ANSWER.test(opener.textContent)) || !!labelOf(element)?.question;
+  }
+  const answers = element => isAnswer(element) || hasNameOf(element, EXPLAINS);
+  /** Keeps a closed answer for the reading text of the slide. `nodes`: what is closed, when it is not the whole element. */
+  function close(element, label, answer = isAnswer(element), nodes = isBlock(element) && !/^(?:p|pre|ul|ol|blockquote|h[1-6])$/.test(element.localName) ? [...element.childNodes] : [element]) {
+    const outer = shut;
+    shut = null;
+    // From here on it is open.
+    element.removeAttribute('hidden');
+    const objects = [];
+    blocks(nodes, objects);
+    shut = outer;
+    if (objects.length) shut.push({ objects, label, answer, id: element.id, text: nodes.map(item => item.textContent).join('') });
+  }
+  /** The blocks of a text box with what an object says. A code is written line by line. */
+  function textBlocks({ content }) {
+    if (content.tag === 'pre') return [node('p', textOf(content.children[0]).length ? content.children[0].children.join('').split('\n').flatMap((line, index) => [...(index ? [node('br')] : []), ...(line.trim() ? [node('code', [line])] : [])]) : [])];
+    if (isPlainTextBox(content) || content.tag === 'blockquote') return content.children;
+    return [node('p', content.children.length === 1 && content.children[0].tag === 'a' ? content.children : [textOf(content)])];
+  }
+  /** The reading text of a slide, with its closed answers. When nothing else is on the slide, they are its content and stay there. */
+  function settleClosed(objects) {
+    const items = shut;
+    shut = null;
+    if (!items.length) return;
+    if (!objects.some(({ content }) => content.tag !== 'aside')) {
+      for (const item of items) { note('closed-shown', item.text, false); objects.push(...item.objects); }
+      return;
+    }
+    const id = takeId(null, 'leitura', null);
+    const children = items.flatMap(({ objects: inner, label, answer, id: original, text }, index) => {
+      note('reading', text, false);
+      for (const object of inner) {
+        ids.delete(object.id);
+        flows.delete(object);
+        for (const [from, to] of renamed) if (to === object.id) renamed.set(from, id);
+      }
+      if (original && !renamed.has(original)) renamed.set(original, id);
+      const parts = inner.flatMap(textBlocks);
+      const word = answer && !ANSWER.test(text.trim().split(/[\s:.–—-]/, 1)[0]) ? kinds.answer : '';
+      const several = items.length > 1;
+      const name = !several ? word && `${word}:` : label?.question ?? (label?.lead ? word ? `${label.lead} — ${word.toLowerCase()}:` : `${label.lead}:`
+        : word ? `${word} ${label?.number ?? index + 1}:` : label?.number ? `${label.number}.` : '');
+      if (!name) return parts;
+      const start = node('strong', [name]);
+      return parts[0].tag === 'p' ? [node('p', [start, ' ', ...parts[0].children], parts[0].attrs), ...parts.slice(1)] : [node('p', [start]), ...parts];
+    });
+    objects.push({ id, content: lectureTextBox(children), show: 'reading' });
+  }
+
   const PREFIX = { p: 'texto', h3: 'subtitulo', ul: 'texto', ol: 'texto', pre: 'codigo', table: 'tabela', img: 'imagem', figure: 'figura', div: 'aplicativo', blockquote: 'citacao', aside: 'nota' };
 
   /** Objects of a slide, in reading order. Containers without a meaning in the format are opened. */
@@ -425,7 +705,7 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
         content = node('p', [element ? plainText(element).replace(/\s+/g, ' ').trim() : '']);
       }
       const original = element?.id || null;
-      const last = objects.at(-1)?.content;
+      const last = flows.has(objects.at(-1)) ? null : objects.at(-1)?.content;
       // A list goes in the same box as the paragraph that introduces it.
       if (isLectureList(content.tag) && !original && last && isPlainTextBox(last) && last.children.at(-1).tag === 'p') { last.children.push(content); return; }
       objects.push({ id: takeId(original, PREFIX[content.tag], original), content: LECTURE_TEXT_BLOCKS.includes(content.tag) ? lectureTextBox([content]) : content });
@@ -435,15 +715,29 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
       run = [];
       if (hasContent(text)) add(node('p', text), null);
     };
-    for (const child of nodes) {
-      if (child.nodeType === TEXT || (child.nodeType === ELEMENT && !isBlock(child) && !isNote(child))) { run.push(child); continue; }
+    const addDiagram = (found, element) => {
+      const diagram = readDiagram(found);
+      const line = node('p', lectureDiagramLine(diagram));
+      if (!accepted(lectureTextBox([line]))) { add(line, element); return; }
+      const original = element?.id || null;
+      const object = { id: takeId(original, 'diagrama', original), content: lectureTextBox([line]) };
+      objects.push(object);
+      flows.set(object, structuredClone(diagram));
+      // A link to one of the boxes goes to the diagram.
+      for (const box of found.boxes) for (const { id } of [box, ...box.querySelectorAll('[id]')]) if (id && !renamed.has(id)) renamed.set(id, object.id);
+      note('diagram-line', textOf(object.content), false);
+    };
+    const list = [...nodes];
+    for (let at = 0; at < list.length; at++) {
+      const child = list[at];
+      if (child.nodeType === TEXT || (child.nodeType === ELEMENT && !isBlock(child) && !isNote(child) && !isShut(child))) { run.push(child); continue; }
       if (child.nodeType !== ELEMENT) continue;
       if (child.localName === 'script' && mathOf(child)) { run.push(child); continue; }
       flush();
       if (isNote(child)) {
         const inner = [];
         for (const item of child.childNodes) {
-          if (item.nodeType === ELEMENT && item.matches('ul, ol')) inner.push(list(item));
+          if (item.nodeType === ELEMENT && item.matches('ul, ol')) inner.push(listOf(item));
           else {
             const text = trimEnds(inline([item]));
             if (!hasContent(text)) continue;
@@ -459,7 +753,38 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
         }
         continue;
       }
+      if (isShut(child)) {
+        if (!child.matches(NOT_TEXT) && !child.querySelector(NOT_TEXT)) { close(child, labelOf(child)); continue; }
+        // A table or an image cannot be in the reading text: the whole answer stays on the slide.
+        child.removeAttribute('hidden');
+      }
+      noteShown(child);
       if (isIgnored(child)) continue;
+      if (shut && child.localName === 'details' && !child.open && !child.querySelector(NOT_TEXT)) {
+        const summary = child.querySelector(':scope > summary');
+        const title = summary?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+        const rest = [...child.childNodes].filter(item => item !== summary);
+        // The question itself, or only a button: "Show the answer".
+        const opener = ANSWER.test(title) && (OPENS.test(title) || title.length <= 20);
+        if ((opener || title.endsWith('?') || answers(child)) && rest.some(item => isPart(item) && item.textContent.trim())) {
+          if (opener) { note('control', title); useText(summary); } else if (summary) blocks([summary], objects);
+          close(child, opener ? labelOf(child) : title.endsWith('?') && title.length <= NODE_TEXT ? { question: title } : title ? { lead: title.replace(/\s*:$/, '') } : null, true, rest);
+          continue;
+        }
+      }
+      const row = diagramAt(list, at);
+      if (row) {
+        addDiagram(row, null);
+        at = row.end;
+        continue;
+      }
+      const drawn = diagramIn(child);
+      if (drawn) {
+        blocks(drawn.before, objects);
+        addDiagram(drawn, child);
+        blocks(drawn.after, objects);
+        continue;
+      }
       const tag = child.localName;
       if (/^h[1-6]$/.test(tag) || tag === 'summary' || tag === 'dt') {
         const text = trimEnds(inline(child.childNodes));
@@ -470,14 +795,21 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
         if (images.length && !child.textContent.trim()) blocks(images, objects);
         else {
           // A paragraph with nothing but the address of an application is the place of the application.
+          // A question and its answer can be in one paragraph.
+          const tail = [];
+          for (let last = [...child.childNodes].filter(isPart).at(-1); last && isShut(last) && !last.querySelector(NOT_TEXT); last = [...child.childNodes].filter(isPart).at(-1)) {
+            tail.unshift({ element: last, label: labelOf(last), answer: isAnswer(last) });
+            last.remove();
+          }
           const [only] = child.children;
           const app = child.children.length === 1 && only.localName === 'a' && only.textContent.trim() === child.textContent.trim() && application(only.getAttribute('href'), only);
           const text = app ? [] : trimEnds(inline(child.childNodes));
           if (app) add(app, child);
           else if (hasContent(text)) add(node('p', text), child);
+          for (const { element, label, answer } of tail) close(element, label, answer);
         }
       } else if (tag === 'ul' || tag === 'ol' || tag === 'menu') {
-        const content = list(child);
+        const content = listOf(child);
         if (content.children.length) add(content, child);
       } else if (tag === 'pre') {
         const code = [...child.childNodes].filter(item => item.nodeType === TEXT || !item.matches?.('button')).map(item => {
@@ -535,10 +867,14 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
   }
   const textOf = content => typeof content === 'string' ? content : content.children.map(textOf).join(' ').replace(/\s+/g, ' ').trim();
 
+  const isInsideAnswer = (item, nodes) => {
+    for (let at = item; at; at = nodes.includes(at) ? null : at.parentElement) if (isClosed(at) && answers(at)) return true;
+    return false;
+  };
   const outline = slides.map(({ element, nodes }, index) => {
     const holder = element ?? null;
     const titles = nodes.flatMap(item => item.nodeType !== ELEMENT ? [] : /^h[1-4]$/.test(item.localName) ? [item] : [...item.querySelectorAll('h1, h2, h3, h4')])
-      .filter(item => !item.closest('[hidden], nav') && item.textContent.trim());
+      .filter(item => !item.closest('[hidden], nav') && item.textContent.trim() && !isInsideAnswer(item, nodes));
     const [title] = titles;
     const name = title?.textContent.replace(/\s+/g, ' ').trim() || `Slide ${index + 1}`;
     if (title) useText(title);
@@ -555,26 +891,35 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
     const marker = title ? document.createComment('') : null;
     const own = nodes.map(item => item === title ? marker : item);
     if (title) title.replaceWith(marker);
+    shut = [];
     blocks(own, objects);
+    settleClosed(objects);
     return { id, title: name, objects };
   });
 
   // Links to ids that no longer exist become text.
-  const fix = (content, slide) => {
+  const fix = (content, slide, quiet = false) => {
     content.children = content.children.flatMap(child => {
       if (typeof child === 'string') return [child];
-      fix(child, slide);
+      fix(child, slide, quiet);
       if (child.tag !== 'a' || child.attrs.href[0] !== '#') return [child];
       let wanted = child.attrs.href.slice(1);
       try { wanted = decodeURIComponent(wanted); } catch { /* Keep the text as it is. */ }
       const target = renamed.get(wanted) ?? (ids.has(wanted) ? wanted : null);
       if (target) return [{ ...child, attrs: { href: `#${target}` } }];
       current = slide;
-      note('link', `${textOf(child)} → ${child.attrs.href}`);
+      if (!quiet) note('link', `${textOf(child)} → ${child.attrs.href}`);
       return child.children;
     });
   };
-  lessonSlides.forEach((slide, index) => slide.objects.forEach(({ content }) => fix(content, index)));
+  const diagrams = new Map();
+  lessonSlides.forEach((slide, index) => slide.objects.forEach(object => {
+    fix(object.content, index);
+    if (!flows.has(object)) return;
+    const diagram = flows.get(object);
+    for (const item of diagram.nodes) fix(item, index, true);
+    diagrams.set(object.id, diagram);
+  }));
 
   current = null;
   const heading = [...document.querySelectorAll('h1')].find(item => !used.has(item.firstChild) && item.textContent.trim());
@@ -596,5 +941,5 @@ export function importLectureHtml(source, window = globalThis, { apps = [] } = {
   for (const [parent, text] of missing) note(parent.closest('nav, button, select, .toolbar') ? 'control' : 'text', text);
 
   const lesson = validateLecture({ version: LECTURE_VERSION, lang, title, slides: lessonSlides });
-  return { lesson, report };
+  return { lesson, report, diagrams };
 }

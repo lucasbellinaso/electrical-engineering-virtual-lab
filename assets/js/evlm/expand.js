@@ -14,6 +14,7 @@
  * The IR is plain JSON: a simulator compiles it (the FastSim in PR 8), the editor draws from it, an AI can read it.
  * @module evlm/expand
  */
+import { readWork } from './work.js';
 import { parseSignalText } from './csv-table.js';
 import { validateEvlm, validateMessage, scenarioLiteral, tryEval, namesOf, codeOf } from './validate.js';
 import { formatExpr } from './format.js';
@@ -22,6 +23,8 @@ import { isDescriptorCall, descriptorFromCall, descriptorFromValue, canonicalDes
 import { component, portsOf } from './catalog.js';
 import { SECTION_CALLS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, REFERENCE_NETS } from './language.js';
 
+/** The texts of `'a'` or `['a', 'b']`; [] for anything else. */
+const textsOf = (n) => (n?.type === 'string' ? [n.value] : n?.type === 'list' ? n.rows.flat().filter((x) => x.type === 'string').map((x) => x.value) : []).filter((t) => t.trim());
 export const IR_FORMAT = 'evlm-ir';
 export const IR_VERSION = 1;
 const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
@@ -129,6 +132,8 @@ class ModelExpander {
     if (tested?.type === 'call') ir.tested = Object.fromEntries(tested.kwargs.filter((k) => k.value.type === 'string').map((k) => [k.name, k.value.value]));
     const works = m.items.find((i) => i.type === 'statement' && i.name === 'references')?.value, cited = works?.type === 'call' ? works.args.filter((a) => a.type === 'string' && a.value.trim()).map((a) => a.value) : [];
     if (cited.length) ir.references = cited;
+    const work = readWork(m.items);
+    if (work) ir.work = work;
     ir.parameters = {};
     for (const [name, s] of this.paramNodes) {
       const c = s.value, p = { expr: c.args[0] ? formatExpr(c.args[0]) : '' };
@@ -202,7 +207,7 @@ class ModelExpander {
     ir.states = Object.fromEntries(calls(this.section(items, 'states')).map((s) => [s.name, formatExpr(s.value.args[0])]));
     const scenarios = calls(this.section(items, 'scenarios')).map((s) => {
       const values = kwOf(s.value, 'values'), label = kwOf(s.value, 'label'), settings = Object.fromEntries(['tStop', 'dt', 'decimation'].map((k) => [k, kwOf(s.value, k) ? scenarioLiteral(kwOf(s.value, k)) : undefined]).filter(([, v]) => v !== undefined));
-      return { name: s.name, label: label?.type === 'string' && label.value.trim() ? label.value : s.name, ...settings, ...(kwOf(s.value, 'disabled')?.type === 'list' ? { disabled: kwOf(s.value, 'disabled').rows.flat().map((x) => (x.type === 'string' ? x.value : x.type === 'name' ? x.name : null)).filter(Boolean) } : {}), ...(scenarioLiteral(kwOf(s.value, 'save')) === true ? { save: true } : {}),
+      return { name: s.name, label: label?.type === 'string' && label.value.trim() ? label.value : s.name, ...settings, ...(kwOf(s.value, 'disabled')?.type === 'list' ? { disabled: kwOf(s.value, 'disabled').rows.flat().map((x) => (x.type === 'string' ? x.value : x.type === 'name' ? x.name : null)).filter(Boolean) } : {}), ...(scenarioLiteral(kwOf(s.value, 'save')) === true ? { save: true } : {}), ...(textsOf(kwOf(s.value, 'shows')).length ? { shows: textsOf(kwOf(s.value, 'shows')) } : {}),
         values: Object.fromEntries((values?.type === 'map' ? values.entries : []).map((e) => [e.key, scenarioLiteral(e.value)]).filter(([, v]) => v !== undefined)) };
     });
     if (scenarios.length) ir.scenarios = scenarios;
@@ -248,7 +253,7 @@ class ModelExpander {
       return { name: s.name, expr: s.value.args[0] ? formatExpr(s.value.args[0]) : '', ok: typeof v === 'boolean' ? v : null, ...(msg?.type === 'string' ? { message: msg.value } : {}) };
     });
     ir.checks = calls(this.section(items, 'checks')).map((s) => ({ name: s.name, type: s.value.callee, ...(s.value.args[0] ? { signal: formatExpr(s.value.args[0]) } : {}),
-      ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.value.type === 'string' ? k.value.value : k.value.type === 'number' || (k.value.type === 'unary' && k.value.value.type === 'number')
+      ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.value.type === 'string' ? k.value.value : k.name === 'scenario' ? textsOf(k.value) : k.value.type === 'number' || (k.value.type === 'unary' && k.value.value.type === 'number')
         ? valueOf(k.value, this.lookup) : exprEntry(k.value, this.lookup)])), source: this.source(s) }));   // an expression keeps its text: the window may change the parameters
     const layout = calls(this.section(items, 'layout')).filter((s) => s.value.callee === 'place');
     // S(2) = place(...): the position of one instance of an array

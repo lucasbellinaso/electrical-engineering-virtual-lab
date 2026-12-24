@@ -100,7 +100,7 @@ class Compiler {
   }
 
   model(m, subsOut, taken) {
-    const out = { format: this.E.format, version: 1, name: m.name, title: m.title ?? {}, description: m.description ?? {}, ...(m.references ? { references: [...m.references] } : {}), ...(m.provenance ? { provenance: { ...m.provenance } } : {}), ...(m.tested ? { tested: { ...m.tested } } : {}) };
+    const out = { format: this.E.format, version: 1, name: m.name, title: m.title ?? {}, description: m.description ?? {}, ...(m.references ? { references: [...m.references] } : {}), ...(m.provenance ? { provenance: { ...m.provenance } } : {}), ...(m.tested ? { tested: { ...m.tested } } : {}), ...(m.work ? { work: structuredClone(m.work) } : {}) };
     const sources = {}, ids = {};
     // editor ids are plain names: an instance of an array, S(2), is drawn as S_2 (ids maps the editor id back to the name in the text)
     const used = new Set(m.components.map((c) => c.name).filter((n) => this.E.keyRe.test(n)));
@@ -301,8 +301,8 @@ const mapValues = (o, f) => (isObj(o) ? Object.fromEntries(Object.entries(o).map
  */
 function meaning(ir) {
   const of = (m) => {
-    const { layout, wires, drawings, tested, scenarios, ...rest } = m;   // the record of a test and the scenarios are not the model that runs
-    void layout; void wires; void drawings; void tested; void scenarios;
+    const { layout, wires, drawings, tested, work, scenarios, ...rest } = m;   // the record of a test, who made it and the scenarios are not the model that runs
+    void layout; void wires; void drawings; void tested; void work; void scenarios;
     return {
       ...rest,
       parameters: mapValues(m.parameters, (e) => dropAt(e, [])),

@@ -13,6 +13,7 @@ import { tableText } from '../fastsim/signal-file.js?v=1.1.183';
 import { parseEvlm } from './parser.js';
 import { formatEvlm, formatExpr } from './format.js';
 import { MODEL_LINES } from './language.js';
+import { workLines } from './work.js';
 import { portSpecs, toNetlist, STRING_PARAMS } from '../fastsim/model.js';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
@@ -208,7 +209,7 @@ const fence = (f, pad) => {
 };
 
 /** One scenario: `scenario(label='Sombra', values={G: 50, ctrl: 'pi'}, tStop=0.2)`. */
-export const scenarioCall = (s) => `scenario(label=${quote(String(s.label ?? s.name).replace(/\s*\n\s*/g, ' '))}, values={${Object.entries(s.values ?? {}).map(([k, v]) => `${k}: ${literalText(v)}`).join(', ')}}${['tStop', 'dt', 'decimation'].filter((k) => s[k] !== undefined).map((k) => `, ${k}=${num(s[k])}`).join('')}${s.disabled?.length ? `, disabled=[${s.disabled.map(quote).join(', ')}]` : ''}${s.save ? ', save=true' : ''})`;
+export const scenarioCall = (s) => `scenario(label=${quote(String(s.label ?? s.name).replace(/\s*\n\s*/g, ' '))}, values={${Object.entries(s.values ?? {}).map(([k, v]) => `${k}: ${literalText(v)}`).join(', ')}}${['tStop', 'dt', 'decimation'].filter((k) => s[k] !== undefined).map((k) => `, ${k}=${num(s[k])}`).join('')}${s.disabled?.length ? `, disabled=[${s.disabled.map(quote).join(', ')}]` : ''}${s.save ? ', save=true' : ''}${s.shows?.length ? `, shows=[${s.shows.map(quote).join(', ')}]` : ''})`;
 /** `eevl(version='1.0.0', date='2026-12-23')`, or '' when nothing was recorded. */
 export const testedCall = (t) => { const args = MODEL_LINES.tested.eevl.kw.filter((k) => typeof t?.[k] === 'string' && t[k]).map((k) => `${k}=${quote(t[k].replace(/\s*\n\s*/g, ' '))}`); return args.length ? `eevl(${args.join(', ')})` : ''; };
 const PROVENANCE_KEYS = MODEL_LINES.provenance.source.kw;
@@ -219,6 +220,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
   const name = isRoot ? identOf(model.name || 'model') : key;
   L.push(`${pad}model ${name}`);
   for (const f of ['title', 'description']) { const t = textMap(model[f]); if (t) L.push(`${I(1)}${f} = text(${t})`); }
+  for (const [f, text] of Object.entries(workLines(model.work))) if (text) L.push(`${I(1)}${f} = ${text}`);
   const works = (Array.isArray(model.references) ? model.references : []).filter((t) => typeof t === 'string' && t.trim());
   if (works.length) L.push(`${I(1)}references = works(${works.map((t) => quote(t.replace(/\s*\n\s*/g, ' '))).join(', ')})`);
   const from = isObj(model.provenance) ? PROVENANCE_KEYS.filter((k) => typeof model.provenance[k] === 'string' && model.provenance[k]) : [];

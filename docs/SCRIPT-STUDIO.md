@@ -882,3 +882,44 @@ Há duas mudanças em relação à seção 15 da especificação. A prova de con
 11. **Formatação da saída:** seção 9.1 aprovada, com os formatos de engenharia `shortEng` e `longEng`; a escolha do formato na Command Window é uma lista suspensa.
 
 **Em aberto:** nenhuma questão pendente desta rodada. Novas questões entram aqui numeradas a partir de 12.
+
+## Scripts por link e dados do trabalho
+
+- **Abrir de link…** (menu do arquivo) e `?script=<link codificado>` abrem um `.m`, `.evls` ou `.txt` público numa aba nova. Nada executa sozinho, o arquivo de origem não muda, e Salvar grava uma cópia. Só de
+  `raw.githubusercontent.com`, `gist.githubusercontent.com` e `cdn.jsdelivr.net`, sem credenciais, até 2 MiB e 10 s; são as três origens acrescentadas ao `connect-src` da página. Com `#sha256=<resumo>` no link,
+  só abre aquele conteúdo. Recarregar a página não abre outra cópia.
+- **Compartilhar script…** confere o arquivo publicado, compara com o aberto e copia o link, um texto para README e uma frase para artigo, como no FastSim ([FAST-SIM.md](FAST-SIM.md), «Abrir por link»).
+- **Dados do trabalho…** grava nos comentários do começo do arquivo, que o MATLAB e o GNU Octave leem sem mudança:
+  ```matlab
+  % @title Comparação entre dois controladores
+  % @author Nome Sobrenome; institution=Universidade; orcid=0000-0002-1825-0097
+  % @version 1.0.0
+  % @license CC-BY-4.0
+  % @publication authors=Nome; Nome; title=…; year=2027; venue=…; doi=…; url=…; repository=…
+  % @reference AUTOR. Título. Ano. DOI: …
+  % @tested eevl=1.0.0; date=2026-12-23
+  % @file dados/experimental.csv sha256=…
+  ```
+  Só vale o bloco de comentários antes da primeira linha de código. `@reference`, `@tested` e `@file` são lidos e ficam como estão; a janela não os escreve. O EEVL não confere nem completa esses dados.
+- **Citar** mostra o artigo, o script e o EEVL quando o arquivo traz esses dados.
+
+### Arquivos ao lado de um script de link
+
+O script aberto por link lê os arquivos do mesmo repositório e da mesma revisão, pelos mesmos caminhos relativos que usaria numa pasta: `readmatrix('dados/a.csv')`, `component('cargas/rl.evlm')`. Com um *commit* no link, eles também não mudam.
+Um link não lista uma pasta, então dois casos precisam de uma linha `% @file caminho` no começo do script: uma função em outro `.m` e um arquivo de nome calculado. A linha aceita `sha256=`; com outro conteúdo, a leitura é um erro. Até 32 arquivos,
+2 MiB cada; nada fora da pasta do script. Num Gist, só arquivos do próprio Gist, sempre na versão atual: sem `sha256=` em cada um, também nos que uma função ou um modelo ao lado lê, a página avisa que podem mudar, e **Compartilhar** não apresenta a versão como fixa.
+
+### Script protegido e análise própria
+
+O script aberto por link é o do autor: fica **protegido** (não se edita, também depois de recarregar a página) e uma barra acima do editor diz isso. A proteção evita mudanças sem querer; o texto continua visível e copiável.
+
+- **Run no original** usa uma sessão nova, sem as variáveis, as figuras e a semente de quem lê, e sem a pasta aberta: o que o script escreve é baixado, não gravado na pasta. Quando termina, o Workspace dele fica guardado.
+- **Minha análise** abre uma aba livre ligada ao original. Ela roda em outra sessão, que começa sempre do Workspace do original; se ele ainda não rodou, roda antes. A Command Window usa essa mesma sessão. As figuras do leitor são
+  A1, A2…, e `close all` não fecha as do autor.
+- O Workspace mostra tudo o que existe, também o que foi atribuído com `;`, e de quem é cada variável: **do autor**, **do autor, alterada** (outro valor) ou **sua**. **Restaurar Workspace** volta ao que o original deixou.
+- **Criar cópia** abre uma aba livre, com a origem (link e sha256) no primeiro comentário. Rodar um script de outro assunto sai da pesquisa e continua do Workspace atual.
+- O Fast Run do original não guarda Workspace: para analisar, use Run.
+
+Regras em `experiments/scripts/research-core.js`; testes em `tests/script-research.test.mjs` e `scripts/check-script-research-browser.mjs`.
+
+Código: `experiments/scripts/script-links.js` e `assets/js/script-header.js`; as janelas e o leitor de links são os do FastSim. Testes: `tests/script-header.test.mjs` e `scripts/check-script-links-browser.mjs`.

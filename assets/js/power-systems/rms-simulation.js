@@ -26,8 +26,9 @@ function complex(v,name) {
  */
 export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     relTol=1e-7, absTol=1e-9, maxSteps=100000, events=[], loadFlowOptions={},
-    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[] } = {}) {
+    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20, controllers=[], zipVmin=0.7 } = {}) {
   if (!Array.isArray(controllers)) throw new RangeError('Invalid RMS controllers');
+  if(!(zipVmin>0&&zipVmin<=1))throw new RangeError('Invalid zipVmin');
   if (method!=='ode45'&&method!=='trapezoidal') throw new RangeError('Invalid RMS method: '+method);
   if (method==='trapezoidal'){positive(step,'step');positive(newtonTol,'newtonTol');
     if(!Number.isInteger(maxNewton)||maxNewton<1)throw new RangeError('Invalid maxNewton');}
@@ -43,13 +44,21 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   const taken=new Set([...buses.map(b=>b.id),...branches.map(b=>b.id)]);
   const unique=key=>{let name=key;while(taken.has(name))name+='_';taken.add(name);return name;};
   const seen=new Set(), machineIds=new Set(), M=[];
-  const fixed=new Map();
+  const fixed=new Map(), zips=[];
   for(const b of network.buses) {
     if(b.type==='slack') fixed.set(b.id,byId.get(b.id).voltage);
     if(b.type==='pq'){
-      if(b.zip!==undefined) throw new RangeError('RMS ZIP not implemented; explicitly use a PQ equivalent at the operating point');
       const state=byId.get(b.id), mag=c.abs(state.voltage);
       if(mag<1e-10) throw new RangeError('Zero voltage in RMS initialization: '+b.id);
+      if(b.zip!==undefined){
+        // ZIP load: the admittance follows the bus voltage during the run (zipShunt). Below zipVmin·V0 every part behaves as constant impedance.
+        const v0=b.v0??1;
+        if(!(v0>0)||!Array.isArray(b.zip?.p)||!Array.isArray(b.zip?.q))throw new RangeError('Invalid ZIP load: '+b.id);
+        // the load flow has no floor: a start below it would give the dynamics a different load than the flow solved (an artificial transient)
+        if(mag/v0<zipVmin)throw new RangeError('RMS ZIP load starts below zipVmin·V0 ('+(mag/v0).toFixed(4)+' < '+zipVmin+'): '+b.id+'; lower zipVmin or fix the operating point');
+        zips.push({id:b.id,p:b.p,q:b.q,zp:b.zip.p,zq:b.zip.q,v0,vmin:zipVmin,mag});
+        continue;
+      }
       // Power absorbed by the new shunt equals the negative of external
       // net injection. Existing shunt remains a separate physical term.
       const target=buses.find(x=>x.id===b.id);
@@ -110,10 +119,33 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
       b.shunt=c.add(originalShunt.get(e.id),extraShunts.get(e.id));
     }
   };
+  /** ZIP law of a bus (injection P, Q in pu, negative = load) at voltage magnitude m, and the shunt admittance that draws it. */
+  const zipPower=(z,m)=>{
+    const low=m/z.v0<z.vmin,u=low?z.vmin:m/z.v0,f=low?(m/z.v0/z.vmin)**2:1;
+    return {p:f*z.p*(z.zp[0]*u*u+z.zp[1]*u+z.zp[2]),q:f*z.q*(z.zq[0]*u*u+z.zq[1]*u+z.zq[2])};
+  };
+  const zipShunt=(z,m)=>{
+    // Y = −conj(S)/m²; below the floor S ∝ m², so Y is constant (no division by a small m)
+    const low=m/z.v0<z.vmin,{p,q}=zipPower(z,m),den=m*m;
+    if(!low)return c.make(-p/den,q/den);
+    const u=z.vmin,P=z.p*(z.zp[0]*u*u+z.zp[1]*u+z.zp[2]),Q=z.q*(z.zq[0]*u*u+z.zq[1]*u+z.zq[2]),d=(u*z.v0)**2;
+    return c.make(-P/d,Q/d);
+  };
+  const solveNetwork=(voltage)=>{
+    if(!zips.length)return solvePhasorNetwork({buses,branches},{voltages:voltage});
+    const byZip=new Map(zips.map(z=>[z.id,z]));
+    for(let it=0;it<80;it++){
+      const r=solvePhasorNetwork({buses:buses.map(b=>byZip.has(b.id)?{...b,shunt:c.add(b.shunt,zipShunt(byZip.get(b.id),byZip.get(b.id).mag))}:b),branches},{voltages:voltage});
+      let d=0;
+      for(const z of zips){const m=c.abs(r.buses.find(q=>q.id===z.id).voltage);d=Math.max(d,Math.abs(m-z.mag)/z.v0);z.mag=m;}
+      if(d<1e-13)return r;
+    }
+    throw new Error('RMS ZIP load voltage did not converge');
+  };
   const state=y=>{
     const voltage=new Map(fixed);
     M.forEach(m=>voltage.set(m.node,c.fromPolar(m.dyn?y[m.off+2]:m.mag,y[m.off])));
-    const r=solvePhasorNetwork({buses,branches},{voltages:voltage});
+    const r=solveNetwork(voltage);
     const byBranch=new Map(r.branches.map(b=>[b.id,b]));
     const byNode=new Map(r.buses.map(b=>[b.id,b]));
     const gen=M.map(m=>{
@@ -259,7 +291,8 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     gen.forEach((g,i)=>{g.pmMech=M[i].pmNow;if(M[i].dyn)g.efd=M[i].efdNow;});
     samples.push({time,side,buses:r.buses.filter(b=>physical.has(b.id)).map(b=>({id:b.id,voltage:b.voltage})),
       controllers:C.map(k=>({id:k.id,machine:k.m?.id??null,states:y.slice(k.off,k.off+k.n)})),
-      machines:gen,branches:r.branches.filter(b=>branchIds.has(b.id))});
+      machines:gen,branches:r.branches.filter(b=>branchIds.has(b.id)),
+      loads:zips.map(z=>{const m=c.abs(r.buses.find(q=>q.id===z.id).voltage),w=zipPower(z,m);return {bus:z.id,p:-w.p,q:-w.q};})});
   };
   let t=0,y=y0,at=0;
   const loudAt=(time)=>{for(let i=at;i<eventList.length&&eventList[i].time===time;i++)if(eventList[i].type!=='tick')return true;return false;};

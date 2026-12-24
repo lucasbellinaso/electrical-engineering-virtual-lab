@@ -292,9 +292,10 @@ const OPS = {
     const st = namedStatement(tree, model, section, name) ?? refuse('unknown', `${name} não está em ${section} desta revisão.`);
     return { edits: [{ span: lineRange(text, st.span) ?? st.span, text: '' }] };
   },
-  /** A statement written directly in a model (title, description, simulation): its value replaced, or a new line before the model's end. */
+  /** A statement written directly in a model (title, description, simulation): its value replaced, or a new line before the model's end; an empty value takes the line out. */
   setTop(view, tree, text, { model = view.root, name, value }) {
     const st = topStatement(tree, model, name);
+    if (value === '') return { edits: st ? [{ span: lineRange(text, st.span) ?? st.span, text: '' }] : [] };
     if (st) return { edits: [{ span: st.value.span, text: expression(value, name) }] };
     return { edits: [beforeModelEnd(text, modelNode(tree, model), [`${name} = ${expression(value, name)}`])] };
   },

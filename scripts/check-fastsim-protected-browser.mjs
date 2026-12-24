@@ -64,7 +64,8 @@ try {
   await wait(() => ev(`${T}.model.name==='t'`), 'open').catch(async (e) => { throw Error(`${e.message}: ${await status()}`); }); await sleep(150);
   const before = await author(), original = await run();
   assert.match(await ev("document.querySelector('#lock-bar').textContent"), /released \(1\)/);
-  await shot('protegido');
+  const state = async (want) => { await wait(async () => (await ev("document.querySelector('.fs-lock-state').dataset.state")) === want, `state ${want}`); };
+  await state('original'); await shot('protegido');
 
   // diagram: commands, keyboard, mouse, clipboard, undo
   for (const c of ["moveComponents(['R1'],10,0)", "rotate(['R1'],90)", "mirror(['R1'])", "setParam('R1','R','9')", "removeComponents?.(['R1'])", "addComponent({type:'resistor',position:{x:0,y:0}})", 'undo()', 'redo()']) await quiet(`${T}.stack.${c}`);
@@ -94,7 +95,7 @@ try {
   await ev(`(${T}.view.setSelection([]),true)`);
   assert.deepEqual(await run(), original, 'the same signals');
   await type(cell('k'), '4');
-  const changed = await run();
+  const changed = await run(); await state('modified');
   assert.notDeepEqual(changed, original); assert.equal(await author(), before, 'only the released value');
   await type(cell('k'), '12'); await ev(`${T}.runSimulation()`); await wait(async () => /Invalid model/.test(await status()), 'the limits of the author hold'); await type(cell('k'), '4');
   const flag = (name) => ev(`(document.querySelector('.fs-probe[data-name="${name}"]').dispatchEvent(new MouseEvent('click',{bubbles:true})),true)`);
@@ -102,7 +103,7 @@ try {
   assert.ok(await ev(`${T}.model.probes.some(p=>p.name==='vx')`), "the author's probe stays");
   await ev(`(${T}.addReaderProbe('X.p'),true)`);
   const mine = await ev(`${T}.model.probes.at(-1)`), withMine = await run();
-  assert.deepEqual(mine.vars, ['v'], 'no current: it would need a sensor in series');
+  await state('modified probes'); assert.deepEqual(mine.vars, ['v'], 'no current: it would need a sensor in series');
   assert.equal(withMine.length, changed.length + 1, JSON.stringify({mine, changed, withMine, text: await ev(`${T}.evlmDoc.text`)})); assert.deepEqual(withMine.filter(([n]) => n === 'vx'), changed.filter(([n]) => n === 'vx'), 'the probe of the reader changes no signal');
   await flag(mine.name); assert.equal(await ev(`${T}.model.probes.length`), 1);
   // the current of an inductor is read inside the engine: it can be measured, and changes nothing
@@ -117,7 +118,7 @@ try {
   await type(cell('k'), 'abc'); await ev("(document.querySelector('#lock-copy').click(),true)");
   assert.equal(await ev(`${T}.projectTabs.count`), open); assert.match(await status(), /Invalid model/);
   await ev("(document.querySelector('#lock-restore').click(),true)");
-  assert.equal(await ev(`${cell('k')}.value`), '3'); assert.deepEqual(await run(), original);
+  assert.equal(await ev(`${cell('k')}.value`), '3'); assert.deepEqual(await run(), original); await state('original');
   console.log('PASS  released values change within their limits, and Restore brings the original back');
 
   // copy, and the original in its tab
@@ -149,6 +150,17 @@ try {
   await ev("(document.querySelector('#lock-unlock').click(),true)");
   await ev(`(${T}.stack.setParam('R1','R','3'),true)`); assert.equal(await ev(`${T}.doc.getComponent('R1').params.R`), '3');
   console.log('PASS  the owner releases, locks and unlocks');
+
+  // the reference of the example that goes with a paper: a press of the mouse, or a touch, opens it once, in a protected model too
+  await ev(`${T}.openExample('pv-boost-mrac')`); await wait(() => ev("!!document.querySelector('.eev-note-link')"), 'links in the notes'); await sleep(300);
+  await ev("(window.__opened=[],window.open=(a)=>{window.__opened.push(a);return null},document.addEventListener('click',(e)=>{if(e.target.closest?.('a[data-eevl-link]')&&!e.defaultPrevented)window.__opened.push('again')}),true)");
+  const DOI = 'https://doi.org/10.1109/OJIA.2026.3687471', link = await ev("(()=>{const b=[...document.querySelectorAll('.eev-note-link')].find(a=>a.textContent.startsWith('https://doi.org')).getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2,h:b.height}})()");
+  assert.ok(link.h > 12, `height of the link: ${link.h}`);
+  for (const type of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', {type, x: link.x, y: link.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1});
+  await sleep(150); assert.deepEqual(await ev('window.__opened.splice(0)'), [DOI], 'mouse');
+  await page.cdp('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: link.x, y: link.y}]}); await page.cdp('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  await sleep(500); assert.deepEqual(await ev('window.__opened.splice(0)'), [DOI], 'touch');
+  console.log('PASS  a link in a note opens, once, by mouse and by touch');
 
   await ev(`${T}.openExample('rl-pi')`); await wait(() => ev(`${T}.lock?.kind==='example'`), 'examples open protected');
   await run(); await size(390, 780, true); await sleep(200); await shot('celular');

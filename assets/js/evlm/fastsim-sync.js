@@ -24,6 +24,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { isVisualBlock, groupNetsOf } from '../fastsim/visual-blocks.js?v=1.1.183';
 import { groupsOf, hiddenPhysicalPins } from '../editor/port-profile.js?v=1.1.183';
+import { workLines } from './work.js';
 import { instanceLine, drawingLine, junctionValue, labelValue, blockValue, fileText, literalText, quote, textMap, exprText, modelLines, SIDE_WORD, testedCall, scenarioCall } from './fastsim-print.js';
 
 /** Parameters the view derives from the text (pin lists, code, function name): changed only in the text. */
@@ -444,6 +445,8 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
       else if (bs.get(n) !== call) steps.push(['setStatement', { model: key, section: 'scenarios', name: n, value: call }]);
     }
   }
+  const had = workLines(base.work);
+  for (const [f, text] of Object.entries(workLines(ed.work))) if (text !== had[f]) steps.push(['setTop', { model: key, name: f, value: text }]);
   const tested = testedCall(ed.tested);
   if (tested && tested !== testedCall(base.tested)) steps.push(['setTop', { model: key, name: 'tested', value: tested }]);
   const bx = base.external ?? {}, ex = ed.external ?? {};

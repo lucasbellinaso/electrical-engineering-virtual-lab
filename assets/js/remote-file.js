@@ -9,6 +9,9 @@
  *   linkRevision(url)                      -> {fixed, ref}: se o endereço aponta um commit (não muda) ou um ramo ou tag (pode mudar)
  *   shareLink(page, url, {sha256, param})  -> o endereço da página que abre o arquivo, com o link codificado
  *   pageLink(page, param)                  -> o link pedido no endereço da página, ou null; lança 'linkUncoded' se o resumo ficou fora dele
+ *   besideLink(url, path)                  -> o endereço de um arquivo pelo caminho dele no mesmo repositório e na mesma revisão, ou null
+ *   besideFixed(url)                       -> se os vizinhos também não mudam: só com um commit no endereço, e nunca num Gist
+ *   linkPath(url)                          -> o caminho do arquivo dentro do repositório (`pasta/modelo.evlm`)
  * @module remote-file
  */
 import { sha256Text } from './evlm/sha256.js';
@@ -104,3 +107,25 @@ export function pageLink(page, param = 'model') {
   if (/sha-?256/i.test(u.hash)) throw new LinkError('linkUncoded');
   return link;
 }
+
+/** Onde começa o repositório no endereço: [quantas partes do caminho são do dono, repositório e revisão, as partes todas]. */
+function repositoryOf(url) {
+  const u = new URL(url), p = u.pathname.split('/').slice(1);
+  if (u.hostname === 'raw.githubusercontent.com') return [p[2] === 'refs' ? 5 : 3, p];
+  if (u.hostname === 'cdn.jsdelivr.net') return [p[0] === 'npm' ? (p[1]?.startsWith('@') ? 3 : 2) : 3, p];
+  return [p.length - 1, p];   // Gist: não tem pastas
+}
+export function linkPath(url) { const [n, p] = repositoryOf(url); return p.slice(n).map((x) => { try { return decodeURIComponent(x); } catch { return x; } }).join('/'); }
+/**
+ * O vizinho de um arquivo aberto por link: `path` é o caminho a partir da raiz do repositório, já normalizado (evlm/files.js, joinPath). Sempre o mesmo repositório e a
+ * mesma revisão: com um commit no link, as dependências também não mudam. Num Gist a revisão do endereço é de um arquivo só, e o vizinho é o atual.
+ */
+export function besideLink(url, path) {
+  const parts = String(path).split('/'); if (!parts.length || parts.some((x) => !x || x === '.' || x === '..' || x.includes('\\'))) return null;
+  const u = new URL(url), [n, p] = repositoryOf(url), gist = u.hostname === 'gist.githubusercontent.com';
+  if (gist && (p[2] !== 'raw' || parts.length > 1)) return null;
+  u.pathname = '/' + [...p.slice(0, gist ? 3 : n), ...parts.map(encodeURIComponent)].join('/'); u.hash = ''; u.search = '';
+  return u.href;
+}
+/** Se o que está ao lado de um link também não muda. O `sha256` do link confere só o arquivo principal, e a revisão de um Gist é de um arquivo só. */
+export const besideFixed = (url) => linkRevision(url).fixed && new URL(url).hostname !== 'gist.githubusercontent.com';

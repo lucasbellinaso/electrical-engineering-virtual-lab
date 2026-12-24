@@ -8,7 +8,7 @@
 
 const PLACE = ['x', 'y', 'rot', 'mirror'];
 const DRAW = null;   // drawings: free style arguments (color, size, strokeStyle, ...)
-const CHECK_TIME = ['after', 'before', 'label'];
+const CHECK_TIME = ['after', 'before', 'label', 'scenario'];   // `scenario`: the check only counts in that scenario, or in those
 
 /** Calls accepted in each section. */
 export const SECTION_CALLS = Object.freeze({
@@ -26,16 +26,17 @@ export const SECTION_CALLS = Object.freeze({
   parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'group', 'when', 'structural', 'interface', 'open'] } },
   requirements: { require: { pos: [1, 1], kw: ['message'] } },
   states: { state: { pos: [1, 1], kw: [] } },
-  scenarios: { scenario: { pos: [0, 0], kw: ['label', 'values', 'tStop', 'dt', 'decimation', 'disabled', 'save'] } },   // sets of values of the root parameters (docs/FAST-SIM.md, "Cenários"): `values={G: 50, ctrl: 'pi'}`
+  scenarios: { scenario: { pos: [0, 0], kw: ['label', 'values', 'tStop', 'dt', 'decimation', 'disabled', 'save', 'shows'] } },   // sets of values of the root parameters (docs/FAST-SIM.md, "Cenários"): `values={G: 50, ctrl: 'pi'}`
   probes: { probe: { pos: [0, 0], kw: ['net', 'vars', 'label'] } },
   files: { remote: { pos: [1, 1], kw: ['name', 'auth', 'sha256', 'commit'] } },
   checks: {
     steady: { pos: [1, 1], kw: ['min', 'max', ...CHECK_TIME] },
-    settle: { pos: [1, 1], kw: ['within', 'target', 'before', 'label'] },
+    settle: { pos: [1, 1], kw: ['within', 'target', 'before', 'label', 'scenario'] },
     peak: { pos: [1, 1], kw: ['min', 'max', ...CHECK_TIME] },
     rms: { pos: [1, 1], kw: ['target', 'tol', 'min', 'max', ...CHECK_TIME] },
     mean: { pos: [1, 1], kw: ['target', 'tol', 'min', 'max', ...CHECK_TIME] },
-    overshoot: { pos: [1, 1], kw: ['max', 'after', 'label'] },
+    overshoot: { pos: [1, 1], kw: ['max', 'after', 'label', 'scenario'] },
+    match: { pos: [1, 1], kw: ['reference', 'column', 'abs', 'rel', ...CHECK_TIME] },   // against a table of the model (```csv file=name)
     expect: { pos: [1, 1], kw: CHECK_TIME, expression: true },
   },
   external: {

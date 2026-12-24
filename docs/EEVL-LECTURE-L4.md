@@ -55,6 +55,8 @@ Uma equação com erro fica sublinhada no slide, com a mensagem do KaTeX no insp
 | | `parallelogram`: lado para onde se inclina, `right` ou `left` | `right` |
 | | `trapezoid`: lado da base menor, `up`, `down`, `left` ou `right` | `up` |
 | | `double-arrow`: `right` (horizontal) ou `down` (vertical) | `right` |
+| `data-shaft` | `block-arrow`, `double-arrow` e `quad-arrow`: espessura da haste em relação à ponta, 0,05 a 1 | a da forma |
+| `data-head` | setas em bloco e `chevron`: tamanho da ponta ou do recorte, 0,05 a 2 | o da forma |
 | `data-stroke`, `data-fill` | Cor do tema (`accent`, `text`, `surface` e outras) ou `#rrggbb`; `data-fill` aceita `none` | `accent`, `none` |
 | `data-stroke-width`, `data-stroke-style` | 1 a 32; `solid`, `dashed`, `dotted` ou `none` | `3`, `solid` |
 | `data-arrow-start`, `data-arrow-end` | `none`, `open`, `closed` ou `dot` | `none`, `open` |
@@ -64,7 +66,7 @@ Uma equação com erro fica sublinhada no slide, com a mensagem do KaTeX no insp
 
 Os nomes e padrões seguem `editor/drawing.js`, do Canvas do EEVL. A forma exige os cinco atributos de layout e não ocupa espaço no fluxo do slide. O rótulo é texto comum, com as mesmas marcas e equações. Uma seta liga cantos opostos da sua caixa; nas direções horizontais e verticais, passa pelo meio.
 
-O [módulo de formas](../assets/js/lecture/shape.js) desenha o SVG no editor e na apresentação com o mesmo código. Só os atributos ficam no arquivo. No editor, a seta tem uma alça em cada ponta, com ajuste por ponteiro ou pelas setas do teclado. A área interna de uma forma sem preenchimento deixa selecionar o que está abaixo.
+O [módulo de formas](../assets/js/lecture/shape.js) desenha o SVG no editor e na apresentação com o mesmo código. Só os atributos ficam no arquivo. No editor, a seta tem uma alça em cada ponta, com ajuste por ponteiro ou pelas setas do teclado. Uma seta em bloco tem alças em losango amarelo para a haste e a ponta, também nas propriedades. Traço, espessura e pontas são escolhidos por desenhos. A área interna de uma forma sem preenchimento deixa selecionar o que está abaixo.
 
 Em tela estreita, um slide com formas mantém o layout em escala, pois as setas perderiam o alvo se o texto refluísse. A pessoa pode ampliar com os dedos ou girar o aparelho.
 

@@ -166,7 +166,8 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
   }
   async function openDisk(e) {
     let text; try { text = await (await e.handle.getFile()).text(); } catch { setNotice(tr('folder.readErr', {name: e.name})); return; }
-    finishOpen(onOpen(text, e.name, 'disk'), e.name, {kind: 'disk', path: e.path});
+    const r = await onOpen(text, e.name, 'disk', e.path);
+    finishOpen(r, e.name, r?.detached ? null : {kind: 'disk', path: e.path});   // detached: what is open is not that file any more, and Save must not write over it
   }
   async function adopt(h, key) {
     if (dirHandle !== h) { expanded.clear(); current = current?.kind === 'disk' ? null : current; }
@@ -241,6 +242,11 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
       }
       await go(root, '', 0);
       return out;
+    },
+    /** The text of one file of the open folder by its path, or null; larger than `max` bytes: {error: 'fileTooLarge'}. */
+    async readPath(path, max = 2_000_000) {
+      const parts = String(path).split('/'); let d = dirHandle; if (!d) return null;
+      try { for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p); const f = await (await d.getFileHandle(parts.at(-1))).getFile(); return f.size > max ? {error: 'fileTooLarge'} : await f.text(); } catch { return null; }
     },
     preview: (source) => preview({name: source.name, path: source.path, handle: {getFile: source.read}}), hasFolder: () => !!dirHandle, folderName: () => dirHandle?.name ?? savedDir?.name ?? null, find,
     /** Same as the Pasta button: reopens the remembered folder (one click grants permission) or opens the picker; used by the dock's collapsed rail. */

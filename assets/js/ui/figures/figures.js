@@ -186,7 +186,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
       // Contêiner + dois botões irmãos (botão dentro de botão é inválido); o × só existe na aba ativa e fica fora da ordem de Tab.
       const w = el('div', `s-fig-tabw${on ? ' is-active' : ''}`, { role: 'presentation', 'data-figwrap': String(f.id) });
       const b = el('button', 's-fig-tab', { type: 'button', role: 'tab', 'aria-selected': String(on), tabindex: on ? '0' : '-1', 'data-fig': String(f.id) });
-      b.textContent = tr('figTab', { n: f.id });
+      b.textContent = tr('figTab', { n: numberOf(f.id) });
       b.addEventListener('click', () => select(f.id));
       b.addEventListener('keydown', (e) => {
         const ids = [...figs.keys()].sort((x, y) => x - y); const i = ids.indexOf(f.id);
@@ -242,7 +242,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   bindContextMenu(tabs, '.s-fig-tabw', (target) => {
     const id = Number(target.dataset.figwrap);
     if (!figs.has(id)) return null;
-    return { title: tr('figTab', { n: id }), label: tr('figMenuLabel', { n: id }), items: tabMenuItems(id), returnFocus: target.querySelector('.s-fig-tab') };
+    return { title: tr('figTab', { n: numberOf(id) }), label: tr('figMenuLabel', { n: numberOf(id) }), items: tabMenuItems(id), returnFocus: target.querySelector('.s-fig-tab') };
   });
 
   // Dentro do gráfico (só no layout de computador): botão direito e Shift+F10/tecla Menu com o foco no gráfico abrem o menu da figura.
@@ -255,7 +255,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     const f = figs.get(id);
     if (compact() || !f) return null;
     const mouse = ev && ev.type === 'contextmenu' && ev.button === 2;
-    const title = tr('figTab', { n: id }); const label = tr('figMenuLabel', { n: id });
+    const title = tr('figTab', { n: numberOf(id) }); const label = tr('figMenuLabel', { n: numberOf(id) });
     if (mouse) {
       const pi = f.pinIndexAt(ev.target);
       if (pi >= 0) {
@@ -336,6 +336,8 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   function clearPins(f = figs.get(active)) { if (f && f.pins.length) { f.clearPins(); refreshTools(); } }
   // Offscreen rendering uses a fixed publication size, the original 2-D/3-D view and light palette.
   const exportSnapshot = request => renderFigureSnapshot(request,ctx);
+  /** What the tab says: the number of the figure, or the short name its spec brings (`tab`: 'A1', a figure of who reads the model in FastSim). */
+  function numberOf(id) { const t = figs.get(id)?.spec?.tab; return typeof t === 'string' && t ? t.slice(0, 8) : id; }
   function exportPng(id = active) { const f = figs.get(id); return f ? f.exportPng() : Promise.resolve(null); }
   function exportSvg(id = active) { const f = figs.get(id); return f ? f.exportSvg() : Promise.resolve(null); }
 
@@ -446,7 +448,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
         if (!f) makeView(op.id, op.spec); else f.setSpec(op.spec);
         set.add(op.id);
         touched = op.id;
-        announce(tr('updated', { n: op.id }));
+        announce(tr('updated', { n: numberOf(op.id) }));
       }
     }
     if (touched !== null && figs.has(msg.current)) active = msg.current;

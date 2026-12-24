@@ -659,11 +659,12 @@ export function createEditor(o) {
   // Um EditorState por arquivo (abas): cada um guarda o seu desfazer, a seleção e os breakpoints (bpField).
   function makeState(doc, opts = {}) {
     const cursor = Math.min(Math.max(Number(opts.cursor) || 0, 0), doc.length);
-    let st = EditorState.create(cursor ? { doc, extensions, selection: { anchor: cursor } } : { doc, extensions });
+    const all = opts.readOnly ? [extensions, EditorState.readOnly.of(true), EditorState.changeFilter.of(() => false)] : extensions;   // o filtro recusa também as mudanças feitas por código (formatar, paleta, renomear)
+    let st = EditorState.create({ doc, extensions: all, ...(cursor ? { selection: { anchor: cursor } } : {}) });
     if (opts.breakpoints && opts.breakpoints.length) st = st.update({ effects: setBps.of(opts.breakpoints) }).state;
     return st;
   }
-  const view = new EditorView({ state: makeState(o.doc || '', { cursor: o.cursor, breakpoints: o.breakpoints }), parent: mount, root: shadow });
+  const view = new EditorView({ state: makeState(o.doc || '', { cursor: o.cursor, breakpoints: o.breakpoints, readOnly: o.readOnly }), parent: mount, root: shadow });
 
   // Troca de tema do site (data-theme em <html>): as cores já seguem as variáveis; o flag escuro ajusta os padrões do CM.
   const observer = new MutationObserver(() => view.dispatch({ effects: darkComp.reconfigure(EditorView.darkTheme.of(isDark())) }));
@@ -691,6 +692,13 @@ export function createEditor(o) {
     getValue: () => view.state.doc.toString(),
     setValue(text) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, annotations: Transaction.addToHistory.of(false), selection: { anchor: 0 } });
+    },
+    /** O texto passa a ser `text`, como uma edição da pessoa: só o trecho que mudou, e Ctrl+Z desfaz. */
+    editText(text) {
+      const old = view.state.doc.toString(); let a = 0, b = 0;
+      while (a < old.length && a < text.length && old[a] === text[a]) a++;
+      while (b < old.length - a && b < text.length - a && old[old.length - 1 - b] === text[text.length - 1 - b]) b++;
+      if (old !== text) view.dispatch({ changes: { from: a, to: old.length - b, insert: text.slice(a, text.length - b) }, userEvent: 'input' });
     },
     insertText(text) {
       view.dispatch(view.state.update(view.state.replaceSelection(text), { scrollIntoView: true, userEvent: 'input' }));

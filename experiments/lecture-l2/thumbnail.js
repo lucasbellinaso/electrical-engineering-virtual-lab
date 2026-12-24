@@ -1,6 +1,6 @@
 import { cropLectureImage } from '../../assets/js/lecture/crop.js';
 import { isLecturePlaceholder, LECTURE_LAYOUT_ORIGIN, lectureHasFlow } from '../../assets/js/lecture/layouts.js';
-import { isLectureNote } from '../../assets/js/lecture/notes.js';
+import { isLectureOnSlide } from '../../assets/js/lecture/reading.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureShape, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
@@ -55,8 +55,8 @@ export function createThumbnails({ label, math }) {
     const flow = lectureHasFlow(slide);
     for (const object of slide.objects) {
       const { content, layout } = object;
-      // As in the presentation, an empty area and the notes are not shown.
-      if (isLecturePlaceholder(object) || isLectureNote(object)) continue;
+      // As in the presentation, an empty area, the notes and the reading text are not shown.
+      if (isLecturePlaceholder(object) || !isLectureOnSlide(object)) continue;
       const element = makeElement('div', 'stage-object');
       const body = makeElement('div', 'object-content');
       body.append(objectView(object, label));

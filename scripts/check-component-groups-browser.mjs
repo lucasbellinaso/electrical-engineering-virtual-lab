@@ -60,8 +60,8 @@ try {
   assert.match(text, /com_pi = scenario\(label='Com PI', values=\{\}, disabled=\['MRAC'\]\)/); assert.match(text, /mrac = scenario\(label='MRAC', values=\{\}, disabled=\['PI'\]\)/); assert.match(text, /Rb = resistor\(.*group='MRAC'\)/);
   await open('com_pi'); assert.deepEqual(await off(), ['Rb', 'Rc']); const pi = await last(); assert.ok(Math.abs(pi - 6) < 1e-6, String(pi));
   await open('mrac'); assert.deepEqual(await off(), ['Ra']); const mrac = await last(); assert.ok(Math.abs(mrac - 4.8) < 1e-6, String(mrac));
-  await click('#scn-run-all'); await wait(async () => /cenários simulados|Não terminaram/.test(await status()), 'all ran', 40000); assert.match(await status(), /2 cenários simulados/);
-  assert.deepEqual(Object.fromEntries(await ev(`${T}.savedRuns.list().map(r=>[r.name,Math.round(r.series.find(s=>s.label==='vy').y.at(-1)*1e6)/1e6])`)), {'Com PI': 6, MRAC: 4.8}); assert.deepEqual(await off(), ['Ra']);
+  await click('#scn-run'); await wait(async () => /cenários simulados|Não terminaram/.test(await status()), 'all ran', 40000); assert.match(await status(), /2 cenários simulados/);
+  assert.deepEqual(Object.fromEntries(await ev(`['com_pi','mrac'].map(n=>[n,Math.round(${T}.scnResults.get(n).msg.signals.vy.at(-1)*1e6)/1e6])`)), {com_pi: 6, mrac: 4.8}); assert.deepEqual(await off(), ['Ra']);
   await shot('comparar');
   console.log('PASS  scenarios that swap a group for another, alone and all together');
 

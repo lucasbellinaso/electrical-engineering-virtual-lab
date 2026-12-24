@@ -109,9 +109,11 @@ const runtime = {
   fileNotFound: (p) => (p.noFolder
     ? `No folder is open: the file ${q(p.name)} cannot be read. Open the folder that contains the file (Folder column).`
     : `File ${q(p.name)} not found in the open folder. Open the folder that contains the file (Folder column).`),
-  badFileName: (p) => `Invalid file name ${q(p.name)}: use only the name of a file in the root of the folder (no '/', '\\', '..' or ':').`,
+  badFileName: (p) => `Invalid file name ${q(p.name)}: use a file of the open folder, with '/' between subfolders (no '\\', '..' or ':').`,
   fileTooLarge: (p) => `The file ${q(p.name)} is too large (${p.mb} MB); the limit is ${p.limit} MB.`,
   fileReadError: (p) => `Could not read the file ${q(p.name)} from the open folder.`,
+  fileHash: (p) => `The file ${q(p.name)} is not the one the script declares: the sha256 of its % @file line is another.`,
+  fileLinkLimit: (p) => `The file ${q(p.name)} was not read: a script opened from a link reads up to ${p.limit} files beside it.`,
   fileNotSent: (p) => `The file ${q(p.name)} was not sent to the script: the name is not a literal string and the folder files exceed ${p.limit} MB in total. Write the name in quotes in the call.`,
   tooManyFiles: (p) => `Too many files written by one script (limit ${p.limit}).`,
   noSuchField: (p) => `The structure has no field ${q(p.name)}${p.fields ? ` (fields: ${p.fields})` : ' (it has no fields)'}.`,

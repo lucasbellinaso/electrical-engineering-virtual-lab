@@ -14,6 +14,7 @@ import { elaborateModels, findCycles, isDescriptorCall, duplicateModels, uniqueM
 import { formatExpr } from './format.js';
 import { canonicalSet, defaultConductors } from './conductors.js';
 import { component, portsOf, componentTypes, closest } from './catalog.js';
+import { WORK_LINES, workIssues } from './work.js';
 import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
   REFERENCE_NETS, PHASOR_REPRESENTATIONS, PHASOR_FRAMES } from './language.js';
 
@@ -48,7 +49,7 @@ const MESSAGES = {
     mixedRatesNotMultiple: '{name} herda o período de entradas cujos períodos não são múltiplos inteiros ({periods}): fica com o menor, e as amostras não coincidem.',
     unknownComponent: 'Componente desconhecido: {type}.', unknownFunction: '{name} não é uma linha de {section}.',
     wrongSection: '{name} não pode ficar em {section}: mova para {target}.', outsideSection: 'A linha {name} precisa estar numa seção (como parameters ou netlist).',
-    wrongModelLine: '{name} = {callee}(...) não é aceito: use {expected}.', analysisTop: 'analysis só fica no modelo principal.',
+    workValue: '{name} espera um valor como {expected}.', wrongModelLine: '{name} = {callee}(...) não é aceito: use {expected}.', analysisTop: 'analysis só fica no modelo principal.',
     forNotStructural: 'O for usa {name}, que não é parâmetro estrutural: declare {name} = param(..., structural=true).',
     forNotInteger: 'O for conta instâncias: {name} vale {value}; use um número inteiro.',
     missingPin: 'Falta ligar o pino {pin} de {name} ({type}).', pinNotNet: 'O pino {pin} de {name} recebe o nome de uma rede, não um valor; para um valor fixo, use constant.',
@@ -58,7 +59,7 @@ const MESSAGES = {
     noSource: 'A rede de sinal {net} não tem origem: nenhum bloco escreve nela.', badChoice: '{value} não é opção de {arg}: use {choices}.',
     unknownFile: 'Arquivo não encontrado: {file}. Declare em files ou numa cerca com file={file}.', unknownSignal: 'Sinal não encontrado: {name}.',
     badTable: '{file}: {message}.', fileParamName: 'O nome de arquivo \'{name}\' é também o de um parâmetro e seria lido como o parâmetro. Use o parâmetro sem aspas ou dê outro nome ao arquivo.', groupText: 'group precisa ser um texto, como group=\'MRAC\'.', groupName: 'O grupo {name} tem o nome de um componente; o nome de um grupo não pode ser o de um componente.', scenarioOff: '{name}: {param} não é componente nem grupo de componentes; o cenário ignora esse nome.', scenarioOffList: '{name}: disabled precisa ser uma lista de nomes, como [\'MRAC\', \'R3\'].',
-    scenarioTop: 'scenarios só vale no modelo principal.', scenarioValues: '{name}: values precisa ser um mapa, como {G: 50, ctrl: \'pi\'}.', scenarioValue: '{name}: o valor de {param} precisa ser um número, um texto, true, false ou uma matriz.', scenarioParam: '{name}: {param} não é parâmetro deste modelo; o cenário ignora esse valor.', scenarioTime: '{name}: {param} precisa ser um número maior que zero.',
+    scenarioShows: '{name}: shows precisa ser uma lista de textos, como [\'Fig. 6\'].', checkScenario: 'scenario precisa ser o nome de um cenário, ou uma lista de nomes.', unknownScenario: 'Cenário não encontrado: {value}.', matchReference: '{name}: match precisa de reference, com o nome de um arquivo do modelo (```csv file=nome).', scenarioTop: 'scenarios só vale no modelo principal.', scenarioValues: '{name}: values precisa ser um mapa, como {G: 50, ctrl: \'pi\'}.', scenarioValue: '{name}: o valor de {param} precisa ser um número, um texto, true, false ou uma matriz.', scenarioParam: '{name}: {param} não é parâmetro deste modelo; o cenário ignora esse valor.', scenarioTime: '{name}: {param} precisa ser um número maior que zero.',
     unknownPort: '{name} não é porta deste modelo.', unknownComponentRef: '{name} não é componente da netlist.', unknownPinRef: '{comp} não tem o pino {pin}.',
     twoSources: 'A rede de sinal {net} tem duas saídas: {first} e {second}.', mixedDomains: 'A rede {net} mistura {a} ({first}) e {b} ({second}).',
     vectorScalar: 'A rede {net} leva um vetor ({from}) a um pino escalar ({to}).', noReference: 'A rede elétrica {net} não chega ao gnd: ligue o circuito à referência.',
@@ -116,7 +117,7 @@ const MESSAGES = {
     mixedRatesNotMultiple: '{name} inherits its period from inputs whose periods are not whole multiples ({periods}): it takes the smallest, and the samples do not coincide.',
     unknownComponent: 'Unknown component: {type}.', unknownFunction: '{name} is not a line of {section}.',
     wrongSection: '{name} cannot be in {section}: move it to {target}.', outsideSection: 'The line {name} must be inside a section (such as parameters or netlist).',
-    wrongModelLine: '{name} = {callee}(...) is not accepted: use {expected}.', analysisTop: 'analysis only goes in the main model.',
+    workValue: '{name} expects a value like {expected}.', wrongModelLine: '{name} = {callee}(...) is not accepted: use {expected}.', analysisTop: 'analysis only goes in the main model.',
     forNotStructural: 'The for uses {name}, which is not a structural parameter: declare {name} = param(..., structural=true).',
     forNotInteger: 'The for counts instances: {name} is {value}; use a whole number.',
     missingPin: 'Pin {pin} of {name} ({type}) is not connected.', pinNotNet: 'Pin {pin} of {name} takes a net name, not a value; for a fixed value, use constant.',
@@ -126,7 +127,7 @@ const MESSAGES = {
     noSource: 'The signal net {net} has no source: no block writes it.', badChoice: '{value} is not an option of {arg}: use {choices}.',
     unknownFile: 'File not found: {file}. Declare it in files or in a fence with file={file}.', unknownSignal: 'Signal not found: {name}.',
     badTable: '{file}: {message}.', fileParamName: 'The file name \'{name}\' is also the name of a parameter and would be read as the parameter. Use the parameter without quotes or give the file another name.', groupText: 'group must be a text, such as group=\'MRAC\'.', groupName: 'The group {name} has the name of a component; a group cannot be named as a component.', scenarioOff: '{name}: {param} is neither a component nor a group of components; the scenario ignores that name.', scenarioOffList: '{name}: disabled must be a list of names, such as [\'MRAC\', \'R3\'].',
-    scenarioTop: 'scenarios belongs in the main model only.', scenarioValues: '{name}: values must be a map, such as {G: 50, ctrl: \'pi\'}.', scenarioValue: '{name}: the value of {param} must be a number, a text, true, false or a matrix.', scenarioParam: '{name}: {param} is not a parameter of this model; the scenario ignores that value.', scenarioTime: '{name}: {param} must be a number greater than zero.',
+    scenarioShows: '{name}: shows must be a list of texts, such as [\'Fig. 6\'].', checkScenario: 'scenario must be the name of a scenario, or a list of names.', unknownScenario: 'Scenario not found: {value}.', matchReference: '{name}: match needs reference, the name of a file of the model (```csv file=name).', scenarioTop: 'scenarios belongs in the main model only.', scenarioValues: '{name}: values must be a map, such as {G: 50, ctrl: \'pi\'}.', scenarioValue: '{name}: the value of {param} must be a number, a text, true, false or a matrix.', scenarioParam: '{name}: {param} is not a parameter of this model; the scenario ignores that value.', scenarioTime: '{name}: {param} must be a number greater than zero.',
     unknownPort: '{name} is not a port of this model.', unknownComponentRef: '{name} is not a netlist component.', unknownPinRef: '{comp} has no pin {pin}.',
     twoSources: 'The signal net {net} has two outputs: {first} and {second}.', mixedDomains: 'The net {net} mixes {a} ({first}) and {b} ({second}).',
     vectorScalar: 'The net {net} takes a vector ({from}) to a scalar pin ({to}).', noReference: 'The electrical net {net} does not reach gnd: connect the circuit to the reference.',
@@ -184,7 +185,7 @@ const MESSAGES = {
     mixedRatesNotMultiple: '{name} hereda el período de entradas cuyos períodos no son múltiplos enteros ({periods}): toma el menor, y las muestras no coinciden.',
     unknownComponent: 'Componente desconocido: {type}.', unknownFunction: '{name} no es una línea de {section}.',
     wrongSection: '{name} no puede estar en {section}: muévalo a {target}.', outsideSection: 'La línea {name} debe estar dentro de una sección (como parameters o netlist).',
-    wrongModelLine: '{name} = {callee}(...) no se acepta: use {expected}.', analysisTop: 'analysis solo va en el modelo principal.',
+    workValue: '{name} espera un valor como {expected}.', wrongModelLine: '{name} = {callee}(...) no se acepta: use {expected}.', analysisTop: 'analysis solo va en el modelo principal.',
     forNotStructural: 'El for usa {name}, que no es un parámetro estructural: declare {name} = param(..., structural=true).',
     forNotInteger: 'El for cuenta instancias: {name} vale {value}; use un número entero.',
     missingPin: 'Falta conectar el pin {pin} de {name} ({type}).', pinNotNet: 'El pin {pin} de {name} recibe el nombre de una red, no un valor; para un valor fijo, use constant.',
@@ -194,7 +195,7 @@ const MESSAGES = {
     noSource: 'La red de señal {net} no tiene origen: ningún bloque escribe en ella.', badChoice: '{value} no es una opción de {arg}: use {choices}.',
     unknownFile: 'Archivo no encontrado: {file}. Declárelo en files o en un bloque de código con file={file}.', unknownSignal: 'Señal no encontrada: {name}.',
     badTable: '{file}: {message}.', fileParamName: 'El nombre de archivo \'{name}\' es también el de un parámetro y se leería como el parámetro. Use el parámetro sin comillas o dé otro nombre al archivo.', groupText: 'group debe ser un texto, como group=\'MRAC\'.', groupName: 'El grupo {name} tiene el nombre de un componente; un grupo no puede llamarse como un componente.', scenarioOff: '{name}: {param} no es un componente ni un grupo de componentes; el escenario ignora ese nombre.', scenarioOffList: '{name}: disabled debe ser una lista de nombres, como [\'MRAC\', \'R3\'].',
-    scenarioTop: 'scenarios solo va en el modelo principal.', scenarioValues: '{name}: values debe ser un mapa, como {G: 50, ctrl: \'pi\'}.', scenarioValue: '{name}: el valor de {param} debe ser un número, un texto, true, false o una matriz.', scenarioParam: '{name}: {param} no es un parámetro de este modelo; el escenario ignora ese valor.', scenarioTime: '{name}: {param} debe ser un número mayor que cero.',
+    scenarioShows: '{name}: shows debe ser una lista de textos, como [\'Fig. 6\'].', checkScenario: 'scenario debe ser el nombre de un escenario, o una lista de nombres.', unknownScenario: 'Escenario no encontrado: {value}.', matchReference: '{name}: match necesita reference, el nombre de un archivo del modelo (```csv file=nombre).', scenarioTop: 'scenarios solo va en el modelo principal.', scenarioValues: '{name}: values debe ser un mapa, como {G: 50, ctrl: \'pi\'}.', scenarioValue: '{name}: el valor de {param} debe ser un número, un texto, true, false o una matriz.', scenarioParam: '{name}: {param} no es un parámetro de este modelo; el escenario ignora ese valor.', scenarioTime: '{name}: {param} debe ser un número mayor que cero.',
     unknownPort: '{name} no es un puerto de este modelo.', unknownComponentRef: '{name} no es un componente de la netlist.', unknownPinRef: '{comp} no tiene el pin {pin}.',
     twoSources: 'La red de señal {net} tiene dos salidas: {first} y {second}.', mixedDomains: 'La red {net} mezcla {a} ({first}) y {b} ({second}).',
     vectorScalar: 'La red {net} lleva un vector ({from}) a un pin escalar ({to}).', noReference: 'La red eléctrica {net} no llega a gnd: conecte el circuito a la referencia.',
@@ -228,12 +229,12 @@ const MESSAGES = {
   },
 };
 const CODE = {
-  unknownComponent: 'E101', unknownFunction: 'E101', wrongSection: 'E102', outsideSection: 'E102', wrongModelLine: 'E102', analysisTop: 'E102',
+  unknownComponent: 'E101', unknownFunction: 'E101', wrongSection: 'E102', outsideSection: 'E102', wrongModelLine: 'E102', workValue: 'E102', analysisTop: 'E102',
   forNotStructural: 'E102', forNotInteger: 'E102', missingPin: 'E103', pinNotNet: 'E103', missingValue: 'E103', unknownArg: 'E104', positionalPin: 'E105',
   tooManyPositional: 'E105', duplicateName: 'E105', undefinedName: 'E106', undefinedFunction: 'E106', noSource: 'E106', badChoice: 'E106',
   unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117', badConductors: 'E117', conductorsSize: 'E118', conductorsMismatch: 'E118', badConductorRef: 'E118',
-  scenarioTop: 'E102', scenarioValues: 'E123', scenarioValue: 'E123', scenarioTime: 'E123', scenarioParam: 'W212', groupText: 'E123', groupName: 'E123', fileParamName: 'E123', badTable: 'E123', scenarioOffList: 'E123', scenarioOff: 'W212',
+  scenarioTop: 'E102', scenarioValues: 'E123', scenarioValue: 'E123', scenarioTime: 'E123', scenarioParam: 'W212', groupText: 'E123', groupName: 'E123', fileParamName: 'E123', badTable: 'E123', scenarioOffList: 'E123', scenarioShows: 'E123', checkScenario: 'E123', unknownScenario: 'E106', matchReference: 'E103', scenarioOff: 'W212',
   systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseIssue: 'E122', baseNote: 'W208', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
   modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204', instanceChoiceIgnored: 'W209', tooManyVersions: 'E117', nestedVariants: 'W210', symbolIgnored: 'W211',
@@ -367,6 +368,8 @@ function evaluate(n, env) {
   }
 }
 /** Value of an expression with `env(name)`, or undefined when it needs something only the simulation knows (init variables, signals). */
+/** `'a'` or `['a', 'b']`. */
+const textList = (n) => n.type === 'string' || (n.type === 'list' && n.rows.flat().length > 0 && n.rows.flat().every((x) => x.type === 'string'));
 /** A value of a scenario as the parameters table keeps it (a number, true/false, a matrix as rows, a text in quotes), or undefined when it is not written as one. */
 export function scenarioLiteral(node) {
   if (node?.type === 'string') return `'${node.value.replace(/'/g, "''")}'`;
@@ -478,6 +481,7 @@ class ModelCheck {
     for (const m of this.parents) for (const f of m.items) if (f.type === 'fence' && (f.lang === 'c' || f.target === 'functions')) fenceNames(f).functions.forEach((x) => this.functions.add(x));
     // a reserved section (statemachine, equations, ...) is read as text: the names in it count as used, and the outputs it may write as written
     this.reservedWords = new Set(this.model.items.filter((i) => i.type === 'reserved').flatMap((i) => `${i.head ?? ''}\n${i.text ?? ''}`.match(/[A-Za-z_]\w*/g) ?? []));
+    this.scenarioNames = new Set();
     this.files = new Set();
     for (const f of this.fences) if (f.attrs?.file) this.files.add(String(f.attrs.file));
     for (const f of this.fences) if (f.lang === 'csv' && f.attrs?.file) { try { parseSignalText(f.text); } catch (e) { this.add('badTable', f, { file: String(f.attrs.file), message: e.message }); } }
@@ -582,6 +586,10 @@ class ModelCheck {
   checkModelLines() {
     for (const s of this.lines) {
       const call = s.value;
+      if (Object.hasOwn(WORK_LINES, s.name)) {   // who made it, version, license, paper: information, never an expression
+        for (const { node, kind, params } of workIssues(s.name, call)) this.add(kind, node ?? s, kind === 'unknownArg' ? { ...params, did: closest(params.arg, params.available.split(', ')) ?? undefined } : params);
+        continue;
+      }
       if (call?.type !== 'call') { this.add('outsideSection', s, { name: s.name }); continue; }
       if (call.callee === 'library') { this.checkCallShape(call, LIBRARY_CALL.library); continue; }
       const allowed = MODEL_LINES[s.name];
@@ -690,6 +698,8 @@ class ModelCheck {
           if (scenarioLiteral(e.value) === undefined) this.add('scenarioValue', e.value, { name: s.name, param: e.key });
           else if (!this.params.has(e.key)) this.add('scenarioParam', e.value, { name: s.name, param: e.key });
         }
+        this.scenarioNames.add(s.name);
+        const shows = kw('shows'); if (shows && !textList(shows)) this.add('scenarioShows', shows, { name: s.name });
         const off = kw('disabled'), names = off?.type === 'list' ? off.rows.flat() : [];
         if (off && (off.type !== 'list' || names.some((x) => x.type !== 'string' && x.type !== 'name'))) this.add('scenarioOffList', off, { name: s.name });
         else for (const x of names) (this.scenarioOffRefs ??= []).push({ node: x, name: s.name, param: x.type === 'string' ? x.value : x.name });
@@ -720,7 +730,13 @@ class ModelCheck {
       case 'checks':
         if (spec.expression) { /* expect(...): an EEVL Scripts expression over the simulated signals */ }
         else if (call.args[0]) this.signalRefs.push({ node: call.args[0], kind: 'check' });
-        for (const k of call.kwargs) if (k.name !== 'label') this.checkExpr(k.value);
+        for (const k of call.kwargs) if (!['label', 'reference', 'scenario'].includes(k.name)) this.checkExpr(k.value);
+        if (kw('scenario')) (this.checkScenarios ??= []).push(kw('scenario'));
+        if (call.callee === 'match') {
+          const ref = kw('reference');
+          if (ref?.type !== 'string') this.add('matchReference', ref ?? s, { name: s.name });
+          else if (!this.files.has(ref.value)) this.add('unknownFile', ref, { file: ref.value, did: closest(ref.value, [...this.files]) ?? undefined });
+        }
         break;
       case 'layout': this.layoutRefs.push(s); break;
       case 'drawings': if (call.callee === 'sep_region') (this._regions ?? (this._regions = [])).push(s); break;
@@ -1243,6 +1259,10 @@ class ModelCheck {
     }
     this.checkRegions();
     for (const [name, node] of this.groupNodes ?? []) if (this.components.has(name) || this.expandedName(name)) this.add('groupName', node, { name });
+    for (const n of this.checkScenarios ?? []) {
+      if (!textList(n)) { this.add('checkScenario', n, {}); continue; }
+      for (const x of n.type === 'list' ? n.rows.flat() : [n]) if (!this.scenarioNames.has(x.value)) this.add('unknownScenario', x, { value: x.value, did: closest(x.value, [...this.scenarioNames]) ?? undefined });
+    }
     for (const r of this.scenarioOffRefs ?? []) if (!this.components.has(r.param) && !this.groups?.has(r.param) && !this.expandedName(r.param)) this.add('scenarioOff', r.node, { name: r.name, param: r.param });
     for (const s of this.layoutRefs) if (!this.components.has(s.name) && !this.ports.has(s.name) && !this.expandedName(s.name)) this.add('unknownComponentRef', s, { name: s.name, did: closest(s.name, [...this.components.keys()]) ?? undefined });
     const joints = new Set(callsOf(this.statementsOf('wires')).filter((s) => s.value.callee !== 'wire').map((s) => s.name));

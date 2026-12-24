@@ -18,6 +18,16 @@ model pv_boost_mrac
     pt_BR='Simulação do artigo "Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance" (IEEE Open Journal of Industry Applications, 2026, DOI 10.1109/OJIA.2026.3687471). Dois conversores iguais funcionam lado a lado: um com o controlador adaptativo de tensão do artigo, outro com um PI de ganhos fixos. Escolha o ensaio na aba Modelo. Os ganhos do PI, a perturbação e os ganhos adaptativos iniciais não estão no artigo e foram escolhidos para este modelo.',
     es='Simulación del artículo "Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance" (IEEE Open Journal of Industry Applications, 2026, DOI 10.1109/OJIA.2026.3687471). Dos convertidores iguales funcionan lado a lado: uno con el controlador adaptativo de tensión del artículo, otro con un PI de ganancias fijas. Elija el ensayo en la pestaña Modelo. Las ganancias del PI, la perturbación y las ganancias adaptativas iniciales no están en el artículo y se eligieron para este modelo.',
   )
+  authors = [person('Andrei C. Lima', institution='Federal University of Santa Maria (UFSM), Brazil'), person('Charles Schardong', institution='Federal University of Santa Maria (UFSM), Brazil'), person('Lucas V. Bellinaso', institution='Federal University of Santa Maria (UFSM), Brazil'), person('Rodrigo V. Tambara', institution='Federal University of Santa Maria (UFSM), Brazil'), person('Leandro Michels', institution='Federal University of Santa Maria (UFSM), Brazil')]
+  publication = paper(
+    authors='Andrei C. Lima; Charles Schardong; Lucas V. Bellinaso; Rodrigo V. Tambara; Leandro Michels',
+    title='Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance',
+    year=2026,
+    venue='IEEE Open Journal of Industry Applications',
+    volume='7',
+    pages='547-562',
+    doi='10.1109/OJIA.2026.3687471',
+  )
   references = works(
     'A. C. Lima, C. Schardong, L. V. Bellinaso, R. V. Tambara, and L. Michels, "Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance," IEEE Open Journal of Industry Applications, vol. 7, pp. 547-562, 2026, doi: 10.1109/OJIA.2026.3687471',
   )
@@ -71,70 +81,6 @@ model pv_boost_mrac
     )
   end
   scenarios
-    fig7a = scenario(
-      label='Fig. 7(a), 9(c), Table 5 case 1: irradiance 50 to 1000 W/m2',
-      values={test: 'G 50-1000'},
-      tStop=0.08,
-      dt=0.000001,
-      decimation=5,
-      disabled=['Averaged converter'],
-    )
-    fig7b = scenario(
-      label='Fig. 7(b), 9(d), Table 5 case 2: irradiance 1000 to 50 W/m2',
-      values={test: 'G 1000-50'},
-      tStop=0.08,
-      dt=0.000001,
-      decimation=5,
-      disabled=['Averaged converter'],
-    )
-    case3 = scenario(
-      label='Table 5 case 3: irradiance 500 to 1000 W/m2',
-      values={test: 'G 500-1000'},
-      tStop=0.08,
-      dt=0.000001,
-      decimation=5,
-      disabled=['Averaged converter'],
-    )
-    case4 = scenario(
-      label='Table 5 case 4: irradiance 1000 to 500 W/m2',
-      values={test: 'G 1000-500'},
-      tStop=0.08,
-      dt=0.000001,
-      decimation=5,
-      disabled=['Averaged converter'],
-    )
-    case5 = scenario(
-      label='Table 5 case 5: reference 67 to 87 V',
-      values={test: 'V 67-87'},
-      tStop=0.08,
-      dt=0.000001,
-      decimation=5,
-      disabled=['Averaged converter'],
-    )
-    case6 = scenario(
-      label='Table 5 case 6: reference 87 to 67 V',
-      values={test: 'V 87-67'},
-      tStop=0.08,
-      dt=0.000001,
-      decimation=5,
-      disabled=['Averaged converter'],
-    )
-    case7 = scenario(
-      label='Table 5 case 7: reference 67 to 73.5 V',
-      values={test: 'V 67-73.5'},
-      tStop=0.08,
-      dt=0.000001,
-      decimation=5,
-      disabled=['Averaged converter'],
-    )
-    case8 = scenario(
-      label='Table 5 case 8: reference 73.5 to 67 V',
-      values={test: 'V 73.5-67'},
-      tStop=0.08,
-      dt=0.000001,
-      decimation=5,
-      disabled=['Averaged converter'],
-    )
     fig6 = scenario(
       label='Fig. 6 (PI), 9(a) (MRAC): reference 67 to 90 V',
       values={test: 'V 67-90'},
@@ -142,6 +88,25 @@ model pv_boost_mrac
       dt=0.000001,
       decimation=5,
       disabled=['Averaged converter'],
+      shows=['Fig. 6', 'Fig. 9(a)'],
+    )
+    fig7a = scenario(
+      label='Fig. 7(a), 9(c): irradiance 50 to 1000 W/m2',
+      values={test: 'G 50-1000'},
+      tStop=0.08,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+      shows=['Fig. 7(a)', 'Fig. 9(c)'],
+    )
+    fig7b = scenario(
+      label='Fig. 7(b), 9(d): irradiance 1000 to 50 W/m2',
+      values={test: 'G 1000-50'},
+      tStop=0.08,
+      dt=0.000001,
+      decimation=5,
+      disabled=['Averaged converter'],
+      shows=['Fig. 7(b)', 'Fig. 9(d)'],
     )
     fig9b = scenario(
       label='Fig. 9(b): reference 67 to 85 V at 50 W/m2',
@@ -150,14 +115,7 @@ model pv_boost_mrac
       dt=0.000001,
       decimation=5,
       disabled=['Averaged converter'],
-    )
-    mpp = scenario(
-      label='Section I: energy captured in 100 ms at the MPP',
-      values={test: 'MPP'},
-      tStop=0.14,
-      dt=0.000001,
-      decimation=5,
-      disabled=['Averaged converter'],
+      shows=['Fig. 9(b)'],
     )
     fig10 = scenario(
       label='Fig. 10: triangular irradiance, 100 to 1000 W/m2',
@@ -166,6 +124,7 @@ model pv_boost_mrac
       dt=0.0000025,
       decimation=400,
       disabled=['Switched converter'],
+      shows=['Fig. 10'],
     )
     fig11 = scenario(
       label='Fig. 11: CCM to DCM, reference sweep',
@@ -174,6 +133,7 @@ model pv_boost_mrac
       dt=0.0000025,
       decimation=400,
       disabled=['Switched converter'],
+      shows=['Fig. 11'],
     )
     fig12 = scenario(
       label='Fig. 12: triangular irradiance with MPPT',
@@ -182,38 +142,7 @@ model pv_boost_mrac
       dt=0.0000025,
       decimation=400,
       disabled=['Switched converter'],
-    )
-    table8_1 = scenario(
-      label='Table 8: MPPT, 875 to 1000 W/m2 at 15 W/m2/s',
-      values={test: 'ramp 875-1000'},
-      tStop=8.84,
-      dt=0.0000025,
-      decimation=400,
-      disabled=['Switched converter'],
-    )
-    table8_2 = scenario(
-      label='Table 8: MPPT, 625 to 875 W/m2 at 100 W/m2/s',
-      values={test: 'ramp 625-875'},
-      tStop=3,
-      dt=0.0000025,
-      decimation=400,
-      disabled=['Switched converter'],
-    )
-    table8_3 = scenario(
-      label='Table 8: MPPT, 400 to 625 W/m2 at 65 W/m2/s',
-      values={test: 'ramp 400-625'},
-      tStop=3.97,
-      dt=0.0000025,
-      decimation=400,
-      disabled=['Switched converter'],
-    )
-    table8_4 = scenario(
-      label='Table 8: MPPT, 100 to 250 W/m2 at 25 W/m2/s',
-      values={test: 'ramp 100-250'},
-      tStop=6.5,
-      dt=0.0000025,
-      decimation=400,
-      disabled=['Switched converter'],
+      shows=['Fig. 12'],
     )
   end
   probes
@@ -527,39 +456,45 @@ model pv_boost_mrac
   drawings
     T1 = note(
       text='Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance',
-      size=22,
+      size=26,
       x=60,
-      y=0,
+      y=-64,
     )
     T2 = note(
       text='Andrei C. Lima, Charles Schardong, Lucas V. Bellinaso, Rodrigo V. Tambara and Leandro Michels',
-      size=15,
+      size=18,
       x=60,
-      y=40,
+      y=-20,
     )
     T3 = note(
       text='Power Electronics and Control Research Group, Federal University of Santa Maria (UFSM), Brazil',
-      size=13,
+      size=14,
       x=60,
-      y=64,
+      y=10,
     )
     T4 = note(
       text=['A. C. Lima, C. Schardong, L. V. Bellinaso, R. V. Tambara, and L. Michels, "Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input', 'Capacitance," IEEE Open Journal of Industry Applications, vol. 7, pp. 547-562, 2026, doi: [10.1109/OJIA.2026.3687471](https://doi.org/10.1109/OJIA.2026.3687471).'],
-      size=14,
+      size=20,
       x=60,
-      y=96,
+      y=40,
+    )
+    T11 = note(
+      text='Read the paper: [https://doi.org/10.1109/OJIA.2026.3687471](https://doi.org/10.1109/OJIA.2026.3687471)',
+      size=30,
+      x=60,
+      y=100,
     )
     T5 = note(
       text=['Abstract: Boost converters are widely used in the voltage step-up stage of photovoltaic (PV) inverters due to their simple construction. These converters must', 'operate in both maximum power point tracking and limited power tracking modes, which requires effective regulation of both PV voltage and inductor current using a', 'dual-loop control structure. Reducing the input capacitance to eliminate electrolytic capacitors and increase lifetime, however, introduces significant parametric', 'variations, making the control design challenging and limiting the dynamic performance of the voltage controller. This work proposes a dual-loop adaptive control', 'strategy, comprising an outer voltage loop with model reference adaptive control and an inner current loop with a fixed-gain PI controller. The proposed method', 'resolves issues observed in previous works in both steady-state and transient operation, enabling fast PV voltage tracking with an ultra-low 2 μF input capacitor.', 'Experimental results demonstrate stable operation in both continuous conduction mode and discontinuous conduction mode modes, with a settling time of 7 ms at a', 'switching frequency of 40 kHz, improved dynamic response, and applicability in PV systems under rapidly changing irradiance conditions.'],
       size=13,
       x=60,
-      y=150,
+      y=146,
     )
     T6 = note(
       text='Paper text under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Not given in the paper and chosen for this model: PI voltage gains, disturbance, initial adaptive gains, irradiance ramp of the steps, irradiance of Fig. 11 and instant at which the MPPT measures the power.',
       size=12,
       x=60,
-      y=318,
+      y=322,
     )
     T7 = note(text='Adaptive voltage controller (MRAC), proposed in the paper', x=60, y=362)
     T8 = note(text='Fixed-gain PI voltage controller, for comparison', x=60, y=622)

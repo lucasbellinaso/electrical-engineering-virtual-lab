@@ -13,7 +13,7 @@ import { Conductor, FILES_FLUSH_MS } from '../assets/js/script/exec/conductor.js
 import { createSession } from '../assets/js/script/exec/host.js';
 import { FILE_LIMITS, createFileSession, isValidFileName } from '../assets/js/script/exec/files-session.js';
 import { readTextFile, writeTextFile } from '../assets/js/script/runtime/io.js';
-import { prepareRunFiles, createFileWriter, needsFiles } from '../experiments/scripts/files-io.js';
+import { prepareRunFiles, createFileWriter, downloadNames, needsFiles } from '../experiments/scripts/files-io.js';
 
 const rt = Object.freeze({ ...runtime, ...support });
 const scan = (src, kv = []) => scanFileNames(src, { knownVariables: kv });
@@ -275,6 +275,8 @@ class FakeHandle {
 class FakeDir {
   constructor(name = 'proj') { this.kind = 'directory'; this.name = name; this.map = new Map(); this.failRead = new Set(); this.failWrite = new Set(); this.log = []; this.aborted = []; }
   put(n, data, size) { this.map.set(n, new FakeHandle(this, n, data, size)); return this; }
+  sub(n) { const d = new FakeDir(n); this.map.set(n, d); return d; }
+  async getDirectoryHandle(n, o) { const d = this.map.get(n); if (d?.kind === 'directory') return d; if (d) throw new DOMException('x', 'TypeMismatchError'); if (!o?.create) throw new DOMException('x', 'NotFoundError'); return this.sub(n); }
   async *entries() { for (const e of [...this.map]) yield e; }
   async getFileHandle(n, o) {
     if (!this.map.has(n)) { if (!(o && o.create)) throw new DOMException('x', 'NotFoundError'); this.put(n, '', 0); }
@@ -322,6 +324,33 @@ test('página: nome não literal envia todos os arquivos da raiz sem extensão b
   assert.match(code(() => createFileSession({ files: r.files, folder: 'p', problems: r.fileProblems }).readTextFile('c.csv')).message, /não foi enviado ao script/);
 });
 
+test('página: dados em subpastas, por nome literal ou não, com a raiz antes; o script lê, escreve e relê pelo caminho', async () => {
+  const d = new FakeDir().put('r.csv', 'R'); d.sub('dados').put('a.csv', '1,2\n3,4\n').put('foto.png', 'x').sub('2026').put('b.csv', '5'); d.sub('vazia');
+  let r = await prepareRunFiles({ source: "A = readmatrix('dados/a.csv'); B = readmatrix('dados/nao.csv'); C = readmatrix('nada/a.csv'); D = readmatrix('dados/../r.csv');", dirHandle: d });
+  assert.deepEqual(r.files, { 'dados/a.csv': '1,2\n3,4\n' }); assert.equal(r.fileProblems, undefined);
+  r = await prepareRunFiles({ source: 'A = readmatrix(nome);', dirHandle: d, knownVariables: ['nome'] }); assert.deepEqual(Object.keys(r.files), ['r.csv', 'dados/a.csv', 'dados/2026/b.csv']);
+  for (const mode of ['debug', 'fast']) {
+    const { runScript } = await import('./helpers/run-script.mjs');
+    const x = await runScript("A = readmatrix(['dados/' 'a.csv']); writematrix(2*A, 'saida/2026/dobro.csv'); B = readmatrix('saida/2026/dobro.csv');", { mode, files: r }); assert.equal(x.ok, true, JSON.stringify(x.error)); assert.deepEqual([...x.env.B.re], [2, 6, 4, 8]);
+    const w = createFileWriter({ dirHandle: d }); w.add(x.filesOut); assert.deepEqual((await w.finish()).names, ['saida/2026/dobro.csv']);
+    assert.equal(d.map.get('saida').map.get('2026').map.get('dobro.csv').data.trim(), '2,4\n6,8');
+    for (const bad of ['../x.csv', '/x.csv', 'a\\\\b.csv', 'a//b.csv', 'dados/']) assert.equal((await runScript(`writematrix(1, '${bad}');`, { mode, files: r })).error.code, 'badFileName', bad);
+  }
+  const down = []; const w = createFileWriter({ download: (n) => down.push(n) }); w.add({ 'saida/a.csv': '1' }); await w.finish(); assert.deepEqual(down, ['saida__a.csv'], 'sem pasta, um download');
+});
+
+test('subpastas: o limite de 20 MB é da soma, e uma pasta sem permissão ou um arquivo no lugar dela é um erro daquele arquivo', async () => {
+  const m = 9 * 1048576, d = new FakeDir().put('r.csv', 'R', m); d.sub('dados').put('a.csv', 'A', m).put('b.csv', 'B', m).sub('fundo').put('c.csv', 'C', 1);
+  const r = await prepareRunFiles({ source: 'A = readmatrix(nome);', dirHandle: d, knownVariables: ['nome'] }); assert.deepEqual(Object.keys(r.files), ['r.csv', 'dados/a.csv', 'dados/fundo/c.csv']); assert.deepEqual(Object.keys(r.fileProblems), ['dados/b.csv']); assert.equal(r.fileProblems['dados/b.csv'].code, 'fileNotSent');
+  const out = new FakeDir().put('ocupado', 'x'), make = out.getDirectoryHandle.bind(out); out.getDirectoryHandle = async (n, o) => { if (n === 'negada') throw new DOMException('x', 'NotAllowedError'); return make(n, o); };
+  const w = createFileWriter({ dirHandle: out }); w.add({ 'negada/a.csv': '1', 'ocupado/b.csv': '2', 'boa/c.csv': '3' }); const f = await w.finish(); assert.deepEqual([f.names, [...f.errors].sort()], [['boa/c.csv'], ['negada/a.csv', 'ocupado/b.csv']]); assert.equal(out.map.get('ocupado').data, 'x');
+});
+
+test('sem pasta, caminhos diferentes nunca baixam com o mesmo nome', async () => {
+  const names = downloadNames(['saida/b.csv', 'saida__b.csv', 'saida/B.csv', 'saida__b (2).csv', 'a/b/c', 'a__b/c']); assert.deepEqual([...names], [['saida__b.csv', 'saida__b.csv'], ['saida__b (2).csv', 'saida__b (2).csv'], ['saida/b.csv', 'saida__b (3).csv'], ['saida/B.csv', 'saida__B (4).csv'], ['a/b/c', 'a__b__c'], ['a__b/c', 'a__b__c (2)']]);
+  const got = {}, w = createFileWriter({ download: (n, t) => { got[n] = t; } }); w.add({ 'saida/b.csv': '1', 'saida__b.csv': '2' }); await w.finish(); assert.deepEqual(got, { 'saida__b (2).csv': '1', 'saida__b.csv': '2' });
+});
+
 // ---- página: gravação ----
 
 test('gravador com pasta: cria/sobrescreve na raiz, o último texto de cada nome vence, avisa nomes', async () => {
@@ -340,10 +369,10 @@ test('gravador: nomes inválidos e textos grandes demais são recusados sem toca
   const d = new FakeDir();
   d.failWrite.add('ruim.csv');
   const w = createFileWriter({ dirHandle: d });
-  w.add({ '../fora.csv': 'x', 'a/b.csv': 'x', 'ok.csv': 'ok', 'ruim.csv': 'y', 'enorme.csv': 'x'.repeat(FILE_LIMITS.maxFileBytes + 1) });
+  w.add({ '../fora.csv': 'x', 'a/../b.csv': 'x', '/b.csv': 'x', 'a//b.csv': 'x', 'ok.csv': 'ok', 'ruim.csv': 'y', 'enorme.csv': 'x'.repeat(FILE_LIMITS.maxFileBytes + 1) });
   const r = await w.finish();
   assert.deepEqual(r.names, ['ok.csv']);
-  assert.deepEqual([...r.errors].sort(), ['../fora.csv', 'a/b.csv', 'enorme.csv', 'ruim.csv']);
+  assert.deepEqual([...r.errors].sort(), ['../fora.csv', '/b.csv', 'a/../b.csv', 'a//b.csv', 'enorme.csv', 'ruim.csv']);
   assert.deepEqual([...d.map.keys()].sort(), ['ok.csv', 'ruim.csv']); // 'ruim.csv' foi criado vazio (getFileHandle create) e abortado
   assert.deepEqual(d.aborted, ['ruim.csv']);
 });
@@ -374,3 +403,15 @@ test('ponta a ponta (sem o Worker): escaneia, lê da pasta, executa no condutor 
   assert.deepEqual(res.names, ['out.csv']);
   assert.equal(d.map.get('out.csv').data, 'ok');
 }));
+
+test('a script of a link: only what its text names, beside it, and what it declares with a sha256', async () => {
+  const F = { 'dados/a.csv': '1,2', 'f.m': "function y = f()\ny = readmatrix('dados/b.csv');\nend", 'dados/b.csv': '3', 'outro.csv': 'x', 'cargas/m.evlm': "evlm 1\nmodel m\n  parameters\n    L = param(component('l.evlm'))\n  end\nend", 'cargas/l.evlm': 'evlm 1\nmodel l\nend' }, asked = [];
+  const beside = { folder: 'ana/p', read: async (p) => { asked.push(p); return p in F ? { text: F[p] } : { error: 'linkMissing' }; } }, run = (source) => prepareRunFiles({ source, dirHandle: null, beside });
+  const r = await run("% @file f.m\n% @file outro.csv sha256=" + '0'.repeat(64) + "\nx = readmatrix('dados/a.csv'); y = f(); z = component('cargas/m.evlm'); w = readmatrix('falta.csv'); v = readmatrix('../fora.csv');\n");
+  assert.equal(r.folder, 'ana/p'); assert.deepEqual(Object.keys(r.files).sort(), ['cargas/l.evlm', 'cargas/m.evlm', 'dados/a.csv', 'dados/b.csv', 'f.m']); assert.deepEqual(r.fileProblems, { 'outro.csv': { code: 'fileHash', params: {} } });
+  assert.ok(!asked.includes('../fora.csv')); assert.equal(new Set(asked).size, asked.length, 'each once');
+  assert.deepEqual([...r.unchecked].sort(), ['cargas/l.evlm', 'cargas/m.evlm', 'dados/a.csv', 'dados/b.csv', 'f.m', 'falta.csv'], 'what no sha256 of the script checks, a missing file too');
+  const { sha256Text } = await import('../assets/js/evlm/sha256.js'), hash = (p) => `% @file ${p} sha256=${sha256Text(F[p])}\n`;
+  assert.deepEqual((await run(`${hash('f.m')}y = f();\n`)).unchecked, ['dados/b.csv'], 'read by a function that is checked'); assert.deepEqual((await run(`${hash('f.m')}${hash('dados/b.csv')}y = f();\n`)).unchecked, []); assert.deepEqual((await run(`${hash('cargas/m.evlm')}z = component('cargas/m.evlm');\n`)).unchecked, ['cargas/l.evlm']);
+  const many = await run(Array.from({ length: 40 }, (_, i) => `% @file d${i}.csv`).join('\n') + '\n'); assert.equal(Object.keys(many.fileProblems).length, 8); assert.equal(many.fileProblems['d39.csv'].code, 'fileLinkLimit');
+});

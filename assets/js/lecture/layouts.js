@@ -50,7 +50,7 @@ export function isLecturePlaceholder({ area: role, content }) {
  * without a layout. With everything placed nobody needs that space, and it would only make the slide taller.
  */
 export function lectureHasFlow({ layout, objects }) {
-  return !layout || objects.some(object => !object.layout && object.content.tag !== 'aside' && !isLecturePlaceholder(object));
+  return !layout || objects.some(object => !object.layout && object.content.tag !== 'aside' && object.show !== 'reading' && !isLecturePlaceholder(object));
 }
 
 /** A box of the catalog as the layout of an object or of the title. */

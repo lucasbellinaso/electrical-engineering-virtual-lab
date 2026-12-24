@@ -80,6 +80,9 @@ O [L4](EEVL-LECTURE-L4.md) traz texto formatado, equações, links, formas, seta
 A [interface do editor](EEVL-LECTURE-UI.md) segue a barra de ícones dos demais aplicativos e permite
 apresentar e editar no próprio slide.
 
+Toda aula também abre em [modo leitura](EEVL-LECTURE-READING.md), em texto corrido, com um texto
+próprio por slide e a escolha do que é só para a fala.
+
 A [primeira parte do L1b](EEVL-LECTURE-L1B.md) converte HTML de fora da convenção, com relatório. Os
 blocos opacos dependem da decisão 17 da seção 12.1.
 

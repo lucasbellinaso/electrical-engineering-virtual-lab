@@ -20,6 +20,7 @@ import { parseEvlm } from '../evlm/parser.js';
 import { duplicateModels } from '../evlm/resolve-models.js';
 import { formatEvlm } from '../evlm/format.js';
 import { sha256Text } from '../evlm/sha256.js';
+import { peopleText, personFromLine, personLine, readPeople } from '../evlm/work.js';
 
 export const LIBRARY_VERSION = 1;
 export const LIBRARY_EXTENSION = '.evlib';
@@ -48,7 +49,7 @@ export function identFrom(name, fallback = 'componente') {
 }
 
 const isSpice = (i) => i.type === 'fence' && i.lang === 'spice';
-const isData = (i) => i.type === 'statement' && (i.name === 'title' || i.name === 'description' || i.name === 'references' || i.name === 'provenance');
+const isData = (i) => i.type === 'statement' && ['title', 'description', 'authors', 'version', 'license', 'publication', 'references', 'provenance', 'tested'].includes(i.name);
 const simulatorsOf = (node) => { const spice = node.items.some(isSpice); return [...(!spice || node.items.some((i) => !isSpice(i) && !isData(i)) ? ['fastsim'] : []), ...(spice ? ['spice'] : [])]; };
 
 /* ----------------------------- leitura ----------------------------- */
@@ -101,9 +102,9 @@ export function parseLibrary(text, { lang = 'pt-BR' } = {}) {
       if (v?.type !== 'string') { fail('metaString', it.line, { name: it.name }); continue; }
       lib[it.name] = v.value;
     } else if (it.name === 'authors') {
-      const all = v?.type === 'list' ? v.rows.flat() : null;
-      if (!all || !all.every((x) => x.type === 'string')) { fail('metaList', it.line, { name: it.name }); continue; }
-      lib.authors = all.map((x) => x.value);
+      const all = readPeople(v);
+      if (!all) { fail('metaList', it.line, { name: it.name }); continue; }
+      lib.authors = all;
     } else fail('unknownLine', it.line, { name: it.name });
   }
   if (!LIBRARY_ID_RE.test(lib.id)) fail('id', root.line, { id: lib.id });
@@ -119,7 +120,7 @@ export function printLibrary(lib) {
   const L = [`evlib ${LIBRARY_VERSION}`, `library ${lib.name}`];
   for (const f of ['title', 'description']) if (Object.values(lib[f] ?? {}).some(Boolean)) L.push(`  ${f} = ${textCall(lib[f])}`);
   L.push(`  id = ${quote(lib.id)}`, `  version = ${quote(lib.version)}`);
-  if (lib.authors?.length) L.push(`  authors = [${lib.authors.map(quote).join(', ')}]`);
+  if (lib.authors?.length) L.push(`  authors = ${peopleText(lib.authors)}`);
   if (lib.license) L.push(`  license = ${quote(lib.license)}`);
   for (const c of lib.components) L.push('', indent(c.text));
   L.push('end', '');
@@ -246,10 +247,10 @@ export function describeComponent(lib, name, { description, references }) {
   const components = lib.components.map((c) => (c.name === name ? { ...c, description: clean, references: works, text: withTexts(c.text, { description: clean, references: works }) } : c));
   return { ...lib, components, version: bumpVersion(lib.version, 'patch') };
 }
-/** Autoria, licença e descrição: textos aparados, autores sem vazios nem repetidos. Sem mudança, devolve a mesma biblioteca. */
+/** Autoria (o nome, `Nome; instituição; ORCID` ou {name, institution?, orcid?}), licença e descrição: textos aparados, autores sem vazios nem repetidos. Sem mudança, devolve a mesma biblioteca. */
 export function withDetails(lib, { authors = lib.authors, license = lib.license, description = lib.description } = {}) {
   const clean = (t) => String(t).replace(/\s+/g, ' ').trim();
-  const next = { authors: [...new Set(authors.map(clean).filter(Boolean))], license: clean(license), description: Object.fromEntries(Object.entries(description).map(([l, t]) => [l, clean(t)]).filter(([, t]) => t)) };
+  const next = { authors: [...new Set(authors.map((a) => clean(personLine(a))).filter(Boolean))].map(personFromLine).filter(Boolean), license: clean(license), description: Object.fromEntries(Object.entries(description).map(([l, t]) => [l, clean(t)]).filter(([, t]) => t)) };
   if (JSON.stringify(next) === JSON.stringify({ authors: lib.authors, license: lib.license, description: lib.description })) return lib;
   return { ...lib, ...next, version: bumpVersion(lib.version, 'patch') };
 }

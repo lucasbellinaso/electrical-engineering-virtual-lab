@@ -41,6 +41,7 @@ end
 - **Nome de componente:** letras, dígitos e `_`, começando por letra, até 48, sem `__`. A ordem no arquivo é a da paleta. Dois modelos de mesmo nome no mesmo nível são erro.
 - Um componente não usa outro do primeiro nível; a peça comum aos dois se repete dentro de cada um.
 - **Limites:** 2 MiB, 200 componentes, títulos de 80 caracteres e descrições de 2 000.
+- **Autores:** cada item de `authors` é um nome ou `person('Nome', institution='...', orcid='...')`, como no `.evlm`. Na janela, um por linha: `Nome; instituição; ORCID`.
 - Autoria e licença são **declaradas** por quem fez a biblioteca; o EEVL não as confirma, nem revisa ou valida bibliotecas de terceiros, e a janela diz isso.
 
 ## 2. No FastSim

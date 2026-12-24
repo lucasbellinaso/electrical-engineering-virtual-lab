@@ -62,10 +62,12 @@
         <button type="button" class="tool" id="add-guide-y" data-icon="plus"><span class="tool-name" data-label="menu-add-guide-y"></span></button>
         <button type="button" class="tool" id="clear-guides" data-icon="trash"><span class="tool-name" data-label="menu-clear-guides"></span></button>
         <button type="button" class="tool" id="show-notes" data-icon="text"><span class="tool-name" data-label="notes"></span></button>
+        <button type="button" class="tool" id="show-reading" data-icon="book"><span class="tool-name" data-label="reading-text"></span></button>
         <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
       </div>
     </div>
     <span class="tool-space"></span>
+    <button type="button" class="tool" id="read" data-icon="book" data-compact><span class="tool-name" data-label="read"></span></button>
     <button type="button" class="tool tool-primary" id="present" data-icon="play" aria-keyshortcuts="Shift+F5" data-keys="Shift+F5"><span class="tool-name" data-label="present"></span></button>
     <button type="button" class="tool" id="toggle-inspector" data-icon="panel-right" aria-pressed="true" aria-controls="inspector"><span class="tool-name" data-label="properties"></span></button>
   </div>
@@ -110,9 +112,16 @@
         </main>
       </div>
       <div class="split-notes" id="split-notes" data-aria="resize-notes"></div>
-      <section class="notes-panel" id="notes-panel" data-aria="notes">
+      <section class="notes-panel" id="notes-panel" data-aria="side-texts">
+        <div class="notes-bar">
+          <div class="tabs" role="tablist" data-aria="side-texts">
+            <button type="button" role="tab" id="tab-notes" aria-controls="notes-field" data-label="notes"></button>
+            <button type="button" role="tab" id="tab-reading" aria-controls="notes-field" data-label="reading-text"></button>
+          </div>
+          <label class="notes-first" hidden><input type="checkbox" id="reading-first"><span data-label="reading-first"></span></label>
+        </div>
         <p class="hint" hidden><span data-label="notes-structure"></span> <button type="button" id="notes-convert" data-label="notes-convert"></button></p>
-        <textarea id="notes-field" data-kind="box" data-aria="notes" data-placeholder="notes-placeholder"></textarea>
+        <textarea id="notes-field" data-kind="box"></textarea>
       </section>
     </div>
     <aside class="inspector" id="inspector" data-aria="properties">

@@ -13,10 +13,11 @@ for(const mode of ['debug','fast']){
   assert.equal(received.readText('out/c.txt'),'2;4\n6;8\n');
   assert.equal(input.readText('dados/a.csv'),'1,2\n3,4\n');assert.equal(input.count,1);
  });
- test('virtual '+mode+': reject traversal, physical folder mode remains root-only',async()=>{
+ test('virtual '+mode+': reject traversal; a physical folder takes subfolders too, and no traversal',async()=>{
   const virtual={virtual:true,virtualFiles:[]};
   assert.equal((await runScript("writematrix(1,'../x.csv');",{mode,files:virtual})).error.code,'badFileName');
-  assert.equal((await runScript("writematrix(1,'out/x.csv');",{mode,files:{files:{},folder:'local'}})).error.code,'badFileName');
+  assert.deepEqual((await runScript("writematrix(1,'out/x.csv');",{mode,files:{files:{},folder:'local'}})).filesOut,{'out/x.csv':'1\n'});
+  assert.equal((await runScript("writematrix(1,'../x.csv');",{mode,files:{files:{},folder:'local'}})).error.code,'badFileName');
  });
 }
 test('figure export snapshot and rendered bytes share the same output store',async()=>{

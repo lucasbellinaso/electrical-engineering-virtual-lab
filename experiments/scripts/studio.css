@@ -575,3 +575,24 @@ button.s-tv-name:hover,button.s-tv-name:focus-visible{text-decoration:underline}
 .s-tv-body .s-tv-row:nth-child(even){background:var(--soft)}
 .s-tv-idx{color:var(--muted);text-align:end}
 .s-tv-num{text-align:end}
+
+/* Janelas compartilhadas com o FastSim: Abrir de link, Compartilhar script e Dados do trabalho (script-links.js) */
+.fs-link-win{inset:0;margin:auto;width:min(560px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 24px);padding:0;overflow:hidden;border:1px solid var(--line);border-radius:10px;color:var(--ink);background:var(--paper);box-shadow:0 18px 50px #0003}
+.fs-link-win::backdrop{background:#0006}
+.fs-link-win .ce-win-head{padding:12px 16px;border-bottom:1px solid var(--line)}.fs-link-win h2{margin:0;font-size:16px;letter-spacing:0}.fs-link-win h3{margin:6px 0 0;font-size:14px}
+.fs-link-form{display:flex;flex-direction:column;gap:8px;padding:14px 16px;overflow-y:auto;max-height:calc(100dvh - 90px);box-sizing:border-box}.fs-link-form>*{flex:none}
+.fs-link-form :is(input:not([type=checkbox]),textarea){width:100%;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;color:var(--ink);background:var(--paper);font:inherit}
+.fs-link-form textarea{resize:vertical}.fs-link-form [aria-invalid]{border-color:var(--s-err)}
+.fs-link-form p{margin:0;overflow-wrap:anywhere}.fs-link-form .ce-hint{color:var(--muted);font-size:12.5px}.fs-link-form [role=status]:empty{display:none}.fs-link-form .is-error{color:var(--s-err);font-weight:600}
+.fs-link-form .ce-btn{min-height:36px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;color:var(--ink);background:var(--soft);font-weight:600;font-size:13px}.fs-link-form .ce-btn:hover:not(:disabled){border-color:var(--blue)}
+.fs-link-actions,.fs-share-copy{display:flex;flex-wrap:wrap;gap:8px}.fs-link-actions{justify-content:flex-end}
+.fs-share-out{display:flex;flex-direction:column;gap:8px}.fs-share-out[hidden]{display:none}.fs-share-out textarea{font:12px/1.4 var(--s-mono);overflow-wrap:anywhere}
+.fs-share-notes{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:13px;overflow-wrap:anywhere}.fs-share-notes li{padding-left:22px;position:relative}
+.fs-share-notes li::before{content:'✓';position:absolute;left:2px;color:var(--green);font-weight:700}.fs-share-notes li[data-kind=warn]::before{content:'!';color:var(--s-warn)}
+.fs-share-pin{display:flex;align-items:center;gap:8px;font-size:13px}
+@media (max-width:900px){.fs-link-form :is(input,textarea){font-size:16px}.fs-link-form .ce-btn{min-height:44px}}
+
+/* Script de um link: a barra acima do editor e de quem é cada variável do Workspace (research-core.js) */
+.s-research-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);border-left:4px solid var(--blue);background:var(--blue-soft);font-size:13px}.s-research-bar[hidden]{display:none}.s-research-bar>span{flex:1 1 220px}
+.s-ws-owner{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:99px;color:var(--muted);font-size:11px;white-space:nowrap}[data-owner=reader] .s-ws-owner{color:var(--green);border-color:currentColor}[data-owner=changed] .s-ws-owner{color:var(--s-warn);border-color:currentColor}
+@media (max-width:900px){.s-research-bar .s-btn{min-height:44px}}

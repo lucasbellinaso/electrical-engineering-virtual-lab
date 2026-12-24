@@ -1,4 +1,5 @@
 // Página de ajuda do EEVL Scripts (experiments/scripts/help.html) e o núcleo sem DOM (help-core.js).
+import { LINK_ORIGINS } from '../assets/js/remote-file.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -9,12 +10,14 @@ import { functionNames } from '../assets/js/script/runtime/runtime.js';
 const dir = new URL('../experiments/scripts/', import.meta.url);
 const read = (n) => readFile(new URL(n, dir), 'utf8');
 
+const LINKS = ` ${LINK_ORIGINS.join(' ')}`;
 test('help.html: CSP igual à do EEVL Scripts, nada inline, módulo local', async () => {
   const html = await read('help.html');
   const studio = await read('index.html');
   const csp = (h) => h.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1];
   assert.ok(csp(html));
-  assert.equal(csp(html), csp(studio));
+  assert.equal(csp(studio).split(LINKS).length, 2);   // a página principal alcança também as três origens de «Abrir de link», e só elas a mais; as páginas auxiliares não usam a rede
+  assert.equal(csp(html), csp(studio).replace(LINKS, ''));
   assert.ok(!csp(html).includes('unsafe-eval') && !csp(html).includes('unsafe-inline'));
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) { assert.match(m[1], /\bsrc="help\.js"/); assert.equal(m[2].trim(), ''); }
   assert.ok(!/<style\b/i.test(html) && !/\sstyle\s*=/i.test(html) && !/\son[a-z]+\s*=/i.test(html));

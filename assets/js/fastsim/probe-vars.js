@@ -8,7 +8,7 @@ export const PROBE_VARS = Object.freeze({ e: ['v', 'i'], m: ['w', 'T', 'theta'],
 /** Variables that need a series sensor at the pin (they exist only for a `Componente.porta` reference). */
 export const PROBE_FLOW_VARS = Object.freeze({ e: ['i'], m: ['T'], th: ['q'] });
 /** Components whose terminal current the engine already has (`<id>.iTerminal` of network.js): a probe on a pin of one reads it with no sensor, so the circuit that is solved stays the same. */
-export const INTERNAL_CURRENT = Object.freeze(['inductor', 'sat_inductor']);
+export const INTERNAL_CURRENT = Object.freeze(['inductor', 'sat_inductor', 'inductor3ph']);
 /** Variables of a pin of domain `dom` that a probe reads without a series sensor, so without changing the circuit: what a protected model lets the reader measure. */
 export const passiveProbeVars = (dom, type) => PROBE_VARS[dom].filter((v) => !PROBE_FLOW_VARS[dom].includes(v) || (dom === 'e' && INTERNAL_CURRENT.includes(type)));
 /** Signal names a probe records: `[name]` for the plain probe, `[name_v, name_i, ...]` when `vars` is set. */

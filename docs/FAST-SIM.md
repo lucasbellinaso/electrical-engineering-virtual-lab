@@ -1056,19 +1056,21 @@ ganhos fixos: A. C. Lima, C. Schardong, L. V. Bellinaso, R. V. Tambara e L. Mich
 (CC BY 4.0). O título, os autores, a citação e o resumo estão no Canvas, e a citação vai no botão **Citar** (`references`). O circuito é desenhado; o controlador é um bloco Simple C dentro do submodelo `dsp`, com a malha de
 corrente a 40 kHz e a de tensão a 10 kHz no mesmo código. O parâmetro `test` escolhe o ensaio.
 
-**Um [cenário](#cenários) para cada resultado do artigo**, 18 ao todo:
+**Um [cenário](#cenários) para cada simulação que aparece numa figura do artigo**, 7 ao todo:
 
-| Cenários | Resultado do artigo | Conversor |
+| Cenário | Figura do artigo | Conversor |
 |---|---|---|
-| `fig7a`, `fig7b`, `case3` a `case8` | Tabela 5, Fig. 7 e as mesmas condições das Figs. 9(c) e 9(d) | chaveado |
-| `fig6`, `fig9b` | referência 67 → 90 V (Fig. 6, PI; Fig. 9(a), MRAC) e 67 → 85 V a 50 W/m² (Fig. 9(b)) | chaveado |
-| `mpp` | energia captada em 100 ms no ponto de máxima potência | chaveado |
+| `fig6` | referência 67 → 90 V: Fig. 6 (PI) e Fig. 9(a) (MRAC) | chaveado |
+| `fig7a`, `fig7b` | degraus de irradiância: Fig. 7 e as mesmas condições das Figs. 9(c) e 9(d) | chaveado |
+| `fig9b` | referência 67 → 85 V a 50 W/m² | chaveado |
 | `fig10`, `fig12` | irradiância triangular de 100 a 1000 W/m², a 100 W/m²/s, com referência fixa e com MPPT | médio |
 | `fig11` | varredura da referência, de condução contínua (CCM) para descontínua (DCM) | médio |
-| `table8_1` a `table8_4` | Tabela 8: energia com MPPT em quatro rampas de irradiância | médio |
+
+Os ensaios que só estão nas tabelas (Tabela 5, casos 3 a 8, e Tabela 8) e a energia em 100 ms no ponto de máxima potência continuam no parâmetro `test`, sem cenário. Para as rampas da Tabela 8, abra o cenário `fig12`
+e troque `test` e o tempo total: elas usam o conversor médio.
 
 Os ensaios de segundos usam um **conversor médio** (`simple_c` mais fonte controlada), com CCM e DCM, no lugar do MOSFET e do diodo. São dois [grupos de componentes](#grupos-de-componentes): cada cenário desliga
-o que não usa e tem o próprio passo (`dt`). As taxas são as do artigo, sem acelerar o tempo; a irradiância muda a cada 50 ms, como no emulador do artigo. `fig10` e `fig12` levam cerca de 40 s cada um; **Simular todos**, perto de 2 min em dois núcleos.
+o que não usa e tem o próprio passo (`dt`). As taxas são as do artigo, sem acelerar o tempo; a irradiância muda a cada 50 ms, como no emulador do artigo. `fig10` e `fig12` levam cerca de 40 s cada um.
 O MPPT é o do artigo (perturba e observa, 500 Hz, 0,25 V).
 
 Do artigo: Tabelas 2, 4 e 6 e equações (11) a (17). **Não estão no artigo e foram escolhidos aqui:** ganhos do PI de tensão (critério do artigo: cruzamento em 400 Hz a 1000 W/m²), amplitude, frequência e tempo da perturbação,
@@ -1334,6 +1336,17 @@ A face do bloco mostra só a equação padrão (`\dot{x}=f(x,u,t)`, `y=g(x,u,t)`
 - **⋯ → Compartilhar modelo…** monta esse link. Cole o endereço público do arquivo; a janela o lê e diz se ele abre e simula, se é o mesmo modelo que está aberto e se o endereço
   é fixo (tem o *commit*) ou acompanha um ramo ou uma tag. Só o endereço fixo oferece o `sha256`: num ramo, a próxima mudança quebraria o link. No GitHub, a tecla `Y` na
   página do arquivo troca o ramo pelo *commit*. Copia o link, um texto em Markdown para README e uma frase para artigo. Nada é enviado, e o documento aberto não muda.
+- **Arquivos ao lado do modelo:** um modelo que usa outros (`component('cargas/rl.evlm')`) abre inteiro, igual por link e pela pasta aberta. Por link, eles vêm do mesmo repositório e da mesma revisão; num Gist, do próprio Gist.
+  Ao abrir, entram no modelo como submodelos, num arquivo só ([evlm/README.md](evlm/README.md), «Um arquivo só»). Pela pasta, o que abre é uma cópia, `nome_completo.evlm`: Salvar não escreve sobre os arquivos da pasta.
+  O que não foi encontrado é dito e continua como estava. Limites: 32 arquivos, 8 níveis, 2 MB cada. O `sha256` do link confere o arquivo principal; os outros são fixados pelo *commit*. Num Gist, ou com um ramo no link, os outros podem mudar: a página diz isso ao abrir, e **Compartilhar** não apresenta a versão como fixa.
+- **Dados do trabalho…** (menu ⋯) grava no modelo aberto, ou no submodelo aberto, os autores (nome, instituição e ORCID), a versão, a licença e a publicação: linhas `authors`,
+  `version`, `license` e `publication` do `.evlm` ([evlm/README.md](evlm/README.md), seção 2). Tudo é opcional, nada muda na simulação, e um campo vazio não é escrito. A janela confere só a
+  forma do ORCID, do DOI, do ano e dos endereços; o EEVL não confere nem completa a autoria. Num modelo protegido, a janela não abre: a barra mostra os autores, e o botão Citar mostra tudo.
+- **Citar** tem três partes quando o modelo traz esses dados: **o artigo** (`publication`), **o modelo** (`authors`, com a versão, a licença e o endereço de quem o abriu por link ou pelos
+  exemplos) e **o simulador** (EEVL, com o DOI dele). Depois vêm os componentes com trabalho próprio. Uma citação completa em `references` com o mesmo DOI de `publication` é usada como a do artigo, como o
+  autor a escreveu, e não se repete. O BibTeX, e a citação quando
+  não há essa referência, são montados com os campos de `publication`, com os autores dela (`authors='Nome; Nome'`): quem fez o modelo pode não ser quem escreveu o artigo, e sem esse campo a citação sai sem autores. Sem esses dados, a janela é a de sempre.
+- **Versões antigas:** um EEVL anterior a estas linhas recusa o arquivo que as tem (E102).
 - **Registrar versão testada** (menu ⋯) grava no modelo `tested = eevl(version=…, date=…)` e todos os ajustes da simulação, também os iguais ao padrão. Só funciona depois de simular o
   modelo como ele está. A versão é a publicada no GitHub, com DOI no Zenodo (`assets/js/eevl-version.js`); como a página muda entre duas versões, a data completa a informação. Compartilhar
   avisa quando falta esse registro ou algum ajuste e leva a versão para o texto do artigo; a barra do modelo protegido a mostra, e diz quando a página é de outra versão. O registro não muda
@@ -1353,20 +1366,26 @@ pessoa pode editar fora daqui: a proteção não é segredo nem controle de lice
 | No modelo protegido | |
 |---|---|
 | Simular, navegar, abrir submodelos, ler scripts e texto, copiar, exportar | sim |
-| Pôr e tirar as próprias sondas | sim; as do autor ficam. Tensão, velocidade, temperatura, sinais e a **corrente de indutor**, lida dentro do motor. As outras correntes, torque e fluxo de calor pedem um sensor em série, que muda o circuito resolvido |
+| Pôr e tirar as próprias sondas | sim; as do autor ficam. Tensão, velocidade, temperatura, sinais e a **corrente de indutor**, também em cada pino do indutor trifásico, lida dentro do motor. As outras correntes, torque e fluxo de calor pedem um sensor em série, que muda o circuito resolvido |
 | Mudar um parâmetro com `open=true`, dentro de `min` e `max` | sim |
 | Mudar tempo, passo e método | só com `open=true` em `transient(...)` |
 | Circuito, desenho, outros parâmetros, scripts, texto, submodelos, desfazer | não; a página diz o motivo |
 
+- **Estado**, na barra do cadeado: **Original publicado**; **+ medições** e **+ análise**, que não mudam o resultado do autor; **Parâmetros modificados**, em que o resultado pode não ser o publicado. Uma aba guardada por uma versão anterior da página mostra **Estado desconhecido** até **Restaurar**. Um cenário do autor é o original.
+- **Outra versão do EEVL:** se o autor testou o modelo com outra versão, a barra diz qual é a desta página e dá o endereço da versão pedida (`EEVL_RELEASES`, em `assets/js/eevl-version.js`): onde ela ainda abre, quando está
+  publicada, ou o arquivo dela no Zenodo. Se for mais nova que a página, pede para recarregar. O modelo nunca é simulado em outra versão sem aviso.
 - **Criar cópia** abre outra aba, livre, com os valores e as sondas de quem lê. A cópia de um link leva no texto a origem e o `sha256`. O original segue protegido na aba dele.
 - **Restaurar** volta ao modelo como foi aberto.
+- **Minha análise** (aba Scripts) é o script de quem lê. Roda depois dos scripts do autor, a cada simulação e no ▶, a partir das variáveis que eles deixam e dos mesmos sinais. Tem figuras próprias (**A1**, **A2**…):
+  `close all`, `clf` e `clear` só alcançam o que é dela. No Workspace, o que ela cria tem o tipo **Minha análise**, e uma variável do autor com outro valor aparece à parte, com o valor original na linha dela.
+  Um erro nela não tira nada do resultado. Os arquivos que ela escreve só são baixados pelo ▶. Fica na aba do projeto e vai com **Criar cópia**; não entra no `.evlm`. Para isso, os scripts do autor rodam outra vez, sem mostrar nem salvar nada; se sorteiam números ou leem o relógio, valem os valores do resultado que está na tela.
 - **Travar modelo** (menu ⋯) protege o projeto aberto, até **Destravar modelo**. Isso vale na aba e não vai para o arquivo.
 - Os exemplos liberam todos os parâmetros do modelo principal; o circuito, os scripts e os ajustes da simulação ficam travados. Teste: `tests/fastsim-examples-open.test.mjs`.
 - **O que o leitor pode mudar** (aba Modelo) marca os parâmetros e os ajustes da simulação, e grava `open=true` no texto.
 - Salvar grava em arquivo do computador de quem lê, e nunca na origem.
 
 Implementação: `experiments/fast-sim/protection.js`; `setGuard` em `assets/js/editor/commands.js` recusa todo comando do diagrama, de qualquer origem; o que não passa por comandos (tabelas,
-scripts, texto, submodelos, ajustes) confere o cadeado na página. O EEVL Spice não usa a guarda. Testes: `tests/fastsim-protected.test.mjs` e `scripts/check-fastsim-protected-browser.mjs`, que
+scripts, texto, submodelos, ajustes) confere o cadeado na página. O EEVL Spice não usa a guarda. A análise do leitor é `runReaderScript`, em `assets/js/fastsim/runner.js`. Testes: `tests/fastsim-reader-script.test.mjs`, `scripts/check-fastsim-reader-browser.mjs`, `tests/fastsim-protected.test.mjs` e `scripts/check-fastsim-protected-browser.mjs`, que
 compara o modelo antes e depois de cada tentativa.
 
 ## Cenários
@@ -1379,9 +1398,18 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
 - **Componentes dentro e fora da simulação** também variam: desabilite um grupo de componentes ou um componente e salve o cenário. No `.evlm`, `disabled=['MRAC', 'R3']` diz os nomes; o
   que algum cenário lista está na simulação nos cenários que não o listam. Um grupo inteiro é escrito pelo nome dele. Abrir um cenário é um passo de desfazer para os componentes.
 - Se os valores atuais não estão em nenhum cenário, abrir outro pede confirmação.
-- **Simular todos** roda os cenários ao mesmo tempo, um Worker para cada, até o número de núcleos do computador (no máximo 8; menos quando o navegador informa pouca memória). Cada um tem o
-  seu circuito, scripts e figuras, e dá os mesmos resultados de quando roda sozinho. Os resultados vão para as execuções salvas, e a aba Comparar se abre. O modelo não muda, e o
-  resultado na tela é o do cenário aberto. Um que falha não para os outros; o motivo aparece em Saída. Pausar e Parar valem para todos. Só na análise no tempo, sem o modo contínuo; a simulação RMS de uma região SEP ainda não entra.
+- **Simular:** no alto da aba, **Simular selecionados** roda os cenários marcados ao mesmo tempo, um Worker para cada, até o número de núcleos do computador (no máximo 8; menos quando o navegador informa pouca
+  memória). O ▶ de um cenário simula só ele. Cada um tem o seu circuito, scripts e figuras, e dá os mesmos resultados de quando roda sozinho. Um que falha não para os outros; o motivo aparece em Saída. Pausar e
+  Parar valem para todos. Só na análise no tempo, sem o modo contínuo; a simulação RMS de uma região SEP ainda não entra em **Simular selecionados**.
+- **Cada cenário guarda o resultado dele.** Abrir um cenário simulado traz o circuito, os sinais no Workspace, as figuras, as estatísticas e as verificações dele, sem simular de novo. A marca verde diz **simulado**;
+  **resultado desatualizado**, que o modelo ou os valores mudaram depois (mover um componente não conta, e voltar ao valor anterior recupera a marca). Um cenário sem resultado limpa a tela do resultado do outro.
+  Os resultados ficam na memória da aba do projeto, até 500 MB (menos com pouca memória); além disso, os mais antigos saem, com aviso. Um resultado que sozinho passa do limite não é guardado: fica só na tela, com aviso. Não vão para o `.evlm`, e fechar a página os perde.
+- **Comparar** só acontece quando a pessoa pede: o botão (ou o menu) sobrepõe na aba Comparar os marcados já simulados.
+- **Botão direito num cenário** (no celular, toque longo; ou **⋯**): simular, ver o resultado, comparar, salvar os sinais (CSV), as figuras (PNG) ou tudo numa pasta. **Salvar resultados** faz o mesmo com os marcados. Numa pasta,
+  cada cenário ganha uma subpasta nova com `sinais.csv`, `figura-N.png`, `figura-N.svg` e os arquivos do script de saída; nada que já estava lá é alterado. Sem acesso a pastas no navegador, e no celular, sai um `.zip`.
+  Na pasta e no `.zip` vai também `origem.txt`: modelo, autores, licença, trabalho, link e `sha256`, estado em relação ao original, versão do EEVL, cenário e valores, como estavam quando a simulação começou; se algo mudou depois, o arquivo diz. Um arquivo salvo sozinho sai sem ele.
+- **Ligação com o artigo:** `shows=['Fig. 6', 'Tabela 5']` no cenário diz o que ele reproduz, e o cartão mostra. Um check com `scenario='nome'` só vale nele; com `match`, compara a curva simulada com os dados da
+  figura guardados no modelo ([linguagem](evlm/README.md), `checks`). O cartão mostra quantas verificações passaram. `shows` e `checks` são escritos no texto do modelo.
 - **Salvar resultados (CSV) ao simular** baixa `<modelo>-<cenário>.csv` com as sondas (ou, sem sondas, os sinais registrados).
 - **No script de saída**, `scenario` é o nome do cenário (texto vazio quando os valores não são de nenhum): `writematrix([t v], [scenario '.csv'])`. Os arquivos que o script escreve
   (`writematrix`, `writetable`, `csvwrite`, `dlmwrite`) são baixados ao fim da simulação. O navegador pode pedir permissão para baixar vários.
@@ -1389,7 +1417,7 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
 - **Arquivo de entrada por cenário:** o parâmetro que escolhe o arquivo de um `from_file` varia como os outros («Arquivos de sinais», «Vários arquivos para um bloco»).
 - **Ainda não há:** cenários na linha de comando e no EEVL Scripts.
 
-Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. `scenario-runs.js` cuida dos Workers. Testes: `tests/fastsim-scenarios.test.mjs`, `tests/fastsim-scenario-runs.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.
+Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. `scenario-runs.js` cuida dos Workers; `scenario-results.js`, dos resultados e dos arquivos (`assets/js/zip-store.js`). Testes: `tests/fastsim-scenarios.test.mjs`, `tests/fastsim-scenario-runs.test.mjs`, `tests/fastsim-scenario-results.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.
 
 ## Grupos de componentes
 
@@ -1403,6 +1431,15 @@ Componentes que entram e saem juntos da simulação, como o controlador PI e o M
 - Os cenários acompanham o novo nome de um grupo ou de um componente. Desfeito o grupo, passam a citar os componentes um a um. Um nome que não existe mais é avisado e ignorado.
 - Num `for`, o grupo vale para todas as instâncias, na linha do `for`. Um submodelo tem os seus próprios grupos, que os cenários do modelo principal não controlam.
 - Só no FastSim. Testes: `tests/component-groups.test.mjs` e `scripts/check-component-groups-browser.mjs`.
+
+## Exemplos de referência
+
+Os exemplos oficiais são a referência do simulador. `data/reference-examples.json` guarda, para cada um, o `sha256` do arquivo, a versão, a tolerância e de cada sinal, mínimo, máximo, média,
+valor eficaz, último valor e a média em oito trechos iguais do tempo, que mostra quando as coisas acontecem. Cada um é simulado como ele abre. `tests/reference-examples.test.mjs` simula de novo e compara: reprova quando o arquivo muda e quando o resultado muda.
+
+- **Um exemplo de referência não é alterado para esconder uma regressão.** Se o teste reprova depois de uma mudança no motor, a primeira hipótese é o motor.
+- **Mudança de propósito:** `node scripts/reference-examples.mjs --update <id> --reason "por que mudou"`. Cria uma versão nova e registra a data, o motivo e o `sha256`; a anterior fica no `history`, e o arquivo dela, no histórico do Git.
+- **Tolerância**, relativa ao maior valor do sinal: 1e-6, e 1e-3 nos exemplos com chaveamento, máquinas ou controle que comuta, em que uma diferença mínima muda o instante de uma comutação. Não vale como erro do modelo em relação à realidade.
 
 ## Execuções salvas e aba Compare
 

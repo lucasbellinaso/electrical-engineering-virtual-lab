@@ -147,7 +147,7 @@ try {
   assert.deepEqual((await menuAt(at(A))).filter(id => id.includes('group')), ['group-', 'ungroup-']);
   await press('Escape');
   await tap(at(A)); await tap(at(B), SHIFT);
-  assert.deepEqual(await menuAt(at(B)), ['cut', 'copy', 'paste-', 'duplicate', 'delete', 'group', 'ungroup-', 'front', 'forward', 'backward-', 'back-', 'center-x', 'center-y', 'properties']);
+  assert.deepEqual(await menuAt(at(B)), ['cut', 'copy', 'paste-', 'duplicate', 'delete', 'group', 'ungroup-', 'front', 'forward', 'backward-', 'back-', 'center-x', 'center-y', 'show-in-reading', 'properties']);
   const iconsOf = root => ev(`['group', 'ungroup'].map(id => document.querySelector('${root}'.replace('*', id))?.getAttribute('d'))`);
   const icons = await iconsOf('.s-ctx [data-id="*"] .s-ctx-icon path');
   assert.ok(icons.every(Boolean) && icons[0] !== icons[1]);

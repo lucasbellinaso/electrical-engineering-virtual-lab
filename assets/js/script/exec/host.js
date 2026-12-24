@@ -329,6 +329,10 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
     },
     /** Reenvia o último snapshot ao Worker de depuração (a UI recebe `ws {replace}`): usado depois de um Fast Run. */
     restoreWorkspace() { post({ type: 'restore', snapshot: snapshot ? { ...snapshot, format } : { env: {}, decls: {}, format }, ...figState() }); },
+    /** O Workspace guardado ({env, decls}) depois da última execução ou comando da sessão de depuração, ou null. */
+    getSnapshot() { return snapshot; },
+    /** Começa daqui: o Workspace passa a ser `next` (um getSnapshot, também de outra sessão); as figuras não mudam. */
+    load(next) { if (disposed || running) return false; snapshot = next; this.restoreWorkspace(); return true; },
     /**
      * Fechar figuras pela aba (close(n) no runtime): ids numéricos ou 'all'. Recusado (false) durante uma execução.
      * Atualiza o espelho e avisa o Worker de depuração, que apaga as figuras sem ecoar ops à página.

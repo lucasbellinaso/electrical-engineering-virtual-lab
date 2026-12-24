@@ -53,6 +53,7 @@
     <div class="ce-menu-pop" id="ce-menu-pop" role="menu" data-m-aria="moreMenu">
       <button type="button" class="ce-btn" id="menu-tour" role="menuitem" data-m="tour.menu">Comece por aqui</button>
       <button type="button" class="ce-btn" id="menu-open-link" role="menuitem" data-m="link.menu">Abrir de link…</button>
+      <button type="button" class="ce-btn" id="menu-work" role="menuitem" data-m="work.menu">Dados do trabalho…</button>
       <button type="button" class="ce-btn" id="menu-tested" role="menuitem" data-m="tested.menu">Registrar versão testada</button>
       <button type="button" class="ce-btn" id="menu-share-link" role="menuitem" data-m="share.menu">Compartilhar modelo…</button>
       <button type="button" class="ce-btn" id="menu-lock" role="menuitem">Travar modelo</button>
@@ -91,6 +92,7 @@
             <button type="button" class="fs-subtab" role="tab" id="stab-init" aria-selected="true" aria-controls="script-host" data-script="init" data-m="script.init">init</button>
             <button type="button" class="fs-subtab" role="tab" id="stab-functions" aria-selected="false" aria-controls="script-host" tabindex="-1" data-script="functions" data-m="script.functions">functions</button>
             <button type="button" class="fs-subtab" role="tab" id="stab-post" aria-selected="false" aria-controls="script-host" tabindex="-1" data-script="post" data-m="script.post">post</button>
+            <button type="button" class="fs-subtab" role="tab" id="stab-reader" aria-selected="false" aria-controls="script-host" tabindex="-1" data-script="reader" data-m="script.reader" hidden>Minha análise</button>
           </div>
           <div class="fs-analysis-bar"><span id="analysis-host"></span><button type="button" class="ce-btn fs-script-play" id="script-run" hidden>▶</button><span class="ce-hint" id="script-run-status" role="status" aria-live="polite"></span></div>
           <p class="ce-hint" id="script-hint"></p>
@@ -320,6 +322,7 @@
 <link rel="modulepreload" href="../../assets/js/evlm/files.js">
 <link rel="modulepreload" href="../../assets/js/evlm/format.js">
 <link rel="modulepreload" href="../../assets/js/evlm/language.js">
+<link rel="modulepreload" href="../../assets/js/evlm/pack.js">
 <link rel="modulepreload" href="../../assets/js/evlm/parser.js">
 <link rel="modulepreload" href="../../assets/js/evlm/resolve-models.js">
 <link rel="modulepreload" href="../../assets/js/evlm/sha256.js">
@@ -327,6 +330,7 @@
 <link rel="modulepreload" href="../../assets/js/evlm/symbol-drawings.js">
 <link rel="modulepreload" href="../../assets/js/evlm/symbol-edit.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/evlm/validate.js">
+<link rel="modulepreload" href="../../assets/js/evlm/work.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/blocks.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/clock.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/component-library.js">
@@ -451,10 +455,12 @@
 <link rel="modulepreload" href="../../assets/js/ui/share-link-dialog.js">
 <link rel="modulepreload" href="../../assets/js/ui/simulation-types.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/state-size.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/work-dialog.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/workspace-filter.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/workspace-origin.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/util.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/workers/task-manager.js">
+<link rel="modulepreload" href="../../assets/js/zip-store.js">
 <link rel="modulepreload" href="../../assets/vendor/codemirror/codemirror-autocomplete/closebrackets.js">
 <link rel="modulepreload" href="../../assets/vendor/codemirror/codemirror-autocomplete/completion.js">
 <link rel="modulepreload" href="../../assets/vendor/codemirror/codemirror-autocomplete/config.js">
@@ -556,6 +562,7 @@
 <link rel="modulepreload" href="protection.js?v=1.1.183">
 <link rel="modulepreload" href="region-flow.js?v=1.1.183">
 <link rel="modulepreload" href="scenario-panel.js">
+<link rel="modulepreload" href="scenario-results.js">
 <link rel="modulepreload" href="scenario-runs.js">
 <link rel="modulepreload" href="script-functions.js">
 <link rel="modulepreload" href="submodel-panel.js?v=1.1.183">

@@ -15,7 +15,7 @@ O botão **1.2** da barra, ou "Numeração…" no menu do slide, abre a janela �
 
 O começo de uma seção acompanha o slide quando ele é movido. Se esse slide for excluído, a seção passa a começar no seguinte, a menos que ali já comece outra.
 
-**Ordem.** No slide, equações e citações são contadas de cima para baixo e, lado a lado, da esquerda para a direita. Se algum objeto do slide está na posição automática de um slide sem layout, vale a ordem do arquivo. As notas do professor não geram números. Antes da primeira seção, a contagem por seção não tem prefixo: (1), (2), e depois (1.1).
+**Ordem.** No slide, equações e citações são contadas de cima para baixo e, lado a lado, da esquerda para a direita. Se algum objeto do slide está na posição automática de um slide sem layout, vale a ordem do arquivo. As notas do professor não geram números. O [texto de leitura](EEVL-LECTURE-READING.md) é contado antes ou depois do conteúdo do slide, conforme o lugar dele. Antes da primeira seção, a contagem por seção não tem prefixo: (1), (2), e depois (1.1).
 
 ### Referências
 

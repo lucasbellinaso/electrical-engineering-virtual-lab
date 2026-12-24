@@ -22,14 +22,18 @@
  *   rms, mean: the value over the window, integrated in time (trapezoids; steps for a discrete signal); passes when it is within
  *     tol·|target| of target (tol 0.01 when left out) or between min and max.
  *   overshoot: (largest excursion beyond the final value) / |final value − first value|, from after on; passes when it is ≤ max.
+ *   match: the largest |signal − reference| at the instants of a table of the model (the time in its first column, `column` the one after it, 1 when left out), the
+ *     signal read between its samples; passes when it is ≤ abs + rel·(largest |reference|) (rel 0.01 when both are left out). A run that does not reach every instant of
+ *     the reference in the window fails: what was not simulated is not compared. The check brings `table`: {t, y}, or `tableError`. The result carries `at` (the instant of the
+ *     largest difference), `rmse`, `points` and `curve` {t, reference, measured}.
  *   expect: the expression is true (every element of it, when it is a vector).
  * A signal that was not recorded, an empty window or a value that is not a number fails the check with the reason.
  * @module evlm/checks
  */
 
-export const CHECK_TYPES = Object.freeze(['steady', 'settle', 'peak', 'rms', 'mean', 'overshoot', 'expect']);
+export const CHECK_TYPES = Object.freeze(['steady', 'settle', 'peak', 'rms', 'mean', 'overshoot', 'match', 'expect']);
 /** The arguments of a check that are numbers (the others are its signal, its expression and its label). */
-export const CHECK_NUMBERS = Object.freeze(['min', 'max', 'after', 'before', 'within', 'target', 'tol']);
+export const CHECK_NUMBERS = Object.freeze(['min', 'max', 'after', 'before', 'within', 'target', 'tol', 'column', 'abs', 'rel']);
 const DEFAULT_TOL = 0.01;
 
 const MESSAGES = {
@@ -40,6 +44,7 @@ const MESSAGES = {
     overshoot: 'sobressinal de {signal} = {value}', expectTrue: 'a expressão é verdadeira', expectFalse: 'a expressão é falsa',
     limitRange: 'limite {min} a {max}', limitMax: 'limite ≤ {max}', limitMin: 'limite ≥ {min}', limitBefore: 'limite ≤ {before} s', band: 'faixa ±{within} de {target}', bandAbs: 'faixa ±{within} absoluta em torno de 0', limitTarget: 'alvo {target} ± {tol}',
     none: 'sem limite',
+    match: '{signal} difere de {reference} em até {value}, em t = {at} s ({n} pontos)', table: 'não dá para ler a referência {reference}: {message}', emptyReference: '{reference} não tem pontos na janela', notCovered: 'a simulação não cobre a referência {reference}, de {from} a {to} s',
   },
   en: {
     noSignal: 'the signal {signal} was not recorded in this run', empty: 'no sample of {signal} in the window', notNumber: '{arg} is not a number', notFinite: '{arg} must be finite', emptyWindow: 'no instant in the window',
@@ -48,6 +53,7 @@ const MESSAGES = {
     overshoot: 'overshoot of {signal} = {value}', expectTrue: 'the expression is true', expectFalse: 'the expression is false',
     limitRange: 'limit {min} to {max}', limitMax: 'limit ≤ {max}', limitMin: 'limit ≥ {min}', limitBefore: 'limit ≤ {before} s', band: 'band ±{within} of {target}', bandAbs: 'absolute band ±{within} around 0', limitTarget: 'target {target} ± {tol}',
     none: 'no limit',
+    match: '{signal} differs from {reference} by up to {value}, at t = {at} s ({n} points)', table: 'the reference {reference} cannot be read: {message}', emptyReference: '{reference} has no points in the window', notCovered: 'the simulation does not cover the reference {reference}, from {from} to {to} s',
   },
   es: {
     noSignal: 'la señal {signal} no se grabó en esta simulación', empty: 'ninguna muestra de {signal} en la ventana', notNumber: '{arg} no es un número', notFinite: '{arg} debe ser finito', emptyWindow: 'ningún instante en la ventana',
@@ -56,6 +62,7 @@ const MESSAGES = {
     overshoot: 'sobrepaso de {signal} = {value}', expectTrue: 'la expresión es verdadera', expectFalse: 'la expresión es falsa',
     limitRange: 'límite {min} a {max}', limitMax: 'límite ≤ {max}', limitMin: 'límite ≥ {min}', limitBefore: 'límite ≤ {before} s', band: 'banda ±{within} de {target}', bandAbs: 'banda absoluta ±{within} alrededor de 0', limitTarget: 'objetivo {target} ± {tol}',
     none: 'sin límite',
+    match: '{signal} difiere de {reference} hasta {value}, en t = {at} s ({n} puntos)', table: 'no se puede leer la referencia {reference}: {message}', emptyReference: '{reference} no tiene puntos en la ventana', notCovered: 'la simulación no cubre la referencia {reference}, de {from} a {to} s',
   },
 };
 const say = (lang, kind, params = {}) => (MESSAGES[lang] ?? MESSAGES.en)[kind].replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
@@ -106,7 +113,13 @@ function extremes(y) {
   for (let k = 0; k < y.length; k++) { const v = y[k]; if (v < lo) lo = v; if (v > hi) hi = v; }
   return [lo, hi];
 }
-const FINITE_ONLY = new Set(['within', 'target', 'tol']);
+const FINITE_ONLY = new Set(['within', 'target', 'tol', 'column', 'abs', 'rel']);
+/** The value of a signal at `x`: held for a discrete one, else on the line between its samples. `from`: where to start looking. */
+function valueAt(sig, x, from) {
+  let k = from; while (k + 1 < sig.t.length && sig.t[k + 1] <= x) k++;
+  const a = sig.t[k], b = sig.t[k + 1];
+  return { k, y: sig.held || b === undefined || x <= a ? sig.y[k] : sig.y[k] + (sig.y[k + 1] - sig.y[k]) * (x - a) / (b - a) };
+}
 const bounded = (v, lo, hi) => (lo === undefined || v >= lo) && (hi === undefined || v <= hi);
 
 /**
@@ -145,6 +158,19 @@ function evaluateOne(c, signal) {
     }
     if (!any) return fail('empty', { signal: c.signal });
     return { ...base, passed: bounded(lo, c.min, undefined) && bounded(hi, undefined, c.max) && Number.isFinite(lo) && Number.isFinite(hi), measured: [lo, hi], limit: limitOf(c) };
+  }
+  if (c.type === 'match') {
+    if (!c.table) return fail('table', { reference: c.reference ?? '?', message: c.tableError ?? '' });
+    const ref = windowOf({ t: c.table.t, y: c.table.y }, c.after, c.before), n = ref.t.length, slack = 1e-9 * Math.max(1e-9, Math.abs(sig.t.at(-1)));
+    if (!n || !sig.t.length) return fail('emptyReference', { reference: c.reference });
+    if (ref.t[0] < sig.t[0] - slack || ref.t[n - 1] > sig.t.at(-1) + slack) return fail('notCovered', { signal: c.signal, reference: c.reference, from: fmtNumber(ref.t[0]), to: fmtNumber(ref.t[n - 1]) });
+    const measured = new Float64Array(n); let k = 0, worst = 0, sum = 0, at = ref.t[0], top = 0;
+    for (let i = 0; i < n; i++) {
+      const v = valueAt(sig, ref.t[i], k), e = Math.abs(v.y - ref.y[i]); k = v.k; measured[i] = v.y; sum += e * e; top = Math.max(top, Math.abs(ref.y[i]));
+      if (!(e <= worst)) { worst = e; at = ref.t[i]; }
+    }
+    const limit = (c.abs ?? 0) + (c.rel ?? (c.abs === undefined ? DEFAULT_TOL : 0)) * top;
+    return { ...base, passed: worst <= limit, measured: worst, limit: { ...limitOf(c), max: limit }, reference: String(c.reference), at, rmse: Math.sqrt(sum / n), points: n, curve: { t: Float64Array.from(ref.t), reference: Float64Array.from(ref.y), measured } };
   }
   const after = c.type === 'settle' ? undefined : c.after;
   const before = c.type === 'settle' || c.type === 'overshoot' ? undefined : c.before;
@@ -202,6 +228,7 @@ export function formatCheck(r, lang = 'en') {
   if (r.type === 'expect') measured = say(lang, r.measured ? 'expectTrue' : 'expectFalse');
   else if (r.type === 'steady' || r.type === 'peak') measured = say(lang, 'range', { signal: r.signal, lo: n(r.measured[0]), hi: n(r.measured[1]) });
   else if (r.type === 'settle') measured = Number.isFinite(r.measured) ? say(lang, 'settle', { signal: r.signal, value: n(r.measured) }) : say(lang, 'settleNever', { signal: r.signal });
+  else if (r.type === 'match') measured = say(lang, 'match', { signal: r.signal, reference: r.reference, value: n(r.measured), at: n(r.at), n: r.points });
   else if (r.type === 'overshoot') measured = say(lang, 'overshoot', { signal: r.signal, value: n(r.measured) });
   else measured = say(lang, 'value', { type: r.type, signal: r.signal, value: n(r.measured) });
   let limit = '';

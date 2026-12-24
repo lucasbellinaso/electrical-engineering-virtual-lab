@@ -1,8 +1,9 @@
 // Worker de módulo do simulador rápido (docs/FAST-SIM.md). Recebe {type:'run', model, params} (ou {type:'script', role: 'init'|'post', model, params, result}: só aquele script, resposta {type:'scriptResult', output, figures, workspace}); responde
 // Com `msg.live = {names, chunkMs?}` (modo ao vivo) envia também {type:'chunk', t, signals, times, final} (times: instantes das amostras novas de cada sinal discreto) a cada ~100 ms (só os sinais escolhidos; sem
 // nomes válidos, probes e depois os primeiros sinais escalares gravados) e {type:'live', names} antes. Respostas: {type:'progress', fraction} | {type:'log', text} | {type:'result', t, signals, times, rates, figures, stats, output, workspace} (times/rates: sinais discretos, só as amostras) | {type:'error', message}.
-import { resolveComponents, runModel, runScriptRole } from './runner.js';
-import { workspaceRows } from './workspace-summary.js';
+import { changesByRun, resolveComponents, runModel, runReaderScript, runScriptRole } from './runner.js';
+import { withReferenceFigures } from './reference-figures.js';
+import { summarizeVars, workspaceRows } from './workspace-summary.js';
 import { initKernels } from '../core/wasm-kernels.js';
 
 let lastProgress = 0;
@@ -29,6 +30,14 @@ self.onmessage = async (ev) => {
       const r = msg.kind === 'dc' ? await runDcSweep(msg.model, msg.spec, hooks) : await runAcSweep(msg.model, msg.spec, hooks);
       self.postMessage({ type: 'sweepResult', kind: msg.kind, result: r });
     } catch (e) { self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) }); }
+    return;
+  }
+  if (msg.type === 'reader') {   // the analysis of who reads the model ({model, params, code, result, scenario}) -> {type:'readerResult', output, figureOps, files, rows, changed, error}
+    try {
+      await ensureKernels(msg.engine);
+      const { vars, changed, ...r } = await runReaderScript(msg.model, msg.code, msg.params ?? {}, { result: msg.result, scenario: msg.scenario ?? '' });
+      self.postMessage({ type: 'readerResult', ...r, rows: summarizeVars(vars), changed: summarizeVars(changed) });
+    } catch (e) { self.postMessage({ type: 'error', message: String(e?.message ?? e) }); }
     return;
   }
   if (msg.type === 'script') {   // ▶ of the init / post tab: only that script ({role, model, params, result: {t, signals, times} for post}) -> {type:'scriptResult', workspace, output, figures}
@@ -83,7 +92,7 @@ self.onmessage = async (ev) => {
       self.postMessage({ type: 'chunk', t: c.t, signals: c.signals, times: c.times ?? {}, final: c.final }, tr);
     };
     const r = await runModel(msg.model, msg.params ?? {}, {
-      scenario: msg.scenario ?? '',
+      scenario: msg.scenario ?? '', keepResult: true,
       ...(live ? { onChunk: sendChunk, chunkSignals: pickNames, chunkMs: live.chunkMs ?? 100 } : {}),
       continuous: !!msg.continuous, yieldMs: 30,
       onYield: async ({t}) => {   // lets pause / resume messages in; `realtime` paces the simulated time to the wall clock
@@ -100,7 +109,7 @@ self.onmessage = async (ev) => {
     add(r.t);
     for (const v of Object.values(r.signals)) { if (Array.isArray(v)) v.forEach(add); else add(v); }
     for (const v of Object.values(r.times ?? {})) add(v);
-    self.postMessage({ type: 'result', t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: r.figures, stats: r.stats, output: r.output, sigInfo: r.sigInfo, checks: r.checks, files: r.files, workspace: workspaceRows({ initVars: r.initVars ?? r.vars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) }, [...seen]);
+    self.postMessage({ type: 'result', t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: withReferenceFigures(r), ...(changesByRun(msg.model) ? { scriptVars: { init: r.initVars, post: r.postVars } } : {}), stats: r.stats, output: r.output, sigInfo: r.sigInfo, checks: r.checks, files: r.files, ...(r.postError ? { postError: r.postError } : {}), workspace: workspaceRows({ initVars: r.initVars ?? r.vars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) }, [...seen]);
   } catch (e) {
     self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) });
   }

@@ -1,12 +1,20 @@
-// Notes of the presenter: at most one `aside` with data-role="speaker-note" in each slide, written as Markdown, one block per line,
-// like any other text box (text-box.js). They are never part of the slide that is presented. No DOM here.
+// Texts that go with a slide without being on it: the notes of the presenter, an `aside` with data-role="speaker-note", and the
+// reading text, a text box with data-show="reading" (reading.js). At most one of each in a slide, written as Markdown, one block per
+// line, like any other text box (text-box.js). The notes are never presented. No DOM here.
 import { nextLectureId } from './editor-state.js';
 import { visitLecture } from './numbering.js';
+import { isLectureOnSlide, isLectureReadingText } from './reading.js';
 import { unitsOfInline } from './rich-text.js';
+import { lectureTextBox } from './text.js';
 import { boxToMarkdown, linesToMarkdown, setBoxMarkdown } from './text-box.js';
 
 export const isLectureNote = ({ content }) => content.tag === 'aside';
-export const lectureNote = slide => slide.objects.find(isLectureNote);
+const KINDS = {
+  notes: { is: isLectureNote, prefix: 'nota', create: () => ({ content: { tag: 'aside', attrs: { 'data-role': 'speaker-note' }, children: [] } }) },
+  reading: { is: isLectureReadingText, prefix: 'leitura', create: () => ({ content: lectureTextBox([]), show: 'reading' }) },
+};
+/** The text of a slide, of one of the kinds above. */
+export const lectureNote = (slide, kind = 'notes') => slide.objects.find(KINDS[kind].is);
 
 const plain = node => typeof node === 'string' ? node : node.tag === 'br' ? '\n' : node.children.map(plain).join('');
 const BLOCKS = new Set(['p', 'h3', 'ul', 'ol', 'li']);
@@ -17,8 +25,8 @@ function plainLines(node) {
 }
 
 /** { text, faithful }. A note with a structure that the marks do not have is given as plain text, and writing it would lose that. */
-export function readLectureNote(slide) {
-  const note = lectureNote(slide);
+export function readLectureNote(slide, kind = 'notes') {
+  const note = lectureNote(slide, kind);
   const text = note ? boxToMarkdown(note.content) : '';
   if (text !== null) return { text, faithful: true };
   return { text: linesToMarkdown(plainLines(note.content).map(line => ({ type: 'p', depth: 0, units: unitsOfInline([line]) }))) ?? '', faithful: false };
@@ -31,22 +39,42 @@ const isTarget = (lesson, id) => lesson.slides.some(({ objects }) => objects.som
   return found;
 }));
 
-export function writeLectureNote(lesson, slideId, source) {
+export function writeLectureNote(lesson, slideId, source, kind = 'notes') {
   const slide = lesson.slides.find(({ id }) => id === slideId);
-  let note = lectureNote(slide);
+  let note = lectureNote(slide, kind);
   if (!source.trim() && !(note && isTarget(lesson, note.id))) {
     slide.objects = slide.objects.filter(object => object !== note);
     return;
   }
-  if (!note) slide.objects.push(note = { id: nextLectureId(lesson, 'nota'), content: { tag: 'aside', attrs: { 'data-role': 'speaker-note' }, children: [] } });
+  if (!note) slide.objects.push(note = { id: nextLectureId(lesson, KINDS[kind].prefix), ...KINDS[kind].create() });
   setBoxMarkdown(note.content, source);
 }
 
-/** A file written elsewhere can have several notes in a slide, or a place for one: they become one note, in reading order. */
+/** True when the reading text comes before what is on the slide. Its place in the file says it. */
+export function isLectureReadingFirst({ objects }) {
+  const start = objects.findIndex(isLectureOnSlide);
+  return start !== -1 && objects.findIndex(isLectureReadingText) < start;
+}
+export function placeLectureReading(slide, first) {
+  const text = lectureNote(slide, 'reading');
+  if (!text) return;
+  slide.objects = slide.objects.filter(object => object !== text);
+  if (first) slide.objects.unshift(text);
+  else slide.objects.push(text);
+}
+/** A text written on an empty slide stays after the first objects that arrive. `before`: the lesson before the change. */
+export function settleLectureReading(lesson, before) {
+  for (const slide of lesson.slides) {
+    const old = before.slides.find(({ id }) => id === slide.id);
+    if (old && lectureNote(old, 'reading') && !old.objects.some(isLectureOnSlide) && isLectureReadingFirst(slide)) placeLectureReading(slide, false);
+  }
+}
+
+/** A file written elsewhere can have several texts of a kind in a slide, or a place for a note: they become one, in reading order. */
 export function joinLectureNotes(lesson) {
   const moved = new Map();
-  for (const slide of lesson.slides) {
-    const [first, ...others] = slide.objects.filter(isLectureNote);
+  for (const slide of lesson.slides) for (const { is } of Object.values(KINDS)) {
+    const [first, ...others] = slide.objects.filter(is);
     if (!first) continue;
     delete first.layout;
     for (const { id, content } of others) {

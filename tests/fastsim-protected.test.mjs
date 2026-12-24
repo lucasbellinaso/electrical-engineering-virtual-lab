@@ -12,7 +12,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeLoader } from './helpers/harness.mjs';
-import { copyText, mayEditParam, mayEditSimulation, mayRemoveProbe } from '../experiments/fast-sim/protection.js';
+import { copyText, mayEditParam, mayEditSimulation, mayRemoveProbe, originText, publicationState } from '../experiments/fast-sim/protection.js';
 
 const MODEL = `evlm 1\nmodel t\nparameters\nk = param(3, min=1, open=true)\nr = param(1)\nend\nnetlist\nG = ground(p=gnd)\nV = vdc(p=x, n=gnd, V=k)\nR1 = resistor(p=x, n=gnd, R=r)\nend\nprobes\nvx = probe(net=R1.p)\nend\nsimulation = transient(tStop=1e-4, dt=1e-5, open=true)\nend\n`;
 
@@ -56,4 +56,15 @@ test('the copy of a model from a link says where it came from and means the same
   assert.deepEqual(createEvlmDocument(t).view.model.parameters, createEvlmDocument(MODEL).view.model.parameters);
   assert.equal(copyText(MODEL, { ...lock, origin: 'https://example.org/a\nmodel x' }, 'Copy of').split('\n').length, MODEL.split('\n').length + 1, 'an address never adds lines of model');
   assert.equal(copyText(MODEL, { kind: 'example' }, 'Copy of'), MODEL);
+});
+
+test('the state against what was published: a scenario of the author is the original, and only a change of values may change the results', () => {
+  const base = { values: { G: 10, R: 1, L: '1e-3' }, simulation: 's' }, lock = { kind: 'link', probes: ['vx'], base }, now = { values: base.values, simulation: 's', scenarios: [{ G: 4 }, { G: 7, L: 0.002 }], probes: ['vx'], analysis: false };
+  const of = (x, l = lock) => publicationState(l, { ...now, ...x }), values = (v) => of({ values: { ...base.values, ...v } });
+  assert.deepEqual([of({}), values({ L: 0.001 }), values({ G: 4 }), values({ G: 7, L: '2e-3' })], [['original'], ['original'], ['original'], ['original']]); assert.deepEqual([values({ G: 5 }), values({ G: 7 }), of({ simulation: 't' })], [['modified'], ['modified'], ['modified']]);
+  assert.deepEqual([values({ R: 2 }), values({ G: 4, R: 2 }), values({ G: 7, L: '2e-3', R: 2 })], [['modified'], ['modified'], ['modified']], 'what no scenario sets, changed before or after a scenario is opened');
+  assert.deepEqual(of({ values: { ...base.values, G: 5 }, probes: ['vx', 'meu'], analysis: true }), ['modified', 'probes', 'analysis']); assert.deepEqual(of({ probes: ['vx', 'meu'] }), ['probes']);
+  const other = { values: { ...base.values, G: 5 } }; assert.deepEqual([of({}, null), of(other, { kind: 'own', probes: [] })], [[], []]); for (const x of [{}, other]) assert.deepEqual(of(x, { kind: 'link', probes: ['vx'] }), ['unknown'], 'a session kept from before has nothing to compare with');
+  assert.deepEqual(of({ analysis: true }, { kind: 'link', probes: ['vx'] }), ['unknown', 'analysis']);
+  assert.equal(originText([['Modelo', 'a\nb'], ['Autores', ''], ['EEVL', undefined], ['Cenário', 0]]), 'Modelo: a b\r\nCenário: 0\r\n');
 });

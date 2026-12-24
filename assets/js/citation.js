@@ -88,6 +88,40 @@ export function citedWorks(items) {
   return [...out.values()].map((w, i) => ({ ...w, bibtex: `@misc{eevlcomponent${i + 1},\n  note = {${bibEscape(w.text)}}${w.doi ? `,\n  doi = {${w.doi}},\n  url = {${doiUrl(w.doi)}}` : ''}\n}` }));
 }
 
+const bibField = (name, value) => (value ? [`  ${name} = {${bibEscape(value)}},`] : []);
+const sentence = (t) => (t ? `${String(t).replace(/[.\s]+$/, '')}. ` : '');
+/**
+ * As citações do trabalho aberto: o artigo (`publication`) e o modelo (`authors`), com os dados que o autor escreveu e nada além deles.
+ * `work`: {authors: [nome], version, license, publication: {authors: 'Nome; Nome', title, year, venue, volume, number, pages, doi, url}}; `references`: as citações completas do modelo. A que
+ * tem o DOI do artigo é a citação dele, como o autor a escreveu (traz volume e páginas). `url`: o endereço do modelo, quando há.
+ * Devolve {paper, model, references}: `references` sem a do artigo; `paper` e `model` são {title, doi, url, text?, abnt, apa, bibtex} ou null.
+ */
+export function workCitations({ title, work, references = [], date = '', url = '', kind = 'model' }, accessed = new Date()) {
+  const authors = work?.authors ?? [], p = work?.publication, wrote = String(p?.authors ?? '').split(';').map((t) => t.trim()).filter(Boolean);   // who wrote the paper may not be who made the model: without `authors` in publication, the paper is cited without them
+  const abntOf = (list) => (list.length ? `${list.map(abntName).join('; ')}. ` : ''), apaOf = (list) => (list.length ? `${sentence(apaJoin(list.map(apaName))).replace(/ $/, '')} ` : ''), bibOf = (list) => (list.length ? [`  author = {${list.map(bibName).map(bibEscape).join(' and ')}},`] : []);
+  const seen = (link) => (link ? `Disponível em: ${link}. Acesso em: ${abntDate(accessed)}.` : ''), bibtex = (lines) => [...lines.slice(0, -1), lines.at(-1).replace(/,$/, ''), '}'].join('\n');
+  let paper = null, others = references;
+  if (p && (p.title || p.doi)) {
+    const same = (t) => p.doi && doiIn(t).toLowerCase() === p.doi.toLowerCase(), link = p.doi ? doiUrl(p.doi) : p.url ?? '', name = p.title || p.doi;
+    others = references.filter((t) => !same(t));
+    const abntWhere = [p.venue, p.volume && `v. ${p.volume}`, p.number && `n. ${p.number}`, p.pages && `p. ${p.pages}`, p.year].filter(Boolean).join(', '), apaWhere = [p.venue, p.volume ? `${p.volume}${p.number ? `(${p.number})` : ''}` : p.number, p.pages].filter(Boolean).join(', ');
+    paper = { title: name, doi: p.doi ?? '', url: p.url ?? '', text: references.find(same) ?? '',
+      abnt: `${abntOf(wrote)}${sentence(name)}${abntWhere}${abntWhere ? '. ' : ''}${p.doi ? `DOI: ${p.doi}. ` : ''}${seen(link)}`.trim(),
+      apa: `${wrote.length ? `${apaOf(wrote)}${p.year ? `(${p.year}). ` : ''}${sentence(name)}` : `${sentence(name)}${p.year ? `(${p.year}). ` : ''}`}${sentence(apaWhere)}${link}`.trim(),
+      bibtex: bibtex([`@${p.venue ? 'article' : 'misc'}{${bibKey(wrote, p.year ?? '', '')},`, ...bibOf(wrote), ...bibField('title', p.title), ...bibField('journal', p.venue), ...bibField('volume', p.volume), ...bibField('number', p.number), ...bibField('pages', p.pages?.replace(/\s*[-–—]+\s*/, '--')), ...bibField('year', p.year), ...(p.doi ? [`  doi = {${p.doi}},`] : []), ...(link ? [`  url = {${link}},`] : [])]) };
+  }
+  let model = null;
+  const what = kind === 'script' ? ['Script para o EEVL Scripts', 'EEVL Scripts code'] : ['Modelo de simulação para o EEVL', 'Simulation model for EEVL'];   // `kind`: 'model' (FastSim) ou 'script'
+  if (authors.length) {
+    const year = String(date).slice(0, 4), link = url || p?.repository || '', v = work.version;
+    model = { title, doi: '', url: link, text: '',
+      abnt: `${abntOf(authors)}${sentence(title)}${v ? `Versão ${v}. ` : ''}${what[0]}${year ? `, ${year}` : ''}. ${seen(link)}`.trim(),
+      apa: `${apaOf(authors)}(${year || 'n.d.'}). ${title}${v ? ` (Version ${v})` : ''} [${what[1]}]. ${link}`.trim(),
+      bibtex: bibtex([`@misc{${bibKey(authors, year, 'model')},`, ...bibOf(authors), ...bibField('title', title), ...bibField('version', v), ...bibField('year', year), `  note = {${what[1]}},`, ...(link ? [`  url = {${link}},`, `  urldate = {${accessed.toISOString().slice(0, 10)}},`] : [])]) };
+  }
+  return { paper, model, references: others };
+}
+
 /** Entrada de citação do aplicativo cujo caminho é `path` (catálogo ou units com path), ou null. */
 export function findCitationEntry(path, catalog, citation, localize = (t) => (typeof t === 'string' ? t : t?.['pt-BR'] || t?.en || '')) {
   const app = catalog.find((s) => s.path === path && s.status === 'available');

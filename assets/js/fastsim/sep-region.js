@@ -118,7 +118,7 @@ export function compileSepRegion(region){
         if(spec.initial!==undefined)out.initial=amount(spec.initial,base,'voltage');
         if(spec.type==='pq'){
           out.q=amount(spec.q,base,'q','scalar');
-          if(spec.zip!==undefined)out.zip=spec.zip;
+          if(spec.zip!==undefined){out.zip=spec.zip;if(spec.V0!==undefined)out.v0=amount(spec.V0,base,'voltage','scalar');}
         }else if(spec.type==='pv'){
           out.vm=amount(spec.vm,base,'voltage','scalar');
           if(spec.qMin!==undefined)out.qMin=amount(spec.qMin,base,'q','scalar');

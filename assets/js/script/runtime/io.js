@@ -78,7 +78,7 @@ export function isValidFileName(name) {
   return true;
 }
 
-/** Safe relative output path; existing text I/O retains its root-only contract. */
+/** Safe relative output path of a figure. */
 export function isValidOutputPath(name) {
   return typeof name === 'string' && name.length <= 240 && name.split('/').every(p => isValidFileName(p) && p.trim() === p && !/[<>|" ?*]/.test(p.replace(/ /g, '')) && !p.endsWith('.'));
 }
@@ -101,8 +101,8 @@ export function readTextFile(name) {
 
 /**
  * Caminho de um arquivo dentro da pasta aberta, com subpastas (`Semicondutores/SiC/x.evlm`): cada parte é um nome válido
- * (isValidFileName) e não há `.` nem `..` (o caminho já vem normalizado, assets/js/evlm/files.js). Só para os .evlm que
- * component('...') pede; o resto da leitura e da escrita de texto continua só na raiz.
+ * (isValidFileName) e não há `.` nem `..` (o caminho já vem normalizado, assets/js/evlm/files.js). Vale para os
+ * .evlm que component('...') pede e, na pasta aberta, para a leitura e a escrita de dados (exec/files-session.js).
  */
 export function isValidProjectPath(path) {
   return typeof path === 'string' && path.length <= 1024 && path.split('/').every((p) => p !== '.' && p !== '..' && isValidFileName(p));

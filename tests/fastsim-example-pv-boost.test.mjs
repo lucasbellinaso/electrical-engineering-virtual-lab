@@ -59,8 +59,8 @@ test('the probing signal never passes its amplitude, for any released frequency 
 });
 
 /** Runs a scenario of the file, for a shorter time when asked. */
-const scenario = async (name, sim = {}, output = true) => {
-  const s = model.scenarios.find((x) => x.name === name), m = structuredClone(model);
+const scenario = async (name, sim = {}, output = true, test = null) => {   // `test`: another test of the paper, run as this scenario is
+  const s = structuredClone(model.scenarios.find((x) => x.name === name)), m = structuredClone(model); if (test) s.values.test = `'${test}'`;
   Object.assign(m.simulation, { tStop: s.tStop, dt: s.dt, decimation: s.decimation }, sim);
   const parts = partsOf(m.diagram), out = new Map(Object.entries(unfold(m.scenarios, parts).find((x) => x.name === name).values).filter(([k]) => isOff(k)).map(([k, v]) => [offId(k), v]));
   for (const c of m.diagram.components) if (out.has(c.id)) { if (out.get(c.id)) c.disabled = true; else delete c.disabled; }
@@ -70,19 +70,18 @@ const scenario = async (name, sim = {}, output = true) => {
 };
 const tail = (r, k, from) => { const t = r.t, v = r.signals[k]; let sum = 0, n = 0; for (let i = 0; i < t.length; i++) if (t[i] >= from) { sum += v[i]; n++; } return sum / n; };
 
-test('there is one scenario for each result of the paper, and each one names what it reproduces', () => {
-  const list = model.scenarios, text = list.map((s) => s.label).join('\n'), choices = model.parameters.test.choices.map(String);
-  for (const what of ['Fig. 6', 'Fig. 7(a)', 'Fig. 7(b)', '9(a)', 'Fig. 9(b)', '9(c)', '9(d)', 'Fig. 10', 'Fig. 11', 'Fig. 12', ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `Table 5 case ${n}`)]) assert.ok(text.includes(what), what);
-  assert.equal(list.filter((s) => s.label.startsWith('Table 8')).length, 4);
-  assert.deepEqual(list.map((s) => String(s.values.test).replace(/'/g, '')).sort(), choices.map((c) => c.replace(/'/g, '')).sort(), 'each test in one scenario');
+test('there is one scenario for each simulation that a figure of the paper shows, and each one names its figure', () => {
+  const list = model.scenarios, text = list.map((s) => s.label).join('\n'), choices = model.parameters.test.choices.map((c) => String(c).replace(/'/g, ''));
+  for (const what of ['Fig. 6', 'Fig. 7(a)', 'Fig. 7(b)', '9(a)', 'Fig. 9(b)', '9(c)', '9(d)', 'Fig. 10', 'Fig. 11', 'Fig. 12']) assert.ok(text.includes(what), what);
+  assert.equal(list.length, 7); for (const s of list) { assert.match(s.label, /^Fig\. /); assert.ok(choices.includes(String(s.values.test).replace(/'/g, '')), s.name); }
   const groups = partsOf(model.diagram).groups; for (const s of list) { assert.equal(s.disabled.length, 1); assert.ok(groups.has(s.disabled[0]), s.name); assert.ok(s.dt > 0 && s.tStop > 0); }
 });
 
 test('the averaged converter gives the mean values of the switched one, in continuous and discontinuous conduction', async () => {
-  for (const [name, irr] of [['fig12', 100], ['table8_1', 875]]) {
-    const avg = await scenario(name, { tStop: 0.1 }, false), m = structuredClone(model); m.simulation.tStop = 0.1; m.scripts.post = '';
+  for (const [name, irr] of [['triangle, MPPT', 100], ['ramp 875-1000', 875]]) {
+    const avg = await scenario('fig12', { tStop: 0.1 }, false, name), m = structuredClone(model); m.simulation.tStop = 0.1; m.scripts.post = '';
     await buildSimpleC(m, (job) => compileWithWcc(job, { wasmBytes, sysroot }));
-    const sw = await runModel(m, model.scenarios.find((s) => s.name === name).values, { loader });
+    const sw = await runModel(m, { test: `'${name}'` }, { loader });
     assert.equal(sw.signals.irradiance.at(-1), irr); assert.equal(avg.signals.irradiance.at(-1), irr);
     assert.equal(tail(avg, 'ccm_mrac', 0.09) > 0.5, irr > 500, 'conduction mode');
     for (const k of ['v_mrac', 'v_pi', 'i_mrac', 'i_pi']) { const a = tail(avg, k, 0.06), b = tail(sw, k, 0.06); assert.ok(Math.abs(a - b) < 0.03 * Math.abs(b), `${name} ${k}: ${a} and ${b}`); }
@@ -90,7 +89,7 @@ test('the averaged converter gives the mean values of the switched one, in conti
 });
 
 test('MPPT on a ramp: both controllers stay near the maximum power, and the energy is of the slope of the paper', async () => {
-  const out = (await scenario('table8_2')).output.join(''), m = /Available energy: ([\d.]+) Wh. Captured: MRAC ([\d.]+) %, PI ([\d.]+) %/.exec(out);
+  const out = (await scenario('fig12', { tStop: 3 }, true, 'ramp 625-875')).output.join(''), m = /Available energy: ([\d.]+) Wh. Captured: MRAC ([\d.]+) %, PI ([\d.]+) %/.exec(out);
   assert.ok(m, out); assert.ok(Math.abs(Number(m[1]) - 0.2749) < 0.003, m[1]); for (const x of [m[2], m[3]]) assert.ok(Number(x) > 98 && Number(x) < 100.3, x);
 });
 

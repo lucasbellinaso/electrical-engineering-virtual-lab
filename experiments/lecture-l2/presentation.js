@@ -2,6 +2,7 @@ import { EEVL_SITE, LECTURE_COMPACT_APPS, mountLectureApp } from '../../assets/j
 import { cropLectureImage } from '../../assets/js/lecture/crop.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { lecturePlayer } from '../../assets/js/lecture/player.js';
+import { lectureReading } from '../../assets/js/lecture/reading.js';
 import { paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { paintLectureTable } from '../../assets/js/lecture/table.js';
 
@@ -15,6 +16,7 @@ const site = location.protocol.startsWith('http') ? new URL('../../', location.h
 export function createPresentation({ label, onClose }) {
   const dialog = document.getElementById('presentation');
   let player = null;
+  let opened = false;
 
   function close() {
     if (!dialog.open) return;
@@ -23,13 +25,15 @@ export function createPresentation({ label, onClose }) {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     dialog.close();
     dialog.replaceChildren();
-    onClose(index);
+    onClose(index, opened);
   }
   // Escape with the focus outside of the frame.
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
 
   return {
-    open(model, equations, index) {
+    /** `reading` opens it as continuous text. */
+    open(model, equations, index, reading = false) {
+      opened = reading;
       const frame = document.createElement('iframe');
       frame.title = model.title;
       frame.allow = 'fullscreen';
@@ -47,8 +51,9 @@ export function createPresentation({ label, onClose }) {
       page.documentElement.lang = model.lang;
       page.title = model.title;
       page.body.replaceChildren(...[...source.body.children].filter(element => element.localName !== 'script').map(element => page.importNode(element, true)));
-      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, site, LECTURE_COMPACT_APPS), paintLectureTable);
+      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, site, LECTURE_COMPACT_APPS), paintLectureTable, lectureReading);
       player.show(index);
+      player.setReading(reading);
 
       const back = page.createElement('button');
       back.type = 'button';
@@ -68,12 +73,7 @@ export function createPresentation({ label, onClose }) {
         const link = event.target.closest?.('a[href^="#"]');
         if (!link) return;
         event.preventDefault();
-        const target = page.getElementById(link.getAttribute('href').slice(1));
-        const slides = [...page.querySelectorAll('main > section')];
-        const at = slides.findIndex(slide => slide.contains(target));
-        if (at === -1) return;
-        player.show(at);
-        if (target !== slides[at]) { target.tabIndex = -1; target.focus(); }
+        player.go(link.getAttribute('href').slice(1));
       });
       frame.focus();
     },

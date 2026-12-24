@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { EEVL_VERSION, EEVL_VERSION_DOI, localDay, testedLabel, testedNow } from '../assets/js/eevl-version.js';
+import { EEVL_RELEASES, EEVL_VERSION, EEVL_VERSION_DOI, compareVersions, localDay, otherVersion, testedLabel, testedNow } from '../assets/js/eevl-version.js';
 import { createEvlmDocument } from '../assets/js/evlm/edit.js';
 import { applyDiagram } from '../assets/js/evlm/fastsim-sync.js';
 import { printEvlmModel } from '../assets/js/evlm/fastsim-print.js';
@@ -42,4 +42,11 @@ test('recorded in the text with every run setting, read again, replaced by a new
   assert.equal(classifyChange(first, doc.view.ir).kind, 'graphic', 'the record is information, not a change of the model');
   assert.deepEqual(createEvlmDocument(printEvlmModel(doc.view.model).text).view.model.tested, doc.view.model.tested);
   assert.ok(!printEvlmModel(before.model).text.includes('tested'));
+});
+
+test('a model tested with another version: it opens there, only its files are kept, the page is old, or nobody knows it', () => {
+  assert.deepEqual([EEVL_RELEASES.at(-1).version, EEVL_RELEASES.at(-1).doi], [EEVL_VERSION, EEVL_VERSION_DOI]);
+  const releases = [{ version: '1.0.0', doi: '10.5281/zenodo.1', url: '' }, { version: '1.1.0', doi: '10.5281/zenodo.2', url: 'https://x.org/1.1.0/' }, { version: '2.0.0', doi: '10.5281/zenodo.3', url: '' }], of = (v) => otherVersion(v, { current: '2.0.0', releases });
+  assert.deepEqual([of('2.0.0'), of(undefined)], [null, null]); assert.deepEqual(['1.0.0', '1.1.0', '2.0.1', '0.9.0', 'beta'].map((v) => of(v).kind), ['archived', 'open', 'newer', 'unknown', 'unknown']); assert.equal(of('1.1.0').url, 'https://x.org/1.1.0/');
+  assert.ok(compareVersions('1.10.0', '1.9.3') > 0); assert.equal(compareVersions('1.0', '1.0.0'), 0); assert.ok(Number.isNaN(compareVersions('x', '1.0.0')));
 });

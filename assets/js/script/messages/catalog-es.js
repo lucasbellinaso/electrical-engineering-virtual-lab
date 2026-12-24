@@ -109,9 +109,11 @@ const runtime = {
   fileNotFound: (p) => (p.noFolder
     ? `No hay ninguna carpeta abierta: no se puede leer el archivo ${q(p.name)}. Abra la carpeta que contiene el archivo (columna Carpeta).`
     : `Archivo ${q(p.name)} no encontrado en la carpeta abierta. Abra la carpeta que contiene el archivo (columna Carpeta).`),
-  badFileName: (p) => `Nombre de archivo no válido ${q(p.name)}: use solo el nombre de un archivo de la raíz de la carpeta (sin '/', '\\', '..' ni ':').`,
+  badFileName: (p) => `Nombre de archivo no válido ${q(p.name)}: use un archivo de la carpeta abierta, con '/' entre subcarpetas (sin '\\', '..' ni ':').`,
   fileTooLarge: (p) => `El archivo ${q(p.name)} es demasiado grande (${p.mb} MB); el límite es ${p.limit} MB.`,
   fileReadError: (p) => `No se pudo leer el archivo ${q(p.name)} de la carpeta abierta.`,
+  fileHash: (p) => `El archivo ${q(p.name)} no es el que declara el script: el sha256 de la línea % @file es otro.`,
+  fileLinkLimit: (p) => `El archivo ${q(p.name)} no se leyó: un script abierto desde un enlace lee hasta ${p.limit} archivos junto a él.`,
   fileNotSent: (p) => `El archivo ${q(p.name)} no se envió al script: el nombre no es un texto literal y los archivos de la carpeta superan ${p.limit} MB en total. Escriba el nombre entre comillas en la llamada.`,
   tooManyFiles: (p) => `Demasiados archivos escritos por un script (límite ${p.limit}).`,
   noSuchField: (p) => `La estructura no tiene el campo ${q(p.name)}${p.fields ? ` (campos: ${p.fields})` : ' (no tiene campos)'}.`,

@@ -8,6 +8,9 @@ import { resolveVariableLatex } from '../../assets/js/graphics/figure-text.js';
 import { renderLatexSvg } from '../../assets/js/graphics/latex-svg.js';
 import { setupOfflineButton } from '../../assets/js/offline.js';
 import { setupCiteButton } from '../../assets/js/cite-button.js';
+import { createScriptLinks } from './script-links.js';
+import { readHeader } from '../../assets/js/script-header.js';
+import { READER_FIG, ownership, readerFigures, splitFigures, toReaderSpec } from './research-core.js';
 // EEVL Scripts · fase 3: interface mínima (console, workspace, editor).
 // Página experimental. O editor é o CodeMirror 6 (editor.js, num ShadowRoot); o <textarea> abaixo é a reserva usada se o
 // CodeMirror não carregar. Sem scripts nem estilos inline (CSP).
@@ -795,12 +798,14 @@ function fillVarRows(body, vars) {
     tr_.tabIndex = name === sel ? 0 : -1;
     tr_.setAttribute('aria-haspopup', 'menu');
     const th = document.createElement('th'); th.scope = 'row'; th.textContent = name;
+    const owner = body.id === 'ws-body' && research?.base ? research.owners.get(name) ?? 'author' : null;
     const latex=workspaceLatex(name,vars.get(name));
     if(latex){th.title=name;renderLatexSvg(latex,{fontSize:13,color:getComputedStyle(body).color}).then(result=>{if(!th.isConnected)return;const svg=new DOMParser().parseFromString(result.svg,'image/svg+xml').documentElement;th.replaceChildren(document.importNode(svg,true));}).catch(()=>{});}
     const v = document.createElement('td'); v.className = 's-ws-val'; v.textContent = d.text;
     const s = document.createElement('td'); s.textContent = d.size;
     const c = document.createElement('td'); c.textContent = d.cls;
     tr_.append(th, v, s, c);
+    if (owner) { tr_.dataset.owner = owner; const mark = document.createElement('span'); mark.className = 's-ws-owner'; mark.textContent = tr(`research.owner.${owner}`); c.append(mark); }
     body.appendChild(tr_);
     const value = vars.get(name).value;
     if (value && value.type === 'struct') { v.prepend(structToggle(body, name, vars)); addStructRows(body, value, name, 1, vars); }
@@ -880,14 +885,71 @@ function ensureSession() {
 // Abas de figura: fechar = close(n) no runtime (host.js); desativado durante a execução. Desfazer: ver figures.js.
 figures.setRuntime({
   isRunning: () => running,
-  closeFigures: (ids) => (session ? session.closeFigures(ids) : true),
-  restoreFigure: (spec) => (session ? session.restoreFigure(spec) : false),
+  closeFigures: (ids) => {
+    if (!research?.base) return session ? session.closeFigures(ids) : true;
+    const { reader } = splitFigures(ids === 'all' ? figures.snapshot().figures.map((f) => f.id) : ids);   // as do autor são só do painel
+    return !running && (!reader.length || !session || session.closeFigures(reader));
+  },
+  restoreFigure: (spec) => {
+    if (!research?.base) return session ? session.restoreFigure(spec) : false;
+    return spec.id <= READER_FIG ? !running : !!session?.restoreFigure(toReaderSpec(spec));
+  },
 });
+// ---- Script de um link: protegido, com a análise de quem lê à parte (research-core.js) ----
+// `research`: {tabId, base: {env, decls} do autor quando ele terminou, owners: de quem é cada variável, then: a análise a rodar depois do original}.
+let research = null;
+const linkedTab = () => { const t = model?.active; return t?.link ? t : t?.analysisOf ? model.tabs.find((x) => x.id === t.analysisOf && x.link) ?? null : null; };
+function newSession() { try { session?.dispose(); } catch { /* já encerrada */ } session = null; return ensureSession(); }
+/** O original roda numa sessão nova: sem variáveis, figuras nem semente de quem lê. */
+function startOriginal(tab) {
+  research = { tabId: tab.id, base: null, owners: new Map(), then: research?.then ?? null };
+  newSession(); wsVars.clear(); renderWorkspace(); figures.apply({ type: 'fig', ops: [{ op: 'reset' }], current: 0 });
+}
+/** O original terminou (também com erro): o Workspace dele fica guardado, e o leitor continua em outra sessão, que começa dele. */
+function originalDone() {
+  const base = session.getSnapshot() ?? { env: {}, decls: {} }, next = research.then; research.then = null; research.base = base;
+  newSession().load(base); syncBreakpointsToHost(); renderResearch();
+  if (next && !errorLine) setTimeout(() => { const tab = model.get(next); if (tab && !running) { activateTab(tab.id); startRun('script'); } }, 0);
+}
+/** Antes de uma execução do leitor: a análise começa sempre do Workspace do original; o script de outro assunto sai da pesquisa. */
+function readerRun(tab, kind) {
+  if (!research) return;
+  if (tab?.analysisOf === research.tabId || tab?.id === research.tabId) { if (kind === 'script') restoreResearch(true); return; }
+  if (!research.base) { research = null; return; }
+  const now = session?.getSnapshot(); research = null; newSession(); if (now) session.load(now); renderResearch();
+}
+function restoreResearch(quiet = false) {
+  if (!research?.base || running) return;
+  closeReaderFigures(); wsVars.clear(); newSession().load(research.base); syncBreakpointsToHost(); research.owners = new Map(); if (!quiet) say('research.restored');
+}
+function closeReaderFigures() { const ids = figures.snapshot().figures.map((f) => f.id).filter((id) => id > READER_FIG); if (ids.length) figures.apply({ type: 'fig', ops: ids.map((id) => ({ op: 'close', id })), current: 0 }); }
+function openAnalysis(of) {
+  const mine = model.tabs.find((t) => t.analysisOf === of.id); if (mine) { activateTab(mine.id, true); return mine; }
+  syncActive();
+  try { const tab = model.add({ name: tr('research.fileName', { name: baseName(of.name) }) + '.m', text: tr('research.start', { name: of.name }) + '\n' }); tab.analysisOf = of.id; loadActive(); persistSoon(); edFocus(); return tab; } catch (e) { say(errorKey(e), e.params || {}, true); return null; }
+}
+function copyResearch(of) {
+  syncActive();
+  const origin = `% ${tr('research.copyOf', { url: of.link.url })}${of.link.sha256 ? ` sha256=${of.link.sha256}` : ''}\n`;
+  try { model.add({ name: of.name, text: origin + of.text, saved: false }); loadActive(); persistSoon(); edFocus(); say('research.copied', { name: model.active.name }); } catch (e) { say(errorKey(e), e.params || {}, true); }
+}
+function runBoth() { const of = linkedTab(), tab = model.active; if (!of || running) return; syncActive(); activateTab(of.id); research = { tabId: of.id, base: null, owners: new Map(), then: tab.id }; startRun('script'); }
+/** A barra acima do editor: o que está protegido, ou de que original esta análise parte, e o que dá para fazer. */
+function renderResearch() {
+  const bar = $('research-bar'), of = linkedTab(), tab = model.active; bar.hidden = !of; if (!of) return;
+  const button = (key, run, show = true) => { const b = document.createElement('button'); b.type = 'button'; b.className = 's-btn'; b.dataset.act = key; b.textContent = tr(`research.${key}`); b.hidden = !show; b.addEventListener('click', run); return b; };
+  const ready = !!research?.base && research.tabId === of.id, text = document.createElement('span');
+  text.textContent = tab === of ? tr('research.locked', { from: scriptLinks.source(of.link.url) }) : tr(ready ? 'research.analysisReady' : 'research.analysisFirst', { name: of.name });
+  bar.replaceChildren(text, ...(tab === of ? [button('analysis', () => openAnalysis(of)), button('copy', () => copyResearch(of))] : [button('both', runBoth), button('original', () => activateTab(of.id, true))]), button('restore', () => restoreResearch(), ready));
+}
 function startRun(kind, source, mode = 'debug', extra = {}) {
   if (running) return;
   syncActive();
   if (kind !== 'command' && tabConflict(model.active)) { say(conflictKey(tabConflict(model.active)), {name:model.active.name}, true); return; }
+  if (kind === 'script' && model.active?.analysisOf && linkedTab() && !(research?.base && research.tabId === linkedTab().id)) { runBoth(); return; }   // a análise precisa do que o original deixa
   if (source === undefined) source = edGet();
+  const locked = kind === 'script' && model.active?.link ? model.active : null; // o script de um link roda sozinho, numa sessão nova
+  if (locked) startOriginal(locked); else if (kind !== 'command') readerRun(model.active, kind);
   runTabId = model.activeId; // Run executa só o arquivo da aba ativa (docs/SCRIPT-EXECUTION.md, "Arquivos e abas")
   syncBreakpointsToHost();
   runKind = kind;
@@ -924,12 +986,14 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
     const launch = (fx) => s.run(source, { format: currentFormat, lang, kind: runKind, mode, ...extra, ...fx, sourceBreakpoints:liteUi()?[]:model.tabs.filter(t=>t.id!==runTabId&&t.rt.folderOf===dirHandle&&t.rt.folderName).flatMap(t=>t.breakpoints.map(line=>({file:t.rt.folderName,line}))) });
     // Arquivos da pasta aberta (readmatrix, writematrix...): só quando o texto usa essas funções lê a pasta antes de executar; senão
     // a execução começa no mesmo instante, como antes. `folder` vai sempre (o runtime distingue "sem pasta" de "arquivo ausente").
-    runFiles = createFileWriter({ dirHandle, download: downloadText });
+    const dir = locked ? null : dirHandle; // o script de um link não lê nem grava na pasta de quem o abre: o que ele escreve é baixado
+    runFiles = createFileWriter({ dirHandle: dir, download: downloadText });
     exportQueue = Promise.resolve();
-    if (!dirHandle && !needsFiles(source)) launch(dirHandle ? { folder: dirHandle.name } : {});
+    const from = linkedTab(), beside = from && (locked || !dir) ? scriptLinks.beside(from.link.url) : null; // sem pasta, a análise de um script de link também lê o que está ao lado dele
+    if (!dir && !needsFiles(source) && !(beside && readHeader(source).files.length)) launch({});
     else {
       const token = ++prepSeq;
-      prepareRunFiles({ source, dirHandle, knownVariables: [...wsVars.keys()] }).then((fx) => {
+      prepareRunFiles({ source, dirHandle: dir, knownVariables: [...wsVars.keys()], beside }).then((fx) => {
         if (token !== prepSeq || !running) return; // Stop durante a leitura da pasta
         if (fx.all && fx.sentCount) say('scriptFilesAll', { n: fx.sentCount, mb: (fx.sentBytes / 1048576).toFixed(1) });
         launch({ folder: fx.folder, files: fx.files, ...(fx.fileProblems ? { fileProblems: fx.fileProblems } : {}) });
@@ -1020,7 +1084,8 @@ function handleMessage(msg) {
       if (msg.all || !msg.names) wsVars.clear(); else for (const n of msg.names) wsVars.delete(n);
       renderWorkspace();
       break;
-    case 'fig': figures.apply(msg); markChanged('figures'); break;
+    case 'fig': figures.apply(research?.base ? readerFigures(msg, figures.snapshot().figures.map((f) => f.id).filter((id) => id > READER_FIG)) : msg); markChanged('figures'); break;
+    case 'snapshot': if (research?.base) { research.owners = ownership(research.base.env, msg.env ?? {}); renderWorkspace(); } break;
     case 'fig-export': {
       const writer=runFiles;
       if(writer)for(const request of msg.requests||[])exportQueue=exportQueue.then(async()=>{try{writer.addBinary(request.filename,await figures.exportSnapshot(request));}catch(e){say('scriptFileWriteErr',{name:request.filename},true);consoleAppend(String(e),'s-err');}});
@@ -1052,9 +1117,11 @@ function handleMessage(msg) {
       break;
     }
     case 'files-out': if (runFiles) runFiles.add(msg.files); break; // arquivos escritos pelo script (writematrix...): gravados no fim
-    case 'stopped': break; // o botão Stop já encerrou a execução na interface
+    case 'stopped': if (research) research.then = null; break; // o botão Stop já encerrou a execução na interface
     case 'done':
       finishFiles();
+      if (research && !research.base && runTabId === research.tabId && runMode !== 'fast') originalDone();
+      else if (research?.base && runMode !== 'fast') session.restoreWorkspace(); // na pesquisa o painel mostra tudo o que há, também o atribuído com `;`: senão uma variável alterada apareceria com o valor antigo
       if (running) finishRun({ key: 'stateDone', params: { ms: Math.round(msg.stats?.ms ?? performance.now() - t0) } });
       break;
     default: break; // snapshot e outros: sem efeito na interface
@@ -1591,10 +1658,11 @@ function loadActive() {
   shown = tab;
   if (cm) {
     if (!tab.rt.state && mountedFor === tab) tab.rt.state = cm.getState(); // o editor acabou de nascer com este texto: não troca o estado (setState na primeira carga deixava o cursor parado)
-    if (!tab.rt.state) tab.rt.state = cm.createState(tab.text, { breakpoints: tab.breakpoints, cursor: tab.cursor });
+    if (!tab.rt.state) tab.rt.state = cm.createState(tab.text, { breakpoints: tab.breakpoints, cursor: tab.cursor, readOnly: !!tab.link });
     if (cm.getState() !== tab.rt.state) cm.setState(tab.rt.state);
-  } else { editor.value = tab.text; lineCount = 0; rebuildGutter(); }
+  } else { editor.value = tab.text; editor.readOnly = !!tab.link; lineCount = 0; rebuildGutter(); }
   markLines();
+  renderResearch();
   renderFiles();
   updateCursor();
   scheduleProblems(0);
@@ -2338,7 +2406,7 @@ function newFile() {
 // Fechar com "Desfazer" (5 s): guarda texto, nome, texto salvo (estado modificado), cursor, vínculo com o arquivo e a posição.
 // Não restaura histórico do editor nem breakpoints.
 function tabSnapshot(tab) {
-  return { index: model.tabs.indexOf(tab), data: { id: tab.id, name: tab.name, text: tab.text, savedText: tab.savedText, cursor: tab.cursor, rt: { handle: tab.rt.handle, folderOf: tab.rt.folderOf, folderName: tab.rt.folderName } } };
+  return { index: model.tabs.indexOf(tab), data: { id: tab.id, name: tab.name, text: tab.text, savedText: tab.savedText, cursor: tab.cursor, link: tab.link ?? null, analysisOf: tab.analysisOf ?? null, rt: { handle: tab.rt.handle, folderOf: tab.rt.folderOf, folderName: tab.rt.folderName } } };
 }
 function undoClose(snaps, { placeholder = null, restoreActive = null } = {}) {
   syncActive();
@@ -2479,6 +2547,7 @@ function fileMenuItems() {
   const items = [
     { id: 'new', label: tr('fileNew'), hint: 'Alt+N', onSelect: newFile },
     { id: 'open', label: tr('fileMenuOpen'), hint: 'Ctrl+O', onSelect: openFiles },
+    ...scriptLinks.menuItems(),
     { separator: true },
     { id: 'save', label: tr('fileSave'), hint: 'Ctrl+S', onSelect: () => saveFile(false) },
     { id: 'saveas', label: tr('fileSaveAs'), hint: 'Ctrl+Shift+S', onSelect: () => saveFile(true) },
@@ -2542,6 +2611,18 @@ async function openHandoff(id) {
   edFocus();
   say('importOpened', { name: model.active.name });
 }
+// Scripts por link e dados do trabalho (script-links.js). Um script de link abre numa aba nova, não modificada, sem vínculo com o disco, e não executa sozinho.
+const scriptLinks = createScriptLinks({
+  tr, say, announce: (text) => { $('announce').textContent = text; },
+  active: () => { syncActive(); const tab = model.active; return tab && { tab, name: tab.name, text: tab.text }; },
+  open(name, text, link) {
+    syncActive();
+    const same = model.tabs.find((t) => t.link?.url === link.url && t.text === text);   // recarregar a página não abre outra cópia
+    if (same) { same.link = link; activateTab(same.id, true); return same; }
+    try { const tab = model.add({ name, text, saved: true }); tab.link = link; loadActive(); persistSoon(); edFocus(); return tab; } catch (e) { say(errorKey(e), e.params || {}, true); return null; }
+  },
+  setText(text) { if (cm) cm.editText(text); else { editor.value = text; rebuildGutter(); } docChanged(); persistSoon(); },   // uma edição como as outras: desfaz-se com Ctrl+Z
+});
 $('app-strip').hidden = false;
 const openExamplesMenu = bindHeaderMenu($('examples-btn'),
   () => exampleMenuItems(EXAMPLES, lang).map(it => ({...it, onSelect: () => openExample(it.exampleId)})),
@@ -2779,6 +2860,7 @@ async function mountEditor(tab) {
       host: cmHost,
       breakpointGutter: !liteUi(),
       doc,
+      readOnly: !!tab.link,
       cursor: tab.cursor,
       breakpoints: tab.breakpoints,
       tr,
@@ -2844,7 +2926,7 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
   if (handoffId) await openHandoff(handoffId);
   registerPWA();
   setupOfflineButton({ before: document.querySelector('.s-prefs'), translate: tr });
-  setupCiteButton({ parent: document.querySelector('.s-brand') }).catch(() => {});
+  setupCiteButton({ parent: document.querySelector('.s-brand'), work: () => scriptLinks.work() }).catch(() => {});
   updateCursor();
   persistSoon();
   await restoreFolder();
@@ -2867,6 +2949,6 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
   });
   exampleLinks = createExampleLinks({anchor: $('examples-btn'), className: 's-btn', tr, notify: say});
   const linkedExample = requestedExample(location.href, EXAMPLES);
-  if (linkedExample) openExample(linkedExample);
+  if (linkedExample) openExample(linkedExample); else await scriptLinks.fromPage();
   document.body.dataset.ready = '1';
 })().catch((e) => { document.documentElement.dataset.error = String(e?.message ?? e); console.error(e); });

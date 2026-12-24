@@ -5,6 +5,7 @@ import { nextLectureId } from './editor-state.js';
 import {
   isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUT_ORIGIN, LECTURE_LAYOUTS, LECTURE_TITLE_BOX, lectureLayoutBox,
 } from './layouts.js';
+import { isLectureOnSlide } from './reading.js';
 import { isLectureShape } from './shape.js';
 import { isPlainTextBox, lectureTextBox } from './text.js';
 
@@ -83,10 +84,10 @@ export function lectureAreaLayout(slide, id) {
   return peers.length > areas.length ? null : lectureLayoutBox(areas[peers.indexOf(object)].box, object.layout?.layer);
 }
 
-/** Role of an object in a change of layout. Objects placed by hand, shapes and notes have none: they are not touched. */
+/** Role of an object in a change of layout. Objects placed by hand, shapes, notes and the reading text have none: they are not touched. */
 function roleOf(object) {
   if (object.area) return object.area;
-  if (object.layout || isLectureShape(object.content) || object.content.tag === 'aside') return null;
+  if (object.layout || isLectureShape(object.content) || !isLectureOnSlide(object)) return null;
   return isOnly(object.content, 'h3') ? 'heading' : 'content';
 }
 

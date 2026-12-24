@@ -11,11 +11,19 @@ está em `AVAILABLE_ANALYSES`.
    Em pu do sistema: x = ωL′d/Zb com L′d = Ld − 1,5·Maf²/Lf (a mesma do curto-circuito); H = ½·J·(ω/p)²/Sbase;
    D = B·(ω/p)²/Sbase; T′do = Lf/Rf. Só o J e o B da própria máquina entram; inércia desenhada no eixo ainda não.
    Rs, saliência (Lq ≠ L′d) e saturação não entram no modelo dinâmico.
-3. Cargas de potência constante viram uma injeção PQ por barra (a RMS as converte em admitância no ponto de operação).
-   Carga ZIP, `law` e carga na barra da máquina são recusadas (`rms-load-model`, `rms-load-on-machine-bus`).
+3. Cargas de potência constante viram uma injeção PQ por barra (a RMS a converte em admitância no ponto de operação).
+   **Carga ZIP** (`loadModel = zip`): as cargas da barra viram um ZIP só (frações de P e de Q ponderadas pela potência de cada uma; mesma V0 exigida,
+   `rms-load-zip-v0`). A admitância da barra segue a tensão: Y(V) = −conj(S(V))/|V|² com S(V) = S₀(z·u² + i·u + p), u = |V|/V0, resolvida por
+   iteração de ponto fixo junto com a rede (tolerância 1e-13). Abaixo de u = `zipVmin` (0,7) todas as partes viram impedância constante, S = S(zipVmin)·(u/zipVmin)²,
+   a prática usual de estabilidade (evita o colapso numérico da potência constante). O fluxo inicial não tem piso, então uma partida abaixo de `zipVmin·V0` é recusada (erro `zipVmin`), para não haver transitório artificial sem evento. Saídas `<barra>.Pload` e `.Qload` (W, var).
+   Carga com `law` e carga na barra da máquina são recusadas (`rms-load-model`, `rms-load-on-machine-bus`); cargas da mesma barra que se cancelam em V0 (indutiva + capacitiva) com partes que dependem da tensão, ou frações fora de [0, 1], são recusadas (`rms-load-zip-mix`).
 4. Faltas `fault` com `control = time` e tipo `abc`/`abcg` são eventos: admitância 1/(Rf + jωLf) na barra de `t_on` a `t_off`
    (`t_off` ≤ `t_on` = nunca limpa). Outro tipo, controle por sinal/vetor e duas faltas na mesma barra são recusados.
-5. Integra com `options.method`: `trapezoidal` (Tustin implícito, passo fixo `step`; **padrão**) ou `ode45` (`maxStep`, `relTol`, `absTol`).
+5. Chaves com comando próprio (`switch`/`switch_nc` no estilo `timed`) são eventos de ramo: os contatos começam em `contact0`, mudam em `tFlip`
+   e voltam em `tBack` (instante < 0 = nunca); abrir desliga a impedância Ron, fechar a religa (uma chave aberta no início entra desligada).
+   Os dois lados do instante aparecem na saída e δ é contínuo (Pe salta). A abertura que ilha o gerador é válida (rejeição de carga).
+   Chave de comando constante vale o estado do fluxo a simulação toda; comando por sinal que varia no tempo continua recusado (`flow-switch-command`).
+6. Integra com `options.method`: `trapezoidal` (Tustin implícito, passo fixo `step`; **padrão**) ou `ode45` (`maxStep`, `relTol`, `absTol`).
 
 ## Saída
 `{ok, diagnostics, method, time, sides, signals, stats}`. Em `signals`, alinhados a `time` (instantes de evento aparecem duas vezes,
@@ -25,7 +33,7 @@ está em `AVAILABLE_ANALYSES`.
 
 ## Verificação e limites
 `node --test tests/sep-rms-region.test.mjs`: sem perturbação a RMS fica no ponto do fluxo; falta por tempo com eventos nos dois
-lados e concordância Tustin × ode45 apertado; recusas. Sem chaves de tempo (`tFlip`), controladores desenhados fora da região (AVR e regulador de
+lados e concordância Tustin × ode45 apertado; recusas; `tests/sep-rms-zip.test.mjs`: lei P(V), Q(V) em todo o percurso (inclusive abaixo de zipVmin), potência constante contra impedância constante, Tustin × ode45; `tests/sep-rms-switch.test.mjs`: chaves por tempo (abre, fecha, abre de novo, ilhamento, falta seguida de abertura). Controladores desenhados fora da região (AVR e regulador de
 velocidade por blocos de sinal) em `docs/SEP-RMS-CONTROL.md`, sem validação contra programa externo.
 
 ## No editor (etapa B)

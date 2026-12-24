@@ -1,4 +1,5 @@
 // Painel Figuras do EEVL Scripts sem DOM: especificação -> Plotly (figures-plot.js), traduções e regras da CSP.
+import { LINK_ORIGINS } from '../assets/js/remote-file.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -134,10 +135,12 @@ test('figure-view: nova especificação do script cancela a grade do botão e de
   assert.equal(v.gridOverride, null); assert.equal(v.grid(), true); assert.deepEqual(v.pins, [{ axes: 0, x: 1, y: 1 }]); assert.equal(v.rev, 1);
 });
 
+const LINKS = ` ${LINK_ORIGINS.join(' ')}`;
 test('janela da figura: mesma CSP do EEVL Scripts, sem unsafe-*, ícones do sprite e protocolo do canal', async () => {
   const csp = (h) => /Content-Security-Policy" content="([^"]+)"/.exec(h)[1];
   const win = await read('figure-window.html'); const idx = await readFile(new URL('../experiments/scripts/index.html', import.meta.url), 'utf8');
-  assert.equal(csp(win), csp(idx)); assert.ok(!win.includes('unsafe-'));
+  assert.equal(csp(idx).split(LINKS).length, 2);   // a página principal alcança também as três origens de «Abrir de link», e só elas a mais; as páginas auxiliares não usam a rede
+  assert.equal(csp(win), csp(idx).replace(LINKS, '')); assert.ok(!win.includes('unsafe-'));
   assert.ok(!/<style|style=|<script(?![^>]*src=)/.test(win), 'sem estilo nem script inline');
   assert.match(win, /figure-window\.js/);
   for (const n of ['f-grid', 'f-tip', 'f-tip-clear', 'f-png', 'f-expand', 'f-window', 'f-close']) assert.ok(ICONS[n] && ICONS[n].length, n);

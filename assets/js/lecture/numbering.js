@@ -6,6 +6,7 @@
 // slide.section    = { id, title }: a section starts at this slide.
 // An equation in display with `data-number` is numbered and has an `id`. A reference is an `a` with `data-ref` and no content.
 // object.generated: the list of references, written by numbering-edit.js.
+import { isLectureOnSlide, isLectureReadingText, lectureReadingOrder } from './reading.js';
 
 export const LECTURE_NUMBERING = Object.freeze({
   slides: Object.freeze(['n', 'n/total']), cover: Object.freeze(['hidden']),
@@ -38,20 +39,13 @@ export const lectureIds = lesson => [
 /** Every id that a reference points to, also those that are not in the lesson any more. */
 export const lectureReferenced = lesson => lesson.slides.flatMap(({ objects }) => objects.flatMap(({ content }) => lectureReferencesIn(content).map(({ attrs }) => attrs['data-ref'])));
 
-/**
- * The objects as they are read on the slide: from top to bottom and, side by side, from left to right. An object still in the flow
- * has no known place, and then the order of the file is used. Notes are not on the slide.
- */
-function onSlide({ objects }) {
-  const shown = objects.filter(({ content }) => content.tag !== 'aside');
-  if (shown.some(({ layout }) => !layout)) return shown;
-  const rows = [];
-  for (const object of shown.toSorted((a, b) => a.layout.y - b.layout.y)) {
-    const first = rows.at(-1)?.[0].layout;
-    if (first && object.layout.y < first.y + first.height / 2) rows.at(-1).push(object);
-    else rows.push([object]);
-  }
-  return rows.flatMap(row => row.toSorted((a, b) => a.layout.x - b.layout.x || a.layout.y - b.layout.y));
+/** The objects as they are read, with the reading text before or after them. Notes are not presented. */
+function inOrder({ objects }) {
+  const shown = objects.filter(isLectureOnSlide);
+  const texts = objects.filter(isLectureReadingText);
+  const start = objects.indexOf(shown[0]);
+  const first = texts.filter(object => objects.indexOf(object) < start);
+  return [...first, ...lectureReadingOrder(shown.map(({ layout }) => layout)).map(index => shown[index]), ...texts.filter(object => !first.includes(object))];
 }
 
 /**
@@ -76,7 +70,7 @@ export function lectureNumbers(lesson) {
       if (numbering.equations) count = 0;
     }
     const prefix = numbering.equations && sections.length ? `${sections.length}.` : '';
-    for (const { id: objectId, content, generated } of onSlide(slide)) {
+    for (const { id: objectId, content, generated } of inOrder(slide)) {
       if (generated) continue;
       visitLecture(content, node => {
         const { id } = node.attrs;

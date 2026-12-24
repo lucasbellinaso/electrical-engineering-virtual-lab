@@ -183,7 +183,18 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .stage-area.is-dragging { cursor: row-resize; user-select: none; }
 .notes-panel { flex: 0 1 var(--notes-height, 84px); display: flex; flex-direction: column; min-height: 3rem; background: #fff; }
 .notes-panel > .hint { margin: 0; padding: .3rem .85rem; }
-.notes-panel button { min-height: 1.9rem; padding: .1rem .6rem; }
+.notes-panel .hint button { min-height: 1.9rem; padding: .1rem .6rem; }
+/* An explanation needs more room than a reminder. */
+.notes-panel[data-kind="reading"] { flex-basis: var(--notes-height, 190px); }
+.notes-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: .2rem 1rem; flex-wrap: wrap; padding-inline: .5rem; border-bottom: 1px solid var(--line); }
+.notes-bar .tabs { border: 0; gap: 0; }
+.notes-bar .tabs button { min-height: 28px; padding: 0 .55rem; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-size: .82rem; }
+.notes-bar .tabs button[aria-selected="true"] { border-bottom: 2px solid #1569a8; background: none; color: #0d5388; font-weight: 600; }
+.notes-bar .tabs button:focus-visible { outline-offset: -3px; }
+.notes-bar .tabs button[data-written]::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 0 2px 6px; border-radius: 50%; background: #1569a8; }
+.notes-first { display: flex; align-items: center; gap: .4rem; font-size: .82rem; cursor: pointer; }
+.notes-first[hidden] { display: none; }
+.notes-first > input { width: 1rem; height: 1rem; min-height: 0; margin: 0; }
 #notes-field { flex: 1 1 0; width: 100%; min-height: 0; padding: .35rem .85rem .5rem; border: 0; border-radius: 0; resize: none; background: #fff; color: #1e2c40; font-size: .95rem; line-height: 1.45; }
 #notes-field::placeholder { color: var(--muted); opacity: 1; }
 #notes-field:focus-visible { outline-offset: -3px; }
@@ -242,6 +253,8 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .grip[data-rotate][data-below] { top: calc(100% + 32px * var(--grip-scale, 1)); }
 .grip[data-rotate]::before { content: ""; position: absolute; left: calc(50% - .75px); top: 100%; width: 1.5px; height: 18px; background: #2380d5; pointer-events: none; }
 .grip[data-rotate][data-below]::before { top: auto; bottom: 100%; }
+.grip[data-adjust] { width: 11px; height: 11px; border-color: #7a5c00; border-radius: 2px; background: #ffd23f; rotate: 45deg; cursor: pointer; }
+.grip[data-adjust]:is(:hover, :active):not(:disabled) { background: #ffb300; border-color: #fff; }
 .grip:is([data-start], [data-end]) { width: 18px; height: 18px; border-radius: 50%; border-width: 2px; cursor: crosshair; }
 @media (any-pointer: coarse) {
   .grip::after { inset: -9px; }
@@ -249,7 +262,7 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
   .grip[data-resize*="s"]::after { bottom: -14px; top: -2px; }
   .grip[data-resize*="w"]::after { left: -14px; right: -2px; }
   .grip[data-resize*="e"]::after { right: -14px; left: -2px; }
-  .grip:is([data-rotate], [data-start], [data-end])::after { inset: -12px; }
+  .grip:is([data-rotate], [data-start], [data-end], [data-adjust])::after { inset: -12px; }
 }
 .table-grip { --size: calc(9px * var(--grip-scale, 1)); position: absolute; pointer-events: auto; touch-action: none; }
 .table-grip[data-axis="x"] { width: var(--size); translate: -50% 0; cursor: col-resize; }
@@ -465,14 +478,14 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
   .inspector { flex-basis: 15rem; }
 }
 /* The two more tools fit in a tablet too. */
-@media (min-width: 901px) and (max-width: 1190px) {
+@media (min-width: 901px) and (max-width: 1240px) {
   .toolbar, .tool-menu, .tool-menu[data-collapse] > .tool-items { gap: 2px; }
   .toolbar { padding-inline: .4rem; }
   .tool { min-width: 36px; padding: 6px; }
   .separator { margin-inline: 0; }
 }
-/* With the application, the table, the reference and the numbering, the narrowest of these widths needs tighter tools. */
-@media (min-width: 901px) and (max-width: 1010px) {
+/* With the application, the table, the reference, the numbering and the reading, the narrowest of these widths needs tighter tools. */
+@media (min-width: 901px) and (max-width: 1060px) {
   .tool { min-width: 32px; padding-inline: 3px; }
   .toolbar, .tool-menu, .tool-menu[data-collapse] > .tool-items { gap: 1px; }
 }
@@ -513,6 +526,10 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
   .inspector { flex: 0 0 15rem; max-height: none; }
   #slide-list { display: grid; }
 }
+.visual-choice > span { display: block; margin-bottom: .25rem; }
+.visual-choice > div { display: flex; flex-wrap: wrap; gap: .25rem; }
+.visual-choice button { display: grid; place-items: center; min-width: 48px; min-height: 34px; padding: .1rem .2rem; }
+.visual-choice button[aria-pressed="true"] { background: #dcebfa; border-color: #1569a8; color: #0d5388; }
 .range-field { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .2rem .5rem; }
 .range-field > span { grid-column: 1 / -1; }
 .range-field > input { width: 100%; min-width: 0; padding: 0; }
@@ -550,3 +567,7 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
 .fs-folder .eevl-directory-action { width: 22px; }
 .fs-folder .ce-frow .eevl-directory-actions { gap: 0; padding-right: 0; }
 .fs-folder .ce-frow:hover .ce-fitem { gap: 3px; padding-inline: 2px; }
+
+/* Several slides chosen in the column. */
+#slide-list .slide-choice[data-selected] { border-color: #2b65a7; background: #dbeafd; }
+#slide-list .slide-choice[data-selected]:not([aria-current="true"]) { border-style: dashed; }

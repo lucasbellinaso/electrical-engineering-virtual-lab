@@ -4,9 +4,12 @@
 // Labels: tr('ws.kind.<kind>') in the table's Type column, tr('ws.filter.<kind>') beside each checkbox, tr('ws.filterLabel') for the group.
 
 /** Every type, in the order the rows and the checkboxes are shown. */
-export const WORKSPACE_KINDS = ['parameter', 'constant', 'init', 'final', 'measure', 'auto'];
+export const WORKSPACE_KINDS = ['parameter', 'constant', 'init', 'final', 'measure', 'auto', 'reader'];
 /** Types that start hidden (the person turns them on with the checkbox): the signals the simulator records on its own, that nobody asked for. */
 export const DEFAULT_HIDDEN_KINDS = ['auto'];
+
+/** Types that have a checkbox only when there is a row of them: most people never use them. */
+const OCCASIONAL_KINDS = new Set(['reader']);
 
 /** Rows ordered by type (stable inside each type). */
 export const sortByKind = (rows, kindOf = (r) => r.group) => [...rows].sort((a, b) => WORKSPACE_KINDS.indexOf(kindOf(a)) - WORKSPACE_KINDS.indexOf(kindOf(b)));
@@ -21,6 +24,7 @@ export function createKindFilter({host, kinds, tr, storageKey, onChange = () => 
     }
   } catch { /* storage unavailable or damaged: the defaults */ }
   let counts = {};
+  const on = new Set();   // the occasional types that have their checkbox now
   const items = kinds.map((kind) => {
     const label = doc.createElement('label'), box = doc.createElement('input'), text = doc.createElement('span');
     box.type = 'checkbox'; box.value = kind; box.checked = !hidden.has(kind);
@@ -29,13 +33,17 @@ export function createKindFilter({host, kinds, tr, storageKey, onChange = () => 
       try { localStorage.setItem(storageKey, JSON.stringify([...hidden, ...defaultHidden.filter((k) => kinds.includes(k) && !hidden.has(k)).map((k) => '+' + k)])); } catch { /* the choice lasts for this visit */ }
       onChange();
     });
-    label.append(box, text); host.append(label);
-    return {kind, text};
+    label.append(box, text); if (!OCCASIONAL_KINDS.has(kind)) host.append(label);
+    return {kind, text, label};
   });
   host.setAttribute('role', 'group');
   function paint() {
     host.setAttribute('aria-label', tr('ws.filterLabel'));
-    for (const {kind, text} of items) text.textContent = `${tr(`ws.filter.${kind}`)} (${counts[kind] ?? 0})`;
+    for (const [i, {kind, text, label}] of items.entries()) {
+      text.textContent = `${tr(`ws.filter.${kind}`)} (${counts[kind] ?? 0})`;
+      if (!OCCASIONAL_KINDS.has(kind) || !!counts[kind] === on.has(kind)) continue;
+      if (counts[kind]) { on.add(kind); items.slice(0, i).findLast((x) => !OCCASIONAL_KINDS.has(x.kind) || on.has(x.kind)).label.after(label); } else { on.delete(kind); label.remove(); }
+    }
   }
   paint();
   return {

@@ -1289,7 +1289,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     svg.focus({preventScroll: true});
     pointers.set(e.pointerId, {x: e.clientX, y: e.clientY, type: e.pointerType});
     // a link in a note: opened on pointerup when the pointer did not move (the capture below sends the click to the canvas)
-    linkDown = e.button === 0 ? {href: e.target?.closest?.('[data-eevl-link]')?.getAttribute('data-eevl-link') ?? null, x: e.clientX, y: e.clientY, pointerId: e.pointerId} : null;
+    linkDown = e.button === 0 && !wiring ? {href: e.target?.closest?.('[data-eevl-link]')?.getAttribute('data-eevl-link') ?? null, x: e.clientX, y: e.clientY, pointerId: e.pointerId} : null;
     try { svg.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     if (pointers.size === 2) { startPinch(); e.preventDefault(); return; }
     if (pointers.size > 2) return;
@@ -1701,6 +1701,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   const on = (el, ev, fn, opts) => { el.addEventListener(ev, fn, opts); disposers.push(() => el.removeEventListener(ev, fn, opts)); };
   const disposers = [];
   on(svg, 'pointerdown', onPointerDown); on(svg, 'pointermove', onPointerMove); on(svg, 'pointerup', onPointerUp);
+  on(svg, 'click', (e) => { if (e.detail > 0 && e.target?.closest?.('[data-eevl-link]')) e.preventDefault(); });   // onPointerUp has opened it; Enter on the link (detail 0) is the browser's
   on(svg, 'pointercancel', onPointerCancel); on(svg, 'wheel', onWheel, {passive: false}); on(svg, 'contextmenu', onContextMenu);
   on(svg, 'dblclick', onDblClick); on(svg, 'keydown', onKeyDown); on(svg, 'keyup', onKeyUp); on(svg, 'paste', onPaste);
   // The copy / cut / paste / duplicate / undo / select-all shortcuts also work when the focus is on the page itself or on a button (after an inspector or a note editor

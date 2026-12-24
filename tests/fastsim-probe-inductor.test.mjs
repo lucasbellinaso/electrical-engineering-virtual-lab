@@ -30,13 +30,29 @@ for (const [label, type, params] of [['with DCR, initial current and parallel re
   });
 }
 
+const PINS = ['a', 'b', 'c'], bank = (params, meter) => { const phases = (params.phases ?? 'ABC').toLowerCase(), second = params.role === 'series', neutral = !second && params.connection === 'Yg', pins = [...phases, ...(second ? [...phases].map((k) => k + '2') : neutral ? ['n'] : [])];
+  const outer = (pin) => (pin === 'n' ? '0' : pin.length > 1 ? `load${pin[0]}` : `s${pin}`);
+  return { pins, components: [...PINS.map((k, j) => C(`V${k}`, 'vsine', { p: `v${k}`, n: '0' }, { Vpk: 10 + j, f: 200, phase: -120 * j })), ...PINS.map((k) => C(`R${k}`, 'resistor', { p: `v${k}`, n: `s${k}` }, { R: 2 })), ...PINS.map((k) => C(`Q${k}`, 'resistor', { p: `load${k}`, n: '0' }, { R: 3 })),
+    ...(meter ? pins.flatMap((pin) => [C(`AM${pin}`, 'ammeter', { p: outer(pin), n: `m${pin}`, i: `x${pin}` }), C(`S${pin}`, 'probe', { u: `x${pin}` }, { name: `ref_${pin}` })]) : []),
+    C('L', 'inductor3ph', Object.fromEntries(pins.map((pin) => [pin, meter ? `m${pin}` : outer(pin)])), { L: 1e-3, rser: 0.2, rpar: 40, ...params })] }; };
+for (const params of [{ role: 'shunt', connection: 'Yg' }, { role: 'shunt', connection: 'Y' }, { role: 'shunt', connection: 'D' }, { role: 'series' }, { role: 'shunt', connection: 'D', phases: 'AB' }, { role: 'shunt', connection: 'Yg', phases: 'BC' },
+  { role: 'shunt', connection: 'D', phases: 'AC' }, { role: 'shunt', connection: 'D', phases: 'BC' }, { role: 'shunt', connection: 'Y', phases: 'AC' }, { role: 'series', phases: 'AC' }, { role: 'shunt', connection: 'Yg', phases: 'B' }, { role: 'series', phases: 'C' }]) {
+  test(`three-phase inductor ${Object.values(params).join(' ')}: each pin reads what a series ammeter reads, and nothing changes`, async () => {
+    const { pins, components } = bank(params), all = ['sa', 'sb', 'sc', ...(params.role === 'series' ? ['loada', 'loadb', 'loadc'] : [])].map((net) => ({ net, name: `v_${net}` })), plain = await run(model(components, all)), ref = await run(model(bank(params, true).components));
+    const got = await run(model(components, [...all, ...pins.map((pin) => ({ net: `L.${pin}`, name: `m_${pin}`, vars: ['v', 'i'] }))])); assert.deepEqual(got.warnings ?? [], plain.warnings ?? []);
+    const sensors = withProbes(flattenModel(model(components, pins.map((pin) => ({ net: `L.${pin}`, name: `m_${pin}`, vars: ['i'] }))))).flat.components.filter((c) => c.type === 'ammeter'); assert.deepEqual(sensors, [], 'no sensor in the circuit'); assert.equal(Object.keys(plain.signals).length, all.length);
+    for (const pin of pins) { near(got.signals[`m_${pin}_i`], ref.signals[`ref_${pin}`]); assert.ok(got.signals[`m_${pin}_i`].some((x) => Math.abs(x) > 1e-3) || pin === 'n', pin); }
+    for (const [k, y] of Object.entries(plain.signals)) assert.deepEqual(got.signals[k], y, k);
+  });
+}
+
 test('no sensor goes into the circuit for an inductor; the other components still need one', () => {
   const parts = (net) => withProbes(flattenModel(model(circuit('inductor', { L: 1e-3 }), [{ net, name: 'a', vars: ['i'] }]))).flat.components.filter((c) => c.type === 'ammeter').length;
   assert.deepEqual([parts('L.p'), parts('L.n'), parts('R.p')], [0, 0, 1]);
 });
 
 test('what a protected model lets the reader measure on a pin', () => {
-  assert.deepEqual(INTERNAL_CURRENT.map((t) => passiveProbeVars('e', t)), [['v', 'i'], ['v', 'i']]);
+  assert.deepEqual(INTERNAL_CURRENT.map((t) => passiveProbeVars('e', t)), [['v', 'i'], ['v', 'i'], ['v', 'i']]);
   assert.deepEqual([passiveProbeVars('e', 'resistor'), passiveProbeVars('m', 'inertia'), passiveProbeVars('th', 'heatsink')], [['v'], ['w', 'theta'], ['T']]);
 });
 

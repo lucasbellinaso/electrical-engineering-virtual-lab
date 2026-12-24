@@ -2,6 +2,7 @@
 // componentes) e a janela «Adicionar à biblioteca». Só DOM: o catálogo (component-library/catalog.js) guarda e o aplicativo diz como um
 // componente é lido. Textos vindos de bibliotecas entram por textContent; nada aqui usa innerHTML nem faz rede
 // (quem baixa um link é o `fetchLink` do aplicativo, component-library/link.js, e só quando o usuário pede).
+import {personLine, personName} from '../evlm/work.js';
 import {LIBRARY_EXTENSION, LIBRARY_LIMITS, describeComponent, freeComponentName, identFrom, localText, moveComponent, printLibrary, putComponent, removeComponent, renameComponent, withDetails, withNameAndTitle} from '../component-library/format.js';
 
 const mk = (tag, attrs = {}, ...kids) => {
@@ -78,7 +79,7 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
   function detailsForm(e) {
     const lib = e.library, field = (key, control) => { control.id = `lib-d-${key}`; return mk('div', {class: 'fs-field'}, mk('label', {for: control.id}, tr(`lib.d.${key}`)), control); };
     const authors = mk('textarea', {rows: 2}), license = mk('input', {type: 'text', autocomplete: 'off', maxlength: 120}), about = mk('textarea', {rows: 3, maxlength: LIBRARY_LIMITS.description});
-    authors.value = lib.authors.join('\n'); license.value = lib.license; about.value = localText(lib.description, getLang());
+    authors.value = lib.authors.map(personLine).join('\n'); license.value = lib.license; about.value = localText(lib.description, getLang());
     const cancel = () => { focusKey = `${e.id}:details`; editing = null; render(); };
     const save = () => { focusKey = `${e.id}:details`; run(() => catalog.edit(e.id, (l) => withDetails(l, {authors: authors.value.split('\n'), license: license.value,
       description: about.value.trim() === localText(l.description, getLang()) ? l.description : {...l.description, [getLang()]: about.value}})), tr('lib.detailsSaved')); };
@@ -148,7 +149,7 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
         mk('div', {class: 'lib-actions'}, button(tr('lib.export'), 'export', () => download(`${e.id}${LIBRARY_EXTENSION}`, e.text)), confirmButton(tr('lib.delete'), 'delete', e.id, () => run(() => catalog.remove(e.id), tr('lib.deleted', {name})), tr('lib.deleteNamed', {name}))));
       return sec;
     }
-    const credits = [lib.authors.join(', '), lib.license].filter(Boolean).join(' · ');
+    const credits = [lib.authors.map(personName).join(', '), lib.license].filter(Boolean).join(' · ');
     sec.append(mk('p', {class: 'ce-hint'}, `${tr('lib.meta', {n: lib.components.length, version: lib.version, id: lib.id})}${credits ? ` · ${credits}` : ''}`));
     const about = localText(lib.description, getLang()); if (about) sec.append(mk('p', {class: 'ce-hint'}, about));
     const box = mk('input', {type: 'checkbox', 'data-act': 'enabled', 'data-key': `${e.id}:on`}); box.checked = e.enabled;
@@ -187,7 +188,7 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     const lib = result.library, other = lib.components.filter(foreign), bad = lib.components.filter((c) => !foreign(c) && !check(c.text).ok), title = titleOf(lib);
     box.append(mk('h3', {}, tr('lib.fileTitle', {name: title})),
       mk('p', {class: 'ce-hint'}, tr('lib.meta', {n: lib.components.length, version: lib.version, id: lib.id})),
-      mk('p', {class: 'ce-hint'}, [lib.authors.length ? tr('lib.authors', {authors: lib.authors.join(', ')}) : tr('lib.noAuthors'), lib.license ? tr('lib.license', {license: lib.license}) : tr('lib.noLicense')].join(' · ')),
+      mk('p', {class: 'ce-hint'}, [lib.authors.length ? tr('lib.authors', {authors: lib.authors.map(personLine).join(', ')}) : tr('lib.noAuthors'), lib.license ? tr('lib.license', {license: lib.license}) : tr('lib.noLicense')].join(' · ')),
       mk('p', {class: 'ce-hint'}, tr('lib.notReviewed')));
     if (other.length) box.append(mk('p', {class: 'ce-hint'}, tr('lib.othersIn', {names: other.map(compTitle).join(', ')})));
     if (bad.length) box.append(mk('p', {class: 'fs-err'}, tr('lib.someUnusable', {names: bad.map(compTitle).join(', ')})));
