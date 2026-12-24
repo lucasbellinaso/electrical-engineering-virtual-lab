@@ -152,6 +152,45 @@ try {
   await wait(() => ev(`!!${T}.wsPanel && document.querySelector('#ws-table')?.textContent.includes('AM')`), 'simulated', 30000);
   console.log('PASS  a circuit with a library component is saved, reopened and simulated');
 
+  // 5) a component with types to choose from: the whole text is copied, each instance chooses, and it goes back to a library
+  {
+    const two = (r) => `model v\n${PORTS}parameters\ntipo = param('a', choices=['a', 'b'], label='Tipo')\nend\nvariants tipo\ncase 'a'\nnetlist\nR1 = resistor(p=p, n=n, R=1)\nend\ncase 'b'\nnetlist\nX1 = peca(p=p, n=n)\nend\nend\nmodel peca\n${PORTS}netlist\nR1 = resistor(p=p, n=n, R=${r})\nend\nend\nend\n`;
+    const file = (r, version) => `evlib 1\nlibrary t\nid = 'x.t'\nversion = '${version}'\n${two(r)}end\n`, choices = '.fs-lib [data-component=v]';
+    const install = async (text, act) => { await ev(`${T}.openModelText(${J(text)},'t.evlib');true`); await wait(() => ev(`!!document.querySelector('[data-act=${act}]')`), act); assert.doesNotMatch(await ev(`document.querySelector('.lib-file').textContent`), /não funcionam/); await click(`[data-act=${act}]`); await wait(() => ev(`!document.querySelector('.lib-file')`), 'installed'); await ev(`document.querySelector('#library-dialog').close();true`); };
+    const start = `evlm 1\nmodel u\nnetlist\nG = ground(p=gnd)\nV1 = vdc(p=a, n=gnd, V=10)\nAM = ammeter(p=a, n=b, i=ia)\nX = resistor(p=b, n=gnd, R=40)\nend\nsimulation = transient(tStop=1e-3, dt=1e-5)\nend\n`;
+    await install(file(5, '1.0.0'), 'file-install');
+    // a new diagram, that nobody wrote as text: it goes on being edited after the copy, and all of it is saved
+    await open(); await wait(async () => (await cats()).some((c) => c[1].includes('v')), 'library kept');
+    const part = async (sel, dx, dy) => { await click(sel); await tapCanvas(dx, dy); await ev(`${T}.view.setTool('select');true`); }, R = '.ce-pal[data-type=resistor]';
+    await part(R, -200, 150); await click(choices); await ev(`${T}.view.setTool('select');true`); assert.doesNotMatch(await ev(`${T}.modelEvlmText()`), /model v/, 'given up');
+    await part(choices, 0, 150); await part(R, 200, 150);
+    const drawn = await ev(`${T}.modelEvlmText()`); assert.match(drawn, /case 'b'/); assert.match(drawn, /= v\(/);
+    assert.equal(await ev(`${T}.createEvlmDocument(${J('')}+${T}.modelEvlmText()).view.model.netlist?.components?.length??${T}.createEvlmDocument(${T}.modelEvlmText()).view.model.diagram.components.length`), await ev(`${T}.doc.state.components.length`), 'every part is in the text');
+    await ev(`${T}.openModelText(${J(start)},'u.evlm')`); await wait(async () => (await subs()).length === 0, 'plain circuit');
+    await click(choices); assert.deepEqual(await subs(), ['v', 'peca']);
+    await ev(`${T}.view.setTool('select');true`); assert.deepEqual(await subs(), [], 'given up: the copy leaves');
+    assert.doesNotMatch(await ev(`${T}.modelEvlmText()`), /model v/, 'and its text too');
+    await click(choices); await tapCanvas(0, 160); await ev(`${T}.view.setTool('select');true`);
+    const inst = `${T}.doc.state.components.find(c=>c.type==='sub.v')`;
+    await wait(() => ev(`!!${inst}`), 'placed');
+    await ev(`(()=>{const c=${inst};${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id);return true})()`); await sleep(100); await shot('choices');
+    // the instance chooses the type in its properties, and the text says it
+    await ev(`(()=>{const s=document.querySelector('.eev-inspector [data-param=tipo]');s.value="'b'";s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`); await click('.eev-inspector [data-action=ok]');
+    const text = await ev(`${T}.modelEvlmText()`); assert.match(text, /X1 = v\(tipo='b'\)/); assert.match(text, /case 'a'[\s\S]*case 'b'[\s\S]*model peca/); assert.match(text, /provenance = source\(library='x\.t'/);
+    // saved, reopened without the library in the way, and simulated: 10 V over 5 ohm in parallel with 40 ohm
+    await ev(`${T}.openModelText(${J(text.replace("X1 = v(tipo='b')", "X1 = v(p=b, n=gnd, tipo='b')"))},'w.evlm')`); await wait(() => ev(`!!${inst}`), 'reopened');
+    const amps = async () => { await ev(`window.__fastSimLastResult=null;${T}.runSimulation();true`); await wait(() => ev('!!window.__fastSimLastResult?.signals?.AM'), 'simulated', 30000); return ev('[...window.__fastSimLastResult.signals.AM].at(-1)'); };
+    assert.ok(Math.abs(await amps() - 2.25) < 1e-6, 'the chosen type is the one simulated');
+    // from the circuit to another library, with every type, and the newer version of the first one updates the copy
+    await click('#tab-model'); await click('.fs-sublist li[data-key=v] [data-act=library]'); await type('#lib-add-name', 'Com tipos'); await click('[data-act=add-ok]'); await wait(() => ev(`!document.querySelector('#library-add').open`), 'added with its types');
+    assert.equal(await ev(`${T}.libraries.entries.flatMap(e=>e.library?.components??[]).filter(c=>c.name==='Com_tipos'&&/case 'b'/.test(c.text)).length`), 1);
+    await install(file(8, '1.1.0'), 'file-replace');
+    await ev(`(()=>{const c=${inst};${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id);return true})()`); await click('.eev-inspector [data-act=update]'); await click('.eev-inspector [data-act=update-yes]');
+    assert.equal(await ev(`${T}.model.submodels.v.provenance.version`), '1.1.0'); assert.ok(Math.abs(await amps() - 1.5) < 1e-6, 'updated, with the same choice');
+    await ev(`${T}.view.inspector.hide();true`); await click('#tab-components'); await click('#palette-libraries'); await click('.lib-item[data-library="x.t"] [data-act=delete]'); await click('[data-act=delete-yes]'); await wait(async () => !(await cats()).some((c) => c[1].includes('v')), 'removed'); await ev(`document.querySelector('#library-dialog').close();true`);
+    console.log('PASS  a component with types: copied whole, given up, chosen in the properties, simulated, back to a library, updated');
+  }
+
   // groups of EEVL itself: hidden from the palette only
   {
     

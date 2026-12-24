@@ -81,7 +81,8 @@ import {collectFilesAsync, fileRefs} from '../../assets/js/evlm/files.js';
 import {packModel} from '../../assets/js/evlm/pack.js';
 import {sha256Text} from '../../assets/js/evlm/sha256.js';
 import {localText} from '../../assets/js/component-library/format.js';
-import {componentFromModel, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
+import {componentFromModel, missingPorts, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
+import {choiceOf, placeText, updateText} from '../../assets/js/fastsim/component-text.js';
 import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createSymbolMode} from './symbol-mode.js?v=1.1.183';
@@ -104,7 +105,7 @@ import {createLineImpedance} from './line-impedance.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
-import {evlmSaveText, simulateBlock} from '../../assets/js/evlm/fastsim-sync.js';
+import {evlmSaveText, simulateBlock, diagramSteps} from '../../assets/js/evlm/fastsim-sync.js';
 import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
 import {formatCheck} from '../../assets/js/evlm/checks.js';
 import {buildSimpleC} from '../../assets/js/fastsim/simple-c-build.js';
@@ -532,6 +533,31 @@ function syncLibraryButtons(region) {
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
 const provenanceOf = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
   ...(lib.authors.length ? {authors: lib.authors.map(personName).join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+const libraryError = (e) => libraryPanel.problemText(e?.kind ? {kind: e.kind, params: e.params} : {message: String(e?.message ?? e)});
+/**
+ * A component with choices (`variants`, a structural parameter, `component(...)`) lives in the model's text, which holds all of them: the
+ * diagram's changes are written there first, `change(doc)` puts the block in, and from then on the document is a text whose lines are kept.
+ * Returns what `change` returned, or null with the reason said.
+ */
+function changeText(change) {
+  if (modelEvlmText({withDraft: false}) === null) return null;
+  const wasGenerated = evlmGenerated;
+  try {
+    // a text just printed may name things in its own way: the diagram is then drawn from it, so that the next changes find their lines
+    if (wasGenerated && diagramSteps(evlmDoc.view, wholeModel(), {lang}).steps.length) loadModel(checkModel(evlmDoc.view.model).model, tr('file.openUndo'));
+    const r = change(evlmDoc);
+    evlmGenerated = false; showDocumentText();
+    return r;
+  } catch (e) { say(libraryError(e)); return null; }
+}
+/** The submodels of a view, ready for the page. */
+const subsOfView = (v, keys) => Object.fromEntries(keys.map((k) => [k, normalizeSub(structuredClone(v.model.submodels[k]))]));
+/** The text as Save would write it now, read from a copy; null when the model has no text of its own. */
+function writtenView() {
+  if (!textView()) return null;
+  const create = (t) => createEvlmDocument(t, {lang});
+  return create(evlmSaveText({doc: create(evlmDoc.text), generated: false, model: wholeModel(), lang, create, print: (m) => printEvlmModel(m).text}).text).view;
+}
 /** Changes the copy `key` for the one the library has now. The instances keep their wires and the values of the parameters that still exist. */
 function updateCopy(key, {entry, component: c}) {
   if (refuseLocked()) return false;
@@ -539,9 +565,11 @@ function updateCopy(key, {entry, component: c}) {
   const r = libraryComponent(c.text), name = localText(c.title, lang, c.name);
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return false; }
   captureContext();
-  const u = updateComponent(model, key, r, provenanceOf(entry, c, r));
+  const byText = r.choices || choiceOf(textView()?.ir, [key, ...usedSubmodels(model.submodels, key)]), missing = byText ? missingPorts(model.submodels[key], r) : [];
+  const u = !byText ? updateComponent(model, key, r, provenanceOf(entry, c, r)) : missing.length ? {missing} : changeText((d) => { const {view: v} = updateText(d, key, r, provenanceOf(entry, c, r)); return {submodels: subsOfView(v, Object.keys(v.model.submodels))}; });
+  if (!u) return false;
   if (u.missing) { say(tr('lib.updatePorts', {name, ports: u.missing.join(', ')})); return false; }
-  for (const s of Object.values(u.submodels)) normalizeSub(s);
+  if (!byText) for (const s of Object.values(u.submodels)) normalizeSub(s);
   model.submodels = u.submodels; registry.setSubmodels(model.submodels);
   const type = subTypeName(key), params = registry.getType(type).params;
   for (const m of [model, ...Object.values(model.submodels)]) for (const x of m.diagram?.components ?? []) if (x.type === type) x.params = Object.fromEntries(Object.entries(params).map(([k, d]) => [k, Object.hasOwn(x.params ?? {}, k) ? x.params[k] : d.default]));
@@ -556,15 +584,16 @@ function placeFromLibrary(entry, c, label) {
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return; }
   dropUnplaced();
   captureContext();
-  const p = placeComponent(model.submodels, r, provenanceOf(entry, c, r));
+  const p = !r.choices ? placeComponent(model.submodels, r, provenanceOf(entry, c, r)) : changeText((d) => { const before = d.text, wasGenerated = evlmGenerated, x = placeText(d, r, provenanceOf(entry, c, r)); return {...x, before, wasGenerated, submodels: {...model.submodels, ...subsOfView(x.view, x.added)}}; });
+  if (!p) return;
   if (path.some((k) => k === p.key || usedSubmodels(p.submodels, p.key).includes(k))) { say(tr('lib.err.insideItself', {name: label})); return; }
-  for (const k of p.added) normalizeSub(p.submodels[k]);
+  if (!r.choices) for (const k of p.added) normalizeSub(p.submodels[k]);
   model.submodels = p.submodels; registry.setSubmodels(model.submodels);
   if (p.added.length) buildPalette();
   subPanel?.refresh();
   const type = subTypeName(p.key);
   activeType = type; view.setTool('insert', {type, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true});
-  placedFromLibrary = p.added.length ? {added: p.added, state: doc.state, model} : null;
+  placedFromLibrary = p.added.length ? {added: p.added, state: doc.state, model, ...(r.choices ? {text: {doc: evlmDoc, after: evlmDoc.text, before: p.before, wasGenerated: p.wasGenerated}} : {})} : null;
   say(tr(p.added.length ? 'lib.placing' : 'lib.placingAgain', {name: label}));
 }
 /** The insertion was given up before anything changed in the diagram: the copy it brought goes away with it. */
@@ -573,6 +602,8 @@ function dropUnplaced() {
   if (!p || p.model !== model || p.state !== doc.state) return;
   const next = {...model.submodels}; for (const k of p.added) delete next[k];
   model.submodels = next; registry.setSubmodels(next); buildPalette(); subPanel?.refresh();
+  const t = p.text;   // and its block leaves the text, when nobody wrote there meanwhile
+  if (t && t.doc === evlmDoc && evlmDoc.text === t.after) { evlmDoc.setText(t.before); evlmGenerated = t.wasGenerated; showDocumentText(); }
 }
 /** The current text's own view of the model, when the diagram comes from an .evlm (what it says about loops and variants). */
 const textView = () => (evlmDoc && !evlmGenerated && !evlmDoc.view.stale ? evlmDoc.view : null);
@@ -588,7 +619,7 @@ function addToLibrary(key) {
     // a copy that goes back to its own library is that library's component again; one from another library keeps the credit
     const strip = (s) => { if (s?.provenance?.library !== libraryId) return s; const {provenance, ...rest} = s; void provenance; return rest; };
     const source = key === null ? strip(model) : {...model, submodels: {...model.submodels, [key]: strip(model.submodels[key])}};
-    return componentFromModel(source, key, {name, title, view: textView()});
+    return componentFromModel(source, key, {name, title, view: writtenView()});
   }});
 }
 /** What the manager offers to add: the open submodel, or the main model when it has ports. */

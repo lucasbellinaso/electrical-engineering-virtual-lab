@@ -511,7 +511,7 @@ export function diagramSteps(view, edited, { lang = 'pt-BR' } = {}) {
       else refused.push(say(lang, 'name', { id: key }));
       continue;
     }
-    if (base && !ed) { steps.push(['removeModel', { model: key }]); continue; }
+    if (base && !ed) { steps.push(['removeModel', { model: key, optional: true }]); continue; }
     if (!view.sources[key]) { if (!same(base.diagram, ed.diagram)) refused.push(say(lang, 'level', { key })); continue; }
     dataSteps(view, key, base.model, ed.model, steps, structural);
     if (same(base.diagram, ed.diagram)) continue;

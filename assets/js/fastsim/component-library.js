@@ -4,7 +4,7 @@
  * componente e das peças que estão dentro dele, e não depende mais dela.
  *
  *   componentFromModel(model, key, {name, title, view}) -> o texto do bloco (`key` null: o próprio modelo, que precisa ter portas)
- *   readComponent(text, {lang})                         -> {ok, key, submodels, problems, sha256}
+ *   readComponent(text, {lang})                         -> {ok, key, submodels, problems, sha256, text, choices}; com `choices`, vai para o circuito pelo texto (component-text.js)
  *   placeComponent(submodels, component, provenance)    -> {submodels, key, added}
  *   updateComponent(model, key, component, provenance)  -> {submodels} com a cópia `key` trocada pela do componente, ou {missing: [portas]}
  *   usedSubmodels(submodels, key)                       -> as peças que `key` usa, direta ou indiretamente
@@ -14,6 +14,7 @@ import { evlmView } from '../evlm/fastsim-view.js';
 import { modelLines, printEvlmModel } from '../evlm/fastsim-print.js';
 import { sha256Text } from '../evlm/sha256.js';
 import { componentHash, normalizedText } from '../component-library/format.js';
+import { blockFromView, choiceOf } from './component-text.js';
 import { subKeyOf, subTypeName, listSubPorts } from './submodel.js';
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -55,25 +56,17 @@ function identity(submodels, key) {
   return sha256Text(normalizedText(blockOf(level(key), 'c', Object.fromEntries(parts.map((k) => [names.get(k), { ...level(k), provenance: undefined }])))));
 }
 
-/** O que o FastSim ainda não sabe copiar sem mudar o sentido: laços contados por um parâmetro, variantes e modelos substituíveis. */
-function notCopyable(ir, keys) {
-  for (const k of keys) {
-    const m = ir?.models?.[k];
-    if (!m) continue;
-    if (m.variants) return { kind: 'variants', params: { name: Object.keys(m.variants)[0] } };
-    for (const [n, p] of Object.entries(m.parameters ?? {})) {
-      if (p.structural) return { kind: 'structural', params: { name: n } };
-      if (p.kind === 'model') return { kind: 'replaceable', params: { name: n } };
-    }
-  }
-  return null;
-}
-
 /**
  * O bloco de biblioteca de um submodelo do circuito (ou do próprio modelo, com `key` null). As peças que ele usa vão dentro dele. `view` é
- * a vista do texto .evlm aberto, quando há: diz o que o editor já desenrolou. Lança ComponentError com o motivo.
+ * a vista do texto .evlm aberto, quando há, com as mudanças do diagrama já escritas: um componente com escolhas (`variants`...) sai desse texto. Lança ComponentError com o motivo.
  */
 export function componentFromModel(model, key, { name, title, view = null } = {}) {
+  const choices = choiceOf(view?.ir, [key ?? view?.root, ...usedSubmodels(model.submodels ?? {}, key, key === null ? model : model.submodels?.[key])]);
+  if (choices) {   // o desenho só tem a opção padrão: o bloco sai do texto, com todas
+    const text = blockFromView(view, key ?? view.root, { name, title, provenance: (key === null ? model : model.submodels[key]).provenance }), r = readComponent(text);
+    if (!r.ok) throw new ComponentError(r.problems[0].kind ?? 'invalid', r.problems[0].params ?? { message: r.problems[0].message });
+    return text;
+  }
   let subs = model.submodels ?? {}, top = key === null ? model : subs[key];
   if (!top) throw new ComponentError('missing', { name: key });
   if (Object.values(subs).some((s) => isObj(s.submodels) && Object.keys(s.submodels).length)) {   // peças dentro de peças: a vista do texto as põe lado a lado, com nomes próprios
@@ -83,8 +76,6 @@ export function componentFromModel(model, key, { name, title, view = null } = {}
   if (!listSubPorts(top).ports.length) throw new ComponentError('noPorts');
   const parts = usedSubmodels(subs, key, top);
   if (key !== null && uses(top, subs).includes(key)) throw new ComponentError('cycle');
-  const bad = notCopyable(view?.ir, [key ?? view?.root, ...parts]);
-  if (bad) throw new ComponentError(bad.kind, bad.params);
   // as peças voltam ao nome do texto (`celula`, não `boost_celula`) quando ele não se repete dentro do componente
   const names = new Map(), taken = new Set();
   for (const k of parts) { const own = view?.ir?.models?.[k]?.sourceName; let n = own && !taken.has(own) && !parts.includes(own) ? own : k; for (let i = 2; taken.has(n); i++) n = `${k}_${i}`; taken.add(n); names.set(k, n); }
@@ -100,9 +91,9 @@ export function readComponent(text, { lang = 'pt-BR' } = {}) {
   const problems = [...v.problems.syntax, ...v.problems.validation.filter((p) => p.severity === 'error'), ...v.problems.engine]
     .map((p) => ({ line: Math.max(1, (p.line ?? 3) - 2), message: p.message, code: p.code }));
   const submodels = v.model?.submodels ?? {}, at = Object.entries(v.ir?.models ?? {}).find(([k]) => k !== v.ir.root)?.[0] ?? null;
-  if (!problems.length && at) { const bad = notCopyable(v.ir, Object.keys(v.ir.models)); if (bad) problems.push({ line: 1, ...bad }); else if (v.ir.reserved) problems.push({ line: 1, kind: 'unusable', params: {} }); }
+  if (!problems.length && at && v.ir.reserved) problems.push({ line: 1, kind: 'unusable', params: {} });
   if (!problems.length && !listSubPorts(submodels[at]).ports.length) problems.push({ line: 1, kind: 'noPorts', params: {} });
-  return { ok: !problems.length && !!at, key: at, submodels, problems, sha256: problems.length ? '' : componentHash(text) };
+  return { ok: !problems.length && !!at, key: at, submodels, problems, sha256: problems.length ? '' : componentHash(text), text, choices: choiceOf(v.ir, Object.keys(v.ir?.models ?? {})) };
 }
 
 /**
@@ -131,13 +122,18 @@ export function placeComponent(submodels, component, provenance = null) {
   return { submodels: next, key: names.get(component.key), added };
 }
 
+/** As portas da cópia `sub` que o componente não tem mais, ou tem com outro sentido. */
+export function missingPorts(sub, component) {
+  const ports = (s) => new Map(listSubPorts(s).ports.map((p) => [p.name, p.dir])), now = ports(component.submodels[component.key]);
+  return [...ports(sub)].filter(([n, dir]) => now.get(n) !== dir).map(([n]) => n);
+}
+
 /**
  * Troca a cópia `key` pelo conteúdo atual do componente, com o mesmo nome no circuito: as instâncias e os fios ficam. As portas que a cópia tinha
  * precisam existir no componente novo (`missing` diz quais faltam, e nada muda). As peças que só a cópia antiga usava saem.
  */
 export function updateComponent(model, key, component, provenance = null) {
-  const old = model.submodels, ports = (s) => new Map(listSubPorts(s).ports.map((p) => [p.name, p.dir])), now = ports(component.submodels[component.key]);
-  const missing = [...ports(old[key])].filter(([n, dir]) => now.get(n) !== dir).map(([n]) => n);
+  const old = model.submodels, missing = missingPorts(old[key], component);
   if (missing.length) return { missing };
   const { [key]: before, ...rest } = old, parts = usedSubmodels(old, key, before);
   // o nome da cópia continua ocupado enquanto as peças novas recebem os seus: uma delas pode chamar-se assim, e a cópia passaria a conter a si mesma

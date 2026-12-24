@@ -323,8 +323,15 @@ const OPS = {
     const ticks = '`'.repeat(Math.max(3, ...[...body.matchAll(/`{3,}/g)].map((x) => x[0].length + 1)));
     return { edits: [beforeModelEnd(text, m, ['', `${ticks}${lang} ${file ? `file=${file}` : target}`, ...body.split('\n'), ticks])] };
   },
-  /** A submodel's whole block, taken out (the page deleted it; its instances were taken out of the diagram first). */
-  removeModel(view, tree, text, { model }) {
+  /** A submodel's whole block changed for another one, in the same place. */
+  setModel(view, tree, text, { model, lines }) {
+    const m = modelNode(tree, model) ?? refuse('unknown', `o modelo ${model} não está no texto.`), pad = indentAt(text, m.span[0]);
+    if (m === tree.model) refuse('unknown', 'o modelo principal não é trocado aqui.');
+    return { edits: [{ span: m.span, text: lines.map((l, i) => (l && i ? pad + l : l)).join(lineBreakOf(text)) }] };
+  },
+  /** A submodel's whole block, taken out (the page deleted it; its instances were taken out of the diagram first). `optional`: it may have gone with the block it was written in. */
+  removeModel(view, tree, text, { model, optional = false }) {
+    if (optional && !modelNode(tree, model)) return { edits: [] };
     const m = modelNode(tree, model) ?? refuse('unknown', `o modelo ${model} não está no texto.`);
     if (m === tree.model) refuse('unknown', 'o modelo principal não pode ser apagado.');
     const [a, b] = lineRange(text, m.span) ?? m.span;
