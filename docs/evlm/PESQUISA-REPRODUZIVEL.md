@@ -1,6 +1,6 @@
 # Pesquisa reproduzível: publicar, abrir por link, proteger e reproduzir
 
-Estado em 23/12/2026: **quase tudo implementado.** O que está nas PRs #766 a #801 ainda espera merge. Falta publicar versões antigas do EEVL (R6), que depende da decisão D6. Pedido pelo autor em
+Estado em 23/12/2026: **implementado e na `main`** (#807, que reuniu as PRs #766 a #804), menos uma parte da R6. Falta publicar versões antigas do EEVL (R6), que depende da decisão D6. Pedido pelo autor em
 22/12/2026, em três partes: publicação de modelos EVLM por link, proteção do modelo publicado e a mesma infraestrutura no EEVL Scripts.
 
 **Já implementado** (o uso está na ajuda, e não aqui):
@@ -24,7 +24,7 @@ O que falta está na [seção 13](#13-plano-de-implementação).
 
 > Um arquivo, um link e uma pesquisa reproduzível.
 
-**Marcas:** **[Existe]** está na `main` ou na PR indicada, ainda aberta (auditoria em `a2b9d76`, atualizada em 23/12/2026); **[Adaptar]** existe e precisa de mudança; **[Futuro]** não existe; **[Aprovado]** decisão do
+**Marcas:** **[Existe]** está na `main` (auditoria em `a2b9d76`, atualizada em 23/12/2026); **[Adaptar]** existe e precisa de mudança; **[Futuro]** não existe; **[Aprovado]** decisão do
 autor neste pedido; **[Decisão]** depende do autor (seção 16). Sem marca, é proposta.
 
 Continua as etapas 14, 15 e 17 do [plano da EVLM](PLANO.md) (bibliotecas locais e pacote único, arquivos por link, abrir por link), já descritas na
@@ -520,8 +520,6 @@ que ela rode no futuro: navegadores mudam.
 | **R8** | `match`, dados de referência e comparação | R7 | **feito** (#776); no exemplo do artigo faltam os dados das curvas |
 | **R6** | Repositório de versões e diagnóstico de versão ausente | V1 | **em parte** (#799): diagnóstico de versão. Falta publicar versões antigas (D6) |
 | **E1** | Integridade e regressão dos exemplos oficiais | | **feito** (#798) |
-
-**Ordem de merge das PRs abertas:** #766, #770, #773, #776, #784, #785, #790, #797, #798, #799, #801. Cada uma contém as anteriores.
 
 **Fica fora, sem decisão ou para depois:** versões antigas no navegador (D6), QR Code (D10), Zenodo como origem de link (D11), **Duplicar figura** do autor (seção 7), modo protegido no EEVL Spice e o teste com a rede real (R2).
 
