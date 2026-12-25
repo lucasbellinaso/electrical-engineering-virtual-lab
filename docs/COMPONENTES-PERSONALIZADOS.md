@@ -1,6 +1,6 @@
 # Componentes personalizados: símbolos, seletores e catálogo de bibliotecas
 
-Estado em 24/12/2026: **em parte implementado.** Na `main`: F0, F1, S1, S3, P1, C1 (#831), C2 (#830, na parte de biblioteca) e C3 (#831). Faltam S2, L1 e P2, e a parte de miniaturas do C2; as bibliotecas oficiais (B1, B2+) estão em espera por decisão do autor (seção 8). Pedido pelo autor em 22/12/2026. Estende as bibliotecas `.evlib`
+Estado em 25/12/2026: **em parte implementado.** Na `main`: F0, F1, S1, S3, P1, C1 (#831), C2 (#830, na parte de biblioteca) e C3 (#831). Faltam a parte de miniaturas do C2, S2 e P2, nessa ordem; L1 e as bibliotecas oficiais (B1, B2+) estão adiadas por decisão do autor (seção 8). Este documento fica em rascunho até o plano terminar. Pedido pelo autor em 22/12/2026. Estende as bibliotecas `.evlib`
 ([EVLIB.md](EVLIB.md), contrato; [BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md), decisões 1 a 22) para que um componente feito por
 professores e pesquisadores tenha símbolo, seletores e ajuda como os do EEVL, sem mudar o código do simulador.
 
@@ -412,7 +412,7 @@ Cada PR parte da `main`, traz testes, três idiomas e documentação do que muda
 | **C1** | Portas condicionais no símbolo; `labels` e rótulos por idioma | pequeno | `submodel.js` | **feito** (#831) |
 | **C2** | `role` no Inspetor com miniaturas; biblioteca aceita `variants`, estrutural e modelo trocável | médio | `param-window.js`, `inspector.js` | **parcial**: biblioteca feita (#830); `role` com miniaturas no Inspetor não conferido |
 | **C3** | Troca que preserva fios e parâmetros, diagnóstico e um só desfazer | médio | `submodel.js`, `commands.js` | **feito** (#831) |
-| **L1** | `extras`, índice gerado, aba Catálogo, busca e atualização | médio | `component-library/`, `ui/component-library-panel.js` | falta |
+| **L1** | `extras`, índice gerado, aba Catálogo, busca e atualização | médio | `component-library/`, `ui/component-library-panel.js` | adiada: sem bibliotecas oficiais o catálogo nasceria vazio (decisão de 25/12/2026) |
 | **P1** | Perfil SEP declarado e conferido; componente sem perfil fica fora da região, com o motivo | médio | `regions.js`, depois da #647 | **feito** (#694, #715) |
 | **P2** | Moldura `single` e portas agrupadas de componente | médio | `port-profile.js`, depois da #646 | falta |
 | **B1** | Biblioteca CC-CC (Buck, Boost, Buck-Boost, ponte H) com dois níveis e testes numéricos | médio | `assets/libraries/` | em espera (D8) |
@@ -477,7 +477,7 @@ Respondidas pelo autor em 22/12/2026, salvo a D9, que segue a recomendação e a
 | **D6** | Bibliotecas externas no catálogo entram por PR no repositório? | Sim, com *commit* e `sha256` fixados | **Sim**, com aprovação do autor |
 | **D7** | Licença das bibliotecas oficiais e quem assina a revisão técnica de cada uma | Decisão do autor; sem recomendação | **MIT**, com pedido de citação. Revisão pelo autor ou por colega que ele indicar |
 | **D8** | Primeira biblioteca de referência | CC-CC, por não depender da SEP | **Nenhuma no momento:** bibliotecas oficiais não são prioridade |
-| **D9** | O nível «permanente» fica fora até existir análise de regime fora da SEP? | Sim | Pendente; vale a recomendação |
+| **D9** | O nível «permanente» fica fora até existir análise de regime fora da SEP? | Sim | **Sim:** o nível permanente fica fora (25/12/2026) |
 | **D10** | Referências científicas de cada componente | Só as que o autor fornecer ou conferir; este plano não cita trabalhos | **Só as que o autor fornecer ou conferir** |
 
-**F0**, **F1** e **S1** já estão na `main` (#681). A seguir vêm **S2** (primitivas do símbolo) e a parte de miniaturas do **C2** (seletor no Inspetor). L1, B1 e B2+ esperam o autor retomá-las (D8).
+Ordem decidida em 25/12/2026: parte de miniaturas do **C2** (seletor no Inspetor), depois **S2** (primitivas do símbolo) e **P2** (moldura unifilar). L1, B1 e B2+ esperam o autor retomá-las (D8).
