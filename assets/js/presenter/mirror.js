@@ -111,6 +111,7 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
   window.addEventListener('resize', mark);
   // The page of a frame: its changes, its reloads and the pointer over it. One record per frame element, with one load
   // listener; the listeners of its page are replaced when the frame shows another page.
+  const safely = action => { try { action(); } catch { /* a window or root that is no longer reachable */ } };
   function watchPage(element, doc) {
     const view = doc.defaultView;
     const move = event => {
@@ -121,18 +122,19 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
     };
     view?.addEventListener('resize', mark);
     doc.addEventListener('pointermove', move, true);
-    return () => { view?.removeEventListener('resize', mark); doc.removeEventListener('pointermove', move, true); };
+    // The frame may have gone to another origin since: its window then refuses to be touched, while its old document does not.
+    return () => { safely(() => doc.removeEventListener('pointermove', move, true)); safely(() => view?.removeEventListener('resize', mark)); };
   }
   function frame(element, doc) {
     met?.add(element);
     let record = frames.get(element);
     if (!record) { element.addEventListener('load', mark); record = { doc: null, release: () => {} }; frames.set(element, record); }
-    if (record.doc !== doc) { record.release(); record.doc = doc; record.release = doc ? watchPage(element, doc) : () => {}; }
+    if (record.doc !== doc) { safely(record.release); record.doc = doc; record.release = doc ? watchPage(element, doc) : () => {}; }
     if (doc) observe(doc.documentElement);
   }
   function forget() {
-    for (const [root, release] of roots) if (root !== document.documentElement && !met.has(root)) { release(); roots.delete(root); }
-    for (const [element, record] of frames) if (!met.has(element)) { record.release(); element.removeEventListener('load', mark); frames.delete(element); }
+    for (const [root, release] of roots) if (root !== document.documentElement && !met.has(root)) { safely(release); roots.delete(root); }
+    for (const [element, record] of frames) if (!met.has(element)) { safely(record.release); element.removeEventListener('load', mark); frames.delete(element); }
   }
   const snapshot = node => snapshotNode(node, { location, exclude, observe, frame });
   return {
@@ -156,8 +158,8 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
       return { ...cached, cursor: { ...cursor, visible: cursor.visible && !document.hidden && !cursorHidden() } };
     },
     destroy() {
-      for (const release of roots.values()) release();
-      for (const [element, record] of frames) { record.release(); element.removeEventListener('load', mark); }
+      for (const release of roots.values()) safely(release);
+      for (const [element, record] of frames) { safely(record.release); element.removeEventListener('load', mark); }
       roots.clear(); frames.clear();
       document.removeEventListener('pointermove', pointer, true); document.documentElement.removeEventListener('pointerleave', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', leave); window.removeEventListener('resize', mark);
     },

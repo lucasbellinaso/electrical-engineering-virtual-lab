@@ -22,9 +22,11 @@ try {
   assert.equal(at('typed').value, '42', 'a control changed in the frame reaches the copy');
   for (let n = 2; n <= 6; n++) assert.deepEqual(at(`reload ${n}`), { step: `reload ${n}`, heading: `Page ${n}`, value: String(n), roots: 2, frames: 1 }, `reload ${n}`);
   assert.equal(at('typed after reloads').value, '7', 'the reloaded page is followed');
+  assert.deepEqual(at('unreadable'), { step: 'unreadable', closed: true, roots: 1, frames: 1 }, 'a page that cannot be read keeps only its place');
+  assert.deepEqual(at('readable again'), { step: 'readable again', heading: 'Page 8', value: '8', roots: 2, frames: 1 });
   assert.deepEqual(at('removed'), { step: 'removed', heading: null, value: null, roots: 1, frames: 0 });
   assert.deepEqual(at('destroyed'), { step: 'destroyed', roots: 0, frames: 0 });
-  console.log('PASS  frame changed, reloaded five times and removed: the copy follows it and old pages are not kept');
+  console.log('PASS  frame changed, reloaded five times, made unreadable and readable again, and removed: the copy follows it and old pages are not kept');
 
   await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
   await wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'example lesson');
