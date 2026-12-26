@@ -4,6 +4,8 @@ import { createMirrorCapture } from '../../assets/js/presenter/mirror.js';
 
 const capture = createMirrorCapture({ source: window });
 const host = document.getElementById('host');
+// Pages and frames that the capture listens to (it may report more, such as canvas streams).
+const watched = () => { const { roots, frames } = capture.watching(); return { roots, frames }; };
 const loaded = frame => new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
 const page = n => `<!doctype html><html><body><h1>Page ${n}</h1><input id="level" value="${n}"></body></html>`;
 /** What the copy of the frame shows: its heading and the value of its control. */
@@ -24,24 +26,24 @@ window.__mirrorFrames = {
     const frame = document.createElement('iframe');
     frame.width = 320; frame.height = 160;
     const first = loaded(frame); frame.srcdoc = page(1); host.append(frame); await first;
-    steps.push({ step: 'open', ...copied(), ...capture.watching() });
+    steps.push({ step: 'open', ...copied(), ...watched() });
     // A control changed by the teacher.
     const input = frame.contentDocument.getElementById('level');
     input.value = '42'; input.dispatchEvent(new Event('input', { bubbles: true })); await settle();
-    steps.push({ step: 'typed', ...copied(), ...capture.watching() });
+    steps.push({ step: 'typed', ...copied(), ...watched() });
     // Reloads: each one is followed, and the old page is no longer listened to.
     for (let n = 2; n <= 6; n++) {
       const next = loaded(frame); frame.srcdoc = page(n); await next; await settle();
-      steps.push({ step: `reload ${n}`, ...copied(), ...capture.watching() });
+      steps.push({ step: `reload ${n}`, ...copied(), ...watched() });
     }
     const after = frame.contentDocument.getElementById('level');
     after.value = '7'; after.dispatchEvent(new Event('input', { bubbles: true })); await settle();
-    steps.push({ step: 'typed after reloads', ...copied(), ...capture.watching() });
+    steps.push({ step: 'typed after reloads', ...copied(), ...watched() });
     // The frame leaves (another slide): nothing of it is kept.
     frame.remove(); await settle();
-    steps.push({ step: 'removed', ...copied(), ...capture.watching() });
+    steps.push({ step: 'removed', ...copied(), ...watched() });
     capture.destroy();
-    steps.push({ step: 'destroyed', ...capture.watching() });
+    steps.push({ step: 'destroyed', ...watched() });
     return steps;
   },
   /**
