@@ -76,9 +76,13 @@ try {
   {
     const { frame } = await present('image-compression-dct');
     await wait(() => ev(`[...${frame}.contentDocument.querySelectorAll('canvas')].some(c => c.width > 0 && c.offsetWidth > 0)`), 'canvas drawn in the application', 30000);
-    const canvases = await ev(`[...${frame}.contentDocument.querySelectorAll('canvas')].filter(c => c.width > 0 && c.offsetWidth > 0).map(c => [c.offsetWidth, c.offsetHeight])`);
+    const sizes = () => ev(`[...${frame}.contentDocument.querySelectorAll('canvas')].filter(c => c.width > 0 && c.offsetWidth > 0).map(c => [c.offsetWidth, c.offsetHeight])`);
+    let canvases = await sizes();
     await wait(() => projected(`(${host('image-compression-dct')}?.shadowRoot?.querySelectorAll('img[data-mirror-canvas=""]').length ?? 0) >= ${canvases.length}`), 'canvas pictures in the projection', 20000);
-    const pictures = await projected(`[...${host('image-compression-dct')}.shadowRoot.querySelectorAll('img[data-mirror-canvas=""]')].map(i => [i.offsetWidth, i.offsetHeight, i.getAttribute('src').length, i.complete && i.naturalWidth > 0])`);
+    const shown = () => projected(`[...${host('image-compression-dct')}.shadowRoot.querySelectorAll('img[data-mirror-canvas=""]')].map(i => [i.offsetWidth, i.offsetHeight, i.getAttribute('src').length, i.complete && i.naturalWidth > 0])`);
+    // The application may still be laying out its canvases: the copy follows their size within a moment.
+    let pictures = await shown();
+    try { await wait(async () => { canvases = await sizes(); pictures = await shown(); return canvases.every(([w, h], i) => pictures[i]?.[0] === w && pictures[i]?.[1] === h); }, 'canvas sizes in the projection', 8000); } catch { /* the assertions below say which */ }
     for (const [index, [width, height]] of canvases.entries()) {
       const [w, h, length, loaded] = pictures[index];
       assert.deepEqual([w, h], [width, height], `canvas ${index}: same size in the projection`);
@@ -96,10 +100,11 @@ try {
   // 2. An application marked to go inside the file of the lesson: in the presentation of the editor it opens from the site.
   {
     const { frame } = await present('entropy-coding', { inside: true });
-    const heading = await ev(`${frame}.contentDocument.querySelector('h1, h2, h3')?.textContent.trim() ?? ''`);
     await wait(() => projected(`${host('entropy-coding')}?.getAttribute('data-mirror-frame') === '' && (${host('entropy-coding')}.shadowRoot?.querySelectorAll('*').length ?? 0) > 30`), 'application of the file in the projection', 20000);
-    // The application may still be writing its texts when it is first copied: the projection follows within a moment.
-    if (heading) await wait(async () => (await projected(`${host('entropy-coding')}.shadowRoot.textContent`)).includes(heading), `heading "${heading}" in the projection`, 10000);
+    // The application may still be writing its texts (its language, for one) when it is first copied: the heading is read again
+    // until the projection shows the one that the teacher sees.
+    const teacherHeading = () => ev(`${frame}.contentDocument.querySelector('h1, h2, h3')?.textContent.trim() ?? ''`);
+    if (await teacherHeading()) await wait(async () => (await projected(`${host('entropy-coding')}.shadowRoot.textContent`)).includes(await teacherHeading()), 'heading of the application in the projection', 10000);
     console.log('PASS  application marked to go inside the file: copied into the projection');
     await leave(2);
   }
