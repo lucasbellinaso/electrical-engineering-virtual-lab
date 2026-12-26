@@ -84,9 +84,15 @@ try {
     await leave();
     assert.deepEqual(await now(), [high, low, high, true], 'o digitado também');
     assert.equal(await ev(`document.getElementById(document.querySelector('${field}').getAttribute('aria-describedby').split(' ').at(-1)).textContent`), [low, high].map(x => x.toLocaleString('pt-BR')).join(' – '));
-    await page.sleep(400);
     const link = () => ev("document.querySelector('.lesson-parts a').href");
-    const before = await link();
+    // The link follows the last change with a delay that a busy runner can stretch: wait until it settles before comparing.
+    let before = await link();
+    for (let tries = 0; tries < 20; tries++) {
+      await page.sleep(400);
+      const next = await link();
+      if (next === before) break;
+      before = next;
+    }
     await ev(set(field, String(high * 10)));
     await page.sleep(400);
     assert.equal(await link(), before, 'fora da faixa, enquanto digita, nada muda');
