@@ -37,7 +37,7 @@ try {
     if (inside) {
       await wait(() => ev("document.querySelector('[data-app-inside]')?.closest('label').hidden === false"), 'option to go inside the file');
       await ev("document.querySelector('[data-app-inside]').click(); true");
-      await wait(() => ev(`document.querySelector('#blocks [data-app="${id}"]')?.getAttribute('data-app-from') === 'lesson'`), 'marked to go inside the file');
+      await wait(() => ev("document.querySelector('[data-app-inside]')?.checked"), 'marked to go inside the file');
     }
     await ev("document.getElementById('present').click(); true");
     const app = `${shown}?.querySelector('[data-app="${id}"]')`;
