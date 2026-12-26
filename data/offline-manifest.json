@@ -1427,6 +1427,7 @@
         "assets/css/lesson-view.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
+        "assets/js/app-state.js",
         "assets/js/app.js",
         "assets/js/catalog.js",
         "assets/js/citation.js",

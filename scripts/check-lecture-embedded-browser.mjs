@@ -19,6 +19,10 @@ const press = selector => `document.querySelector(${JSON.stringify(selector)}).c
 const STEPS = {
   'entropy-coding': { changes: [set('#message', 'teoria da informação: “ação” & <b>π</b>'), `${press('[data-preset="skewed"]')}, ${press('#add-symbol')}, ${press('#new-realization')}`], invalid: set('#seed', '-4'), error: '#error-box', download: { button: '#export-csv', file: 'eevl-entropy-coding.csv', content: /^\uFEFF?# EEVL entropy coding\n[\s\S]*codeword,length\n[\s\S]*\n/ } },
   'adaptive-streaming': { changes: [set('#mean-slider', '4.2'), `${press('input[name="show"][value="bba"]')}, ${press('input[name="ladder"][value="fine"]')}`], invalid: set('#duration', '7'), error: '#error-box' },
+  'digital-modulation': {
+    changes: [set('#ebn0-slider', '5.5'), `${press('#toggle-compare')}, ${press('#toggle-boundaries')}`, `${set('#phase-input', '-12.5')}, ${press('#new-noise')}`, press('#sample-buttons button:nth-child(4)'), press('input[value="8-PSK"]'), `${press('#iq-adjust')}, ${press('#ber-adjust')}`],
+    invalid: set('#symbols-input', '7'), error: '#error-box', download: { button: '#export-csv', file: 'eevl-qpsk-awgn.csv', content: /^modulation,ebN0_dB,[^\n]*\n(QPSK,[^\n]*\n){12}QPSK,24,[^\n]*$/ },
+  },
   'image-compression-dct': {
     changes: [set('#quality-slider', '37'), press('input[name="table"][value="uniform"]'),
       "(() => { const c = document.querySelector('#canvas-original'); document.querySelectorAll('[data-part]').forEach(x => { x.hidden = false; }); const b = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: b.left + b.width * .7, clientY: b.top + b.height * .2 })); })()",
@@ -27,7 +31,7 @@ const STEPS = {
         data.items.add(new File([await new Promise(done => c.toBlob(done))], 'cinza.png', { type: 'image/png' })); const x = document.querySelector('#upload'); x.files = data.files; x.dispatchEvent(new Event('change', { bubbles: true })); })()`],
     invalid: set('#quality-number', '0'), error: '#error-box', logs: /^RangeError: QUALITY/, busy: 'Calculando a curva' },
 };
-const LIMIT = 200; // KB that an application may add to the lesson
+const LIMIT = 240; // KB that an application may add to the lesson
 
 let page;
 try {

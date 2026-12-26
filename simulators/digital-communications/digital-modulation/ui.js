@@ -1,11 +1,17 @@
 import { initialize } from '../../../assets/js/common.js';
-import { language } from '../../../assets/js/i18n.js';
+import { language, t } from '../../../assets/js/i18n.js';
+import { escapeHtml } from '../../../assets/js/util.js';
+import { setupLessonParts } from '../../../assets/js/lesson-view.js';
+import { appStateChanged, appStateHash, openAppState, resetAppState } from '../../../assets/js/app-state.js';
+import { enhanceIntegerFields } from '../../../assets/js/ui/int-stepper.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
-import { defaults, presets, MODULATIONS, simulate } from './model.js';
-import { steps } from './equations.js';
+import { defaults, presets, MODULATIONS, OVERLAYS, simulate, checkState } from './model.js';
+import { equations } from './equations.js';
 
 const $ = id => document.getElementById(id);
 const form = $('parameters');
+
+const PREDICTIONS = { qpsk: 'predictQpsk', bpsk: 'predictBpsk', qam16: 'predictQam16', qam64Phase: 'predictQam64Phase' };
 
 const DEFAULT_IQ_EXTENT = 1.8;
 const DEFAULT_BER_LOG_MIN = -6;
@@ -46,76 +52,16 @@ const formatProb = p => {
   }).format(p);
 };
 
-const math = (node, latex, displayMode = true) =>
-  katex.render(latex, node, { displayMode, throwOnError: false, trust: false, output: 'htmlAndMathml' });
+const katexOptions = displayMode => ({ displayMode, throwOnError: false, trust: false, output: 'htmlAndMathml' });
+/** A text of locales.json as HTML: what is between $ is LaTeX. */
+const mixed = text => String(text).split('$').map((part, i) => (i % 2 ? katex.renderToString(part, katexOptions(false)) : escapeHtml(part))).join('');
+const SYMBOLS = { '\\Delta': 'Δ', '\\phi': 'φ', '\\sigma': 'σ' };
+/** The same text without drawn symbols, for accessible names. */
+const plain = text => String(text).replace(/\$([^$]*)\$/g, (_, latex) => latex.replace(/\\[a-zA-Z]+/g, name => SYMBOLS[name] ?? '').replace(/[\\{}]/g, ''));
 
-function mathNumber(value, decimals = 4) {
-  const formatted = new Intl.NumberFormat('en', {useGrouping: false,
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals
-  }).formatToParts(Object.is(value, -0) ? 0 : value)
-    .map(part => (part.type === 'group' ? '\\,' : part.type === 'decimal' ? (part.value === ',' ? '{,}' : '.') : part.value))
-    .join('');
-  return formatted;
-}
-
-function svgMath(latex, x, y, width, height, size = 13) {
-  const rendered = katex.renderToString(latex, {
-    displayMode: false,
-    throwOnError: false,
-    trust: false,
-    output: 'htmlAndMathml'
-  });
-  return `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math" style="font-size:${size}px">${rendered}</div></foreignObject>`;
-}
-
-const MATH_TOKEN_RE = /Q\(√\(2 E_b\/N_0\)\)|√\(6\/\(M−1\)\)|2 sin\(π\/8\)|\(r_I, r_Q\)|E_b\/N_0|E_s\/N_0|N_sym|d_min|E_s|E_b|N_0|P_b|P_s|p_1|p_2|r_I|r_Q|n_I|n_Q|10\^-6|Δφ = 0°|Δφ ≠ 0°|Δφ = 8°|Δφ|σ²|σ|I = 0|M = \d+/g;
-
-const TOKEN_TO_LATEX = new Map([
-  ['Q(√(2 E_b/N_0))', String.raw`Q(\sqrt{2E_b/N_0})`],
-  ['√(6/(M−1))', String.raw`\sqrt{6/(M-1)}`],
-  ['2 sin(π/8)', String.raw`2\sin(\pi/8)`],
-  ['(r_I, r_Q)', String.raw`(r_I, r_Q)`],
-  ['E_b/N_0', String.raw`E_b/N_0`],
-  ['E_s/N_0', String.raw`E_s/N_0`],
-  ['N_sym', String.raw`N_{\mathrm{sym}}`],
-  ['d_min', String.raw`d_{\min}`],
-  ['E_s', String.raw`E_s`],
-  ['E_b', String.raw`E_b`],
-  ['N_0', String.raw`N_0`],
-  ['P_b', String.raw`P_b`],
-  ['P_s', String.raw`P_s`],
-  ['p_1', String.raw`p_1`],
-  ['p_2', String.raw`p_2`],
-  ['r_I', String.raw`r_I`],
-  ['r_Q', String.raw`r_Q`],
-  ['n_I', String.raw`n_I`],
-  ['n_Q', String.raw`n_Q`],
-  ['10^-6', String.raw`10^{-6}`],
-  ['Δφ = 0°', String.raw`\Delta\phi = 0^{\circ}`],
-  ['Δφ ≠ 0°', String.raw`\Delta\phi \neq 0^{\circ}`],
-  ['Δφ = 8°', String.raw`\Delta\phi = 8^{\circ}`],
-  ['Δφ', String.raw`\Delta\phi`],
-  ['σ²', String.raw`\sigma^2`],
-  ['σ', String.raw`\sigma`],
-  ['I = 0', String.raw`I = 0`]
-]);
-
-function renderInlineMathText(node, textValue) {
-  const fragments = [];
-  let offset = 0;
-  for (const match of textValue.matchAll(MATH_TOKEN_RE)) {
-    fragments.push(document.createTextNode(textValue.slice(offset, match.index)));
-    const token = match[0];
-    const latex = TOKEN_TO_LATEX.get(token) ?? token;
-    const span = document.createElement('span');
-    math(span, latex, false);
-    fragments.push(span);
-    offset = match.index + token.length;
-  }
-  fragments.push(document.createTextNode(textValue.slice(offset)));
-  node.replaceChildren(...fragments);
-}
+/** A text with symbols inside a chart. */
+const svgText = (key, x, y, width, height) =>
+  `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" class="svg-math"><span>${mixed(tr(key))}</span></div></foreignObject>`;
 
 function read() {
   return {
@@ -144,61 +90,37 @@ function run() {
     const input = read();
     result = simulate(input);
     errorCode = '';
-    $('error').hidden = true;
+    $('error-box').hidden = true;
     $('results').hidden = false;
     $('ebn0-slider').value = result.p.ebN0Db;
     $('phase-slider').value = result.p.phaseOffsetDeg;
     if (selectedSample >= result.operating.inspector.length) selectedSample = 0;
     render();
+    appStateChanged();
   } catch (error) {
     result = null;
     errorCode = dictionary.en?.[error.code] ? error.code : 'invalid';
     $('results').hidden = true;
-    $('error').hidden = false;
-    $('error').textContent = tr(errorCode);
+    $('error-box').hidden = false;
+    $('error-box').textContent = tr(errorCode);
   }
 }
 
 function translate() {
   document.querySelectorAll('[data-m]').forEach(el => {
-    renderInlineMathText(el, tr(el.dataset.m));
+    el.innerHTML = mixed(tr(el.dataset.m));
   });
   document.querySelectorAll('[data-m-aria]').forEach(el => {
-    el.setAttribute('aria-label', tr(el.dataset.mAria));
+    el.setAttribute('aria-label', plain(tr(el.dataset.mAria)));
   });
   document.title = `${tr('title')} · EEVL`;
 
-  const predKey = {
-    qpsk: 'predictQpsk',
-    bpsk: 'predictBpsk',
-    qam16: 'predictQam16',
-    qam64Phase: 'predictQam64Phase'
-  }[experiment];
-  renderInlineMathText($('prediction'), tr(predKey));
+  $('prediction').innerHTML = mixed(tr(PREDICTIONS[experiment] ?? 'predictQpsk'));
 
-  if (errorCode) $('error').textContent = tr(errorCode);
+  if (errorCode) $('error-box').textContent = tr(errorCode);
 
-  $('derivation').replaceChildren(
-    ...steps.map((equations, i) => {
-      const section = document.createElement('div');
-      section.className = 'step';
-      const h = document.createElement('h3');
-      renderInlineMathText(h, tr(`step${i + 1}`));
-      const p = document.createElement('p');
-      renderInlineMathText(p, tr(`step${i + 1}Text`));
-      section.append(h, p);
-      equations.forEach(eq => {
-        const div = document.createElement('div');
-        div.className = 'eq';
-        div.tabIndex = 0;
-        div.setAttribute('role', 'region');
-        div.setAttribute('aria-label', h.textContent);
-        math(div, eq, true);
-        section.append(div);
-      });
-      return section;
-    })
-  );
+  $('derivation').innerHTML = equations.map(({ heading, text, latex }) => `<div class="step"><h3>${mixed(tr(heading))}</h3><p>${mixed(tr(text))}</p>${
+    latex.map(eq => `<div class="eq" tabindex="0" role="region" aria-label="${escapeHtml(plain(tr(heading)))}">${katex.renderToString(eq, katexOptions(true))}</div>`).join('')}</div>`).join('');
 
   render();
 }
@@ -213,7 +135,7 @@ function drawConstellation() {
   const cx = v => pad + ((v + ext) / (2 * ext)) * span;
   const cy = v => size - pad - ((v + ext) / (2 * ext)) * span;
 
-  let svg = `<title>${tr('constellationTitle')}</title><desc>${tr('constellationDescription')}</desc>`;
+  let svg = `<title>${escapeHtml(plain(tr('constellationTitle')))}</title><desc>${escapeHtml(plain(tr('constellationDescription')))}</desc>`;
   svg += `<defs><clipPath id="iq-clip"><rect x="${pad}" y="${pad}" width="${span}" height="${span}"/></clipPath></defs>`;
 
   // Grid lines and ticks
@@ -228,8 +150,8 @@ function drawConstellation() {
 
   svg += `<path class="axis" d="M${pad} ${cy(0).toFixed(1)}H${size - pad}M${cx(0).toFixed(1)} ${pad}V${size - pad}"/>`;
   svg += `<rect x="${pad}" y="${pad}" width="${span}" height="${span}" fill="none" stroke="var(--line)" stroke-width="1.2"/>`;
-  svg += svgMath(String.raw`I\,(\sqrt{E_s})`, size - pad - 76, cy(0) - 24, 74, 22, 12);
-  svg += svgMath(String.raw`Q\,(\sqrt{E_s})`, cx(0) + 6, pad + 4, 74, 22, 12);
+  svg += svgText('axisI', size - pad - 76, cy(0) - 24, 74, 22);
+  svg += svgText('axisQ', cx(0) + 6, pad + 4, 74, 22);
 
   // Decision boundaries
   let boundaries = '';
@@ -330,7 +252,7 @@ function drawBerChart() {
     return bottom - ((clamped - logMin) / (logMax - logMin)) * (bottom - top);
   };
 
-  let svg = `<title>${tr('berTitle')}</title><desc>${tr('berDescription')}</desc>`;
+  let svg = `<title>${escapeHtml(plain(tr('berTitle')))}</title><desc>${escapeHtml(plain(tr('berDescription')))}</desc>`;
   svg += `<defs><clipPath id="ber-clip"><rect x="${left}" y="${top}" width="${right - left}" height="${bottom - top}"/></clipPath></defs>`;
 
   // Horizontal log grid lines
@@ -350,8 +272,8 @@ function drawBerChart() {
   }
 
   svg += `<path class="axis" d="M${left} ${top}V${bottom}H${right}"/>`;
-  svg += `<text x="${left}" y="18">${tr('berAxisY')}</text>`;
-  svg += svgMath(String.raw`E_b/N_0\;(\mathrm{dB})`, (left + right) / 2 - 55, 310, 110, 24, 13);
+  svg += `<text x="${left}" y="18">${escapeHtml(tr('berAxisY'))}</text>`;
+  svg += svgText('berAxisX', (left + right) / 2 - 55, 310, 110, 24);
 
   let clippedAny = false;
   const pathFrom = (pts, getter) => {
@@ -434,16 +356,16 @@ function drawBerChart() {
 
 function renderMetrics() {
   const r = result;
-  math($('m-spectral'), `${r.spec.k}\\,\\mathrm{bit/s/Hz}\\;(M=${r.spec.M})`, false);
-  math($('m-dmin'), `${mathNumber(r.spec.dMin, 4)}\\,\\sqrt{E_s}`, false);
-  math($('m-esn0'), `${mathNumber(r.esN0Db, 2)}\\,\\mathrm{dB},\\;\\sigma=${mathNumber(r.sigma, 4)}`, false);
+  $('m-spectral').innerHTML = mixed(tr('spectralValue', { k: r.spec.k, M: r.spec.M }));
+  $('m-dmin').innerHTML = mixed(tr('dminValue', { dmin: formatFixed(r.spec.dMin, 4) }));
+  $('m-esn0').innerHTML = mixed(tr('esn0Value', { esn0: formatFixed(r.esN0Db, 2), sigma: formatFixed(r.sigma, 4) }));
   $('m-ber').textContent = `${formatProb(r.operating.ber)} / ${formatProb(r.theory.ber)}`;
   $('m-ser').textContent = `${formatProb(r.operating.ser)} / ${formatProb(r.theory.ser)}`;
   $('m-counts').textContent = `${formatNum(r.operating.bitErrors, 6)} / ${formatNum(r.operating.symbolErrors, 6)}`;
 
   $('phase-warning').hidden = r.p.phaseOffsetDeg === 0;
   if (r.p.phaseOffsetDeg !== 0) {
-    renderInlineMathText($('phase-warning'), tr('phaseWarning'));
+    $('phase-warning').innerHTML = mixed(tr('phaseWarning'));
   }
 }
 
@@ -560,9 +482,9 @@ function exportCsv() {
   URL.revokeObjectURL(url);
 }
 
-function selectExperiment(name) {
+function openInput(input, name, sample = 0) {
   experiment = name;
-  fill(presets[name]);
+  fill(input);
   document.querySelectorAll('[data-preset]').forEach(btn => {
     const active = btn.dataset.preset === name;
     btn.classList.toggle('active', active);
@@ -570,10 +492,20 @@ function selectExperiment(name) {
   });
   iqExtent = DEFAULT_IQ_EXTENT;
   berLogRange = [DEFAULT_BER_LOG_MIN, DEFAULT_BER_LOG_MAX];
-  selectedSample = 0;
+  selectedSample = sample;
   run();
   translate();
 }
+const selectExperiment = name => openInput(presets[name], name);
+
+const state = {
+  id: 'digital-modulation', version: 1, check: checkState,
+  read: () => ({ ...read(), show: OVERLAYS.filter(name => $(`toggle-${name}`).checked), sample: selectedSample, preset: experiment }),
+  write(input) {
+    for (const name of OVERLAYS) $(`toggle-${name}`).checked = input.show.includes(name);
+    openInput(input, input.preset, input.sample);
+  }
+};
 
 form.addEventListener('submit', e => {
   e.preventDefault();
@@ -602,7 +534,7 @@ $('new-noise').addEventListener('click', () => {
   run();
 });
 
-$('reset').addEventListener('click', () => selectExperiment('qpsk'));
+$('reset').addEventListener('click', () => { if (!resetAppState(state)) selectExperiment('qpsk'); });
 $('toggle-boundaries').addEventListener('change', () => { if (result) drawConstellation(); });
 $('toggle-labels').addEventListener('change', () => { if (result) drawConstellation(); });
 $('toggle-ser').addEventListener('change', () => { if (result) drawBerChart(); });
@@ -622,14 +554,17 @@ document.addEventListener('languagechange', () => {
 });
 
 try {
+  // Before the controls that the teacher leaves fixed: the buttons of a number are fixed with it.
+  enhanceIntegerFields();
   const response = await fetch(new URL('./locales.json', import.meta.url));
   if (!response.ok) throw new Error('locales');
   dictionary = await response.json();
   await initialize();
-  selectExperiment('qpsk');
+  if (!await openAppState(state, t)) selectExperiment('qpsk');
+  setupLessonParts({ label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), stateHash: () => appStateHash(state), text: tr, fixed: t('fixedValues') });
 } catch (error) {
   console.error(error);
   $('results').hidden = true;
-  $('error').hidden = false;
-  $('error').textContent = tr('loadError');
+  $('error-box').hidden = false;
+  $('error-box').textContent = tr('loadError');
 }

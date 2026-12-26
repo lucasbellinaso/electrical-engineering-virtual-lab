@@ -19,6 +19,7 @@ const press = selector => `document.querySelector(${JSON.stringify(selector)}).c
 const CASES = {
   'entropy-coding': { teacher: [press('[data-preset="skewed"]'), set('#length', '730'), set('#seed', '12')], part: 'tree', free: ['length'], limits: 'length=50:900:20', own: ['#length', '730', '90'], fixed: ['#seed', '12'], results: '#metrics' },
   'adaptive-streaming': { teacher: [press('[data-preset="mobile"]'), set('#mean-number', '4.2'), set('#duration', '240')], part: 'timeline', free: ['mean', 'buffer'], limits: 'mean=2:10:0.2 buffer=20:', own: ['#mean-number', '4.2', '9'], fixed: ['#duration', '240'], results: '#metrics-rows' },
+  'digital-modulation': { teacher: [press('[data-preset="qam16"]'), set('#ebn0-input', '13.5'), set('#seed-input', '12')], part: 'ber', free: ['ebn0'], limits: 'ebn0=4:16', own: ['#ebn0-input', '13.5', '9'], fixed: ['#seed-input', '12'], results: '#m-ber' },
   'image-compression-dct': { teacher: [press('[data-preset="ringing"]'), set('#quality-number', '37'), press('input[name="table"][value="uniform"]')], part: 'block', free: ['quality'], limits: 'quality=20:90', own: ['#quality-number', '37', '80'], fixed: ['input[name="table"]:checked', 'uniform'], results: '#metrics' },
 };
 
@@ -35,8 +36,8 @@ try {
     await page.sleep(300);
   };
   const names = "[...new Set([...document.querySelectorAll('[data-control]')].map(x => x.dataset.control))]";
-  /** The fields that the student can use, by control. The button that restores is apart. */
-  const usable = "[...new Set([...document.querySelectorAll('.experiments button, #parameters :is(input, select, textarea, button):not(#reset)')].filter(x => !x.matches(':disabled')).map(x => x.closest('[data-control]')?.dataset.control ?? x.outerHTML))]";
+  /** The fields that the student can use, by control. The button that restores is apart, and the compact view has none that calculates. */
+  const usable = "[...new Set([...document.querySelectorAll('.experiments button, #parameters :is(input, select, textarea, button):not(#reset, [type=submit])')].filter(x => !x.matches(':disabled')).map(x => x.closest('[data-control]')?.dataset.control ?? x.outerHTML))]";
   const visible = selector => ev(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter(x => x.getClientRects().length).length`);
   const fits = "document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight";
 
