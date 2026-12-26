@@ -96,6 +96,13 @@ acrescenta campos e ações sem outra infraestrutura:
 - A página própria (`presenter.html`, `presenter-view.js`) usa `createPresenterView` com `onState` e mostra, só na Tela de
   anotações, o próximo slide, Voltar/Avançar e as notas. As setas e Page Up/Page Down das duas janelas pedem
   `{type:'lecture',command}`; o professor valida e clica nos mesmos botões do motor de apresentação.
+- A Tela de anotações também mostra o tempo de aula (desde o primeiro slide apresentado, com Pausar e Zerar) e a hora.
+  Tela preta e Tela branca, os botões ou as teclas B/`.` e W/`,` das duas janelas, pedem `black`/`white`; o professor usa
+  as mesmas teclas do motor de apresentação, `slides.screen` diz a cor, a projeção desenha a tela por cima de tudo e a
+  Tela de anotações continua mostrando o slide (o `.lecture-blank` do motor fica fora do espelho). Repetir a tecla, avançar
+  ou voltar mostra o slide de novo, sem trocá-lo. Ir para um slide pelo número (campo da Tela de anotações, ou o número e
+  Enter nas duas janelas) pede `{type:'lecture',command:'go',position}`. Na Tela de anotações, B também escolhe a
+  ferramenta caixa quando a área de desenho tem o foco; ali `.` dá a tela preta.
 - A apresentação também é um diálogo modal: depois de abri-la, `raise()` devolve a Tela de anotações para cima. Um botão
   na barra da apresentação reabre o modo do apresentador.
 - Aplicativos incorporados nos slides aparecem na projeção pelo espelho dos iframes e dos canvas (acima). Na apresentação

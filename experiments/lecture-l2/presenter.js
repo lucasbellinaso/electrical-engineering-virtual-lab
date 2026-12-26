@@ -28,8 +28,9 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
       try { capture?.destroy(); } catch { /* the frame of a closed presentation is gone */ }
       source = target; sourceKey++;
       capture = createMirrorCapture({ source: target,
-        // The annotation screen of the editor, and the bar that the teacher uses to move, stay out of the projection.
-        exclude: node => !!node?.closest?.(`#${PREVIEW}, .lecture-bar`),
+        // The annotation screen of the editor, the bar that the teacher uses to move and the black or white screen of the player stay
+        // out of the copy: the projection draws that screen from `slides.screen`, and the annotation screen keeps showing the slide.
+        exclude: node => !!node?.closest?.(`#${PREVIEW}, .lecture-bar, .lecture-blank`),
         cursorHidden: () => !!document.getElementById(PREVIEW)?.open });
     }
     const picture = capture.capture(), key = `${sourceKey}:${picture.revision}`;
@@ -60,11 +61,11 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
 
   function slides() {
     const lesson = deck.slides(), shown = lesson.map((_slide, index) => index).filter(index => !lesson[index].skip);
-    if (!presentation.isOpen) return { presenting: false, position: 0, total: shown.length, title: '', next: null, nextTitle: '', notes: '' };
+    if (!presentation.isOpen) return { presenting: false, position: 0, total: shown.length, title: '', next: null, nextTitle: '', notes: '', screen: null };
     const index = presentation.index, following = shown.find(at => at > index) ?? -1;
     return { presenting: true, position: Math.max(1, shown.filter(at => at <= index).length), total: Math.max(1, shown.length),
       title: deck.title(index).slice(0, 500), next: nextPicture(following), nextTitle: following < 0 ? '' : deck.title(following).slice(0, 500),
-      notes: deck.notes(index).slice(0, LECTURE_NOTES_LIMIT) };
+      notes: deck.notes(index).slice(0, LECTURE_NOTES_LIMIT), screen: presentation.screen };
   }
   const slideId = () => deck.slides()[presentation.index]?.id;
 
@@ -81,11 +82,18 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
     getContent: () => ({ mirror: mirror(), lang: LANGS.includes(document.documentElement.lang) ? document.documentElement.lang : 'en',
       theme: 'light', options: { layout: 'mirror', showConsole: false, fontSize: 22 }, slides: slides() }),
     getContentSignature: state => [state.slides.presenting, state.slides.position, state.slides.total, state.slides.title,
-      state.slides.next?.revision ?? null, state.slides.nextTitle, state.slides.notes],
+      state.slides.next?.revision ?? null, state.slides.nextTitle, state.slides.notes, state.slides.screen],
     onAppAction(action) {
       if (action.type !== 'lecture') return false;
-      if (action.command === 'present') void start().catch(() => {});
-      else if (presentation.isOpen) presentation.step(action.command === 'next' ? 1 : -1);
+      if (action.command === 'present') { void start().catch(() => {}); return true; }
+      if (!presentation.isOpen) return true;
+      const covered = presentation.screen;
+      // As in the player, B or W again, or a move, shows the slide again (a move does not change the slide while it is covered);
+      // a slide number goes there and shows it.
+      if (action.command === 'black' || action.command === 'white') presentation.cover(covered === action.command ? null : action.command);
+      else if (action.command === 'go') presentation.goTo(action.position);
+      else if (action.command === 'show' || covered) presentation.cover(null);
+      else presentation.step(action.command === 'next' ? 1 : -1);
       return true;
     },
     onIdle() { try { capture?.pause(); } catch { /* gone */ } },

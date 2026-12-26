@@ -9,7 +9,7 @@ const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const mirror = (extra = {}) => ({ width: 480, height: 270, revision: 1, context: 0, cursor: { x: 0, y: 0, visible: false }, sheets: [],
   root: { className: '', styles: {}, bodyStyles: {}, dataset: {}, rootDataset: { lecturePlayer: '' } },
   tree: [{ tag: 'figure', ns: 'html', attrs: {}, styles: {}, children: [{ tag: 'figcaption', ns: 'html', attrs: {}, styles: {}, children: [{ text: 'Figura 1' }] }] }], ...extra });
-const slides = (extra = {}) => ({ presenting: true, position: 2, total: 5, title: 'Mapa', next: mirror(), nextTitle: 'Referências', notes: 'Lembrar do NFS.', ...extra });
+const slides = (extra = {}) => ({ presenting: true, position: 2, total: 5, title: 'Mapa', next: mirror(), nextTitle: 'Referências', notes: 'Lembrar do NFS.', screen: null, ...extra });
 const state = (extra = {}) => ({ mirror: mirror(), lang: 'pt-BR', theme: 'light', options: { layout: 'mirror', showConsole: false, fontSize: 22 },
   ...createAnnotationSession({ context: 'slide:mapa' }).snapshot(), slides: slides(), ...extra });
 
@@ -23,11 +23,18 @@ test('the presenter state of the Lecture is the shared one plus where the lesson
     const s = state(); change(s); assert.equal(validLectureState(s), false, String(change));
   }
   assert.equal(validLectureSlides(slides({ presenting: false, position: 1 })), false, 'no position while editing');
+  for (const screen of ['black', 'white']) assert.equal(validLectureSlides(slides({ screen })), true, screen);
+  assert.equal(validLectureSlides(slides({ screen: 'red' })), false);
+  assert.equal(validLectureSlides(slides({ presenting: false, position: 0, screen: 'black' })), false, 'no black screen while editing');
+  const { screen, ...old } = slides(); assert.equal(validLectureSlides(old), false, 'the screen is always told');
 });
 
-test('the presenter page can only ask to move, to present or to annotate', () => {
-  for (const command of ['next', 'previous', 'present']) assert.equal(validLectureAction({ type: 'lecture', command }), true);
-  for (const action of [{ type: 'lecture', command: 'save' }, { type: 'lecture', command: 'next', slide: 3 }, { type: 'execute', code: 'x' }])
+test('the presenter page can only ask to move, to go to a slide, to cover the screen, to present or to annotate', () => {
+  for (const command of ['next', 'previous', 'present', 'black', 'white', 'show']) assert.equal(validLectureAction({ type: 'lecture', command }), true);
+  assert.equal(validLectureAction({ type: 'lecture', command: 'go', position: 3 }), true, 'a slide by its number');
+  for (const action of [{ type: 'lecture', command: 'save' }, { type: 'lecture', command: 'next', slide: 3 }, { type: 'execute', code: 'x' },
+    { type: 'lecture', command: 'go' }, { type: 'lecture', command: 'go', position: 0 }, { type: 'lecture', command: 'go', position: 2.5 },
+    { type: 'lecture', command: 'go', position: '3' }, { type: 'lecture', command: 'go', position: 3, slide: 'x' }, { type: 'lecture', command: 'black', position: 1 }])
     assert.equal(validLectureAction(action), false);
   assert.equal(validLectureAction({ type: 'annotation-undo', context: 'slide:mapa' }), true);
 });
@@ -55,7 +62,7 @@ test('the Lecture uses the shared presenter: controller, mirror, view, annotatio
   assert.match(adapter, /createPresenterController\(/);
   assert.match(adapter, /createMirrorCapture\(/);
   assert.match(adapter, /getAnnotationContext: \(\) => presentation\.isOpen && slideId\(\) \? `slide:\$\{slideId\(\)\}` : 'editor'/);
-  assert.match(adapter, /exclude: node => !!node\?\.closest\?\.\(`#\$\{PREVIEW\}, \.lecture-bar`\)/);
+  assert.match(adapter, /exclude: node => !!node\?\.closest\?\.\(`#\$\{PREVIEW\}, \.lecture-bar, \.lecture-blank`\)/);
   assert.match(view, /createPresenterView\(\{ validateState: validLectureState, validateAction: validLectureAction, onState: paint \}\)/);
   assert.match(view, /PageDown: 'next'/);
   assert.match(page, /assets\/presenter\/mirror\.html|presenter-view\.js/);

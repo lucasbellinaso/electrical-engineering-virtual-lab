@@ -127,6 +127,51 @@ try {
   await wait(() => projected(`(window.__presenter.snapshot().state.annotations[${JSON.stringify(context)}] || []).length === 1`), 'drawing of the first slide again');
   console.log('PASS  moves from the annotation screen and the keyboard, one transparency per slide');
 
+  // Black and white screen: the projection is covered, the annotation screen keeps the slide and says so, and a move shows the
+  // slide again without changing it. W in the projection window, as a clicker sends it.
+  const key = async (key, code, keyCode, text) => {
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: keyCode, ...(text ? { text } : {}) }, sessionId);
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode }, sessionId);
+  };
+  const cover = "(c => c.hidden ? '' : c.dataset.color)(document.getElementById('lecture-cover'))";
+  await inPreview("document.getElementById('lecture-black').click(), true");
+  await wait(async () => (await projected(cover)) === 'black', 'black screen in the projection');
+  assert.equal(await ev("!!document.querySelector('#presentation iframe').contentDocument.querySelector('.lecture-blank')"), true, 'the player covers the slide');
+  assert.equal(await inPreview("document.getElementById('lecture-covered').hidden"), false, 'the annotation screen says so');
+  assert.equal(await inPreview("document.getElementById('lecture-black').getAttribute('aria-pressed')"), 'true');
+  assert.equal(await inPreview("getComputedStyle(document.getElementById('lecture-cover')).display"), 'none', 'the annotation screen keeps the slide');
+  assert.equal(await inPreview("document.getElementById('mirror-frame').contentDocument.querySelector('main section:not([hidden])')?.id ?? ''"), ids[first.position - 1]);
+  await key('w', 'KeyW', 87, 'w');
+  await wait(async () => (await projected(cover)) === 'white', 'white screen from the projection keyboard');
+  await inPreview("document.getElementById('lecture-forward').click(), true");
+  await wait(async () => (await projected(cover)) === '', 'slide shown again');
+  assert.equal((await slides()).position, first.position, 'a move only uncovers the slide');
+  assert.equal(await ev("!!document.querySelector('#presentation iframe').contentDocument.querySelector('.lecture-blank')"), false);
+  console.log('PASS  black and white screen from the annotation screen and the keyboard; the annotation screen keeps the slide');
+
+  // A slide by its number: from the field of the annotation screen, and typed then Enter in the projection window.
+  await inPreview("(document.getElementById('lecture-go-number').value = '3', document.getElementById('lecture-go').requestSubmit(), true)");
+  await wait(async () => (await slides()).position === 3, 'slide 3 by its number');
+  await wait(async () => (await slideMirror()) === ids[2], 'slide 3 in the projection');
+  for (const digit of String(first.position)) await key(digit, `Digit${digit}`, 48 + Number(digit), digit);
+  await key('Enter', 'Enter', 13, '\r');
+  await wait(async () => (await slides()).position === first.position, `slide ${first.position} typed in the projection`);
+  console.log('PASS  a slide by its number, from the annotation screen and from the keyboard');
+
+  // Lesson time and clock on the annotation screen; pausing stops the time.
+  const times = () => inPreview("[document.getElementById('lecture-timer').textContent, document.getElementById('lecture-clock').textContent]");
+  const [lessonTime, clock] = await times();
+  assert.match(lessonTime, /^\d+:\d{2}$/); assert.match(clock, /\d{1,2}:\d{2}/);
+  await inPreview("document.getElementById('lecture-timer-pause').click(), true");
+  assert.equal(await inPreview("document.getElementById('lecture-timer-pause').getAttribute('aria-pressed')"), 'true');
+  const paused = (await times())[0];
+  await page.sleep(2200);
+  assert.equal((await times())[0], paused, 'the paused time does not move');
+  await inPreview("document.getElementById('lecture-timer-pause').click(), true");
+  await page.sleep(2200);
+  assert.notEqual((await times())[0], paused, 'the time goes on after Resume');
+  console.log(`PASS  lesson time (${lessonTime}) and clock (${clock}) on the annotation screen, with pause`);
+
   // The control in the bar of the presentation brings the annotation screen back.
   await ev("document.getElementById('presenter-preview').close(); true");
   await wait(() => ev("!document.getElementById('presenter-preview').open"), 'annotation screen closed');

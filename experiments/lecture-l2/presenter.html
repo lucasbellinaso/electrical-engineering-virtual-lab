@@ -28,6 +28,14 @@
     <div id="annotation-host" class="presenter-annotations"></div>
   </main></div>
   <aside id="lecture-side" class="lecture-side" hidden>
+    <section class="lecture-side-time">
+      <div class="lecture-time"><span data-lecture="timer">Tempo de aula</span><output id="lecture-timer" class="lecture-timer">0:00</output></div>
+      <div class="lecture-time"><span data-lecture="clock">Hora</span><output id="lecture-clock" class="lecture-clock"></output></div>
+      <div class="lecture-time-actions">
+        <button type="button" id="lecture-timer-pause" aria-pressed="false">Pausar</button>
+        <button type="button" id="lecture-timer-reset" data-lecture="reset">Zerar</button>
+      </div>
+    </section>
     <section class="lecture-side-next" aria-labelledby="lecture-next-title">
       <h2 id="lecture-next-title" data-lecture="next">Próximo slide</h2>
       <div id="lecture-next-box" class="lecture-next-box"><iframe id="lecture-next-frame" class="lecture-next-frame" title="Próximo slide" tabindex="-1"></iframe></div>
@@ -38,6 +46,16 @@
       <span id="lecture-position" class="lecture-position" aria-live="polite"></span>
       <button type="button" id="lecture-forward" data-command="next"><span data-lecture="forward">Avançar</span> <span aria-hidden="true">→</span></button>
     </div>
+    <div class="lecture-side-screen">
+      <button type="button" id="lecture-black" data-command="black" aria-pressed="false" data-lecture="black">Tela preta</button>
+      <button type="button" id="lecture-white" data-command="white" aria-pressed="false" data-lecture="white">Tela branca</button>
+      <form id="lecture-go" class="lecture-go">
+        <label for="lecture-go-number" data-lecture="goTo">Ir para o slide</label>
+        <input id="lecture-go-number" type="number" min="1" step="1" inputmode="numeric" required>
+        <button type="submit" data-lecture="go">Ir</button>
+      </form>
+    </div>
+    <p id="lecture-covered" class="lecture-covered" role="status" hidden></p>
     <section class="lecture-side-notes" aria-labelledby="lecture-notes-title">
       <h2 id="lecture-notes-title" data-lecture="notes">Notas</h2>
       <div id="lecture-notes" class="lecture-notes" tabindex="0"></div>
@@ -48,6 +66,7 @@
     </div>
   </aside>
 </div>
+<div id="lecture-cover" class="lecture-cover" hidden></div>
 <noscript>Esta janela precisa de JavaScript.</noscript>
 <script type="module" src="./presenter-view.js"></script>
 </body>
