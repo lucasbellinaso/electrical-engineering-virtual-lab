@@ -20,7 +20,7 @@ function model(regionParams = {}) {
     comp('LN1', 'line', 620, 170, uni({lineModel: 'series', len: 5, R1: 0.12, L1: 1e-3, R0: 0.35, L0: 3e-3}))];
   components.push(comp('SEP1', 'sep_region', 60, 90, {members: JSON.stringify(components.map((c) => c.id)), S_base: 10e6, width: 1160, height: 400, ...regionParams}));
   const at = (id) => portsOf(reg, components.find((c) => c.id === id));
-  const wires = [['EQ1.S', 'BB1.T2'], ['BB1.T1', 'T1.H'], ['T1.X', 'BB2.T2'], ['BB2.T1', 'LN1.P']].map((pair, k) => {
+  const wires = [['EQ1.S', 'BB1.U2b'], ['BB1.U2t', 'T1.H'], ['T1.X', 'BB2.U2b'], ['BB2.U2t', 'LN1.P']].map((pair, k) => {
     const [from, to] = pair.map((r) => ({componentId: r.split('.')[0], portId: r.split('.')[1]})), [a, b] = [from, to].map((e) => at(e.componentId).find((q) => q.id === e.portId).position);
     return {id: `W${k + 1}`, from, to, vertices: a.x === b.x || a.y === b.y ? [] : [{x: a.x + 40, y: a.y}, {x: a.x + 40, y: b.y}]};
   });
@@ -77,7 +77,7 @@ test('barra desconectada fica sem região e sem pino; duas barras na mesma rede 
   const lone = comp('BB9', 'busbar', 700, 300, {}, bar), twin = comp('BB8', 'busbar', 260, 320, {}, bar);
   diagram.components.push(lone, twin);
   const tpin = portsOf(reg, twin), epin = portsOf(reg, diagram.components.find((c) => c.id === 'EQ1')).find((q) => q.id === 'S').position;
-  diagram.wires.push({id: 'W9', from: {componentId: 'EQ1', portId: 'S'}, to: {componentId: 'BB8', portId: 'T1'}, vertices: [{x: epin.x, y: tpin.find((q) => q.id === 'T1').position.y}]});
+  diagram.wires.push({id: 'W9', from: {componentId: 'EQ1', portId: 'S'}, to: {componentId: 'BB8', portId: 'U2t'}, vertices: [{x: epin.x, y: tpin.find((q) => q.id === 'U2t').position.y}]});
   const {state} = fromJSON(diagram, reg), netlist = toNetlist({diagram}, reg, {live: true}), regions = regionsOfState(state).regions, reportOf = (r) => basesReport(r, netlist, {isElectrical});
   const info = (id) => busbarBaseInfo(state, reg, id, {regions, netlist, reportOf});
   assert.equal(info('BB9').region, null);

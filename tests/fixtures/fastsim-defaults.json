@@ -64,8 +64,7 @@
   },
   "busbar": {
    "conductors": "ABC",
-   "pitch": 40,
-   "taps": 4
+   "length": 120
   },
   "capacitor": {
    "C": "1e-6",

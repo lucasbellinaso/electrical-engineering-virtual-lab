@@ -134,14 +134,14 @@ model swer_line
     PN2 = place(x=1080, y=530)
   end
   wires
-    BB1 = busbar(conductors=A, taps=8, pitch=70, x=590, y=320, rot=90)
+    BB1 = busbar(conductors=A, length=250, x=590, y=320, rot=90)
     W1 = wire(EQ1.S, DF1.P)
     W2 = wire(DF1.Q, TI.H)
     W3 = wire(TI.X, LM1.P)
     W4 = wire(TI.Xn, RT.p)
     W5 = wire(RT.n, GT.p)
-    W6 = wire(LM1.Q, BB1.T2)
-    W7 = wire(BB1.T7, TD1.H)
+    W6 = wire(LM1.Q, BB1.U2b)
+    W7 = wire(BB1.U23t, TD1.H)
     W8 = wire(TD1.Hn, RC1.p)
     W9 = wire(RC1.n, GC1.p)
     W10 = wire(TD1.X, CP1.S, via=[840 550])
@@ -153,7 +153,7 @@ model swer_line
     W16 = wire(CP2.Sn, GL2.p)
     W17 = wire(RC2.p, VN2.p, via=[980 420])
     W18 = wire(VN2.v, PN2.u)
-    W19 = wire(BB1.T1, LM2.P)
+    W19 = wire(BB1.U2t, LM2.P)
   end
   drawings
     SEP1 = sep_region(

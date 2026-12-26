@@ -19,6 +19,9 @@ Cada aplicativo do EEVL também tem um botão **Citar** na barra superior, com a
 | Scripts | Prof. Dr. Lucas Vizzotto Bellinaso | a registrar |
 | Projeto de Controladores SISO | Prof. Dr. Lucas Vizzotto Bellinaso | a registrar |
 | MRAC Design · Controle Adaptativo por Modelo de Referência | Prof. Dr. Rodrigo Varella Tambara | a registrar |
+| Codificação de entropia: Huffman e aritmética | Prof. Dr. Bruno Boessio Vizzotto | [10.5281/zenodo.25602540](https://doi.org/10.5281/zenodo.25602540) |
+| Streaming adaptativo de vídeo (ABR) | Prof. Dr. Bruno Boessio Vizzotto | [10.5281/zenodo.25602657](https://doi.org/10.5281/zenodo.25602657) |
+| Compressão de imagem com DCT (estilo JPEG) | Prof. Dr. Bruno Boessio Vizzotto | [10.5281/zenodo.25602752](https://doi.org/10.5281/zenodo.25602752) |
 | EEVL FastSim | Prof. Dr. Lucas Vizzotto Bellinaso | a registrar |
 | EEVL Spice | Prof. Dr. Lucas Vizzotto Bellinaso | a registrar |
 
@@ -43,13 +46,10 @@ Cada aplicativo do EEVL também tem um botão **Citar** na barra superior, com a
 | Campo Eletrostático 2D | Prof. Dr. Lucas Vizzotto Bellinaso |
 | Linha de transmissão: do quadripolo à carga | Prof. Dr. Mauricio Sperandio |
 | Modulação digital M-ária e canal AWGN | Prof. Dr. Carlos Henrique Barriquello |
-| Codificação de entropia: Huffman e aritmética | Prof. Dr. Bruno Boessio Vizzotto |
-| Streaming adaptativo de vídeo (ABR) | Prof. Dr. Bruno Boessio Vizzotto |
 | Busca de mínimos | Prof. Dr. Lucas Vizzotto Bellinaso |
 | Curvas de módulos e arranjos fotovoltaicos | Prof. Dr. Lucas Vizzotto Bellinaso |
 | Transformada discreta de Fourier: espectro, ruído e filtragem | Prof. Dr. Tiago Martinuzzi Buriol |
 | ADC: Amostragem e quantização | Prof. Dr. Carlos Henrique Barriquello |
-| Compressão de imagem com DCT (estilo JPEG) | Prof. Dr. Bruno Boessio Vizzotto |
 
 ## Exemplos (ABNT)
 

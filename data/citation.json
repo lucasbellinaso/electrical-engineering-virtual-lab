@@ -11,6 +11,9 @@
     "script-studio": { "doi": "" },
     "siso-design": { "doi": "" },
     "mrac-design": { "doi": "" },
+    "entropy-coding": { "doi": "10.5281/zenodo.25602540" },
+    "adaptive-streaming": { "doi": "10.5281/zenodo.25602657" },
+    "image-compression-dct": { "doi": "10.5281/zenodo.25602752" },
     "fast-sim": { "title": "EEVL FastSim", "authors": ["Lucas Vizzotto Bellinaso"], "path": "experiments/fast-sim/index.html", "doi": "" },
     "circuit-editor": { "title": "EEVL Spice", "authors": ["Lucas Vizzotto Bellinaso"], "path": "experiments/circuit-editor/index.html", "doi": "" }
   }

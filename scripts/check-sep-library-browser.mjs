@@ -53,10 +53,14 @@ try {
   // a linha nasce sem pino nem desenho de aterramento: a referência é interna
   assert.deepEqual(await ev(`${T}.doc.ports('${id.line}').map((p)=>p.id)`), ['P', 'Q'], 'linha sem pino de terra');
   for (const [t, p] of [['equivalent_grid', 'S'], ['fault', 'F']]) assert.deepEqual(await ev(`${T}.doc.ports('${id[t]}').map((q)=>q.id)`), [p], `${t} sem pino de terra`);
+  // a barra nasce com a ligação direta: nenhum pino desenhado (nem bolinha nem haste), pinos ocultos no eixo e sem número de derivações a configurar
+  assert.equal(await ev(`${T}.doc.getComponent('${id.busbar}').params.length`), 120);
+  assert.equal(await ev(`document.querySelectorAll('[data-id="${id.busbar}"] [data-pin]').length`), 0, 'barra sem pinos desenhados');
+  assert.equal(await ev(`${T}.doc.ports('${id.busbar}').every((p)=>p.hidden===true)`), true, 'pinos da barra ocultos');
   // alimentador: rede -> barra -> linha -> falta, que nascem com o retorno à terra por dentro
   await ev(`(()=>{const s=${T}.stack;
     const w=(a,p,b,q)=>{const pa=${T}.doc.ports(a).find((r)=>r.id===p).position,pb=${T}.doc.ports(b).find((r)=>r.id===q).position;s.addWire({from:{componentId:a,portId:p},to:{componentId:b,portId:q},vertices:pa.x===pb.x||pa.y===pb.y?[]:[{x:pa.x,y:pb.y}]});};
-    w('${id.equivalent_grid}','S','${id.busbar}','T1');w('${id.busbar}','T4','${id.line}','P');w('${id.line}','Q','${id.fault}','F');
+    w('${id.equivalent_grid}','S','${id.busbar}','U2t');w('${id.busbar}','U10t','${id.line}','P');w('${id.line}','Q','${id.fault}','F');
     return true})()`);
   await sleep(200);
   if (shots) { await ev(`document.querySelector('.fs-cat[data-cat="sep"]').scrollIntoView();true`); await shot('sep-library-uni'); }

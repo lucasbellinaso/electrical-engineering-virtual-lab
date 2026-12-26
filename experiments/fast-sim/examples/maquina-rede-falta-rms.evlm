@@ -18,15 +18,15 @@ model maquina_rede_falta_rms
     falta_abre_linha = scenario(label='Falta de 60 ms e a linha B abre ao eliminá-la', values={T_abre: 0.26})
   end
   netlist
-    EQ1 = equivalent_grid(S=n1, grounding=solid, Scc=500000000, xr=10, view=uni)
-    LA = line(P=n1, Q=n2, lineModel=series, len=10, R0=0.3, L0=0.003, view=uni)
-    LB = line(P=n1, Q=n3, lineModel=series, len=10, R0=0.3, L0=0.003, view=uni)
-    SW = switch(P=n3, Q=n2, symbolStyle=timed, tFlip=T_abre, poles='3', opening=zero, view=uni)
-    F1 = fault(F=n2, faultType=abc, grounding=solid, Rf=2, t_on=0.2, t_off=0.26, view=uni)
+    EQ1 = equivalent_grid(S=b1, grounding=solid, Scc=500000000, xr=10, view=uni)
+    LA = line(P=b1, Q=b2, lineModel=series, len=10, R0=0.3, L0=0.003, view=uni)
+    LB = line(P=b1, Q=n1, lineModel=series, len=10, R0=0.3, L0=0.003, view=uni)
+    SW = switch(P=n1, Q=b2, symbolStyle=timed, tFlip=T_abre, poles='3', opening=zero, view=uni)
+    F1 = fault(F=b2, faultType=abc, grounding=solid, Rf=2, t_on=0.2, t_off=0.26, view=uni)
     M = wfsm(
-      S=n2,
-      shaft=n4,
-      f=n5,
+      S=b2,
+      shaft=n2,
+      f=n3,
       fn=gnd,
       view=uni,
       Rs=0.01,
@@ -41,44 +41,51 @@ model maquina_rede_falta_rms
       flowPm=-3000000,
       flowExc=voltage,
     )
-    JG = inertia(p=n4, J=0.001)
-    IF1 = idc(p=gnd, n=n5, I=100)
+    JG = inertia(p=n2, J=0.001)
+    IF1 = idc(p=gnd, n=n3, I=100)
     GN1 = ground(p=gnd)
     GN2 = ground(p=gnd)
   end
   simulation = transient(tStop=2, dt=0.001, decimation=1)
   layout
-    EQ1 = place(x=240, y=120)
+    EQ1 = place(x=260, y=120)
     LA = place(x=740, y=100)
-    LB = place(x=630, y=260)
-    SW = place(x=870, y=290)
-    F1 = place(x=1280, y=280)
-    M = place(x=1280, y=180, rot=180, mirror=true)
-    JG = place(x=1400, y=60)
-    IF1 = place(x=1220, y=190)
-    GN1 = place(x=1180, y=240)
-    GN2 = place(x=1300, y=230)
+    LB = place(x=620, y=260)
+    SW = place(x=880, y=290)
+    F1 = place(x=1260, y=280)
+    M = place(x=1260, y=180, rot=180, mirror=true)
+    JG = place(x=1380, y=60)
+    IF1 = place(x=1200, y=190)
+    GN1 = place(x=1160, y=240)
+    GN2 = place(x=1280, y=230)
   end
   wires
-    BB1 = busbar(pitch=160, x=460, y=130, rot=90)
-    BB2 = busbar(pitch=160, x=1160, y=130, rot=90)
-    W1 = wire(EQ1.S, BB1.T2)
-    W2 = wire(LA.P, BB1.T1)
-    W3 = wire(LA.Q, BB2.T2)
-    W4 = wire(LB.P, BB1.T3)
+    NL1 = net_label('b1', x=340, y=140)
+    NL2 = net_label('b1', x=720, y=140, mirror=true)
+    NL3 = net_label('b1', x=600, y=300, mirror=true)
+    NL4 = net_label('b2', x=860, y=140)
+    NL5 = net_label('b2', x=960, y=300)
+    NL6 = net_label('b2', x=1240, y=300, mirror=true)
+    NL7 = net_label('b2', x=1240, y=140, mirror=true)
+    BB1 = busbar(length=200, x=460, y=130, rot=90)
+    BB2 = busbar(length=200, x=1160, y=130, rot=90)
     W5 = wire(LB.Q, SW.P)
-    W6 = wire(SW.Q, BB2.T4)
-    W7 = wire(M.S, BB2.T1)
-    W8 = wire(F1.F, BB2.T3)
-    W9 = wire(M.shaft, JG.p, via=[1400 150])
-    W10 = wire(IF1.n, M.f, via=[1300 210])
-    W11 = wire(IF1.p, GN1.p, via=[1200 210])
+    W9 = wire(M.shaft, JG.p, via=[1380 150])
+    W10 = wire(IF1.n, M.f, via=[1280 210])
+    W11 = wire(IF1.p, GN1.p, via=[1180 210])
     W12 = wire(M.fn, GN2.p)
+    W13 = wire(EQ1.S, NL1.p)
+    W14 = wire(LA.P, NL2.p)
+    W15 = wire(LB.P, NL3.p)
+    W16 = wire(LA.Q, NL4.p)
+    W17 = wire(SW.Q, NL5.p)
+    W18 = wire(F1.F, NL6.p)
+    W19 = wire(M.S, NL7.p)
   end
   drawings
     SEP1 = sep_region(
       label='RMS fasorial',
-      width=1580,
+      width=1540,
       height=650,
       mode=rms,
       rms_step=0.001,
@@ -87,7 +94,7 @@ model maquina_rede_falta_rms
       V_base=13800,
       members=['BB1', 'BB2', 'EQ1', 'LA', 'LB', 'SW', 'F1', 'M', 'JG', 'IF1', 'GN1', 'GN2'],
       anchor='EQ1.S',
-      x=120,
+      x=140,
       y=-100,
     )
   end

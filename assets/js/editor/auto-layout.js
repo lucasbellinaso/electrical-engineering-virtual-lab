@@ -14,7 +14,9 @@
 //    net pair by pair with the editor's `routeOrthogonal` (view/wire-route.js, which reuses schematic/routing.js `routePair`).
 //  - Incremental mode: components that exist in `previous` keep their placement (unless `positions` says otherwise); nets whose pins,
 //    placements and wiring are unchanged keep their wires, junctions and labels; only the other nets are removed and re-routed.
-import {FORMAT, FORMAT_VERSION, fromJSON, computeNets, componentPorts, transformPoint, endpointPosition, placementAfter} from './document.js?v=1.1.183';
+import {FORMAT, FORMAT_VERSION, fromJSON, computeNets, componentPorts as allPorts, transformPoint, transformVector, endpointPosition, placementAfter} from './document.js?v=1.1.183';
+/** Ports the automatic layout may use: the pins a busbar has only for wiring by hand (`manual`) are left out. */
+const componentPorts = (registry, c) => allPorts(registry, c).filter((p) => !p.manual);
 import {splitSharedRuns} from './wire-junctions.js?v=1.1.183';
 import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
 import {clearPinsFromWires} from './wire-clearance.js?v=1.1.183';
@@ -27,20 +29,24 @@ const snapTo = (v, g) => Math.round(v / g) * g;
 
 /** Bounding box {x0,y0,x1,y1} of a component placed with (position, rotation, mirror); `size` = {W,H} of its body box. */
 export function boxOf(c, size) {
-  const pts = [[0, 0], [size.W, 0], [0, size.H], [size.W, size.H]].map(([x, y]) => transformPoint({x, y}, c.rotation ?? 0, !!c.mirror, c.position));
+  const y0 = size.y0 ?? 0, y1 = y0 + size.H;   // `y0`: the body does not start at the top of the symbol (a busbar is only its axis)
+  const pts = [[0, y0], [size.W, y0], [0, y1], [size.W, y1]].map(([x, y]) => transformPoint({x, y}, c.rotation ?? 0, !!c.mirror, c.position));
   return {x0: Math.min(...pts.map((p) => p.x)), x1: Math.max(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), y1: Math.max(...pts.map((p) => p.y))};
 }
 /** Position and outward direction (towards the nearest edge of the body box) of a port of a placed component. */
 export function portExit(registry, c, port, box) {
   const pos = transformPoint(port.offset, c.rotation ?? 0, !!c.mirror, c.position);
   const dl = Math.abs(pos.x - box.x0), dr = Math.abs(pos.x - box.x1), dt = Math.abs(pos.y - box.y0), db = Math.abs(pos.y - box.y1), m = Math.min(dl, dr, dt, db);
-  const dir = m === dl ? [-1, 0] : m === dr ? [1, 0] : m === dt ? [0, -1] : [0, 1];
+  let dir = m === dl ? [-1, 0] : m === dr ? [1, 0] : m === dt ? [0, -1] : [0, 1];
+  if (port.hidden && port.side) { const v = transformVector({t: {x: 0, y: -1}, b: {x: 0, y: 1}, l: {x: -1, y: 0}, r: {x: 1, y: 0}}[port.side], c.rotation ?? 0, !!c.mirror); dir = [v.x, v.y]; }   // a pin on a thin body leaves by its side
   return {pos, dir, edgeDistance: m};
 }
 
 /* ======================================================================================================================
  *  GridRouter: A* on a grid, one tree per net (moved from scripts/build-fastsim-examples.mjs, behaviour unchanged)
  * ==================================================================================================================== */
+/** Cost of a step along a bar in the cells beside it (a wire parallel to a bar and less than two grid steps from it): larger than any detour. */
+const BAR_HUG = 400;
 const edgeKey = (i, j, a, b) => { const p = `${i},${j}`, q = `${a},${b}`; return p < q ? `${p}|${q}` : `${q}|${p}`; };
 
 export class GridRouter {
@@ -49,14 +55,17 @@ export class GridRouter {
    * @param comps    editor components ({id,type,params,position,rotation,mirror}) = obstacles and pins
    * @param opts     {sizeOf(c)->{W,H}, grid=10, margin=160}
    */
-  constructor(registry, comps, {sizeOf, grid = G_DEFAULT, margin = 160} = {}) {
-    this.registry = registry; this.G = grid; this.sizeOf = sizeOf; this.byId = new Map();
+  // `manualPins`: a script that wires the busbar by hand may use all of its pins (two of them share a point, one on each side)
+  constructor(registry, comps, {sizeOf, grid = G_DEFAULT, margin = 160, manualPins = false} = {}) {
+    this.registry = registry; this.portsOf = manualPins ? allPorts : componentPorts; this.G = grid; this.sizeOf = sizeOf; this.byId = new Map();
     const boxes = comps.map((c) => this.boxOf(c));
     const X0 = Math.min(...boxes.map((b) => b.x0)) - margin, X1 = Math.max(...boxes.map((b) => b.x1)) + margin;
     const Y0 = Math.min(...boxes.map((b) => b.y0)) - margin, Y1 = Math.max(...boxes.map((b) => b.y1)) + margin;
     this.ox = X0; this.oy = Y0; this.W = Math.ceil((X1 - X0) / grid) + 1; this.H = Math.ceil((Y1 - Y0) / grid) + 1;
     this.blocked = new Uint8Array(this.W * this.H); this.near = new Uint8Array(this.W * this.H);
+    this.hug = new Uint8Array(this.W * this.H);   // cells beside a bar (a body that is only a line): 1 = along a horizontal bar, 2 = along a vertical one; running parallel there costs BAR_HUG
     this.pinCell = new Map();            // cell index -> {ref, dir, i, j, pos}
+    this.pinRef = new Map();             // ref -> the same record (two pins of a busbar may share a cell)
     this.occ = new Map();                // cell index -> {net, h, v, node}
     this.nets = new Map();               // tag -> {refs, edges, cells}  (insertion order = routing order)
     this.crossings = 0;
@@ -72,14 +81,22 @@ export class GridRouter {
     const b = this.boxOf(c), [i0, j0] = this.toCell({x: b.x0, y: b.y0}), [i1, j1] = this.toCell({x: b.x1, y: b.y1});
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (this.inside(i, j)) this.blocked[this.idx(i, j)] = 1;
     for (let j = j0 - 1; j <= j1 + 1; j++) for (let i = i0 - 1; i <= i1 + 1; i++) if (this.inside(i, j) && !this.blocked[this.idx(i, j)]) this.near[this.idx(i, j)] = 1;
-    for (const p of componentPorts(this.registry, c)) {
+    if (b.y1 === b.y0 || b.x1 === b.x0) {   // a bar: a wire may leave it or reach it across, but not run along it closer than two grid steps
+      const horiz = b.y1 === b.y0;
+      for (let j = j0 - (horiz ? 1 : 0); j <= j1 + (horiz ? 1 : 0); j++) for (let i = i0 - (horiz ? 0 : 1); i <= i1 + (horiz ? 0 : 1); i++) {
+        if (this.inside(i, j) && !this.blocked[this.idx(i, j)] && (horiz ? j !== j0 : i !== i0)) this.hug[this.idx(i, j)] = horiz ? 1 : 2;
+      }
+    }
+    for (const p of this.portsOf(this.registry, c)) {
       const {pos, dir, edgeDistance} = portExit(this.registry, c, p, b), [i, j] = this.toCell(pos);
       if (edgeDistance > 0) throw new Error(`${c.id}.${p.id}: pino fora da borda do símbolo`);
-      this.pinCell.set(this.idx(i, j), {ref: `${c.id}.${p.id}`, dir, i, j, pos});
+      const rec = {ref: `${c.id}.${p.id}`, dir, i, j, pos};
+      if (this.pinCell.has(this.idx(i, j))) (this.shared ??= new Map()).set(this.idx(i, j), [this.pinCell.get(this.idx(i, j)), rec]);
+      this.pinCell.set(this.idx(i, j), rec); this.pinRef.set(rec.ref, rec);
     }
   }
   pinPos(ref) {
-    const [id, pid] = ref.split('.'), c = this.byId.get(id), p = c && componentPorts(this.registry, c).find((q) => q.id === pid);
+    const [id, pid] = ref.split('.'), c = this.byId.get(id), p = c && this.portsOf(this.registry, c).find((q) => q.id === pid);
     if (!p) throw new Error(`pino inexistente ${ref}`);
     return transformPoint(p.offset, c.rotation ?? 0, !!c.mirror, c.position);
   }
@@ -110,7 +127,7 @@ export class GridRouter {
   /** Cells index -> set of occupied flags are restored by `undo`; `routeNet` returns {ok, crossings, failed?}. */
   routeNet(ni, refs, weights = null) {
     const {W, H} = this, idx = (i, j) => this.idx(i, j), occ = this.occ, pinCell = this.pinCell;
-    const pins = refs.map((ref) => ({ref, ...pinCell.get(idx(...this.toCell(this.pinPos(ref))))}));
+    const pins = refs.map((ref) => ({ref, ...this.pinRef.get(ref)}));
     if (pins.some((p) => p.i === undefined)) throw new Error(`net ${ni}: pino não encontrado`);
     const mine = new Set(pins.map((p) => idx(p.i, p.j)));
     const tree = new Map(), edges = new Set(), journal = [];
@@ -183,7 +200,7 @@ export class GridRouter {
         const pc = pinCell.get(nidx);
         if (blocked[nidx]) {
           if (!(pc && mine.has(nidx))) continue;
-          if (!(pc.dir[0] === -DIRS[nd][0] && pc.dir[1] === -DIRS[nd][1])) continue;   // may enter a pin of this net only from its outward side
+          if (!(pc.dir[0] === -DIRS[nd][0] && pc.dir[1] === -DIRS[nd][1]) && !(this.shared?.get(nidx) ?? []).some((q) => q.dir[0] === -DIRS[nd][0] && q.dir[1] === -DIRS[nd][1])) continue;   // may enter a pin of this net only from its outward side
         }
         const o = occ.get(nidx);
         if (o && o.net !== ni) {
@@ -192,6 +209,7 @@ export class GridRouter {
           if (weights?.pinClear && this._pinWithin(ni2, nj, weights.pinClear)) continue;   // a crossing next to a pin reads as a connection
           step += CROSS; ncr++;
         }
+        if (this.hug[nidx] && (this.hug[nidx] === 1) === (nd % 2 === 0)) step += BAR_HUG;   // moving along the bar, beside it
         if (near[nidx]) step += NEAR;
         if (nd !== d && !atStart) step += BEND;
         const nk = nidx * 4 + nd, nc = cost + step;
@@ -219,7 +237,7 @@ export class GridRouter {
       const adj = new Map();
       const add = (a, b) => { if (!adj.has(a)) adj.set(a, new Set()); adj.get(a).add(b); };
       for (const e of edges) { const [a, b] = e.split('|'); add(a, b); add(b, a); }
-      const pinAt = new Map(net.refs.map((ref) => { const p = this.pinCell.get(idx(...this.toCell(this.pinPos(ref)))); return [`${p.i},${p.j}`, ref]; }));
+      const pinAt = new Map(net.refs.map((ref) => { const p = this.pinRef.get(ref); return [`${p.i},${p.j}`, ref]; }));
       const special = new Set([...pinAt.keys()]);
       for (const [c, ns] of adj) if (ns.size >= 3) special.add(c);
       for (const [c, ns] of adj) if (ns.size === 1 && !special.has(c)) throw new Error(`net: ponta solta em ${c}`);
@@ -490,9 +508,10 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   if (prev) {
     for (const c of prev.components) if (isHelperPrev(c)) prevHelpers.add(c.id);
     prevNets = computeNets(prev, registry);
+    const manualRefs = new Set(prev.components.flatMap((c) => allPorts(registry, c).filter((p) => p.manual).map((p) => refOf(c.id, p.id))));
     const portsByNet = new Map();
     for (const pn of prevNets) {
-      const realPins = pn.ports.filter((p) => keptReal.has(p.componentId)).map((p) => refOf(p.componentId, p.portId));
+      const realPins = pn.ports.filter((p) => keptReal.has(p.componentId) && !manualRefs.has(refOf(p.componentId, p.portId))).map((p) => refOf(p.componentId, p.portId));   // a wire on a pin of the busbar's grid keeps its net
       const foreign = pn.ports.some((p) => !keptReal.has(p.componentId) && !prevHelpers.has(p.componentId));
       if (foreign || !realPins.length || realPins.some((r) => moved.has(r.split('.')[0]))) continue;
       const target = new Set(realPins.map((r) => pinInfo.get(r)?.name));

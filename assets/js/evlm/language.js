@@ -55,7 +55,7 @@ export const SECTION_CALLS = Object.freeze({
     // drawing-only blocks of the unifilar profile: Agrupar, Separar and the busbar (the netlist names the conductors: `S=bus`, `p=bus.A`)
     mux: { pos: [0, 0], kw: ['n', 'as', 'lines', 'conductors', ...PLACE] },
     demux: { pos: [0, 0], kw: ['n', 'as', 'lines', 'conductors', ...PLACE] },
-    busbar: { pos: [0, 0], kw: ['conductors', 'taps', 'pitch', ...PLACE] },
+    busbar: { pos: [0, 0], kw: ['conductors', 'length', ...PLACE] },
     phase_order: { pos: [0, 0], kw: ['order', ...PLACE] },
     phase_select: { pos: [0, 0], kw: ['phase', ...PLACE] },
   },

@@ -241,16 +241,23 @@ const lineLayout = (p) => {
       Rc: by('0.19', 'Ω/km', geo), gmr: by('7.4', 'mm', geo), diam: by('18.3', 'mm', {...geo, ...pi}), xc: by('[-1.1 0 1.1]', 'm', {...geo, phases: ['ABC', 'AB', 'BC', 'AC']}), hc: by('10', 'm', geo),
       Rn: by('0.37', 'Ω/km', own), gmrn: by('2.5', 'mm', own), diamn: by('14.3', 'mm', {...own, ...pi}), xn: by('0', 'm', own), hn: by('8.5', 'm', own), rho: by('100', 'Ω·m', geo), fg: by('60', 'Hz', geo), sections: {...num('1', ''), since: true, when: perKm}, tau: {...num('1e-8', 's'), since: true, when: perKm}, ...VIEW}});
 }
-// Busbar (Etapa C5; `bus(...)` is a reserved word of the EVLM, the signal bus): `taps` grouped pins T1..Tn that are one and the same node per conductor (descriptor flag `tie`: computeNets joins them). No equation and no element: toNetlist drops it.
-// Odd taps are above the bar and even ones below, `pitch` px apart, so a new tap never moves the existing ones and `pitch` stretches the bar.
+// Busbar (Etapa C5; `bus(...)` is a reserved word of the EVLM, the signal bus): one and the same node per conductor (descriptor flag `tie`: computeNets joins every pin). No equation and no element: toNetlist drops it.
+// Like in power system programs, a wire lands anywhere ALONG the bar (on the 10 px grid), nothing is drawn but the bar and there is no number of connections to set. Every grid point of the bar has two hidden pins on its axis,
+// `U<n>t` (leaves upwards) and `U<n>b` (downwards), `n` = x / 10; only the one under the pointer shows, as a ring, while a wire is being drawn. The pins that alternate (top at even n, bottom at odd n) are what the
+// automatic layout and the text use; the others (`manual`) are only for wiring by hand and enter the net only when a wire ends on them. `length` (px, multiple of 10) is the length of the bar.
 const BUS_SETS = ['ABC', 'ABCN', 'AB', 'BC', 'AC', 'A', 'B', 'C'];
+const BUS_AXIS = 20, BUS_STEP = 10, BUS_MAX = 3000;
 const busLayout = (p) => {
-  const n = countOf(p, 'taps'), pitch = Number(p.pitch), domain = bundleDomain(p.conductors ?? 'ABC').domain;
-  return {W: 40 + pitch * (Math.ceil(n / 2) - 1), H: 40, ports: seqIds('T', n).map((id, i) => ({id, kind: 'bundle', domain, side: i % 2 ? 'b' : 't', offset: {x: 20 + pitch * (i >> 1), y: i % 2 ? 40 : 0}}))};
+  const domain = bundleDomain(p.conductors ?? 'ABC').domain, W = Number(p.length ?? 120), ports = [];
+  for (let n = 1; n <= W / BUS_STEP - 1; n++) for (const side of ['t', 'b']) {
+    const auto = (n % 2 === 0) === (side === 't');
+    ports.push({id: `U${n}${side}`, kind: 'bundle', domain, side, hidden: true, ...(auto ? {} : {manual: true}), offset: {x: n * BUS_STEP, y: BUS_AXIS}});
+  }
+  return {W, H: 40, bodyY: BUS_AXIS, bodyH: 0, ports};   // the body is the bar itself (a line): the automatic layout routes to its axis
 };
 {
-  const params = {conductors: {type: 'enum', options: BUS_SETS, default: 'ABC', since: true}, taps: count(4, 2, MAXN), pitch: {...count(40, 20, 400), unit: 'px', step: 10, validate: (v) => v % 10 === 0}};
-  def('busbar', {prefix: 'BB', cat: 'variant', tie: true, ...busLayout({conductors: 'ABC', taps: 4, pitch: 40}), layout: busLayout, params});
+  const params = {conductors: {type: 'enum', options: BUS_SETS, default: 'ABC', since: true}, length: {...count(120, 40, BUS_MAX), unit: 'px', step: 10, validate: (v) => v % 10 === 0}};
+  def('busbar', {prefix: 'BB', cat: 'variant', tie: true, ...busLayout({conductors: 'ABC', length: 120}), layout: busLayout, params});
 }
 // Phase tap (docs/SEP-LATERALS.md): the start of a single- or two-phase lateral. The grouped port `P` has the three phases and `Q` only those of `phases`, each tied to the one with its name: an ideal
 // connection, like the zero-impedance line, so both sides are the same bus of the power flow. Drawn as a short lead with the ticks of the phases it takes.

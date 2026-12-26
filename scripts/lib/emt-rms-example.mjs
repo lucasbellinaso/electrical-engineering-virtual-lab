@@ -34,9 +34,9 @@ export function netlist(emt) {
 }
 export function build(emt) {
   const els = netlist(emt), C = {}, wires = [], put = (c) => (C[c.id] = c);
-  const bar = (id, x, y) => put(comp(id, 'busbar', x, y, {taps: 4, pitch: 160, conductors: 'ABC'}, {rotation: 90}));
+  const bar = (id, x, y) => put(comp(id, 'busbar', x, y, {length: 200, conductors: 'ABC'}, {rotation: 90}));
   const BB1 = bar('BB1', 460, 130), BB2 = bar('BB2', 1160, 130);
-  const tap = (b, n) => { const p = portAt(b, 'T' + n); return {x: p.x, y: p.y}; };   // coordenada absoluta do pino da barra
+  const tap = (b, n) => { const p = portAt(b, `U${(20 + 160 * ((n - 1) >> 1)) / 10}${n % 2 ? 't' : 'b'}`); return {x: p.x, y: p.y}; };   // coordenada absoluta do pino da barra
   for (const [id, type, , params] of els) put(comp(id, type, 0, 0, params));
   const at = (id, pin, x, y) => { const p = portAt(C[id], pin); C[id].position = {x: rnd(x - p.x), y: rnd(y - p.y)}; };
   const mid = (id, pa, pb, x, y) => { const a = portAt(C[id], pa), b = portAt(C[id], pb); C[id].position = {x: rnd(x - (a.x + b.x) / 2), y: rnd(y - a.y)}; };   // centra o componente entre dois x
@@ -86,7 +86,7 @@ export function text(emt, meta) {
   L.push(emt ? '  simulation = transient(tStop=2, dt=0.00005, decimation=20, steadyStart=true)' : '  simulation = transient(tStop=2, dt=0.001, decimation=1)');
   const all = [...Object.values(C), ...grounds];
   L.push('  layout', ...all.filter((c) => c.type !== 'busbar').map((c) => `    ${c.id} = place(x=${c.position.x}, y=${c.position.y}${c.rotation ? `, rot=${c.rotation}` : ''}${c.mirror ? ', mirror=true' : ''})`), '  end');
-  L.push('  wires', ...bars.map((b) => `    ${b.id} = busbar(taps=4, pitch=160, x=${b.position.x}, y=${b.position.y}, rot=90)`), ...wires.map((w, i) => `    W${i + 1} = wire(${w[0]}.${w[1]}, ${w[2]}.${w[3]}${w[4] ? `, via=[${w[4].map((q) => `${q[0]} ${q[1]}`).join('; ')}]` : ''})`), '  end');
+  L.push('  wires', ...bars.map((b) => `    ${b.id} = busbar(length=200, x=${b.position.x}, y=${b.position.y}, rot=90)`), ...wires.map((w, i) => `    W${i + 1} = wire(${w[0]}.${w[1]}, ${w[2]}.${w[3]}${w[4] ? `, via=[${w[4].map((q) => `${q[0]} ${q[1]}`).join('; ')}]` : ''})`), '  end');
   const xs = all.map((c) => c.position.x), ys = all.map((c) => c.position.y), x0 = Math.min(...xs) - 120, y0 = Math.min(...ys) - 160;
   const box = {x: rnd(x0), y: rnd(y0), w: rnd(Math.max(...xs) + 300 - x0), h: rnd(Math.max(...ys) + 260 - y0)};
   L.push('  drawings', regionLine(emt ? 'emt' : 'rms', [...Object.keys(C), ...grounds.map((g) => g.id)], box), '  end');

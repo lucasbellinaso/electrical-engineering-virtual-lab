@@ -94,7 +94,8 @@ export function bundleNetlist(comps, doc, registry, { isShared = () => false } =
   }
   const extra = blocks.map((b) => {
     const ports = {}, bundle = b.type === 'busbar' ? null : bundlePins(b).bundle;
-    for (const { id: pin } of componentPorts(registry, b)) {   // the pins of a busbar are one node: computeNets gives them the same net
+    for (const { id: pin, manual } of componentPorts(registry, b)) {   // the pins of a busbar are one node: computeNets gives them the same net
+      if (manual) continue;   // the pins only for wiring by hand have no name in the text
       const ref = `${b.id}.${pin}`, net = bundle === null || pin === bundle ? busName(drawnNet.get(ref)) : netName.get(ref);
       if (net !== undefined) ports[pin] = net;
     }

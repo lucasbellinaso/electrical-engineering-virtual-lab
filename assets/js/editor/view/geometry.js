@@ -127,6 +127,7 @@ export function matrixBBox(box, m) {
 export function hitTest(scene, p, {portRadius = 6, wireTol = 4} = {}) {
   let bestPort = null, bd = Infinity;
   for (const q of scene.ports) {
+    if (q.hidden) continue;   // a hidden pin (a busbar's) is only a target for a wire, never picked by itself
     const d = Math.hypot(p.x - q.x, p.y - q.y);
     if (d <= portRadius && d < bd) { bd = d; bestPort = q; }
   }
@@ -143,11 +144,13 @@ export function hitTest(scene, p, {portRadius = 6, wireTol = 4} = {}) {
 }
 /** Nearest port within `radius` (optionally excluding one), for wire targets. */
 export function nearestPort(scene, p, radius = 8, exclude = null) {
-  let best = null, bd = Infinity;
+  let best = null, bd = Infinity, bt = -Infinity;
   for (const q of scene.ports) {
     if (exclude && q.componentId === exclude.componentId && q.portId === exclude.portId) continue;
     const d = Math.hypot(p.x - q.x, p.y - q.y);
-    if (d <= radius && d < bd) { bd = d; best = q; }
+    // pins at the same point (a busbar's, one per side): the one that leaves towards the pointer
+    const toward = q.dir ? (p.x - q.x) * q.dir.x + (p.y - q.y) * q.dir.y : 0;
+    if (d <= radius && (d < bd - 1e-9 || (Math.abs(d - bd) <= 1e-9 && toward > bt))) { bd = d; bt = toward; best = q; }
   }
   return best;
 }

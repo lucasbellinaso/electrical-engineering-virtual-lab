@@ -39,11 +39,11 @@ function wire(doc, a, b) {
 const meter = (k, y) => [[C(`VM${k}`, 'voltmeter', {}, {output: true}), 900, y], [C(`PR${k}`, 'probe', {}, {name: `v${k}`}), 1100, y]];
 const base = () => draw([
   [C('VS', 'vsine3p', {}, {Vpk: '311', f: '60', view: 'uni'}), 40, 200], [C('G0', 'ground', {}), 200, 500],
-  [C('BB', 'busbar', {}, {taps: 4, pitch: 60}), 300, 60],
+  [C('BB', 'busbar', {}, {length: 100}), 300, 60],
   [C('RL', 'resistor3ph', {}, {input: 'element', R: '10', view: 'uni'}), 500, 700],
   [C('SX', 'demux', {}, BUNDLE), 700, 300], [C('SY', 'demux', {}, BUNDLE), 700, 900],
   ...meter('a', 100), ...meter('b', 400), ...meter('a2', 1000),
-], [['VS.S', 'BB.T1'], ['VS.Sn', 'G0.p'], ['BB.T2', 'RL.P'], ['BB.T3', 'SX.u'], ['BB.T4', 'SY.u'], ['SX.y1', 'VMa.p'], ['SX.y2', 'VMb.p'], ['SY.y1', 'VMa2.p'],
+], [['VS.S', 'BB.U2t'], ['VS.Sn', 'G0.p'], ['BB.U2b', 'RL.P'], ['BB.U8t', 'SX.u'], ['BB.U8b', 'SY.u'], ['SX.y1', 'VMa.p'], ['SX.y2', 'VMb.p'], ['SY.y1', 'VMa2.p'],
   ['VMa.v', 'PRa.u'], ['VMb.v', 'PRb.u'], ['VMa2.v', 'PRa2.u']]);
 const modelOf = (diagram) => ({format: 'eevl-fastsim-model', version: 1, name: 'uni', diagram, simulation: SIM});
 const net = (m) => toNetlist({...m, netlist: undefined}, reg);
@@ -76,7 +76,7 @@ const edit = (change, {loose = false} = {}) => {
 
 test('ida e volta: o texto guarda Agrupar, Separar e barramento, e o desenho volta igual', () => {
   const m = modelOf(base()), {text} = printEvlmModel(m);
-  assert.match(text, /BB = busbar\(pitch=60, x=300, y=60\)/);
+  assert.match(text, /BB = busbar\(length=100, x=300, y=60\)/);
   assert.match(text, /SX = demux\(n=3, as=bundle, conductors='ABC', x=700, y=300\)/);
   const v = evlmView(text);
   assert.deepEqual(problems(v), []);

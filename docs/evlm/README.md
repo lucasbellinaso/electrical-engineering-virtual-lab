@@ -592,7 +592,7 @@ wires
   J1 = junction(x=480, y=110)
   NL1 = net_label('Vbus', x=320, y=120, mirror=true)
   SX = demux(n=3, as=bundle, conductors='ABC', x=700, y=300)   % Separar (Agrupar: mux), só no desenho
-  BB = busbar(taps=4, pitch=60, x=300, y=60)        % barramento, só no desenho
+  BB = busbar(length=100, x=300, y=60)        % barramento, só no desenho
   SA = demux(n=1, as=bundle, conductors='A', x=800, y=220)     % Separar de um ramal monofásico
 end
 drawings

@@ -5,61 +5,41 @@
   "lang": "en",
   "status": "draft-for-review",
   "title": "Busbar (single-line diagram)",
-  "summary": "Busbar of a single-line diagram: one node per conductor, with N grouped taps T1..Tn. It has no impedance and no equation of its own: everything connected to it is on the same net.",
+  "summary": "Busbar of a single-line diagram: a bar drawn as a line, where wires connect directly at any point. It has no visible pins and no number of connections to set: each wire that ends on the bar is a branch. It has no impedance and no equation of its own: everything connected to it is on the same net.",
   "ports": [
     {
-      "id": "T1",
+      "id": "U2t",
       "kind": "bundle",
       "var": "electrical node (potential)",
       "unit": "V",
-      "text": "Tap 1, above the bar: grouped port with the conductors given by conductors.",
-      "example": "T1=b1"
+      "text": "Connection point of the bar at 20 px from its start, above the axis. Every 10 px of the bar has two such points (t above, b below); they are not drawn.",
+      "example": "U2t=b1"
     },
     {
-      "id": "T2",
+      "id": "U2b",
       "kind": "bundle",
       "var": "electrical node (potential)",
       "unit": "V",
-      "text": "Tap 2, below the bar: grouped port with the conductors given by conductors.",
-      "example": "T2=b1"
-    },
-    {
-      "id": "T3",
-      "kind": "bundle",
-      "var": "electrical node (potential)",
-      "unit": "V",
-      "text": "Tap 3, above the bar: grouped port with the conductors given by conductors.",
-      "example": "T3=b1"
-    },
-    {
-      "id": "T4",
-      "kind": "bundle",
-      "var": "electrical node (potential)",
-      "unit": "V",
-      "text": "Tap 4, below the bar: grouped port with the conductors given by conductors.",
-      "example": "T4=b1"
+      "text": "Connection point at 20 px, below the axis.",
+      "example": "U2b=b1"
     }
   ],
   "variations": {},
   "common": {
     "params": {
       "conductors": {
-        "text": "Conductors of the bar: ABC (three-phase), ABCN (with neutral), AB, BC, AC, A, B or C. Only ports with the same set connect. Changing the set of a wired bar detaches its wires, because the taps become ports of another kind.",
+        "text": "Conductors of the bar: ABC (three-phase), ABCN (with neutral), AB, BC, AC, A, B or C. Only ports with the same set connect. Changing the set of a wired bar detaches its wires, because the connection points become ports of another kind.",
         "example": "ABC"
       },
-      "taps": {
-        "text": "Number of taps, from 2 to 16. Odd taps are above the bar and even ones below. A larger number does not move the existing taps; a smaller one detaches the wires of the taps that disappear.",
-        "example": "4"
-      },
-      "pitch": {
-        "text": "Distance between neighbouring taps on the same side (px, multiple of 10): stretches or shortens the bar, and the wires follow.",
-        "example": "40"
+      "length": {
+        "text": "Length of the bar (px, multiple of 10, 40 to 3000): a wire can end at any 10 px point of it. Stretching it moves no wire.",
+        "example": "120"
       }
     },
     "notes": [
       "The bar is ideal: it is not an element of the simulation and adds no nodes. Connecting two devices to the bar is the same as connecting them to each other, conductor by conductor, by name (A to A, B to B, C to C).",
-      "To measure or to connect a conventional component, split the conductors with the Split block (set ABC) at one of the taps.",
-      "A wire that crosses the bar does not connect: only the taps do. Rotate the component for a vertical bar.",
+      "To measure or to connect a conventional component, split the conductors with the Split block (set ABC) at one of the wires.",
+      "Draw a wire from a component pin to the bar: it ends where you release it. A wire that crosses the bar does not connect. Rotate the component for a vertical bar.",
       "The base voltage and the bus type (slack, PV, PQ) for load flow are not parameters of the bar yet. Bases are given in the region. Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 6.3."
     ]
   },

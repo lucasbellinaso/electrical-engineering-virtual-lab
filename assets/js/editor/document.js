@@ -238,6 +238,8 @@ function normalizePorts(list, where) {
     const out = {id: p.id, kind: p.kind, domain: p.domain, offset: checkPoint(p.offset ?? {x: 0, y: 0}, `${where}.${p.id}.offset`)};
     if (p.side !== undefined) out.side = p.side;
     if (p.label !== undefined) out.label = p.label;
+    if (p.manual === true) out.manual = true;   // a pin only for wiring by hand (a busbar has one at every grid point): the automatic layout and the text writers use the others
+    if (p.hidden === true) out.hidden = true;   // a pin that is never drawn (a busbar has one at every grid point of the bar): it only shows while it is the target of a wire
     if (p.relay === true) out.relay = true;   // port of a net-label component that only relays a net (goto/from): not counted as a signal driver
     return Object.freeze(out);
   }));
@@ -730,7 +732,11 @@ export function computeNets(state, registry) {
   const portIndex = indexNets(comps.map(({c, ports}) => ({id: c.id, ports: ports.map((p) => ({id: p.id, net: find(`p:${c.id}.${p.id}`)}))})));
   const byRoot = new Map();
   const get = (root) => { if (!byRoot.has(root)) byRoot.set(root, {ports: [], wires: [], junctions: []}); return byRoot.get(root); };
-  for (const [root, refs] of portIndex) get(root).ports.push(...refs);
+  // a pin only for wiring by hand (`manual`, a busbar's grid) is listed in its net only when a wire ends on it: the others are not part of any net of the drawing
+  const wiredPins = new Set(state.wires.flatMap((w) => [w.from, w.to].map((e) => epKey(e))));
+  const manualPin = (c, p) => !!p.manual && !wiredPins.has(`p:${c.id}.${p.id}`);
+  const hiddenPins = new Set(comps.flatMap(({c, ports}) => ports.filter((p) => manualPin(c, p)).map((p) => `${c.id}.${p.id}`)));
+  for (const [root, refs] of portIndex) get(root).ports.push(...(hiddenPins.size ? refs.filter((r) => !hiddenPins.has(`${r.componentId}.${r.portId}`)) : refs));
   for (const w of state.wires) get(find(`w:${w.id}`)).wires.push(w.id);
   for (const j of state.junctions) get(find(`j:${j.id}`)).junctions.push(j.id);
   const desc = new Map(comps.map(({c, ports}) => [c.id, new Map(ports.map((p) => [p.id, p]))]));

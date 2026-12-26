@@ -19,33 +19,34 @@ const comp = (id, type, x, y, params = {}, o = {}) => ({id, type, domainId: 'fas
 const doc = (components, wires, junctions = []) => fromJSON({format: 'eevl-editor-document', version: 4, domain: 'fastsim', components, junctions, wires, meta: {}, counters: {component: {}, wire: 0, junction: 0}}, reg).state;
 const w = (id, a, b, vertices = []) => ({id, from: {componentId: a.split('.')[0], portId: a.split('.')[1]}, to: {componentId: b.split('.')[0], portId: b.split('.')[1]}, vertices});
 const check = (state) => analyzeSepDrawing(state, reg, {bodyOf});
-const bar = (id, x, y, taps = 2) => comp(id, 'busbar', x, y, {taps, pitch: 110, conductors: 'ABC'}, {rotation: 90});
+const bar = (id, x, y, taps = 2) => comp(id, 'busbar', x, y, {length: 40 + 110 * (Math.ceil(taps / 2) - 1), conductors: 'ABC'}, {rotation: 90});
+const tap = (n) => `U${(20 + 110 * ((n - 1) >> 1)) / 10}${n % 2 ? 't' : 'b'}`;   // Tn da forma antiga (passo 110) -> pino da barra no mesmo ponto
 const uni = {view: 'uni'};
 
 test('R1: um fio que passa por dentro do transformador (o caso do TR6_10) é violação; o desvio não é', () => {
   const tr = comp('TR', 'transformer3ph', 300, 200, uni);               // corpo 120 x 100
   const base = [bar('BA', 100, 100), bar('BB', 600, 100), tr, bar('BC', 300, 400)];
-  const through = doc(base, [w('W1', 'BA.T1', 'BC.T1', [{x: 360, y: 120}, {x: 360, y: 440}])]);   // vertical por x = 360, dentro de 300..420
+  const through = doc(base, [w('W1', 'BA.' + tap(1), 'BC.' + tap(1), [{x: 360, y: 120}, {x: 360, y: 440}])]);   // vertical por x = 360, dentro de 300..420
   assert.deepEqual(check(through).symbolThrough.map((x) => x.component), ['TR']);
-  const around = doc(base, [w('W1', 'BA.T1', 'BC.T1', [{x: 250, y: 120}, {x: 250, y: 440}])]);
+  const around = doc(base, [w('W1', 'BA.' + tap(1), 'BC.' + tap(1), [{x: 250, y: 120}, {x: 250, y: 440}])]);
   assert.equal(check(around).symbolThrough.length, 0);
 });
 
 test('R2: fio não corre ao longo nem atravessa a barra a que não está ligado; ligar na derivação é o normal', () => {
   const comps = [bar('BA', 100, 100), bar('BB', 400, 100), bar('BC', 700, 100)];
-  assert.equal(check(doc(comps, [w('W1', 'BA.T1', 'BB.T2')])).barThrough.length, 0);
-  const across = check(doc(comps, [w('W1', 'BA.T1', 'BC.T2', [{x: 150, y: 120}, {x: 150, y: 130}, {x: 660, y: 130}])]));   // y = 130 corta BB (x 360..400, y 100..140)
+  assert.equal(check(doc(comps, [w('W1', 'BA.' + tap(1), 'BB.' + tap(2))])).barThrough.length, 0);
+  const across = check(doc(comps, [w('W1', 'BA.' + tap(1), 'BC.' + tap(2), [{x: 150, y: 120}, {x: 150, y: 130}, {x: 660, y: 130}])]));   // y = 130 corta BB (x 360..400, y 100..140)
   assert.deepEqual(across.barThrough.map((x) => x.component), ['BB']);
 });
 
 test('R4: cruzar fio não liga e é permitido; junção ou dois fios num pino de fases não são', () => {
   const comps = [bar('BA', 100, 100, 4), bar('BB', 500, 100, 4)];
-  const crossing = doc(comps, [w('W1', 'BA.T1', 'BB.T2'), w('W2', 'BA.T3', 'BB.T4', [{x: 200, y: 210}, {x: 300, y: 210}, {x: 300, y: 100}, {x: 400, y: 100}, {x: 400, y: 210}])]);
+  const crossing = doc(comps, [w('W1', 'BA.' + tap(1), 'BB.' + tap(2)), w('W2', 'BA.' + tap(3), 'BB.' + tap(4), [{x: 200, y: 210}, {x: 300, y: 210}, {x: 300, y: 100}, {x: 400, y: 100}, {x: 400, y: 210}])]);
   const a = check(crossing);
   assert.equal(a.junctions.length + a.sharedPins.length, 0);
-  const shared = check(doc([comp('L1', 'line', 300, 100, {...uni, lineModel: 'impedance'}), ...comps], [w('W1', 'L1.P', 'BA.T1'), w('W2', 'L1.P', 'BB.T2')]));
+  const shared = check(doc([comp('L1', 'line', 300, 100, {...uni, lineModel: 'impedance'}), ...comps], [w('W1', 'L1.P', 'BA.' + tap(1)), w('W2', 'L1.P', 'BB.' + tap(2))]));
   assert.deepEqual(shared.sharedPins.map((x) => x.pin), ['L1.P']);
-  const junction = check(doc(comps, [w('W1', 'BA.T1', 'BB.T2')].map((x) => ({...x, to: {junctionId: 'J1'}})).concat([{id: 'W2', from: {junctionId: 'J1'}, to: {componentId: 'BB', portId: 'T2'}, vertices: []}]), [{id: 'J1', position: {x: 300, y: 120}}]));
+  const junction = check(doc(comps, [w('W1', 'BA.' + tap(1), 'BB.' + tap(2))].map((x) => ({...x, to: {junctionId: 'J1'}})).concat([{id: 'W2', from: {junctionId: 'J1'}, to: {componentId: 'BB', portId: tap(2)}, vertices: []}]), [{id: 'J1', position: {x: 300, y: 120}}]));
   assert.equal(junction.junctions.length, 1);
 });
 
@@ -76,7 +77,7 @@ test('ligação só em barra: SWER e regulador de tensão têm barra onde antes 
 test('members: uma junção de potência em outra região não é violação da região analisada (fronteira: a rede pertence à região se algum fio termina num membro)', () => {
   const comps = [bar('BA', 100, 100), bar('BB', 400, 100), bar('BC', 100, 600), bar('BD', 400, 600)];
   const viaJ = (id, a, b, j) => [{...w(id + 'a', a, b), to: {junctionId: j}}, {id: id + 'b', from: {junctionId: j}, to: {componentId: b.split('.')[0], portId: b.split('.')[1]}, vertices: []}];
-  const state = doc(comps, [w('W1', 'BA.T1', 'BB.T1'), ...viaJ('X', 'BC.T1', 'BD.T1', 'J1')], [{id: 'J1', position: {x: 300, y: 640}}]);
+  const state = doc(comps, [w('W1', 'BA.' + tap(1), 'BB.' + tap(1)), ...viaJ('X', 'BC.' + tap(1), 'BD.' + tap(1), 'J1')], [{id: 'J1', position: {x: 300, y: 640}}]);
   const all = analyzeSepDrawing(state, reg, {bodyOf}), onlyA = analyzeSepDrawing(state, reg, {bodyOf, members: new Set(['BA', 'BB'])}), onlyB = analyzeSepDrawing(state, reg, {bodyOf, members: new Set(['BC', 'BD'])});
   assert.equal(all.junctions.length, 1);
   assert.equal(onlyA.junctions.length, 0);
@@ -92,10 +93,10 @@ test('members: sobreposição só entre símbolos de fora da região não a inva
 });
 
 test('R5: fios com extremo comum só podem se tocar no extremo; trecho comum é sobreposição', () => {
-  const comps = [bar('BA', 100, 100, 4), bar('BB', 500, 100, 4)];   // BA.T1 em (100,120), BB.T2 em (460,120), BB.T4 em (460,230)
-  const two = (v2) => doc(comps, [w('W1', 'BA.T1', 'BB.T2'), w('W2', 'BA.T1', 'BB.T4', v2)]);
-  const same = check(two([{x: 300, y: 120}, {x: 300, y: 230}]));   // corre junto com W1 de x = 100 a 300
+  const comps = [bar('BA', 100, 100, 4), bar('BB', 500, 100, 4)];   // BA.T1 em (80,120), BB.T2 em (480,120), BB.T4 em (480,230) (os pinos ficam no eixo da barra)
+  const two = (v2) => doc(comps, [w('W1', 'BA.' + tap(1), 'BB.' + tap(2)), w('W2', 'BA.' + tap(1), 'BB.' + tap(4), v2)]);
+  const same = check(two([{x: 300, y: 120}, {x: 300, y: 230}]));   // corre junto com W1 de x = 80 a 300
   assert.ok(same.overlaps.length >= 1);
-  const apart = check(two([{x: 100, y: 70}, {x: 380, y: 70}, {x: 380, y: 230}]));   // sai por outro lado: só o contato no pino
+  const apart = check(two([{x: 80, y: 70}, {x: 380, y: 70}, {x: 380, y: 230}]));   // sai por outro lado: só o contato no pino
   assert.equal(apart.overlaps.length + apart.touches.length, 0);
 });

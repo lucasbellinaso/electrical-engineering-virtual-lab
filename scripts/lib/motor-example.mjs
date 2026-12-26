@@ -29,14 +29,15 @@ export function netlist(emt) {
 }
 export function build(emt) {
   const els = netlist(emt), C = {}, wires = [], put = (c) => (C[c.id] = c);
-  const BB1 = put(comp('BB1', 'busbar', 640, 130, {taps: 4, pitch: 160, conductors: 'ABC'}, {rotation: 90}));
-  const tap = (n) => { const p = portAt(BB1, 'T' + n); return {x: p.x, y: p.y}; };
+  const BB1 = put(comp('BB1', 'busbar', 640, 130, {length: 200, conductors: 'ABC'}, {rotation: 90}));
+  const PIN = {1: 'U2t', 2: 'U2b', 3: 'U18t', 4: 'U18b'};   // as derivações T1..T4 da forma antiga (passo 160): pino da barra no mesmo ponto
+  const tap = (n) => { const p = portAt(BB1, PIN[n]); return {x: p.x, y: p.y}; };
   for (const [id, type, , params] of els) put(comp(id, type, 0, 0, params));
   const at = (id, pin, x, y) => { const p = portAt(C[id], pin); C[id].position = {x: rnd(x - p.x), y: rnd(y - p.y)}; };
   const mid = (id, pa, pb, x, y) => { const a = portAt(C[id], pa), b = portAt(C[id], pb); C[id].position = {x: rnd(x - (a.x + b.x) / 2), y: rnd(y - a.y)}; };
   const t1 = tap(1), t2 = tap(2), t3 = tap(3);
   at('EQ1', 'S', t2.x - 400, t2.y); { const n = portAt(C.EQ1, 'Sn'); at('GN1', 'p', n.x, n.y + 70); } mid('L1', 'P', 'Q', t2.x - 200, t2.y); at('M', 'S', t1.x + 120, t1.y); at('F1', 'F', t3.x + 120, t3.y);
-  wires.push(['EQ1', 'Sn', 'GN1', 'p'], ['EQ1', 'S', 'L1', 'P'], ['L1', 'Q', 'BB1', 'T2'], ['M', 'S', 'BB1', 'T1'], ['F1', 'F', 'BB1', 'T3']);
+  wires.push(['EQ1', 'Sn', 'GN1', 'p'], ['EQ1', 'S', 'L1', 'P'], ['L1', 'Q', 'BB1', PIN[2]], ['M', 'S', 'BB1', PIN[1]], ['F1', 'F', 'BB1', PIN[3]]);
   const msh = portAt(C.M, 'shaft');
   if (!emt) { at('JG', 'p', msh.x + 60, msh.y - 70); wires.push(['M', 'shaft', 'JG', 'p']); }
   else {
@@ -60,7 +61,7 @@ export function text(emt, meta) {
   L.push(emt ? '  simulation = transient(tStop=3, dt=0.00005, decimation=20, steadyStart=true)' : '  simulation = transient(tStop=3, dt=0.001, decimation=1)');
   const all = Object.values(C);
   L.push('  layout', ...all.filter((c) => c.type !== 'busbar').map((c) => `    ${c.id} = place(x=${c.position.x}, y=${c.position.y}${c.rotation ? `, rot=${c.rotation}` : ''}${c.mirror ? ', mirror=true' : ''})`), '  end');
-  L.push('  wires', `    BB1 = busbar(taps=4, pitch=160, x=${C.BB1.position.x}, y=${C.BB1.position.y}, rot=90)`, ...wires.map((w, i) => `    W${i + 1} = wire(${w[0]}.${w[1]}, ${w[2]}.${w[3]})`), '  end');
+  L.push('  wires', `    BB1 = busbar(length=200, x=${C.BB1.position.x}, y=${C.BB1.position.y}, rot=90)`, ...wires.map((w, i) => `    W${i + 1} = wire(${w[0]}.${w[1]}, ${w[2]}.${w[3]})`), '  end');
   const xs = all.map((c) => c.position.x), ys = all.map((c) => c.position.y), x0 = Math.min(...xs) - 120, y0 = Math.min(...ys) - 160, box = {x: rnd(x0), y: rnd(y0), w: rnd(Math.max(...xs) + 300 - x0), h: rnd(Math.max(...ys) + 260 - y0)};
   const common = `label='${emt ? 'EMT trifásico' : 'RMS fasorial'}', width=${box.w}, height=${box.h}, mode=${emt ? 'emt' : 'rms'}, drawing=uni, S_base=100000, V_base=380, anchor='EQ1.S'`;
   L.push('  drawings', `    SEP1 = sep_region(${common}${emt ? '' : ', rms_sync_model=transient, rms_t_stop=3, rms_step=0.001'}, members=[${Object.keys(C).map((m) => `'${m}'`).join(', ')}], x=${box.x}, y=${box.y})`, '  end', 'end');

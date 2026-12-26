@@ -21,7 +21,7 @@ const components = [comp('EQ1', 'equivalent_grid', 100, 190, uni({Vn: 69000, Scc
   comp('R1', 'resistor3ph', 640, 170, uni({R: 40}))];
 components.push(comp('SEP1', 'sep_region', 60, 90, {members: JSON.stringify(components.map((c) => c.id)), V_base: 69e3, anchor: 'EQ1.a', S_base: 10e6, width: 760, height: 320, mode: 'steady', representation: 'positive', analysis: 'power-flow'}));
 const at = (r) => portsOf(reg, components.find((c) => c.id === r.split('.')[0])).find((p) => p.id === r.split('.')[1]).position;
-const wires = [['EQ1.S', 'TR1.H'], ['TR1.X', 'BB1.T2'], ['BB1.T1', 'R1.P']].map(([p, q], k) => {
+const wires = [['EQ1.S', 'TR1.H'], ['TR1.X', 'BB1.U2b'], ['BB1.U2t', 'R1.P']].map(([p, q], k) => {
   const [a, b] = [at(p), at(q)], e = (r) => ({componentId: r.split('.')[0], portId: r.split('.')[1]}), mx = a.x + Math.round((b.x - a.x) / 20) * 10;
   return {id: `W${k + 1}`, from: e(p), to: e(q), vertices: a.y === b.y ? [] : [{x: mx, y: a.y}, {x: mx, y: b.y}]};
 });
@@ -69,7 +69,7 @@ try {
   const drawn = () => ev(`(()=>{const g=document.querySelector('.eev-comp[data-id=${id}]'),p=[...g.querySelectorAll('path')],l=[...document.querySelectorAll('.eev-label[data-owner=${id}]')],w=document.querySelector('.eev-wire[data-id='+${T}.doc.state.wires.find(w=>[w.from,w.to].some(e=>e.componentId==='${id}')).id+']');
     return {paths:p.map(q=>q.getAttribute('d')),labels:l.map(q=>[q.textContent,q.dataset.side]),color:getComputedStyle(p[0]).stroke,wire:getComputedStyle(w).stroke,width:getComputedStyle(p[0]).strokeWidth,wireWidth:getComputedStyle(w).strokeWidth};})()`);
   await ev(`${T}.view.setSelection([]);true`); await sleep(100);
-  const d = await drawn(); assert.deepEqual([d.paths, d.labels], [['M0 10H40'], [['0.02 + j0.1 pu', 'bottom']]]); assert.deepEqual([d.color, d.width], [d.wire, d.wireWidth], 'same look as the wire');
+  const d = await drawn(); assert.deepEqual([d.paths, d.labels], [['M0 10H40'], [['0.02 + j0.1 pu', 'top']]]); assert.deepEqual([d.color, d.width], [d.wire, d.wireWidth], 'same look as the wire');
   await shot('linha');
   const middleOf = (sel) => ev(`(()=>{const r=document.querySelector('${sel}').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
   const press = async (p, n) => { for (let k = 1; k <= n; k++) for (const type of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', {type, ...p, button: 'left', clickCount: k}); await sleep(250); };
@@ -95,7 +95,7 @@ try {
   await ev(`${T}.openModelText(${JSON.stringify(String(text))}, 'linha.evlm');true`); await sleep(800);
   assert.deepEqual(await ev(`${T}.doc.state.components.filter(c=>c.type==='line').map(c=>[c.id,c.params.lineModel,c.params.R1t,c.params.X1t,c.params.view])`), [[id, 'impedance', '0.02pu', '0.1pu', 'uni']]);
   assert.deepEqual(await voltage(), loaded, 'the reopened text gives the same flow');
-  assert.deepEqual((await drawn()).labels, [['0.02 + j0.1 pu', 'bottom']], 'the same drawing after reopening the text');
+  assert.deepEqual((await drawn()).labels, [['0.02 + j0.1 pu', 'top']], 'the same drawing after reopening the text');
   // phone: a tap on the value selects the impedance and offers its properties
   await size(390, 800); await sleep(400); await ev(`${T}.view.fit?.();${T}.view.setSelection([]);true`); await sleep(300);
   const tap = async (p) => { await page.cdp('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [p]}); await page.cdp('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await sleep(300); };

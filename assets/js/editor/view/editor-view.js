@@ -219,7 +219,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         for (const p of doc.ports(c.id)) { const x0 = Math.min(bbox.x, p.position.x), y0 = Math.min(bbox.y, p.position.y), x1 = Math.max(bbox.x + bbox.w, p.position.x), y1 = Math.max(bbox.y + bbox.h, p.position.y); bbox = {x: x0, y: y0, w: x1 - x0, h: y1 - y0}; }
       }
       comps.push({c, d, out, bbox, tilt});
-      for (const p of doc.ports(c.id)) { if (!out.hidePorts?.includes(p.id)) ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y, dir: p.dir}); portPos.set(c.id + '.' + p.id, p.position); }
+      for (const p of doc.ports(c.id)) { if (!out.hidePorts?.includes(p.id)) ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y, dir: p.dir, ...(p.hidden ? {hidden: true} : {})}); portPos.set(c.id + '.' + p.id, p.position); }
     }
     const wires = [];
     for (const w of state.wires) { const pts = doc.wirePoints(w.id); if (pts) wires.push({id: w.id, points: pts, from: w.from, to: w.to}); }
@@ -358,6 +358,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const p of ports) {
       const key = p.componentId + '.' + p.portId, isConn = connected.has(key);
       const isHover = hoverPort && hoverPort.componentId === p.componentId && hoverPort.portId === p.portId;
+      if (p.hidden && !isHover) continue;   // a hidden pin (the bar's) shows only while it is the target of a wire
       if (isConn && !isHover) continue;   // a connected pin shows no ball (black dots mark >= 3 connections, see connectionDots); only the pin under the pointer is highlighted
       gPorts.append(S('circle', {class: 'eev-port' + (isConn ? ' eev-wired' : '') + (isHover ? ' eev-hover' : '') + (showAll ? ' eev-armed' : ''),
         cx: p.x, cy: p.y, r: isHover ? 5 : showAll ? 4 : 3, 'data-port': key}));
@@ -419,22 +420,26 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const w of wires) detourWire(w.id);
   }
   // Every symbol already has a minimum-length pin stub, so wires are free to leave and enter a pin in any direction (no lead-axis constraint).
-  const portDir = () => null;
+  // ...except at the hidden pins of a busbar (no stub of their own): the wire leaves them along their side and runs straight for BAR_LEAD before turning, so no stretch of it lies beside the bar
+  const BAR_LEAD = 20;
+  const hiddenPin = (s) => (s?.kind === 'port' ? scene.ports.find((q) => q.componentId === s.componentId && q.portId === s.portId && q.hidden) ?? null : null);
+  const portDir = (s) => hiddenPin(s)?.dir ?? null;
+  const leadOf = (w) => (hiddenPin(w.start) || hiddenPin(w.target) ? BAR_LEAD : grid);
   function routePath(w, end) {
     const base = [w.startPos, ...w.fixed], from = base[base.length - 1];
     let preferFirst = 'h';
     if (base.length > 1) preferFirst = dirOf(base[base.length - 2], from) === 'h' ? 'v' : 'h';
     else if (w.start.kind === 'wire') { const pts = scene.wires.find((x) => x.id === w.start.wireId)?.points; if (pts) preferFirst = dirOf(pts[w.start.segment], pts[w.start.segment + 1]) === 'h' ? 'v' : 'h'; }
     // Leave the first pin along its lead axis (only for the first leg) and enter the target pin along its own.
-    const r = routeOrthogonal(from, end, {obstacles: routeObstacles(w.start, w.target), preferFirst, existingWires: scene.wires.map((x) => x.points), grid,
+    const r = routeOrthogonal(from, end, {obstacles: routeObstacles(w.start, w.target), preferFirst, existingWires: scene.wires.map((x) => x.points), grid, lead: leadOf(w),
       startDir: base.length === 1 ? portDir(w.start) : null, endDir: portDir(w.target)});
     return simplifyPath([...base, ...r.points.slice(1)]);
   }
   function tracePath(w, end) {
-    const tr = orthogonalizeTraceWithLeads(w.trace, {grid, start: w.startPos, end, startDir: portDir(w.start), endDir: portDir(w.target)}) ?? orthogonalizeTrace(w.trace, {grid, start: w.startPos, end});
+    const tr = orthogonalizeTraceWithLeads(w.trace, {grid, start: w.startPos, end, lead: leadOf(w), startDir: portDir(w.start), endDir: portDir(w.target)}) ?? orthogonalizeTrace(w.trace, {grid, start: w.startPos, end});
     const obs = routeObstacles(w.start, w.target);
     if (!pathBlocked(tr, obs)) return tr;
-    return simplifyPath([...[w.startPos], ...routeOrthogonal(w.startPos, end, {obstacles: obs, existingWires: scene.wires.map((x) => x.points), grid, startDir: portDir(w.start), endDir: portDir(w.target)}).points.slice(1)]);
+    return simplifyPath([...[w.startPos], ...routeOrthogonal(w.startPos, end, {obstacles: obs, existingWires: scene.wires.map((x) => x.points), grid, lead: leadOf(w), startDir: portDir(w.start), endDir: portDir(w.target)}).points.slice(1)]);
   }
   const wiringPath = (w, end) => (w.tracing ? tracePath(w, end) : routePath(w, end));
   function startWiring(spec, {fromSelect = false, tracing = false, time = 0, client = null} = {}) {

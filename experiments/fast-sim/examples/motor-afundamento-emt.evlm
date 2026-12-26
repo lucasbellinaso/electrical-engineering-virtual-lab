@@ -41,45 +41,45 @@ model motor_afundamento_emt
   end
   simulation = transient(tStop=3, dt=0.00005, decimation=20, steadyStart=true)
   layout
-    EQ1 = place(x=140, y=120)
-    GN1 = place(x=150, y=270)
-    L1 = place(x=350, y=100)
-    F1 = place(x=760, y=280)
-    M = place(x=760, y=120)
-    TQ = place(x=1140, y=30)
-    SH = place(x=1130, y=130, mirror=true)
-    SPM = place(x=880, y=130)
-    KW = place(x=760, y=480)
-    C1 = place(x=850, y=550)
-    SUM = place(x=1020, y=470)
-    PSP = place(x=1150, y=480)
+    EQ1 = place(x=160, y=120)
+    GN1 = place(x=170, y=270)
+    L1 = place(x=370, y=100)
+    F1 = place(x=740, y=280)
+    M = place(x=740, y=120)
+    TQ = place(x=1120, y=30)
+    SH = place(x=1110, y=130, mirror=true)
+    SPM = place(x=860, y=130)
+    KW = place(x=740, y=480)
+    C1 = place(x=830, y=550)
+    SUM = place(x=1000, y=470)
+    PSP = place(x=1130, y=480)
   end
   wires
-    BB1 = busbar(pitch=160, x=640, y=130, rot=90)
+    BB1 = busbar(length=200, x=640, y=130, rot=90)
     W1 = wire(EQ1.Sn, GN1.p)
     W2 = wire(EQ1.S, L1.P)
-    W3 = wire(L1.Q, BB1.T2)
-    W4 = wire(M.S, BB1.T1)
-    W5 = wire(F1.F, BB1.T3)
+    W3 = wire(L1.Q, BB1.U2b)
+    W4 = wire(M.S, BB1.U2t)
+    W5 = wire(F1.F, BB1.U18t)
     W6 = wire(M.shaft, SPM.p)
     W7 = wire(SPM.p2, SH.p)
-    W8 = wire(TQ.y, SH.u, via=[1100 50])
-    W9 = wire(SPM.w, KW.u, via=[760 130])
+    W8 = wire(TQ.y, SH.u, via=[1080 50])
+    W9 = wire(SPM.w, KW.u, via=[740 130])
     W10 = wire(KW.y, SUM.u1)
-    W11 = wire(C1.y, SUM.u2, via=[1050 570])
+    W11 = wire(C1.y, SUM.u2, via=[1030 570])
     W12 = wire(SUM.y, PSP.u)
   end
   drawings
     SEP1 = sep_region(
       label='EMT trifásico',
-      width=1430,
+      width=1390,
       height=940,
       mode=emt,
       S_base=100000,
       V_base=380,
       members=['BB1', 'EQ1', 'GN1', 'L1', 'F1', 'M', 'TQ', 'SH', 'SPM', 'KW', 'C1', 'SUM', 'PSP'],
       anchor='EQ1.S',
-      x=20,
+      x=40,
       y=-130,
     )
   end

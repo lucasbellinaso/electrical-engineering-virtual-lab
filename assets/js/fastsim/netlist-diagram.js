@@ -143,7 +143,7 @@ function connectionsEqual(a, b) {
 function layoutNetlist({ model, previous = null, router = 'grid', orient = true, priority = true }, registry, nl, bundles) {
   let comps = nl.components.map((c) => ({ ...toEditorComponent(c), ...(c.disabled ? { disabled: true } : {}), ...(c.group ? { group: c.group } : {}) }));
   const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry);
-  const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.H ?? 40 }; };
+  const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.bodyH ?? s?.H ?? 40, ...(s?.bodyH !== undefined ? { y0: s.bodyY } : {}) }; };
   const seedPriority = (c) => SEED[getSpec(c.type, c.params)?.cat] ?? 0;
   // nets published by named meters without a pin (voltmeter name / signs, ammeter arrow): their consumers get a label with the meter's name
   const namedNets = new Set(comps.filter((c) => (c.type === 'voltmeter' && ['name', 'signs'].includes(c.params.symbolStyle) && c.ports.v === undefined)

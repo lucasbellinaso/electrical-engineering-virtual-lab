@@ -259,7 +259,7 @@ const DRAW = {
     path('M20 8H40V92H20Z', {'stroke-dasharray': '4 3', 'stroke-width': 1});
     path([0, 1, 2].map((k) => `M0 ${20 + 30 * k}H${phaseList(p).includes(k) ? 60 : 24}`).join(''));
   },
-  busbar: ({path, spec, W}) => { path(spec.ports.map(({offset: {x, y}}) => `M${x} ${y}V20`).join('')); path(`M8 20H${W - 8}`, {'stroke-width': 6, 'stroke-linecap': 'round', class: 'fs-bus-bar'}); },
+  busbar: ({path, W}) => { path(`M8 20H${W - 8}`, {'stroke-width': 6, 'stroke-linecap': 'round', class: 'fs-bus-bar'}); },   // only the bar: its pins are hidden on its axis
   abc2ab: clarkePark('abc', 'ab'), ab2abc: clarkePark('ab', 'abc'), abc2dq: clarkePark('abc', 'dq'), dq2abc: clarkePark('dq', 'abc'), ab2dq: clarkePark('ab', 'dq'), dq2ab: clarkePark('dq', 'ab'),
   // power meter (WM): box with the series (current) coil drawn across it in the electrical version; outputs named at their pins
   power_meter: (g) => powerMeterBody(g, 'W'),
@@ -890,6 +890,7 @@ const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, fault: 7, 
 /** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
 function pinDots(add, spec, W) {
   for (const q of spec.ports) {
+    if (q.hidden) continue;   // a hidden pin (a busbar's) has no dot
     const {x, y} = q.offset;
     add('circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.kind === 'bundle' ? 'any' : q.domain}`, 'data-pin': q.id});
     if (q.kind === 'signal-in' && hasInputArrows(spec.sym) && !OWN_ARROWS.has(spec.sym)) {   // open head, inputs only (arrow-symbols.js, shared with EEVL Spice)

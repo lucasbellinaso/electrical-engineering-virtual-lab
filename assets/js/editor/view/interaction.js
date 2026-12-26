@@ -69,7 +69,7 @@ export function nearestOnWires(wires, p, tol, grid = 10) {
 export function pickTarget(scene, p, {portRadius = 6, wireTol = 4, vertexTol = wireTol * 1.5, junctionTol = wireTol * 1.5, bodyInset = 3, ports = true} = {}) {
   if (ports) {
     let bp = null, bd = Infinity;
-    for (const q of scene.ports) { const d = Math.hypot(p.x - q.x, p.y - q.y); if (d <= portRadius && d < bd) { bd = d; bp = q; } }
+    for (const q of scene.ports) { if (q.hidden) continue; const d = Math.hypot(p.x - q.x, p.y - q.y); if (d <= portRadius && d < bd) { bd = d; bp = q; } }   // a hidden pin (a busbar's) is only a target for a wire
     if (bp) return {kind: 'port', componentId: bp.componentId, portId: bp.portId, x: bp.x, y: bp.y};
   }
   let bj = null, jd = Infinity;
@@ -99,7 +99,7 @@ export function pickSlim(scene, bodies, p, {labelTol = 2, bodyTol = 0, portRadiu
   const box = (scene.labels ?? []).find((q) => q.hit && pointInRect(p, q, labelTol)) ?? bodies.find((q) => pointInRect(p, q, bodyTol));
   if (!box) return null;
   const inside = pointInRect(p, box), reach = Math.min(portRadius, Math.hypot(p.x - box.x - box.w / 2, p.y - box.y - box.h / 2));
-  if (scene.ports.some((q) => !(inside && q.componentId === box.hit) && Math.hypot(p.x - q.x, p.y - q.y) <= reach)) return null;
+  if (scene.ports.some((q) => !q.hidden && !(inside && q.componentId === box.hit) && Math.hypot(p.x - q.x, p.y - q.y) <= reach)) return null;
   if (!inside && scene.components.some((c) => c.id !== box.hit && pointInRect(p, c.bbox))) return null;
   return {kind: 'component', id: box.hit};
 }

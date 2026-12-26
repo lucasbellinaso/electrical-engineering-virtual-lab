@@ -153,10 +153,10 @@ test('a seta do fluxo segue o fio, não o desvio curto junto ao pino', async () 
 test('fluxo na linha entre duas barras: cada valor junto da sua barra e nenhum repetido', async () => {
   const plan = async (params, edit = (r) => r) => {
     const k = scene({show_flow: true}), g = k.at('equivalent_grid', 40, 100), b1 = k.at('busbar', 240, 100, {}), l = k.at('line', 460, 100, {lineModel: 'impedance', ...params}), b2 = k.at('busbar', 760, 100, {}), c = k.at('cpl_ac3', 960, 100);
-    const end = (id, pin) => ({componentId: id, portId: pin}), join = (a, b) => k.stack.addWire({from: end(...a), to: end(...b)}), ids = [g, l, c]; join([g, 'S'], [b1, 'T2']); join([b1, 'T1'], [l, 'P']); join([l, 'Q'], [b2, 'T2']); join([b2, 'T1'], [c, 'S']);
+    const end = (id, pin) => ({componentId: id, portId: pin}), join = (a, b) => k.stack.addWire({from: end(...a), to: end(...b)}), ids = [g, l, c]; join([g, 'S'], [b1, 'U2b']); join([b1, 'U2t'], [l, 'P']); join([l, 'Q'], [b2, 'U2b']); join([b2, 'U2t'], [c, 'S']);
     const own = region(ids, {representation: 'positive'}), r = solveRegionFlow(await resolveComponents(model({diagram: k.doc.toJSON()}), {}, {loader}), own); assert.ok(r.ok, JSON.stringify(r.diagnostics));
     const at = (id, pin) => k.doc.ports(id).find((p) => p.id === pin).position;
-    return {l, labels: flowLabelPlan({...own, showFlow: {enabled: true, buses: false, branches: true}}, edit(r, l), {state: k.doc.state, registry: reg}).filter((x) => x.key.startsWith(l + '.')), from: at(b1, 'T1'), to: at(b2, 'T2')};
+    return {l, labels: flowLabelPlan({...own, showFlow: {enabled: true, buses: false, branches: true}}, edit(r, l), {state: k.doc.state, registry: reg}).filter((x) => x.key.startsWith(l + '.')), from: at(b1, 'U2t'), to: at(b2, 'U2b')};
   };
   const {l, labels, from, to} = await plan({R1t: '2', X1t: '4'}); assert.deepEqual(labels.map((x) => x.key), [`${l}.1`, `${l}.2`]); assert.notDeepEqual(labels[0].lines, labels[1].lines);
   assert.ok(Math.abs(labels[0].x - from.x) < 20, 'a ponta de envio junto da primeira barra'); assert.ok(Math.abs(labels[1].x + labels[1].w - to.x) < 20, 'a de recepção junto da segunda'); for (const [x, px] of [[labels[0], from.x + 10], [labels[1], to.x - 10]]) assert.deepEqual(x.arrow, {x: px, y: x.arrow.y, dx: 1, dy: 0}, 'a seta sobre o fio, junto da barra');

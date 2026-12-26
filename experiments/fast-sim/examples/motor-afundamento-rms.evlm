@@ -35,26 +35,26 @@ model motor_afundamento_rms
   end
   simulation = transient(tStop=3, dt=0.001, decimation=1)
   layout
-    EQ1 = place(x=140, y=120)
-    GN1 = place(x=150, y=270)
-    L1 = place(x=350, y=100)
-    F1 = place(x=760, y=280)
-    M = place(x=760, y=120)
-    JG = place(x=880, y=60)
+    EQ1 = place(x=160, y=120)
+    GN1 = place(x=170, y=270)
+    L1 = place(x=370, y=100)
+    F1 = place(x=740, y=280)
+    M = place(x=740, y=120)
+    JG = place(x=860, y=60)
   end
   wires
-    BB1 = busbar(pitch=160, x=640, y=130, rot=90)
+    BB1 = busbar(length=200, x=640, y=130, rot=90)
     W1 = wire(EQ1.Sn, GN1.p)
     W2 = wire(EQ1.S, L1.P)
-    W3 = wire(L1.Q, BB1.T2)
-    W4 = wire(M.S, BB1.T1)
-    W5 = wire(F1.F, BB1.T3)
-    W6 = wire(M.shaft, JG.p, via=[880 150])
+    W3 = wire(L1.Q, BB1.U2b)
+    W4 = wire(M.S, BB1.U2t)
+    W5 = wire(F1.F, BB1.U18t)
+    W6 = wire(M.shaft, JG.p, via=[860 150])
   end
   drawings
     SEP1 = sep_region(
       label='RMS fasorial',
-      width=1160,
+      width=1120,
       height=640,
       mode=rms,
       rms_step=0.001,
@@ -63,7 +63,7 @@ model motor_afundamento_rms
       V_base=380,
       members=['BB1', 'EQ1', 'GN1', 'L1', 'F1', 'M', 'JG'],
       anchor='EQ1.S',
-      x=20,
+      x=40,
       y=-100,
     )
   end

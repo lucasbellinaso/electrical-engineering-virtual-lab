@@ -390,8 +390,8 @@
    ]
   },
   "distribution-feeder": {
-   "version": 2,
-   "sha256": "546b7ba83e91d9ce56224563f17ae236aa9314a6c1ef3fd41d56a464f2d93c9f",
+   "version": 3,
+   "sha256": "78ed10db0b3ab9260dd2853cab3df05ace7b73fe6aee692024ea4c841d834b1b",
    "tolerance": 0.000001,
    "points": 10001,
    "signals": {
@@ -417,12 +417,18 @@
      "date": "2026-12-25",
      "sha256": "546b7ba83e91d9ce56224563f17ae236aa9314a6c1ef3fd41d56a464f2d93c9f",
      "reason": "União das PRs aprovadas em 25/12: parábola da entrada nas fontes de tensão (PR 837) sobre as regras de desenho (PR 849) e o RMS implícito (PR 832); números iguais aos registrados na PR 837"
+    },
+    {
+     "version": 3,
+     "date": "2026-12-26",
+     "sha256": "78ed10db0b3ab9260dd2853cab3df05ace7b73fe6aee692024ea4c841d834b1b",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },
   "inverter-pll-pq": {
-   "version": 5,
-   "sha256": "4417553ec500c46c7fc7ad13d705a16860a3811dcd0edde9f02bd8ba4120a680",
+   "version": 6,
+   "sha256": "4a873916b7c1d30300be407164756776ef1e000ee1fab545ed9e47c3b6ef70a3",
    "tolerance": 0.000001,
    "points": 1503,
    "signals": {
@@ -486,12 +492,18 @@
      "date": "2026-12-25",
      "sha256": "4417553ec500c46c7fc7ad13d705a16860a3811dcd0edde9f02bd8ba4120a680",
      "reason": "União das PRs aprovadas em 25/12: regras de desenho do unifilar (PR 849) sobre o acoplamento implícito do RMS (PR 832); só o desenho mudou, números iguais"
+    },
+    {
+     "version": 6,
+     "date": "2026-12-26",
+     "sha256": "4a873916b7c1d30300be407164756776ef1e000ee1fab545ed9e47c3b6ef70a3",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },
   "maquina-rede-falta-emt": {
-   "version": 3,
-   "sha256": "fc802765156f38ae48421e2e8ad6f1f182335429b0eb7cd3fa39359de79f12b0",
+   "version": 4,
+   "sha256": "7d563af7a0210196ac7d0c5ff9883518b6af381be5ecaeb0466435959e448ba9",
    "tolerance": 0.000001,
    "points": 2001,
    "signals": {
@@ -520,12 +532,18 @@
      "date": "2026-12-25",
      "sha256": "fc802765156f38ae48421e2e8ad6f1f182335429b0eb7cd3fa39359de79f12b0",
      "reason": "União das PRs aprovadas em 25/12: parábola da entrada nas fontes de tensão (PR 837) sobre as regras de desenho (PR 849) e o RMS implícito (PR 832); números iguais aos registrados na PR 837"
+    },
+    {
+     "version": 4,
+     "date": "2026-12-26",
+     "sha256": "7d563af7a0210196ac7d0c5ff9883518b6af381be5ecaeb0466435959e448ba9",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },
   "maquina-rede-falta-rms": {
-   "version": 3,
-   "sha256": "6f23869e7cacd875737182a24d8aafecc9b699b2a24d6c67606d1c3d9ef7b5c8",
+   "version": 4,
+   "sha256": "2b1a2bc7524c483858061f987535fcc6fd7b2f7de34378a6567d8e4f5bdb77f9",
    "tolerance": 0.000001,
    "points": 2003,
    "signals": {
@@ -563,12 +581,18 @@
      "date": "2026-12-25",
      "sha256": "6f23869e7cacd875737182a24d8aafecc9b699b2a24d6c67606d1c3d9ef7b5c8",
      "reason": "União das PRs aprovadas em 25/12: regras de desenho do unifilar (PR 849) sobre o acoplamento implícito do RMS (PR 832); só o desenho mudou, números iguais"
+    },
+    {
+     "version": 4,
+     "date": "2026-12-26",
+     "sha256": "2b1a2bc7524c483858061f987535fcc6fd7b2f7de34378a6567d8e4f5bdb77f9",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },
   "motor-afundamento-emt": {
-   "version": 3,
-   "sha256": "05f30fccf3566b0d3b261db347479df15ebbffcfa3fa2a1cbde2702e76475c71",
+   "version": 4,
+   "sha256": "560e4c316e5f24847dbf9fae5ff251f5f3fdbe5cbacab7a7d97cfa946d0ee916",
    "tolerance": 0.000001,
    "points": 3001,
    "signals": {
@@ -595,21 +619,27 @@
      "date": "2026-12-25",
      "sha256": "05f30fccf3566b0d3b261db347479df15ebbffcfa3fa2a1cbde2702e76475c71",
      "reason": "União das PRs aprovadas em 25/12: parábola da entrada nas fontes de tensão (PR 837) sobre as regras de desenho (PR 849) e o RMS implícito (PR 832); números iguais aos registrados na PR 837"
+    },
+    {
+     "version": 4,
+     "date": "2026-12-26",
+     "sha256": "560e4c316e5f24847dbf9fae5ff251f5f3fdbe5cbacab7a7d97cfa946d0ee916",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },
   "motor-afundamento-rms": {
-   "version": 3,
-   "sha256": "15fd13e580db9cc5d8235d41650661a89ac32c8583ed128dc30005ce222ca24b",
+   "version": 4,
+   "sha256": "db20555b2fd0a2253767f7ed02135a9c9a2653a798e4bc8bfa22678b08eb87e6",
    "tolerance": 0.000001,
    "points": 3003,
    "signals": {
     "EQ1.a.V": { "min": 323.1117859, "max": 378.6435433, "mean": 376.7596537, "rms": 376.8893504, "last": 378.6435433, "windows": [ 363.5920595, 378.6098779, 378.6425376, 378.6435136, 378.6435424, 378.6435433, 378.6435433, 378.6435433 ] },
-    "EQ1.a.angle": { "min": -10.53901573, "max": -0.1156033714, "mean": -0.4689056361, "rms": 1.92402847, "last": -0.1156033714, "windows": [ -2.929444794, -0.1305327988, -0.1160618626, -0.1156169278, -0.1156037747, -0.1156033833, -0.1156033717, -0.1156033714 ] },
+    "EQ1.a.angle": { "min": -10.53901573, "max": -0.1156033714, "mean": -0.4689056361, "rms": 1.92402847, "last": -0.1156033714, "windows": [ -2.929444794, -0.1305327988, -0.1160618626, -0.1156169278, -0.1156037747, -0.1156033834, -0.1156033717, -0.1156033714 ] },
     "EQ1.e.V": { "min": 380, "max": 380, "mean": 380, "rms": 380, "last": 380, "windows": [ 380, 380, 380, 380, 380, 380, 380, 380 ] },
     "EQ1.e.angle": { "min": 0, "max": 0, "mean": 0, "rms": 0, "last": 0, "windows": [ 0, 0, 0, 0, 0, 0, 0, 0 ] },
     "L1.a2.V": { "min": 233.7796702, "max": 376.0927471, "mean": 371.2501106, "rms": 372.113144, "last": 376.0927471, "windows": [ 337.4428596, 375.9667247, 376.0889493, 376.0926349, 376.0927438, 376.092747, 376.0927471, 376.0927471 ] },
-    "L1.a2.angle": { "min": -34.9946581, "max": -0.2340793498, "mean": -1.40671148, "rms": 6.379512499, "last": -0.2340793498, "windows": [ -9.584993115, -0.2723870952, -0.2352569096, -0.2341141691, -0.2340803857, -0.2340793806, -0.2340793507, -0.2340793499 ] },
+    "L1.a2.angle": { "min": -34.9946581, "max": -0.2340793498, "mean": -1.40671148, "rms": 6.379512499, "last": -0.2340793498, "windows": [ -9.584993115, -0.2723870952, -0.2352569096, -0.2341141691, -0.2340803858, -0.2340793806, -0.2340793507, -0.2340793499 ] },
     "M.Efd": { "min": 0.5526834619, "max": 0.9081110194, "mean": 0.8954074379, "rms": 0.8974247194, "last": 0.9081110194, "windows": [ 0.8091469746, 0.9054291276, 0.9080293793, 0.9081086069, 0.9081109477, 0.9081110173, 0.9081110194, 0.9081110194 ] },
     "M.Pe": { "min": -30670.99696, "max": 35370.45502, "mean": -5078.491766, "rms": 5500.570198, "last": -5081.22136, "windows": [ -4527.622904, -5596.563807, -5097.092752, -5081.690672, -5081.235323, -5081.221775, -5081.221373, -5081.221361 ] },
     "M.Pm": { "min": -5081.22136, "max": -5081.22136, "mean": -5081.22136, "rms": 5081.22136, "last": -5081.22136, "windows": [ -5081.22136, -5081.22136, -5081.22136, -5081.22136, -5081.22136, -5081.22136, -5081.22136, -5081.22136 ] },
@@ -636,12 +666,18 @@
      "date": "2026-12-25",
      "sha256": "15fd13e580db9cc5d8235d41650661a89ac32c8583ed128dc30005ce222ca24b",
      "reason": "Texto do exemplo RMS: desvio de velocidade (ω/ωs − 1) e torque de carga constante, como no irmão EMT; os números não mudam"
+    },
+    {
+     "version": 4,
+     "date": "2026-12-26",
+     "sha256": "db20555b2fd0a2253767f7ed02135a9c9a2653a798e4bc8bfa22678b08eb87e6",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },
   "ieee30-gd-faltas": {
-   "version": 4,
-   "sha256": "d619f9cc8775ead1481167d32de0787c485e6b1e3620b9fc0d34b1c0558d2f9f",
+   "version": 5,
+   "sha256": "2d5b9d115f8585eeb8c1deb5322f7e8c5445a18ffc300d00e390afa835c2fffa",
    "tolerance": 0.000001,
    "points": 30,
    "signals": {
@@ -688,12 +724,18 @@
      "date": "2026-12-25",
      "sha256": "d619f9cc8775ead1481167d32de0787c485e6b1e3620b9fc0d34b1c0558d2f9f",
      "reason": "União das PRs aprovadas em 25/12: regras de desenho do unifilar (PR 849) sobre o acoplamento implícito do RMS (PR 832); só o desenho mudou, números iguais"
+    },
+    {
+     "version": 5,
+     "date": "2026-12-26",
+     "sha256": "2d5b9d115f8585eeb8c1deb5322f7e8c5445a18ffc300d00e390afa835c2fffa",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },
   "swer-line": {
-   "version": 3,
-   "sha256": "e31d3b4bbe29a7473b0c688eca03809523854804157092072faccdc05c0892a8",
+   "version": 4,
+   "sha256": "d53372db043a4928839ca5ed859c9fab7b06a3f07abab16fddec8ee3ce464f61",
    "tolerance": 0.000001,
    "points": 10001,
    "signals": {
@@ -720,12 +762,18 @@
      "date": "2026-12-25",
      "sha256": "e31d3b4bbe29a7473b0c688eca03809523854804157092072faccdc05c0892a8",
      "reason": "União das PRs aprovadas em 25/12: parábola da entrada nas fontes de tensão (PR 837) sobre as regras de desenho (PR 849) e o RMS implícito (PR 832); números iguais aos registrados na PR 837"
+    },
+    {
+     "version": 4,
+     "date": "2026-12-26",
+     "sha256": "d53372db043a4928839ca5ed859c9fab7b06a3f07abab16fddec8ee3ce464f61",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   },
   "voltage-regulator": {
-   "version": 3,
-   "sha256": "e4c996503a4cd7ef7f4c1228ab5ab68343b977240e42b5676cab98182e854165",
+   "version": 4,
+   "sha256": "4f1dc02f7f9b63b561b4c76251bde16bfc4475dc651287424f8039a850faf94f",
    "tolerance": 0.000001,
    "points": 60001,
    "signals": {
@@ -757,6 +805,12 @@
      "date": "2026-12-25",
      "sha256": "e4c996503a4cd7ef7f4c1228ab5ab68343b977240e42b5676cab98182e854165",
      "reason": "União das PRs aprovadas em 25/12: parábola da entrada nas fontes de tensão (PR 837) sobre as regras de desenho (PR 849) e o RMS implícito (PR 832); números iguais aos registrados na PR 837"
+    },
+    {
+     "version": 4,
+     "date": "2026-12-26",
+     "sha256": "4f1dc02f7f9b63b561b4c76251bde16bfc4475dc651287424f8039a850faf94f",
+     "reason": "A barra passou a ligar os fios direto nela (pinos U<n>t|b, length no lugar de taps e pitch); mesmo circuito, mesmos números"
     }
    ]
   }

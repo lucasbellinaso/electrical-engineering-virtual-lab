@@ -22,7 +22,7 @@ const components = [comp('EQ1', 'equivalent_grid', 100, 190, uni({Vn: 69000, Scc
   comp('C1', 'capacitor3ph', 930, 330, uni({input: 'power', Qn: 1e6, Vn: 13800, fnom: 60}))];
 components.push(comp('SEP1', 'sep_region', 60, 90, {members: JSON.stringify(components.map((c) => c.id)), V_base: 69e3, anchor: 'EQ1.a', S_base: 10e6, width: 1160, height: 400}));
 const portsAt = (id) => portsOf(reg, components.find((c) => c.id === id));
-const wires = [['EQ1.S', 'BB1.T2'], ['BB1.T1', 'T1.H'], ['T1.X', 'BB2.T2'], ['BB2.T1', 'LN1.P'], ['LN1.Q', 'BB3.T2'], ['BB3.T1', 'CP1.S'], ['BB3.T3', 'C1.P'], ['TH.y', 'CP1.theta']].map((pair, k) => {
+const wires = [['EQ1.S', 'BB1.U2b'], ['BB1.U2t', 'T1.H'], ['T1.X', 'BB2.U2b'], ['BB2.U2t', 'LN1.P'], ['LN1.Q', 'BB3.U2b'], ['BB3.U2t', 'CP1.S'], ['BB3.U6t', 'C1.P'], ['TH.y', 'CP1.theta']].map((pair, k) => {
   const [from, to] = pair.map((r) => ({componentId: r.split('.')[0], portId: r.split('.')[1]})), [a, b] = [from, to].map((e) => { const p = portsAt(e.componentId).find((q) => q.id === e.portId); assert.ok(p, JSON.stringify(e)); return p.position; });
   return {id: `W${k + 1}`, from, to, vertices: a.x === b.x || a.y === b.y ? [] : [{x: a.x + 40, y: a.y}, {x: a.x + 40, y: b.y}]};
 });
@@ -33,15 +33,15 @@ const FAULTED = (() => {
   d.components.push(flt, ground('G3', at('Fn').x, at('Fn').y));
   const region = d.components.find((c) => c.type === 'sep_region'); Object.assign(region.params, {members: JSON.stringify([...JSON.parse(region.params.members), 'FLT1', 'G3']), representation: 'abc', analysis: 'short-circuit', show_flow: true});
   const f = at('F');
-  d.wires.push({id: 'W9', from: {componentId: 'BB3', portId: 'T4'}, to: {componentId: 'FLT1', portId: 'F'}, vertices: []});
-  const t4 = portsAt('BB3').find((p) => p.id === 'T4').position; d.wires.at(-1).vertices = [{x: t4.x, y: 290}, {x: f.x - 20, y: 290}, {x: f.x - 20, y: f.y}];
+  d.wires.push({id: 'W9', from: {componentId: 'BB3', portId: 'U6b'}, to: {componentId: 'FLT1', portId: 'F'}, vertices: []});
+  const t4 = portsAt('BB3').find((p) => p.id === 'U6b').position; d.wires.at(-1).vertices = [{x: t4.x, y: 290}, {x: f.x - 20, y: 290}, {x: f.x - 20, y: f.y}];
   return JSON.stringify(m);
 })();
 // the capacitor bank behind a three-pole switch with a constant command
 const SWITCHED = (() => {
   const m = JSON.parse(MODEL), d = m.diagram, p = portsAt('C1').find((q) => q.id === 'P').position, sw = comp('SW1', 'switch', p.x - 80, p.y - 20, uni({poles: '3'})), at = (id) => portsOf(reg, sw).find((q) => q.id === id).position, k = comp('CMD', 'constant', 0, 0, {value: '1'});
   const y = portsOf(reg, k).find((q) => q.id === 'y').position; k.position = {x: at('g').x - y.x - 40, y: at('g').y - y.y - 30}; const from = {x: at('g').x - 40, y: at('g').y - 30};
-  d.components.push(sw, k); const region = d.components.find((c) => c.type === 'sep_region'), t3 = portsAt('BB3').find((q) => q.id === 'T3').position, w = d.wires.find((q) => q.to.componentId === 'C1');
+  d.components.push(sw, k); const region = d.components.find((c) => c.type === 'sep_region'), t3 = portsAt('BB3').find((q) => q.id === 'U6t').position, w = d.wires.find((q) => q.to.componentId === 'C1');
   Object.assign(region.params, {members: JSON.stringify([...JSON.parse(region.params.members), 'SW1', 'CMD']), show_flow: true});
   Object.assign(w, {to: {componentId: 'SW1', portId: 'P'}, vertices: [{x: t3.x, y: at('P').y}]});
   d.wires.push({id: 'W9', from: {componentId: 'SW1', portId: 'Q'}, to: {componentId: 'C1', portId: 'P'}, vertices: []}, {id: 'W10', from: {componentId: 'CMD', portId: 'y'}, to: {componentId: 'SW1', portId: 'g'}, vertices: [{x: at('g').x, y: from.y}]});
@@ -50,7 +50,7 @@ const SWITCHED = (() => {
 // a synchronous generator in the place of the capacitor bank, with the drawn fault
 const GENERATOR = (() => {
   const m = JSON.parse(FAULTED), d = m.diagram, k = d.components.findIndex((c) => c.id === 'C1'), region = d.components.find((c) => c.type === 'sep_region');
-  const g = comp('GS1', 'wfsm', 930, 330, uni({Rs: 0.2, Ls: 0.15, Maf: 0.2, Rf: 0.5, Lf: 0.5, p: 2, flowPm: -2e6, flowIf: 180})), w = d.wires.find((q) => q.to.componentId === 'C1'), t3 = portsAt('BB3').find((q) => q.id === 'T3').position;
+  const g = comp('GS1', 'wfsm', 930, 330, uni({Rs: 0.2, Ls: 0.15, Maf: 0.2, Rf: 0.5, Lf: 0.5, p: 2, flowPm: -2e6, flowIf: 180})), w = d.wires.find((q) => q.to.componentId === 'C1'), t3 = portsAt('BB3').find((q) => q.id === 'U6t').position;
   d.components[k] = g; region.params.members = JSON.stringify(JSON.parse(region.params.members).map((id) => (id === 'C1' ? 'GS1' : id)));
   Object.assign(w, {to: {componentId: 'GS1', portId: 'S'}, vertices: [{x: t3.x, y: portsOf(reg, g).find((q) => q.id === 'S').position.y}]});
   return JSON.stringify(m);

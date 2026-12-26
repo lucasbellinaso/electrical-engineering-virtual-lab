@@ -107,15 +107,15 @@ model voltage_regulator_feeder
     G2 = place(x=640, y=490)
   end
   wires
-    BB1 = busbar(pitch=80, x=340, y=320, rot=90)
+    BB1 = busbar(x=340, y=320, rot=90)
     W1 = wire(EQ1.S, LN1.P)
-    W2 = wire(LN1.Q, BB1.T2)
-    W3 = wire(BB1.T1, RV1.P)
+    W2 = wire(LN1.Q, BB1.U2b)
+    W3 = wire(BB1.U2t, RV1.P)
     W4 = wire(CP1.Sn, G1.p)
     W5 = wire(RV1.Q, LN2.P)
     W6 = wire(LN2.Q, CP2.S)
     W7 = wire(CP2.Sn, G2.p)
-    W8 = wire(BB1.T3, CP1.S)
+    W8 = wire(BB1.U10t, CP1.S)
   end
   drawings
     SEP1 = sep_region(

@@ -58,7 +58,7 @@ export function wirePaths(state, registry) {
 /** All pins {ref, componentId, pos} of the state. */
 export function pinsOf(state, registry) {
   const out = [];
-  for (const c of state.components) for (const p of componentPorts(registry, c)) out.push({ref: `${c.id}.${p.id}`, componentId: c.id, portId: p.id, pos: transformPoint(p.offset, c.rotation ?? 0, !!c.mirror, c.position)});
+  for (const c of state.components) for (const p of componentPorts(registry, c)) if (!p.hidden) out.push({ref: `${c.id}.${p.id}`, componentId: c.id, portId: p.id, pos: transformPoint(p.offset, c.rotation ?? 0, !!c.mirror, c.position)});
   return out;
 }
 

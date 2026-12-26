@@ -59,7 +59,8 @@ export function analyzeSepDrawing(state, registry, {bodyOf, members = null, labe
     if (r && w.pts.length > 1 && segmentInRect(w.pts[i - 1], w.pts[i], r) && !out.symbolThrough.some((x) => x.wire === w.id && x.component === id)) out.symbolThrough.push({wire: w.id, component: id, lead: true});
   }
   // wires are compared by what they are wired to, not by net: all the taps of a bar are one net, but two wires on different taps are two wires
-  const ends = (w) => [w.from, w.to].map((e) => (e.componentId ? `${e.componentId}.${e.portId}` : e.junctionId ? `j:${e.junctionId}` : null));
+  // the two pins of a point of a bar (`U<n>t` and `U<n>b`) are one place: wires that end on either have a common end
+  const ends = (w) => [w.from, w.to].map((e) => (e.componentId ? `${e.componentId}.${String(e.portId).replace(/^(U\d+)[tb]$/, '$1')}` : e.junctionId ? `j:${e.junctionId}` : null));
   const endPts = (w) => [w.pts[0], w.pts[w.pts.length - 1]];
   const sharedPts = (a, b) => { const ea = ends(a), eb = ends(b), pa = endPts(a), pb = endPts(b); return ea.flatMap((k, i) => (k && eb.includes(k) ? [pa[i], pb[eb.indexOf(k)]] : [])); };   // the common end: the only contact two wires may have
   const at = (q, pts) => pts.some((s) => s.x === q.x && s.y === q.y);
