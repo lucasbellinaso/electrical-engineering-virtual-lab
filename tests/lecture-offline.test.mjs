@@ -13,7 +13,8 @@ test('Lecture reuses the shared worker registration and offline button, beside t
   assert.match(editor, /import \{ registerPWA \} from '\.\.\/\.\.\/assets\/js\/common\.js'/);
   assert.match(editor, /import \{ setupOfflineButton \} from '\.\.\/\.\.\/assets\/js\/offline\.js'/);
   assert.match(editor, /if \(location\.protocol\.startsWith\('http'\)\) \{\s*void registerPWA\(\);\s*setupOfflineButton\(\{ before: get\('language'\), translate: labelWith \}\);/);
-  assert.match(html, /<div class="header-actions">\s*<select id="language"/);
+  // Same order as EEVL Scripts and FastSim: presenter mode, offline (placed before the language), then the language.
+  assert.match(html, /<div class="header-actions">\s*<button type="button" id="presenter-btn" aria-haspopup="dialog"><\/button>\s*<select id="language"/);
   // No second copy of the shared infrastructure.
   assert.doesNotMatch(editor, /serviceWorker\.register|OFFLINE_PREPARE/);
   // The button reads its texts again when the language changes.

@@ -42,7 +42,10 @@ export function createPresenterHostControls({ button, open, close, previewUrl, r
   const launchClick = () => open(), closeClick = () => close();
   const buttonClick = () => { open(); preview(); };
   const closeAnnotations = () => dialog.close();
-  const dialogClose = () => { frame.src = 'about:blank'; button.focus(); };
+  // A dialog closed and shown again at once (raise) is still open when its close event arrives: nothing to end then.
+  const dialogClose = () => { if (dialog.open) return; frame.src = 'about:blank'; button.focus(); };
+  /** Brings the open annotation screen above a dialog that the application showed after it, without reloading it. */
+  const raise = () => { if (!dialog.open) return; dialog.close(); dialog.showModal(); };
   const command = event => {
     const detail = event.detail;
     if (!validPresenterCommand(detail) || detail.source !== frame.contentWindow || !frame.src) return;
@@ -60,7 +63,7 @@ export function createPresenterHostControls({ button, open, close, previewUrl, r
   observer.observe(doc.documentElement, { attributes: true, attributeFilter: ['lang', 'data-theme'] });
   retext();
   return {
-    preview, closeAnnotations,
+    preview, closeAnnotations, raise, isOpen: () => dialog.open,
     setStatus(next) { status = next; retext(); }, setWarning,
     sync(valid) { if (!valid) setWarning('invalid'); else if (warning === 'invalid') setWarning(''); },
     destroy() {

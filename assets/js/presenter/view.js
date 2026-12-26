@@ -5,7 +5,8 @@ import { createPresenterViewControls } from './controls.js?v=1.1.107';
 import { validPresentationState, validPresentationAction } from './schema.js?v=1.1.90';
 import { dispatchPresenterCommand } from './commands.js?v=1.1.90';
 
-export function createPresenterView({ validateState = validPresentationState, validateAction = validPresentationAction, source = window } = {}) {
+/** `onState(state, { preview, lang })` lets a page of an application paint what it adds to the shared view (validated by validateState). */
+export function createPresenterView({ validateState = validPresentationState, validateAction = validPresentationAction, source = window, onState = () => {} } = {}) {
 const document = source.document, location = source.location, parent = source.parent;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -73,6 +74,7 @@ function applyState(next) {
   annotations.setPointer(next.pointer || null);
   const items = (next.annotations || {})[annotationContext] || [];
   if (JSON.stringify(items) !== JSON.stringify(annotations.getDocument())) annotations.setDocument(items);
+  onState(next, { preview, lang });
 }
 
 client = createPresenterClient({ validateState, validateAction, session: params.get('session'), onState: applyState, onStatus(next) {
@@ -90,7 +92,8 @@ function destroy() {
 }
 source.addEventListener('pagehide', destroy);
 retext(); stageSize();
-const api = { snapshot: () => ({ status, lang, theme: root.dataset.theme, state, preview }), destroy };
+// Actions of the application go through the same validated channel; the teacher decides what each one does.
+const api = { snapshot: () => ({ status, lang, theme: root.dataset.theme, state, preview }), sendAction: action => !!client?.sendAction(action), destroy };
 source.__presenter = api;
 return api;
 }

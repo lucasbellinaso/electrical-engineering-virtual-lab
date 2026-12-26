@@ -330,6 +330,9 @@ jobs:
       - name: Verify the Lecture editor offline (network off, example, equation and presentation)
         timeout-minutes: 6
         run: node scripts/check-lecture-offline-browser.mjs
+      - name: Verify the presenter mode of the Lecture (projection, next slide, moves, a transparency per slide)
+        timeout-minutes: 5
+        run: node scripts/check-lecture-presenter-browser.mjs
 
   result:
     name: Verify portal result

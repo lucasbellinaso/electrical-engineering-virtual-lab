@@ -9,13 +9,21 @@ export function createPresenterController({ button, getContent, getContentSignat
   validateState = validPresentationState, validateAction = validPresentationAction,
   presentationUrl = new URL('../../presenter/view.html?v=1.1.90', import.meta.url),
   source = button.ownerDocument.defaultView, preferenceKey = 'eevl-presenter-tools-v1',
+  getAnnotationContext = () => 'screen', onAppAction = () => false,
   onHover = () => {}, announce = () => {}, onDestroy = () => {} }) {
   if (typeof getContent !== 'function' || typeof getContentSignature !== 'function') throw new TypeError('Presentation content callbacks are required');
+  if (typeof getAnnotationContext !== 'function' || typeof onAppAction !== 'function') throw new TypeError('Annotation context and application action callbacks must be functions');
   const preferences = createPresenterPreferences({ key: preferenceKey, normalize: toolPreferences, storage: () => source.sessionStorage });
-  const annotations = createAnnotationSession({ preferences: preferences.get(), onPreferences: preferences.set });
-  const capture = () => ({ ...getContent(), ...annotations.snapshot() });
+  // One transparency per context (one per slide, for example), each with its own undo history. Tools and colors are shared.
+  const sessions = new Map();
+  const contextOf = () => { const key = getAnnotationContext(); return typeof key === 'string' && key && key.length <= 512 ? key : 'screen'; };
+  function annotationsOf(context) {
+    if (!sessions.has(context)) sessions.set(context, createAnnotationSession({ context, preferences: preferences.get(), onPreferences: preferences.set }));
+    return sessions.get(context);
+  }
+  const capture = () => ({ ...getContent(), ...annotationsOf(contextOf()).snapshot(), toolPrefs: preferences.get() });
   const signature = state => JSON.stringify([getContentSignature(state), state.lang, state.theme, state.options,
-    state.mirror?.revision, state.mirror?.cursor, annotations.getRevision(), state.pointer, state.toolPrefs]);
+    state.mirror?.revision, state.mirror?.cursor, state.annotationContext, annotationsOf(state.annotationContext).getRevision(), state.pointer, state.toolPrefs]);
   let manager, destroyed = false;
   const controls = createPresenterHostControls({ button, announce,
     open: () => manager.open(), close: () => manager.close(), previewUrl: () => manager.previewUrl(),
@@ -25,6 +33,9 @@ export function createPresenterController({ button, getContent, getContentSignat
     validateState, validateAction, onStatus: controls.setStatus, onWarning: controls.setWarning, onSync: controls.sync,
     onAction(value) {
       if (value.type === 'options') return true; // The current UI has one full-application composition.
+      // Actions of the application (validated by its validateAction), such as going to the next slide.
+      if (onAppAction(value) === true) { manager.refresh(true); return true; }
+      const annotations = annotationsOf(contextOf());
       if (!annotations.apply(value)) return;
       if (value.type === 'pointer') {
         const mirror = capture().mirror;
@@ -35,7 +46,8 @@ export function createPresenterController({ button, getContent, getContentSignat
     },
   });
   return {
-    open: () => manager.open(), close: () => manager.close(), preview: controls.preview, closeAnnotations: controls.closeAnnotations,
+    open: () => manager.open(), close: () => manager.close(), preview: controls.preview, closeAnnotations: controls.closeAnnotations, raise: controls.raise,
+    isPreviewOpen: controls.isOpen,
     refresh: force => manager.refresh(force),
     snapshot() { const { session, status } = manager.snapshot(); const state = session ? capture() : null; return { session, status, options: state?.options || { layout: 'mirror', showConsole: false, fontSize: 22 }, state }; },
     destroy() { if (destroyed) return; destroyed = true; manager.destroy(); controls.destroy(); onDestroy(); },

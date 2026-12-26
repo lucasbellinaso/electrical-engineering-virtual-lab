@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { validLectureAction, validLectureSlides, validLectureState, lecturePresenterText, LECTURE_PRESENTER_TEXTS } from '../experiments/lecture-l2/presenter-core.js';
+import { validMirror, HTML_TAGS } from '../assets/js/presenter/mirror-schema.js';
+import { createAnnotationSession } from '../assets/js/annotations/session.js';
+
+const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+const mirror = (extra = {}) => ({ width: 480, height: 270, revision: 1, context: 0, cursor: { x: 0, y: 0, visible: false }, sheets: [],
+  root: { className: '', styles: {}, bodyStyles: {}, dataset: {}, rootDataset: { lecturePlayer: '' } },
+  tree: [{ tag: 'figure', ns: 'html', attrs: {}, styles: {}, children: [{ tag: 'figcaption', ns: 'html', attrs: {}, styles: {}, children: [{ text: 'Figura 1' }] }] }], ...extra });
+const slides = (extra = {}) => ({ presenting: true, position: 2, total: 5, title: 'Mapa', next: mirror(), nextTitle: 'Referências', notes: 'Lembrar do NFS.', ...extra });
+const state = (extra = {}) => ({ mirror: mirror(), lang: 'pt-BR', theme: 'light', options: { layout: 'mirror', showConsole: false, fontSize: 22 },
+  ...createAnnotationSession({ context: 'slide:mapa' }).snapshot(), slides: slides(), ...extra });
+
+test('the presenter state of the Lecture is the shared one plus where the lesson is, the next slide and the notes', () => {
+  assert.equal(validLectureState(state()), true);
+  assert.equal(validLectureState(state({ slides: slides({ presenting: false, position: 0, next: null, title: '', nextTitle: '', notes: '' }) })), true);
+  assert.equal(validLectureState(state({ slides: slides({ next: null, nextTitle: '' }) })), true, 'the last slide has no next one');
+  for (const change of [s => delete s.slides, s => s.slides.extra = 1, s => s.slides.position = 6, s => s.slides.position = 0,
+    s => s.slides.notes = 'x'.repeat(20001), s => s.slides.next.tree[0].tag = 'script', s => s.slides.next.tree[0].attrs.onclick = 'x()',
+    s => s.slides.presenting = 'yes', s => s.extra = 1, s => s.theme = 'other']) {
+    const s = state(); change(s); assert.equal(validLectureState(s), false, String(change));
+  }
+  assert.equal(validLectureSlides(slides({ presenting: false, position: 1 })), false, 'no position while editing');
+});
+
+test('the presenter page can only ask to move, to present or to annotate', () => {
+  for (const command of ['next', 'previous', 'present']) assert.equal(validLectureAction({ type: 'lecture', command }), true);
+  for (const action of [{ type: 'lecture', command: 'save' }, { type: 'lecture', command: 'next', slide: 3 }, { type: 'execute', code: 'x' }])
+    assert.equal(validLectureAction(action), false);
+  assert.equal(validLectureAction({ type: 'annotation-undo', context: 'slide:mapa' }), true);
+});
+
+test('the passive mirror carries figures, quotations and the data attributes of the root element, nothing executable', () => {
+  for (const tag of ['figure', 'figcaption', 'blockquote', 'caption', 'h5', 'h6', 'del', 'ins', 'tfoot']) assert.ok(HTML_TAGS.has(tag), tag);
+  for (const tag of ['script', 'iframe', 'object', 'embed', 'style', 'link', 'canvas']) assert.ok(!HTML_TAGS.has(tag), tag);
+  assert.equal(validMirror(mirror()), true);
+  assert.equal(validMirror(mirror({ root: { ...mirror().root, rootDataset: { 'bad key': 'x' } } })), false);
+  const { root } = mirror(); delete root.rootDataset;
+  assert.equal(validMirror(mirror({ root })), true, 'older captures without the root data stay valid');
+});
+
+test('presenter texts in the three languages', () => {
+  const keys = Object.keys(LECTURE_PRESENTER_TEXTS['pt-BR']);
+  for (const lang of ['en', 'es']) assert.deepEqual(Object.keys(LECTURE_PRESENTER_TEXTS[lang]), keys);
+  assert.equal(lecturePresenterText('pt-BR', 'position', { n: 2, total: 5 }), 'Slide 2 de 5');
+  assert.equal(lecturePresenterText('fr', 'position', { n: 1, total: 3 }), 'Slide 1 of 3');
+});
+
+test('the Lecture uses the shared presenter: controller, mirror, view, annotation screen and the same page resources', async () => {
+  const [adapter, view, page, editor, html, presentation, controller, controls] = await Promise.all(['experiments/lecture-l2/presenter.js',
+    'experiments/lecture-l2/presenter-view.js', 'experiments/lecture-l2/presenter.html', 'experiments/lecture-l2/editor.js',
+    'experiments/lecture-l2/index.html', 'experiments/lecture-l2/presentation.js', 'assets/js/presenter/controller.js', 'assets/js/presenter/controls.js'].map(read));
+  assert.match(adapter, /createPresenterController\(/);
+  assert.match(adapter, /createMirrorCapture\(/);
+  assert.match(adapter, /getAnnotationContext: \(\) => presentation\.isOpen && slideId\(\) \? `slide:\$\{slideId\(\)\}` : 'editor'/);
+  assert.match(adapter, /exclude: node => !!node\?\.closest\?\.\(`#\$\{PREVIEW\}, \.lecture-bar`\)/);
+  assert.match(view, /createPresenterView\(\{ validateState: validLectureState, validateAction: validLectureAction, onState: paint \}\)/);
+  assert.match(view, /PageDown: 'next'/);
+  assert.match(page, /assets\/presenter\/mirror\.html|presenter-view\.js/);
+  assert.doesNotMatch(page, /unsafe-|<script(?![^>]*type="module" src="\.\/presenter-view\.js")/);
+  assert.match(editor, /const presenter = location\.protocol\.startsWith\('http'\) \? createLecturePresenter\(/);
+  assert.match(html, /assets\/css\/presenter\/host\.css/);
+  assert.match(presentation, /onOpen\(page\);/);
+  assert.match(presentation, /step\(direction\) \{/);
+  // Shared additions: a transparency per context, actions of the application, raising the annotation screen.
+  assert.match(controller, /getAnnotationContext = \(\) => 'screen', onAppAction = \(\) => false/);
+  assert.match(controller, /if \(onAppAction\(value\) === true\)/);
+  assert.match(controls, /const dialogClose = \(\) => \{ if \(dialog\.open\) return;/);
+  // The projection never runs the lesson.
+  assert.doesNotMatch(view, /lecturePlayer|mountLectureApp|new Worker/);
+});
+
+test('the presenter page travels in the offline package of the Lecture', async () => {
+  const files = new Set(JSON.parse(await read('data/offline-manifest.json')).integrations.lecture.files);
+  for (const file of ['experiments/lecture-l2/presenter.html', 'experiments/lecture-l2/presenter-view.js', 'experiments/lecture-l2/presenter.css',
+    'experiments/lecture-l2/presenter-core.js', 'experiments/lecture-l2/presenter.js', 'assets/presenter/mirror.html', 'assets/js/presenter/mirror-entry.js',
+    'assets/js/presenter/view.js', 'assets/js/annotations/view.js', 'assets/css/presenter/view.css', 'assets/css/annotations.css', 'assets/css/main.css'])
+    assert.ok(files.has(file), file);
+});

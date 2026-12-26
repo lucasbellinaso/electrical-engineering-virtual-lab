@@ -2,7 +2,7 @@
 
 Implementação compartilhada em `assets/js/presenter/` e `assets/js/annotations/`.
 Contratos e limites: [API.md](API.md#apresentador-assetsjspresenter).
-Consumidores reais: EEVL Scripts e a página de integração do SISO.
+Consumidores reais: EEVL Scripts, SISO, FastSim e Lecture.
 
 ## Adaptador mínimo
 
@@ -62,6 +62,25 @@ e campos de documento, figura e console por esse mecanismo.
 - Declare somente idiomas revisados do aplicativo. Controles comuns possuem
   pt-BR/en/es; não traduzem automaticamente o conteúdo capturado.
 
+## Slides: o Lecture
+
+O Lecture ([`experiments/lecture-l2/presenter.js`](../experiments/lecture-l2/presenter.js)) mostra como um consumidor
+acrescenta campos e ações sem outra infraestrutura:
+
+- Enquanto a aula é editada, o espelho é o editor, como nos outros aplicativos. Apresentada, o espelho é a janela do
+  quadro da apresentação (iframe da mesma origem), sem a barra de navegação do professor. Ao trocar de janela, a captura é
+  refeita e a revisão continua crescendo.
+- `getAnnotationContext()` devolve `slide:<id>` durante a apresentação: cada slide tem sua transparência, que volta ao
+  retornar ao slide. Fechar a aba do professor encerra todas, como antes.
+- O estado ganha `slides` (posição, total, títulos, notas e uma foto passiva do próximo slide feita com
+  `snapshotElement` sobre a miniatura do editor), validado em `presenter-core.js` antes do estado comum.
+- A página própria (`presenter.html`, `presenter-view.js`) usa `createPresenterView` com `onState` e mostra, só na Tela de
+  anotações, o próximo slide, Voltar/Avançar e as notas. As setas e Page Up/Page Down das duas janelas pedem
+  `{type:'lecture',command}`; o professor valida e clica nos mesmos botões do motor de apresentação.
+- A apresentação também é um diálogo modal: depois de abri-la, `raise()` devolve a Tela de anotações para cima. Um botão
+  na barra da apresentação reabre o modo do apresentador.
+- Aplicativos incorporados nos slides ficam em iframes e não aparecem no espelho (limite comum, acima).
+
 ## Recursos e verificação
 
 As páginas estáticas comuns são `assets/presenter/view.html` e `mirror.html`.
@@ -70,7 +89,7 @@ VERSION e regenere `data/offline-manifest.json` pelo gerador do repositório.
 Os recursos são preparados sob demanda, sem precache de todos os aplicativos.
 
 Execute `npm.cmd test` no Windows e `node scripts/check-presenter-browser.mjs`.
-O segundo consumidor tem checagem separada:
+O Lecture tem `node scripts/check-lecture-presenter-browser.mjs`. O segundo consumidor tem checagem separada:
 `node scripts/check-presenter-browser.mjs --only-siso`, incluindo hospedagem em
 subpasta, desenho por ponteiro real, desfazer, recarga, tema/idioma e reabertura
 offline com o servidor HTTP indisponível. Os testes usam perfil temporário.

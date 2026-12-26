@@ -10,6 +10,38 @@ const styles = el => Object.fromEntries(Array.from(el.style || [], name => [name
 function sheetsOf(sheets) {
   return Array.from(sheets || [], sheet => { try { return rewriteStates(Array.from(sheet.cssRules, r => r.cssText).join('\n')); } catch { return ''; } }).filter(Boolean);
 }
+/** Passive description of a node and its subtree; `observe(shadowRoot)` lets a live capture follow the editor inside it. */
+function snapshotNode(node, { location, exclude, observe }) {
+  const snapshot = child => snapshotNode(child, { location, exclude, observe });
+  if (node.nodeType === 3) return { text: node.nodeValue };
+  if (node.nodeType !== 1 || exclude(node)) return null;
+  const svg = node.namespaceURI === SVG, tag = svg ? node.localName : node.localName.toLowerCase();
+  if (!(svg ? SVG_TAGS : HTML_TAGS).has(tag)) return null;
+  const attrs = {};
+  for (const { name, value } of node.attributes) {
+    if (name === 'src' || name === 'href' || name === 'xlink:href') {
+      const url = safeUrl(value, location.origin, location.href); if (url) attrs[name === 'xlink:href' ? 'href' : name] = url;
+    } else if (safeAttribute(name)) attrs[name] = value;
+  }
+  let className = attrs.class || '';
+  for (const [pseudo, cls] of [[':hover', 'mirror-hover'], [':focus-visible', 'mirror-focus-visible'], [':focus', 'mirror-focus'], [':active', 'mirror-active'], [':popover-open', 'mirror-popover-open']]) {
+    try { if (node.matches(pseudo)) className += ` ${cls}`; } catch { /* browser without this pseudo */ }
+  }
+  if (node.hasAttribute('popover')) className += ' mirror-popover';
+  if (className) attrs.class = className;
+  const result = { tag, ns: svg ? 'svg' : 'html', attrs, styles: styles(node), children: Array.from(node.childNodes, snapshot).filter(Boolean) };
+  if (['input', 'select', 'textarea'].includes(tag)) result.value = tag === 'input' && node.type === 'file' ? '' : String(node.value);
+  if (tag === 'input') result.checked = !!node.checked;
+  if (node.scrollHeight > node.clientHeight || node.scrollWidth > node.clientWidth) result.scroll = { top: node.scrollTop, left: node.scrollLeft };
+  if (node.shadowRoot) {
+    observe(node.shadowRoot);
+    result.shadow = { sheets: sheetsOf(node.shadowRoot.adoptedStyleSheets), tree: Array.from(node.shadowRoot.childNodes, snapshot).filter(Boolean) };
+  }
+  return result;
+}
+// Data attributes of the root element: page styles may depend on them ([data-mode] body { … }). The theme travels apart.
+const rootDataset = document => Object.fromEntries(Object.entries(document.documentElement.dataset).filter(([key]) => key !== 'theme'));
+
 export function createMirrorCapture({ source = window, exclude = () => false, cursorHidden = () => false, getContext = () => null } = {}) {
   const document = source.document, window = source, location = source.location;
   let dirty = true, previous = '', previousContext = '', revision = 0, context = 0, cached = null;
@@ -37,40 +69,14 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
   window.addEventListener('blur', leave);
   document.addEventListener('visibilitychange', leave);
   window.addEventListener('resize', mark);
-  function snapshot(node) {
-    if (node.nodeType === 3) return { text: node.nodeValue };
-    if (node.nodeType !== 1 || exclude(node)) return null;
-    const svg = node.namespaceURI === SVG, tag = svg ? node.localName : node.localName.toLowerCase();
-    if (!(svg ? SVG_TAGS : HTML_TAGS).has(tag)) return null;
-    const attrs = {};
-    for (const { name, value } of node.attributes) {
-      if (name === 'src' || name === 'href' || name === 'xlink:href') {
-        const url = safeUrl(value, location.origin, location.href); if (url) attrs[name === 'xlink:href' ? 'href' : name] = url;
-      } else if (safeAttribute(name)) attrs[name] = value;
-    }
-    let className = attrs.class || '';
-    for (const [pseudo, cls] of [[':hover', 'mirror-hover'], [':focus-visible', 'mirror-focus-visible'], [':focus', 'mirror-focus'], [':active', 'mirror-active'], [':popover-open', 'mirror-popover-open']]) {
-      try { if (node.matches(pseudo)) className += ` ${cls}`; } catch { /* browser without this pseudo */ }
-    }
-    if (node.hasAttribute('popover')) className += ' mirror-popover';
-    if (className) attrs.class = className;
-    const result = { tag, ns: svg ? 'svg' : 'html', attrs, styles: styles(node), children: Array.from(node.childNodes, snapshot).filter(Boolean) };
-    if (['input', 'select', 'textarea'].includes(tag)) result.value = tag === 'input' && node.type === 'file' ? '' : String(node.value);
-    if (tag === 'input') result.checked = !!node.checked;
-    if (node.scrollHeight > node.clientHeight || node.scrollWidth > node.clientWidth) result.scroll = { top: node.scrollTop, left: node.scrollLeft };
-    if (node.shadowRoot) {
-      observe(node.shadowRoot);
-      result.shadow = { sheets: sheetsOf(node.shadowRoot.adoptedStyleSheets), tree: Array.from(node.shadowRoot.childNodes, snapshot).filter(Boolean) };
-    }
-    return result;
-  }
+  const snapshot = node => snapshotNode(node, { location, exclude, observe });
   return {
     capture() {
       const width = source.innerWidth, height = source.innerHeight;
       if (dirty || !cached || width !== cached.width || height !== cached.height) {
         dirty = false;
         const tree = Array.from(document.body.childNodes, snapshot).filter(Boolean);
-        const root = { className: document.body.className, styles: styles(document.documentElement), bodyStyles: styles(document.body), dataset: { ...document.body.dataset } };
+        const root = { className: document.body.className, styles: styles(document.documentElement), bodyStyles: styles(document.body), dataset: { ...document.body.dataset }, rootDataset: rootDataset(document) };
         // Plotly's CSP shim installs its CSS as constructed document sheets.
         // Missing these places its overlay SVGs in normal flow, outside the plot.
         const sheets = [...sheetsOf([...document.styleSheets, ...document.adoptedStyleSheets]), POPOVER_CSS];
@@ -84,6 +90,19 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
     },
     destroy() { for (const mo of observers) mo.disconnect(); for (const root of watched) { root.removeEventListener('scroll', mark, true); root.removeEventListener('input', mark, true); root.removeEventListener('change', mark, true); } document.removeEventListener('pointermove', pointer, true); document.documentElement.removeEventListener('pointerleave', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', leave); window.removeEventListener('resize', mark); },
   };
+}
+
+/**
+ * One-off picture of a single element at a given size, for example a miniature built only to be shown elsewhere. The element
+ * need not be in a document. Its page styles are not carried: the element brings its own inline and shadow styles.
+ */
+export function snapshotElement(element, { width, height, location = element.ownerDocument.defaultView.location, exclude = () => false } = {}) {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) throw new TypeError('A positive size is required');
+  const node = snapshotNode(element, { location, exclude, observe: () => {} });
+  if (!node) return null;
+  return { width: Math.round(width), height: Math.round(height), revision: 0, context: 0,
+    root: { className: '', styles: {}, bodyStyles: { margin: '0px', overflow: 'hidden' }, dataset: {}, rootDataset: {} },
+    tree: [node], sheets: [POPOVER_CSS], cursor: { x: 0, y: 0, visible: false } };
 }
 
 const scalarStyles = (el, values) => {
@@ -100,7 +119,10 @@ function installSheets(root, texts) {
 export function applyMirror(snapshot, { lang, theme, document = globalThis.document } = {}) {
   const location = document.defaultView.location;
   if (!validMirror(snapshot)) return false;
-  document.documentElement.lang = lang || 'pt-BR'; document.documentElement.dataset.theme = theme || 'light';
+  const html = document.documentElement, rootData = snapshot.root.rootDataset || {};
+  for (const key of Object.keys(html.dataset)) if (key !== 'theme' && !(key in rootData)) delete html.dataset[key];
+  for (const [key, value] of Object.entries(rootData)) if (key !== 'theme') html.dataset[key] = value;
+  html.lang = lang || 'pt-BR'; html.dataset.theme = theme || 'light';
   scalarStyles(document.documentElement, snapshot.root.styles);
   document.body.className = snapshot.root.className;
   scalarStyles(document.body, snapshot.root.bodyStyles || {});

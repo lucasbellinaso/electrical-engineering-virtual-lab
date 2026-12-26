@@ -1,0 +1,99 @@
+// Real-browser check of the presenter mode of the Lecture (experiments/lecture-l2/presenter.js): projection window and annotation
+// screen; while editing, the projection mirrors the editor; once presented, the slide on the screen, the next slide beside it, the
+// moves of the annotation screen and of the keyboard, and one transparency per slide.
+// Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-lecture-presenter-browser.mjs
+import assert from 'node:assert/strict';
+import { launchPage } from './lib/browser-page.mjs';
+
+let page;
+try {
+  page = await launchPage();
+  const { ev, cdp, wait } = page;
+  await page.size(1440, 940);
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try{localStorage.setItem('eevl-language','pt-BR')}catch{}" });
+  await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
+  await wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'example lesson');
+  const ids = await ev("[...document.querySelectorAll('#slide-list [data-slide]')].map(b => b.dataset.slide)");
+
+  // The button stands where the other applications have it: presenter, offline, language.
+  assert.equal(await ev("document.querySelector('.header-actions').firstElementChild.id"), 'presenter-btn');
+  assert.equal(await ev("document.getElementById('presenter-btn').getAttribute('aria-label')"), 'Modo do apresentador');
+  await ev("document.getElementById('presenter-btn').click(); true");
+  await wait(() => ev("document.getElementById('presenter-preview')?.open"), 'annotation screen');
+
+  // The windows of the presenter page: the projection is its own target, the annotation screen a frame of the editor.
+  const projection = await wait(async () => (await cdp('Target.getTargets')).targetInfos.find(t => t.type === 'page' && t.url.includes('/experiments/lecture-l2/presenter.html') && !t.url.includes('preview=1')), 'projection window');
+  const { sessionId } = await cdp('Target.attachToTarget', { targetId: projection.targetId, flatten: true });
+  await cdp('Runtime.enable', {}, sessionId);
+  const projected = expression => ev(expression, { sessionId });
+  const preview = "document.querySelector('#presenter-preview iframe').contentWindow";
+  const inPreview = expression => ev(`(() => { const w = ${preview}; const document = w.document; return (${expression}); })()`);
+  await wait(() => inPreview("w.__presenter?.snapshot().status === 'connected' && !!w.__presenter.snapshot().state"), 'annotation screen connected');
+  await wait(() => projected("window.__presenter?.snapshot().status === 'connected'"), 'projection connected');
+
+  // While editing: the projection mirrors the editor, the side tells how to present, and only the annotation screen shows it.
+  assert.equal(await inPreview("w.__presenter.snapshot().state.slides.presenting"), false);
+  assert.equal(await inPreview("w.__presenter.snapshot().state.annotationContext"), 'editor');
+  assert.equal(await inPreview("document.getElementById('lecture-editing').hidden"), false);
+  assert.equal(await projected("getComputedStyle(document.getElementById('lecture-side')).display"), 'none');
+  const editorMirror = () => projected("document.getElementById('mirror-frame').contentDocument.body.textContent");
+  await wait(async () => (await editorMirror()).includes('Mapa do experimento'), 'editor in the projection');
+  console.log('PASS  presenter mode while editing: editor projected, annotation screen with the hint to present');
+
+  // Present from the annotation screen: the presentation opens below it and the annotation screen stays on top.
+  await inPreview("document.getElementById('lecture-present').click(), true");
+  await wait(() => ev("document.getElementById('presentation').open"), 'presentation opened');
+  await wait(() => inPreview("w.__presenter.snapshot().state.slides.presenting"), 'presenting');
+  assert.equal(await ev("document.getElementById('presenter-preview').open"), true, 'annotation screen still open');
+  const top = await ev("(() => { const r = document.getElementById('presenter-preview').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('dialog')?.id; })()");
+  assert.equal(top, 'presenter-preview', 'the annotation screen is above the presentation');
+  const slides = () => inPreview("w.__presenter.snapshot().state.slides");
+  const first = await slides();
+  assert.equal(first.total, 3);
+  assert.ok(first.next, 'a picture of the next slide');
+  assert.equal(await inPreview("document.getElementById('lecture-position').textContent"), `Slide ${first.position} de 3`);
+  assert.equal(await inPreview("w.__presenter.snapshot().state.annotationContext"), `slide:${ids[first.position - 1]}`);
+  await wait(async () => (await inPreview("document.getElementById('lecture-next-frame').contentDocument.body.textContent")).trim().length > 0, 'next slide drawn beside');
+  assert.equal(await inPreview("document.getElementById('lecture-next-name').textContent"), first.nextTitle);
+  // The projection shows the slide, without the bar that the teacher uses to move.
+  const slideMirror = () => projected("document.getElementById('mirror-frame').contentDocument.querySelector('main section:not([hidden])')?.id ?? ''");
+  await wait(async () => (await slideMirror()) === ids[first.position - 1], 'slide in the projection');
+  assert.equal(await projected("!!document.getElementById('mirror-frame').contentDocument.querySelector('.lecture-bar')"), false);
+  console.log('PASS  presenting: slide projected without the bar, position, next slide and its title beside');
+
+  // A drawing on this slide, then forward: the next slide starts clean; back, the drawing is there again.
+  const box = { type: 'box', color: '#ef4444', points: [{ x: 0.1, y: 0.1 }, { x: 0.4, y: 0.3 }] };
+  const context = await inPreview("w.__presenter.snapshot().state.annotationContext");
+  await inPreview(`w.__presenter.sendAction({ type: 'annotations', context: ${JSON.stringify(context)}, items: [${JSON.stringify(box)}] })`);
+  await wait(() => projected(`(window.__presenter.snapshot().state.annotations[${JSON.stringify(context)}] || []).length === 1`), 'drawing projected');
+  // A slide can show its parts one click at a time: forward until the next slide is on the screen.
+  for (let i = 0; i < 12 && (await slides()).position === first.position; i++) {
+    await inPreview("document.getElementById('lecture-forward').click(), true");
+    await page.sleep(250);
+  }
+  const second = await slides();
+  assert.equal(second.position, first.position + 1);
+  await wait(async () => (await slideMirror()) === ids[second.position - 1], 'next slide in the projection');
+  assert.equal(await projected("window.__presenter.snapshot().state.annotationContext"), `slide:${ids[second.position - 1]}`);
+  assert.equal(await projected("Object.values(window.__presenter.snapshot().state.annotations).flat().length"), 0, 'a clean transparency on the next slide');
+  // Page Up, as a presentation clicker sends it, in the projection window too.
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 }, sessionId);
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 }, sessionId);
+  await wait(async () => (await slides()).position === first.position, 'back with Page Up');
+  await wait(() => projected(`(window.__presenter.snapshot().state.annotations[${JSON.stringify(context)}] || []).length === 1`), 'drawing of the first slide again');
+  console.log('PASS  moves from the annotation screen and the keyboard, one transparency per slide');
+
+  // The control in the bar of the presentation brings the annotation screen back.
+  await ev("document.getElementById('presenter-preview').close(); true");
+  await wait(() => ev("!document.getElementById('presenter-preview').open"), 'annotation screen closed');
+  await ev("document.querySelector('#presentation iframe').contentDocument.querySelector('.lecture-bar [data-presenter]').click(); true");
+  await wait(() => ev("document.getElementById('presenter-preview').open"), 'annotation screen from the bar of the presentation');
+  // Leaving the presentation, the projection goes back to the editor.
+  await ev("document.getElementById('presenter-preview').close(); document.querySelector('#presentation iframe').contentDocument.querySelector('.lecture-bar [data-back]').click(); true");
+  await wait(() => projected("window.__presenter.snapshot().state.slides.presenting === false && window.__presenter.snapshot().state.annotationContext === 'editor'"), 'back to the editor');
+  await wait(async () => (await editorMirror()).includes('Mapa do experimento'), 'editor projected again');
+  assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
+  console.log('PASS  control in the presentation bar, and the editor projected again after the presentation');
+} finally {
+  await page?.close();
+}
