@@ -24,8 +24,9 @@ function snapshotFrame(frame, context) {
   let doc = null;
   try { doc = frame.contentDocument; } catch { /* another origin */ }
   const view = doc?.defaultView;
-  if (!doc?.documentElement || !doc.body || !view) return place;
-  context.frame(frame, doc);
+  const ready = !!(doc?.documentElement && doc.body && view);
+  context.frame(frame, ready ? doc : null);
+  if (!ready) return place;
   const html = doc.documentElement, body = doc.body;
   const children = Array.from(body.childNodes, child => snapshotNode(child, context)).filter(Boolean);
   const scrolling = doc.scrollingElement ?? html;
@@ -106,16 +107,20 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
   const document = source.document, window = source, location = source.location;
   let dirty = true, previous = '', previousContext = '', revision = 0, context = 0, cached = null;
   let cursor = { x: 0, y: 0, visible: false }, previousTarget = null;
-  const watched = new Set(), observers = [];
+  // What this capture listens to: the page, the shadow roots and frame pages that the last copy met. A copy forgets
+  // whatever it no longer meets (a frame removed, the old page of a reloaded frame), so that a long lesson keeps nothing.
+  const roots = new Map(), frames = new Map();
+  let met = null;
   const mark = () => { dirty = true; };
   function observe(root) {
-    if (watched.has(root)) return;
-    watched.add(root);
+    met?.add(root);
+    if (roots.has(root)) return;
     const mo = new source.MutationObserver(records => {
       if (records.some(r => !exclude(r.target.nodeType === 1 ? r.target : r.target.parentElement))) mark();
     });
-    mo.observe(root, { subtree: true, childList: true, attributes: true, characterData: true }); observers.push(mo);
-    root.addEventListener('scroll', mark, true); root.addEventListener('input', mark, true); root.addEventListener('change', mark, true);
+    mo.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
+    for (const type of ['scroll', 'input', 'change']) root.addEventListener(type, mark, true);
+    roots.set(root, () => { mo.disconnect(); for (const type of ['scroll', 'input', 'change']) root.removeEventListener(type, mark, true); });
   }
   observe(document.documentElement);
   const pointer = event => {
@@ -129,22 +134,30 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
   window.addEventListener('blur', leave);
   document.addEventListener('visibilitychange', leave);
   window.addEventListener('resize', mark);
-  // The page of a frame: its changes, its reloads and the pointer over it.
-  const frames = new WeakSet();
-  function frame(element, doc) {
-    observe(doc.documentElement);
-    if (frames.has(element)) return;
-    frames.add(element);
-    element.addEventListener('load', mark);
+  // The page of a frame: its changes, its reloads and the pointer over it. One record per frame element, with one load
+  // listener; the listeners of its page are replaced when the frame shows another page.
+  function watchPage(element, doc) {
     const view = doc.defaultView;
-    view?.addEventListener('resize', mark);
-    doc.addEventListener('pointermove', event => {
+    const move = event => {
       // The frame may be scaled (a slide drawn smaller): its own pixels times the scale of its box.
       const box = element.getBoundingClientRect(), sx = element.offsetWidth ? box.width / element.offsetWidth : 1, sy = element.offsetHeight ? box.height / element.offsetHeight : 1;
       cursor = { x: box.left + (element.clientLeft + event.clientX) * sx, y: box.top + (element.clientTop + event.clientY) * sy, visible: !exclude(element) };
       if (previousTarget !== event.target) { previousTarget = event.target; mark(); }
-    }, true);
-    element.addEventListener('load', () => frames.delete(element), { once: true });
+    };
+    view?.addEventListener('resize', mark);
+    doc.addEventListener('pointermove', move, true);
+    return () => { view?.removeEventListener('resize', mark); doc.removeEventListener('pointermove', move, true); };
+  }
+  function frame(element, doc) {
+    met?.add(element);
+    let record = frames.get(element);
+    if (!record) { element.addEventListener('load', mark); record = { doc: null, release: () => {} }; frames.set(element, record); }
+    if (record.doc !== doc) { record.release(); record.doc = doc; record.release = doc ? watchPage(element, doc) : () => {}; }
+    if (doc) observe(doc.documentElement);
+  }
+  function forget() {
+    for (const [root, release] of roots) if (root !== document.documentElement && !met.has(root)) { release(); roots.delete(root); }
+    for (const [element, record] of frames) if (!met.has(element)) { record.release(); element.removeEventListener('load', mark); frames.delete(element); }
   }
   // Drawing on a canvas changes no DOM: its pictures are compared at most every CANVAS_CHECK ms, and a change starts a new
   // capture. Pictures in one capture stay under CANVAS_BUDGET characters, so that a large drawing cannot refuse the whole copy.
@@ -176,7 +189,9 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
       checkCanvases();
       if (dirty || !cached || width !== cached.width || height !== cached.height) {
         dirty = false; canvases.clear(); canvasRoom = CANVAS_BUDGET;
-        const tree = Array.from(document.body.childNodes, snapshot).filter(Boolean);
+        met = new Set();
+        let tree;
+        try { tree = Array.from(document.body.childNodes, snapshot).filter(Boolean); } finally { forget(); met = null; }
         const root = { className: document.body.className, styles: styles(document.documentElement), bodyStyles: styles(document.body), dataset: { ...document.body.dataset }, rootDataset: rootDataset(document) };
         // Plotly's CSP shim installs its CSS as constructed document sheets.
         // Missing these places its overlay SVGs in normal flow, outside the plot.
@@ -189,7 +204,14 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
       }
       return { ...cached, cursor: { ...cursor, visible: cursor.visible && !document.hidden && !cursorHidden() } };
     },
-    destroy() { for (const mo of observers) mo.disconnect(); for (const root of watched) { root.removeEventListener('scroll', mark, true); root.removeEventListener('input', mark, true); root.removeEventListener('change', mark, true); } document.removeEventListener('pointermove', pointer, true); document.documentElement.removeEventListener('pointerleave', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', leave); window.removeEventListener('resize', mark); },
+    destroy() {
+      for (const release of roots.values()) release();
+      for (const [element, record] of frames) { record.release(); element.removeEventListener('load', mark); }
+      roots.clear(); frames.clear();
+      document.removeEventListener('pointermove', pointer, true); document.documentElement.removeEventListener('pointerleave', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', leave); window.removeEventListener('resize', mark);
+    },
+    /** How many pages and shadow roots, and how many frames, the capture listens to (for checks and diagnosis). */
+    watching: () => ({ roots: roots.size, frames: frames.size }),
   };
 }
 
