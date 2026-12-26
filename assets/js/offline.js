@@ -6,7 +6,7 @@ const downloadIcon='M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3',checkIcon='m5 12 4 4L19 
 export function setupOfflineButton({before=document.querySelector('#language'),translate=t}={}){
  let path=decodeURIComponent(location.pathname.slice(root.pathname.length));
  if(path.endsWith('/'))path+='index.html';
- if((!path.startsWith('simulators/')&&path!=='experiments/scripts/index.html'&&path!=='experiments/fast-sim/index.html'&&path!=='experiments/ai-connection/index.html')||!path.endsWith('/index.html'))return;
+ if((!path.startsWith('simulators/')&&path!=='experiments/scripts/index.html'&&path!=='experiments/fast-sim/index.html'&&path!=='experiments/ai-connection/index.html'&&path!=='experiments/lecture-l2/index.html')||!path.endsWith('/index.html'))return;
  if(!before)return;
  const button=document.createElement('button');button.type='button';button.disabled=true;button.className='offline-button';button.setAttribute('aria-live','polite');
  button.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg><span class="offline-progress" aria-hidden="true" hidden></span>';
@@ -34,7 +34,7 @@ export function setupOfflineButton({before=document.querySelector('#language'),t
  const start=async()=>{
   try{
    const response=await fetch(new URL('data/offline-manifest.json',root));if(!response.ok)throw Error('manifest');
-   const data=await response.json();// Catalogue simulators and standalone integrations (FastSim, AI Connection) share one id space.
+   const data=await response.json();// Catalogue simulators and standalone integrations (AI Connection, Lecture) share one id space.
    const entries={...data.integrations,...data.simulators};simulatorId=Object.keys(entries).find(id=>entries[id].path===path);
    if(!simulatorId){button.disabled=true;setState('offlineUnsupported');return;}
    registration=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('worker timeout')),15000))]);

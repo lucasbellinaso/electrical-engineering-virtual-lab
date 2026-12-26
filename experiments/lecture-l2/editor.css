@@ -25,6 +25,15 @@ button:hover:not(:disabled) { background: #e9f2fc; border-color: #7494b6; }
 .app-header, footer { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .3rem .85rem; }
 .app-header { background: #fff; border-bottom: 1px solid var(--line); min-height: 2.75rem; }
 .app-header select { min-height: 2.2rem; padding: .2rem .5rem; }
+.header-actions { display: flex; align-items: center; gap: .4rem; flex: none; }
+/* Button of assets/js/offline.js, with the colors of its states in assets/css/main.css, which the editor does not load. */
+.offline-button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 2.2rem; height: 2.2rem; flex: none; border: 1px solid #64727c; border-radius: 6px; background: #64727c; color: #fff; padding: 0 6px; }
+.offline-button[data-state=offlineReady] { background: #1b7f48; border-color: #1b7f48; }
+.offline-button[data-state=offlineError] { background: #ba3535; border-color: #ba3535; }
+.offline-button[data-state=offlineNeedsUpdate] { background: #f2b705; border-color: #f2b705; color: #1d2328; }
+.offline-button:disabled { cursor: default; }
+.offline-button[data-state=offlinePreparing] { cursor: wait; }
+.offline-progress { font-size: 10px; font-variant-numeric: tabular-nums; }
 .identity { display: flex; align-items: center; gap: .5rem; min-width: 0; }
 .identity strong { white-space: nowrap; }
 .identity strong span { font-weight: 500; }
