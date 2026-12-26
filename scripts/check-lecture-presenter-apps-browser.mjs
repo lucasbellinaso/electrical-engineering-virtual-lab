@@ -1,16 +1,36 @@
 // Real-browser check: applications in a slide of the Lecture, in the projection of the presenter mode. The projection must show
 // what the teacher sees: a full-page FastSim, an application with canvas drawings (image compression) and an application marked
-// to go inside the file of the lesson, which the presentation of the editor opens from the site.
+// to go inside the file of the lesson, which the presentation of the editor opens from the site, and the SISO, whose root locus
+// is drawn with WebGL. A test page checks WebGL canvases with and without preserveDrawingBuffer.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-lecture-presenter-apps-browser.mjs
 import assert from 'node:assert/strict';
 import { launchPage } from './lib/browser-page.mjs';
 
 let page;
 try {
-  page = await launchPage();
+  // WebGL in the headless browser, through SwiftShader: the SISO draws its root locus with WebGL when it can.
+  page = await launchPage({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const { ev, cdp, wait } = page;
   await page.size(1440, 940);
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try{localStorage.setItem('eevl-language','pt-BR')}catch{}" });
+  // 0. WebGL canvases drawn on every frame, without and with preserveDrawingBuffer: the mirror gives the pixels of both.
+  await page.navigate('/tests/browser/mirror-webgl.html');
+  await wait(() => ev("document.documentElement.dataset.ready === '1'"), 'WebGL test page');
+  assert.equal(await ev('window.__mirrorWebgl.webgl'), true, 'WebGL available in the browser of the check');
+  const direct = await ev('window.__mirrorWebgl.direct()');
+  const colours = await wait(async () => { const p = await ev('window.__mirrorWebgl.pictures()'); return p.gl?.[0] === 255 && p.kept?.[2] === 255 ? p : null; }, 'pixels of the WebGL canvases in the mirror', 15000);
+  assert.deepEqual(colours.gl, [255, 0, 0, 255]);
+  assert.deepEqual(colours.kept, [0, 0, 255, 255]);
+  console.log(`PASS  WebGL canvases in the mirror, with and without preserveDrawingBuffer (read directly, the first gives ${JSON.stringify(direct)})`);
+  // Canvases removed and created again faster than they are compared, then nobody looking and somebody again.
+  const life = await ev('window.__mirrorWebgl.lifecycle()');
+  const step = name => life.find(item => item.step === name);
+  for (let n = 0; n < 12; n++) assert.equal(step(`canvas ${n}`).streams, 2, `canvas ${n}: one stream for the static canvas, one for the new one (${JSON.stringify(life)})`);
+  assert.equal(step('removed').streams, 1, 'the stream of a removed canvas is let go with the next copy');
+  assert.equal(step('paused').streams, 0, 'with nobody looking, no stream is kept');
+  assert.equal(step('resumed').streams, 1); assert.deepEqual(step('resumed').gl, [255, 0, 0, 255], 'the stream comes back with the next capture');
+  console.log('PASS  twelve WebGL canvases replaced quickly keep one stream each at most; streams stop with nobody looking and come back');
+
   await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
   await wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'example lesson');
 
@@ -101,6 +121,29 @@ try {
     const copied = await projected(`${host('fast-sim')}.shadowRoot.querySelectorAll('button').length`);
     assert.ok(copied >= buttons * 0.9, `buttons of FastSim in the projection: ${copied} of ${buttons}`);
     console.log(`PASS  FastSim in a slide: copied into the projection (${size.join(' × ')} px, ${copied} buttons)`);
+    await leave();
+  }
+  // 4. The SISO in a slide: its root locus is drawn with WebGL (scattergl) and reaches the projection with its pixels.
+  {
+    const { frame } = await present('siso-design');
+    const gl = `[...${frame}.contentDocument.querySelectorAll('canvas.gl-canvas-context, canvas.gl-canvas')]`;
+    await wait(() => ev(`${gl}.some(c => c.width > 0 && c.offsetWidth > 0)`), 'root locus drawn with WebGL in the slide', 40000);
+    const painted = `(async () => {
+      const host = ${host('siso-design')};
+      if (!host?.shadowRoot) return 0;
+      let most = 0;
+      for (const image of host.shadowRoot.querySelectorAll('img[data-mirror-canvas=""]')) {
+        if (!image.complete || !image.naturalWidth) continue;
+        const probe = document.createElement('canvas'); probe.width = image.naturalWidth; probe.height = image.naturalHeight;
+        const context = probe.getContext('2d'); context.drawImage(image, 0, 0);
+        const data = context.getImageData(0, 0, probe.width, probe.height).data;
+        let count = 0; for (let i = 3; i < data.length; i += 4) if (data[i]) count++;
+        most = Math.max(most, count);
+      }
+      return most;
+    })()`;
+    const pixels = await wait(async () => { const n = await projected(painted); return n > 50 ? n : 0; }, 'root locus with its pixels in the projection', 30000);
+    console.log(`PASS  SISO in a slide: the WebGL root locus reaches the projection (${pixels} drawn pixels)`);
     await leave();
   }
   assert.deepEqual(page.runtimeErrors.filter(e => !/favicon/i.test(e)), [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);

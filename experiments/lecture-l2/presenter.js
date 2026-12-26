@@ -88,6 +88,7 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
       else if (presentation.isOpen) presentation.step(action.command === 'next' ? 1 : -1);
       return true;
     },
+    onIdle() { try { capture?.pause(); } catch { /* gone */ } },
     onDestroy() { try { capture?.destroy(); } catch { /* gone */ } next.observer?.disconnect(); },
   });
 

@@ -71,3 +71,16 @@ test('a canvas goes as a PNG picture of its pixels, checked again while the pres
   const { safeUrl } = await import('../assets/js/presenter/mirror-schema.js');
   assert.equal(safeUrl('data:image/png;base64,AA', 'https://x.test', 'https://x.test/'), 'data:image/png;base64,AA');
 });
+
+test('a WebGL canvas that reads empty is read from a stream, only while the capture lives', async () => {
+  const source = await readFile(new URL('../assets/js/presenter/mirror.js', import.meta.url), 'utf8');
+  assert.match(source, /element\.captureStream\(4\)/);
+  assert.match(source, /picture !== blankOf\(element\)/, 'only for a canvas whose picture equals an empty one');
+  assert.match(source, /const STREAMS = 8,/);
+  assert.match(source, /destroy\(\) \{\s*stopStreams\(\);/, 'the streams end with the capture');
+  assert.match(source, /track\.stop\(\)/);
+  // Nothing is created on a canvas that has no context: the mirror never calls getContext on the page's canvases.
+  assert.doesNotMatch(source.replace(/copy\.getContext\('2d'\)/g, '').replace(/context\.getContext/g, ''), /\belement\.getContext\(|canvas\.getContext\(/);
+  const page = await readFile(new URL('./browser/mirror-webgl.js', import.meta.url), 'utf8');
+  assert.match(page, /preserveDrawingBuffer/);
+});

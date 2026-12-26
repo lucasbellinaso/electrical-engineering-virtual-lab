@@ -185,10 +185,54 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
   const CANVAS_CHECK = 400, CANVAS_BUDGET = 8000000;
   const pictures = new WeakMap(), boxes = new WeakMap(), canvases = new Set();
   let canvasCheck = 0, canvasRoom = CANVAS_BUDGET;
+  // A WebGL canvas made without preserveDrawingBuffer is empty when read outside the frame that drew it. Only for such a canvas
+  // (its picture equals an empty canvas of its size), and only while this capture lives, a stream of the canvas (captureStream)
+  // gives its frames as the browser composes them; the app itself is not changed and pays nothing outside the presenter mode.
+  const STREAMS = 8, streams = new Map(), blanks = new Map();
+  function blankOf(element) {
+    const key = `${element.width}x${element.height}`;
+    if (!blanks.has(key)) {
+      const empty = element.ownerDocument.createElement('canvas');
+      empty.width = element.width; empty.height = element.height;
+      blanks.set(key, encodeCanvas(empty));
+    }
+    return blanks.get(key);
+  }
+  function streamed(element) {
+    let entry = streams.get(element);
+    if (!entry) {
+      if (streams.size >= STREAMS || typeof element.captureStream !== 'function') return '';
+      try {
+        const doc = element.ownerDocument, stream = element.captureStream(4), video = doc.createElement('video');
+        video.muted = true; video.playsInline = true; video.srcObject = stream;
+        Promise.resolve(video.play()).catch(() => {});
+        entry = { stream, video, copy: doc.createElement('canvas') };
+        streams.set(element, entry);
+      } catch { return ''; }
+    }
+    const { video, copy } = entry;
+    if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return '';
+    copy.width = video.videoWidth; copy.height = video.videoHeight;
+    try { copy.getContext('2d').drawImage(video, 0, 0); } catch { return ''; }
+    return encodeCanvas(copy);
+  }
+  function pictureOf(element) {
+    const picture = encodeCanvas(element);
+    if (!picture || (!streams.has(element) && picture !== blankOf(element))) return picture;
+    return streamed(element) || picture;
+  }
+  function release(element) {
+    const entry = streams.get(element);
+    if (!entry) return;
+    for (const track of entry.stream.getTracks()) track.stop();
+    entry.video.srcObject = null;
+    streams.delete(element);
+  }
+  function stopStreams() { for (const element of [...streams.keys()]) release(element); }
   function canvas(element) {
     canvases.add(element);
     boxes.set(element, `${element.offsetWidth}x${element.offsetHeight}`);
-    if (!pictures.has(element)) pictures.set(element, encodeCanvas(element));
+    if (!pictures.has(element)) pictures.set(element, pictureOf(element));
     const picture = pictures.get(element);
     if (picture.length > canvasRoom) return '';
     canvasRoom -= picture.length;
@@ -199,8 +243,11 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
     if (!canvases.size || now - canvasCheck < CANVAS_CHECK) return;
     canvasCheck = now;
     for (const element of [...canvases]) {
-      if (!element.isConnected) { canvases.delete(element); mark(); continue; }
-      const picture = encodeCanvas(element), box = `${element.offsetWidth}x${element.offsetHeight}`;
+      if (!element.isConnected) {
+        canvases.delete(element); mark(); release(element);
+        continue;
+      }
+      const picture = pictureOf(element), box = `${element.offsetWidth}x${element.offsetHeight}`;
       if (picture !== pictures.get(element)) { pictures.set(element, picture); mark(); }
       // A canvas laid out again (its box grows with the page) changes no DOM and no pixels: its size is compared too.
       if (boxes.get(element) !== box) { boxes.set(element, box); mark(); }
@@ -217,6 +264,8 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
         met = new Set();
         let tree;
         try { tree = Array.from(document.body.childNodes, snapshot).filter(Boolean); } finally { forget(); met = null; }
+        // A stream belongs to a canvas of this copy: the others (removed, in a frame that left, no longer shown) let it go now.
+        for (const element of [...streams.keys()]) if (!canvases.has(element)) release(element);
         const root = { className: document.body.className, styles: styles(document.documentElement), bodyStyles: styles(document.body), dataset: { ...document.body.dataset }, rootDataset: rootDataset(document) };
         // Plotly's CSP shim installs its CSS as constructed document sheets.
         // Missing these places its overlay SVGs in normal flow, outside the plot.
@@ -230,13 +279,17 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
       return { ...cached, cursor: { ...cursor, visible: cursor.visible && !document.hidden && !cursorHidden() } };
     },
     destroy() {
+      stopStreams();
       for (const release of roots.values()) safely(release);
       for (const [element, record] of frames) { safely(record.release); element.removeEventListener('load', mark); }
       roots.clear(); frames.clear();
       document.removeEventListener('pointermove', pointer, true); document.documentElement.removeEventListener('pointerleave', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', leave); window.removeEventListener('resize', mark);
     },
-    /** How many pages and shadow roots, and how many frames, the capture listens to (for checks and diagnosis). */
-    watching: () => ({ roots: roots.size, frames: frames.size }),
+    /** How many pages and shadow roots, frames and canvas streams the capture holds (for checks and diagnosis). */
+    watching: () => ({ roots: roots.size, frames: frames.size, streams: streams.size }),
+    /** Nobody looks at the copy (no projection, no annotation screen): canvas streams stop, and the next capture reads those
+     *  canvases again, starting their streams anew. */
+    pause() { for (const element of streams.keys()) pictures.delete(element); stopStreams(); mark(); },
   };
 }
 

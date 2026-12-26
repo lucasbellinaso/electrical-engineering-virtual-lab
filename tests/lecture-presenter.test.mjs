@@ -79,3 +79,14 @@ test('the presenter page travels in the offline package of the Lecture', async (
     'assets/js/presenter/view.js', 'assets/js/annotations/view.js', 'assets/css/presenter/view.css', 'assets/css/annotations.css', 'assets/css/main.css'])
     assert.ok(files.has(file), file);
 });
+
+test('with no projection and no annotation screen, the adapters let go of the canvas streams of their capture', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+  assert.match(await read('assets/js/presenter/controller.js'), /onStatus\(status\) \{ controls\.setStatus\(status\); if \(status !== 'connected'\) onIdle\(\); \}/);
+  assert.match(await read('experiments/lecture-l2/presenter.js'), /onIdle\(\) \{ try \{ capture\?\.pause\(\); \}/);
+  assert.match(await read('assets/js/presenter/mirror-presenter.js'), /onIdle: \(\) => capture\.pause\(\)/);
+  const mirror = await read('assets/js/presenter/mirror.js');
+  assert.match(mirror, /pause\(\) \{ for \(const element of streams\.keys\(\)\) pictures\.delete\(element\); stopStreams\(\); mark\(\); \}/);
+  assert.match(mirror, /for \(const element of \[\.\.\.streams\.keys\(\)\]\) if \(!canvases\.has\(element\)\) release\(element\);/);
+});

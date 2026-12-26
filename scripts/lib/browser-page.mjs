@@ -13,7 +13,8 @@ const mime = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/java
   '.evlm': 'text/plain', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.wasm': 'application/wasm', '.png': 'image/png'};
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function launchPage({shots = null} = {}) {
+/** `args` adds switches of the browser, for example to give it WebGL through SwiftShader. */
+export async function launchPage({shots = null, args: extra = []} = {}) {
   const server = http.createServer(async (req, res) => {
     try {
       const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -29,7 +30,7 @@ export async function launchPage({shots = null} = {}) {
   const debugPort = await listen(probe);
   await new Promise((r) => probe.close(r));
   const profile = await mkdtemp(join(tmpdir(), 'eevl-page-'));
-  const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank'];
+  const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', ...extra, `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank'];
   if (process.env.EEVL_CHROME_NO_SANDBOX === '1') args.unshift('--no-sandbox');
   const chrome = spawn(process.env.CHROME || (process.platform === 'win32' ? 'msedge' : '/usr/bin/google-chrome'), args, {stdio: 'ignore'});
   let chromeError;
