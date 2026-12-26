@@ -27,7 +27,8 @@ try {
   await cdp('Runtime.enable', {}, sessionId);
   const projected = expression => ev(expression, { sessionId });
   const preview = "document.querySelector('#presenter-preview iframe').contentWindow";
-  const inPreview = expression => ev(`(() => { const w = ${preview}; const document = w.document; return (${expression}); })()`);
+  // The expression reads the window of the annotation screen as `w` and its document as `document`.
+  const inPreview = expression => ev(`((w) => ((document) => (${expression}))(w.document))(${preview})`);
   // Which part of the state the validators refuse, when the annotation screen does not connect.
   const diagnose = () => ev(`(async () => {
     const { validLectureSlides } = await import('./presenter-core.js');
