@@ -13,7 +13,7 @@ export const previewSite = location.protocol.startsWith('http') ? new URL('../..
  * Presents the lesson being edited, without saving it. The page of the student is parsed as inert data and
  * placed in an empty frame, where the same engine runs from the editor. No script of the page is executed.
  */
-export function createPresentation({ label, onClose }) {
+export function createPresentation({ label, onClose, onOpen = () => {} }) {
   const dialog = document.getElementById('presentation');
   let player = null;
   let opened = false;
@@ -31,6 +31,16 @@ export function createPresentation({ label, onClose }) {
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
 
   return {
+    get isOpen() { return dialog.open && !!player; },
+    /** The window of the frame where the lesson is presented, or null. */
+    get window() { return dialog.open && player ? dialog.querySelector('iframe')?.contentWindow ?? null : null; },
+    /** Index in the lesson of the slide on the screen. */
+    get index() { return player ? player.number - 1 : -1; },
+    /** One click forward or back, as the buttons of the bar: the next step of the slide, or else the next slide. */
+    step(direction) {
+      const control = this.window?.document.querySelector(direction > 0 ? '.lecture-bar [data-next]' : '.lecture-bar [data-previous]');
+      if (control && control.getAttribute('aria-disabled') !== 'true') control.click();
+    },
     /** `reading` opens it as continuous text. */
     open(model, equations, index, reading = false) {
       opened = reading;
@@ -63,6 +73,8 @@ export function createPresentation({ label, onClose }) {
       back.setAttribute('aria-label', back.title);
       back.addEventListener('click', close);
       page.querySelector('.lecture-bar').append(back);
+      // The presenter mode adds its control to the bar (presenter.js).
+      onOpen(page);
       // The player uses Escape to leave a blank screen. F5 starts over instead of loading the editor again.
       page.addEventListener('keydown', event => {
         if (event.key === 'F5' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); if (!event.shiftKey) player.show(0); }

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'none'; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>EEVL Lecture · Apresentação</title>
+<link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/css/main.css">
+<link rel="stylesheet" href="../../assets/css/size-picker.css?v=1.1.86">
+<link rel="stylesheet" href="../../assets/css/annotations.css?v=1.1.87">
+<link rel="stylesheet" href="../../assets/css/presenter/view.css?v=1.1.87">
+<link rel="stylesheet" href="./presenter.css">
+</head>
+<body>
+<header class="presenter-bar">
+  <strong data-presenter="title">Apresentação</strong>
+  <span id="preview-label" hidden data-presenter="preview">Prévia</span>
+  <span id="status" role="status" aria-live="polite"></span>
+  <div id="annotation-toolbar" class="presenter-annotation-toolbar" aria-describedby="presenter-notice"></div>
+  <button id="fullscreen" type="button" title="Tela cheia" aria-label="Tela cheia" aria-pressed="false"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path class="fullscreen-enter" d="M4 4h16v16H4Z"/><path class="fullscreen-exit" d="M8 4h12v12M4 8h12v12H4Z"/></svg></button>
+</header>
+<p id="presenter-notice" class="presenter-notice" data-presenter="notice">Anotações presas à tela: editar, executar ou rolar não as apaga. Use Limpar para remover. A sessão fica apenas na memória do professor.</p>
+<div class="lecture-presenter">
+  <div id="stage-frame" class="presenter-stage-frame"><main id="content" class="presenter-content" data-layout="mirror">
+    <iframe id="mirror-frame" class="presenter-mirror-frame" title="EEVL Lecture" tabindex="-1"></iframe>
+    <div id="annotation-host" class="presenter-annotations"></div>
+  </main></div>
+  <aside id="lecture-side" class="lecture-side" hidden>
+    <section class="lecture-side-next" aria-labelledby="lecture-next-title">
+      <h2 id="lecture-next-title" data-lecture="next">Próximo slide</h2>
+      <div id="lecture-next-box" class="lecture-next-box"><iframe id="lecture-next-frame" class="lecture-next-frame" title="Próximo slide" tabindex="-1"></iframe></div>
+      <p id="lecture-next-name" class="lecture-next-name"></p>
+    </section>
+    <div class="lecture-side-moves">
+      <button type="button" id="lecture-back" data-command="previous"><span aria-hidden="true">←</span> <span data-lecture="back">Voltar</span></button>
+      <span id="lecture-position" class="lecture-position" aria-live="polite"></span>
+      <button type="button" id="lecture-forward" data-command="next"><span data-lecture="forward">Avançar</span> <span aria-hidden="true">→</span></button>
+    </div>
+    <section class="lecture-side-notes" aria-labelledby="lecture-notes-title">
+      <h2 id="lecture-notes-title" data-lecture="notes">Notas</h2>
+      <div id="lecture-notes" class="lecture-notes" tabindex="0"></div>
+    </section>
+    <div id="lecture-editing" class="lecture-editing" hidden>
+      <p data-lecture="editing"></p>
+      <button type="button" id="lecture-present" class="lecture-present" data-command="present" data-lecture="present">Apresentar a aula</button>
+    </div>
+  </aside>
+</div>
+<noscript>Esta janela precisa de JavaScript.</noscript>
+<script type="module" src="./presenter-view.js"></script>
+</body>
+</html>

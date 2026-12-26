@@ -24,7 +24,7 @@ import { isReferencesSlide, removeLectureSlide, repairLectureEquations, setLectu
 import { alignLectureBoxes, canGroupLecture, groupLectureObjects, LECTURE_DISTRIBUTIONS, lectureGroupOf, lectureUnion, tidyLectureGroups, ungroupLectureObjects } from '../../assets/js/lecture/group.js';
 import { lectureWords } from '../../assets/js/lecture/sources.js';
 import { lectureGuidesOf } from '../../assets/js/lecture/guides.js';
-import { joinLectureNotes, settleLectureReading } from '../../assets/js/lecture/notes.js';
+import { joinLectureNotes, readLectureNote, settleLectureReading } from '../../assets/js/lecture/notes.js';
 import { isLectureOnSlide, isLectureReadingText } from '../../assets/js/lecture/reading.js';
 import { createLectureEditor, lectureNodeAt, nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { isLecturePlaceholder, LECTURE_LAYOUTS, lectureLayoutBox } from '../../assets/js/lecture/layouts.js';
@@ -70,6 +70,7 @@ import { readLectureImage } from './image-file.js';
 import { drawLectureDiagrams } from '../../assets/js/lecture/diagram.js';
 import { importLectureHtml } from '../../assets/js/lecture/import.js';
 import { createPresentation } from './presentation.js';
+import { createLecturePresenter } from './presenter.js';
 import { createThumbnails } from './thumbnail.js';
 import { bindSlideSort } from './slide-sort.js';
 import { createSlideSelection } from './slide-selection.js';
@@ -483,6 +484,7 @@ const presentation = createPresentation({
     render();
     get(!reading ? 'present' : toolbar.compact ? 'more-menu' : 'read').focus();
   },
+  onOpen: page => presenter?.decorate(page),
 });
 // On a narrow screen the properties open when there is something to change.
 const revealProperties = () => { if (toolbar.compact) toolbar.showPanel('inspector', true); };
@@ -2097,6 +2099,32 @@ if (location.protocol.startsWith('http')) {
   void registerPWA();
   setupOfflineButton({ before: get('language'), translate: labelWith });
 }
+
+// Presenter mode (presenter.js): projection and annotation screen, with the next slide and the notes while the lesson is presented.
+// It needs the windows of a served page; the single-file editor (file://) hides the button.
+const miniature = { lesson: null, index: -1, thumb: null };
+const presenter = location.protocol.startsWith('http') ? createLecturePresenter({
+  button: get('presenter-btn'), presentation, announce: text => { get('status').textContent = text; },
+  deck: {
+    slides: () => editor.model.slides,
+    title: index => editor.model.slides[index]?.title || `${label('slide')} ${index + 1}`,
+    notes: index => editor.model.slides[index] ? readLectureNote(editor.model.slides[index]).text : '',
+    // Asked on every update of the projection: the same miniature while the lesson does not change.
+    miniature(index) {
+      if (miniature.lesson !== lesson || miniature.index !== index) {
+        const slide = lesson.slides[index], theme = themes.resolve(slide);
+        const thumb = thumbnails(resolveLectureSlide(lesson, index, numbers), theme, lectureBackgroundImage(lesson, theme), 'presenter');
+        paintTheme(thumb, theme);
+        Object.assign(miniature, { lesson, index, thumb });
+      }
+      return miniature.thumb;
+    },
+    start: () => present(),
+  },
+}) : null;
+if (!presenter) get('presenter-btn').hidden = true;
+// Same name as in FastSim, for the browser checks.
+window.__presenterHost = presenter;
 get('status').textContent = '';
 // Examples open by address too, as in the other EEVL applications.
 if (new URLSearchParams(location.search).get('example') === 'sistemas-arquivos') void openReference();

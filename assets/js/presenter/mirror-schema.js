@@ -1,5 +1,5 @@
 // Passive DOM vocabulary: no HTML strings, executable nodes or event attributes.
-export const HTML_TAGS = new Set('a aside b br button code col colgroup dd details div dl dt em fieldset footer form h1 h2 h3 h4 header hr i img input kbd label legend li main mark nav ol optgroup option p pre s section select small span strong sub summary sup table tbody td textarea th thead tr u ul'.split(' '));
+export const HTML_TAGS = new Set('a abbr aside b blockquote br button caption cite code col colgroup dd del details div dl dt em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr i img input ins kbd label legend li main mark nav ol optgroup option p pre q s section select small span strong sub summary sup table tbody td textarea tfoot th thead tr u ul'.split(' '));
 export const SVG_TAGS = new Set('svg g defs marker symbol use path rect circle ellipse line polyline polygon text tspan clipPath linearGradient radialGradient stop mask pattern image title desc'.split(' '));
 const ATTRS = new Set('id class role title hidden type name value checked disabled readonly selected multiple min max step maxlength tabindex placeholder for width height viewBox preserveAspectRatio d x y dx dy x1 y1 x2 y2 cx cy r rx ry points fill fill-opacity fill-rule stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset stroke-opacity opacity transform clip-path clip-rule clipPathUnits gradientUnits gradientTransform patternUnits patternTransform offset stop-color stop-opacity vector-effect text-anchor dominant-baseline alignment-baseline font-family font-size font-weight font-style font-variant text-decoration textLength lengthAdjust baseline-shift marker-start marker-mid marker-end refX refY markerWidth markerHeight markerUnits orient paint-order colspan rowspan scope wrap spellcheck autocomplete autocapitalize autocorrect contenteditable focusable'.split(' '));
 export function safeAttribute(name) { return ATTRS.has(name) || /^aria-[a-z-]+$/.test(name) || /^data-[a-z-]+$/.test(name); }
@@ -15,6 +15,7 @@ export function validMirror(m) {
   const strings = value => value && typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([key, v]) => /^[-a-zA-Z0-9]+$/.test(key) && typeof v === 'string');
   const scroll = value => value && Number.isFinite(value.top) && Number.isFinite(value.left);
   if (!m.root || typeof m.root.className !== 'string' || !strings(m.root.styles) || !strings(m.root.bodyStyles) || !strings(m.root.dataset)) return false;
+  if (m.root.rootDataset !== undefined && (!strings(m.root.rootDataset) || Object.keys(m.root.rootDataset).length > 64)) return false;
   if (!m.cursor || !Number.isFinite(m.cursor.x) || !Number.isFinite(m.cursor.y) || typeof m.cursor.visible !== 'boolean') return false;
   let nodes = 0, chars = m.sheets.reduce((n, s) => n + s.length, 0);
   const visit = (node, depth = 0) => {
