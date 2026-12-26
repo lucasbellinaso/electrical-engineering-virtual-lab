@@ -46,9 +46,14 @@ e campos de documento, figura e console por esse mecanismo.
   mesma origem, recrie a captura após `load`; mantenha uma revisão crescente entre
   recargas. O SISO demonstra esse caso sem mudar seu arquivo de execução.
 - O espelho comum transfere DOM passivo validado, estilos locais e campos visíveis.
-  Não copia listeners, scripts, Workers, handles ou execução. Canvas, WebGL e
-  iframes aninhados não são espelhados. Senhas e conteúdo sensível devem ser
-  excluídos pelo consumidor antes da captura.
+  Não copia listeners, scripts, Workers, handles ou execução. Canvas e WebGL não
+  são espelhados. Um iframe da mesma origem vira um bloco do seu tamanho com a página
+  dele num shadow root (`mirror-frame-css.js`): `html` e `body` do quadro passam a
+  elementos com classes próprias, unidades de viewport valem para o tamanho do quadro
+  e as media queries são decididas pela janela do quadro no momento da captura. Um
+  iframe de outra origem, com sandbox sem a origem, ou grande demais (mais de 4 milhões
+  de caracteres) guarda só o lugar. Senhas e conteúdo sensível devem ser
+  excluídos pelo consumidor antes da captura, também dentro dos quadros.
 - `getContentSignature(state)` deve incluir revisões extras quando o consumidor
   transmite outros campos. O padrão acompanha revisão/cursor do espelho, idioma,
   tema, opções e anotações. Atualizações são consultadas a cada 150 ms enquanto há
@@ -79,7 +84,8 @@ acrescenta campos e ações sem outra infraestrutura:
   `{type:'lecture',command}`; o professor valida e clica nos mesmos botões do motor de apresentação.
 - A apresentação também é um diálogo modal: depois de abri-la, `raise()` devolve a Tela de anotações para cima. Um botão
   na barra da apresentação reabre o modo do apresentador.
-- Aplicativos incorporados nos slides ficam em iframes e não aparecem no espelho (limite comum, acima).
+- Aplicativos do site incorporados nos slides aparecem na projeção pelo espelho dos iframes (acima). Os que vêm dentro do
+  arquivo da aula rodam num quadro sem a origem do editor e só guardam o lugar; gráficos em canvas também não aparecem.
 
 ## Recursos e verificação
 

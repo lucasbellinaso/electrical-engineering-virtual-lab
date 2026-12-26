@@ -1,6 +1,6 @@
 // Real-browser check of the presenter mode of the Lecture (experiments/lecture-l2/presenter.js): projection window and annotation
 // screen; while editing, the projection mirrors the editor; once presented, the slide on the screen, the next slide beside it, the
-// moves of the annotation screen and of the keyboard, and one transparency per slide.
+// moves of the annotation screen and of the keyboard, one transparency per slide, and an application of the site in a slide.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-lecture-presenter-browser.mjs
 import assert from 'node:assert/strict';
 import { launchPage } from './lib/browser-page.mjs';
@@ -11,6 +11,23 @@ try {
   const { ev, cdp, wait } = page;
   await page.size(1440, 940);
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try{localStorage.setItem('eevl-language','pt-BR')}catch{}" });
+  // First, on a page of its own (the lesson below asks before it is left): a frame changed, reloaded and removed. The copy
+  // follows each page, and the capture keeps nothing of the old ones.
+  await page.navigate('/tests/browser/mirror-frames.html');
+  await wait(() => ev("document.documentElement.dataset.ready === '1'"), 'frame page');
+  const within = (promise, label) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(Error(`${label}: no answer in 60 s`)), 60000))]);
+  const steps = await within(ev('window.__mirrorFrames.run()'), 'frame changed, reloaded and removed');
+  const at = name => steps.find(step => step.step === name);
+  assert.deepEqual(at('open'), { step: 'open', heading: 'Page 1', value: '1', roots: 2, frames: 1 });
+  assert.equal(at('typed').value, '42', 'a control changed in the frame reaches the copy');
+  for (let n = 2; n <= 6; n++) assert.deepEqual(at(`reload ${n}`), { step: `reload ${n}`, heading: `Page ${n}`, value: String(n), roots: 2, frames: 1 }, `reload ${n}`);
+  assert.equal(at('typed after reloads').value, '7', 'the reloaded page is followed');
+  assert.deepEqual(at('unreadable'), { step: 'unreadable', closed: true, roots: 1, frames: 1 }, 'a page that cannot be read keeps only its place');
+  assert.deepEqual(at('readable again'), { step: 'readable again', heading: 'Page 8', value: '8', roots: 2, frames: 1 });
+  assert.deepEqual(at('removed'), { step: 'removed', heading: null, value: null, roots: 1, frames: 0 });
+  assert.deepEqual(at('destroyed'), { step: 'destroyed', roots: 0, frames: 0 });
+  console.log('PASS  frame changed, reloaded five times, made unreadable and readable again, and removed: the copy follows it and old pages are not kept');
+
   await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
   await wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'example lesson');
   const ids = await ev("[...document.querySelectorAll('#slide-list [data-slide]')].map(b => b.dataset.slide)");
@@ -111,8 +128,35 @@ try {
   await ev("document.getElementById('presenter-preview').close(); document.querySelector('#presentation iframe').contentDocument.querySelector('.lecture-bar [data-back]').click(); true");
   await wait(() => projected("window.__presenter.snapshot().state.slides.presenting === false && window.__presenter.snapshot().state.annotationContext === 'editor'"), 'back to the editor');
   await wait(async () => (await editorMirror()).includes('Mapa do experimento'), 'editor projected again');
-  assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
   console.log('PASS  control in the presentation bar, and the editor projected again after the presentation');
+
+  // An application of the site in a slide: the projection copies its frame, with the page that the teacher sees.
+  await ev("document.getElementById('add-app').click(); true");
+  await wait(() => ev("document.getElementById('app-dialog').open"), 'gallery of applications');
+  await ev("document.querySelector('[data-id=\"entropy-coding\"]').click(); true");
+  await wait(() => ev("!!document.querySelector('#blocks [data-app=\"entropy-coding\"]')"), 'application on the slide');
+  await ev("document.getElementById('presenter-btn').click(); true");
+  await wait(() => ev("document.getElementById('presenter-preview').open"), 'annotation screen again');
+  await wait(() => inPreview("!!w.__presenter?.snapshot().state && !w.__presenter.snapshot().state.slides.presenting"), 'annotation screen connected again');
+  await inPreview("document.getElementById('lecture-present').click(), true");
+  const app = "document.querySelector('#presentation iframe').contentDocument.querySelector('[data-app=\"entropy-coding\"]')";
+  await wait(() => ev(`${app}?.dataset.appState === 'open' && !!${app}.querySelector('iframe').contentDocument?.querySelector('main')`), 'application open in the presentation', 30000);
+  const host = "document.getElementById('mirror-frame').contentDocument.querySelector('[data-app=\"entropy-coding\"] [data-mirror-frame]')";
+  await wait(() => projected(`${host}?.getAttribute('data-mirror-frame') === '' && (${host}.shadowRoot?.querySelectorAll('*').length ?? 0) > 30`), 'application copied into the projection', 20000);
+  const sizes = await ev(`(() => { const f = ${app}.querySelector('iframe'); return [f.offsetWidth, f.offsetHeight]; })()`);
+  const copied = await projected(`[${host}.offsetWidth, ${host}.offsetHeight]`);
+  assert.deepEqual(copied, sizes, 'the copy has the size of the frame');
+  // The heading of the application, as the teacher sees it.
+  // The application may still be writing its texts (its language, for one) when it is first copied: the heading is read again
+  // until the projection shows the one that the teacher sees.
+  const teacherHeading = () => ev(`${app}.querySelector('iframe').contentDocument.querySelector('h1, h2, h3')?.textContent.trim() ?? ''`);
+  let heading = await teacherHeading();
+  if (heading) {
+    try { await wait(async () => { heading = await teacherHeading(); return (await projected(`${host}.shadowRoot.textContent`)).includes(heading); }, 'heading of the application in the projection', 10000); }
+    catch (error) { throw Error(`${error.message} ("${heading}"); the copy shows: ${JSON.stringify(await projected(`${host}.shadowRoot.querySelector('h1, h2, h3')?.textContent ?? ${host}.shadowRoot.textContent.slice(0, 200)`))}`); }
+  }
+  assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
+  console.log(`PASS  application of the site in a slide, copied into the projection (${sizes.join(' × ')} px${heading ? `, "${heading}"` : ''})`);
 } finally {
   await page?.close();
 }
