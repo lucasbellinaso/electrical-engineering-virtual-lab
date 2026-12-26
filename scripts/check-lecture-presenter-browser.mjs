@@ -148,6 +148,16 @@ try {
   assert.deepEqual(at('destroyed'), { step: 'destroyed', roots: 0, frames: 0 });
   assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
   console.log('PASS  frame changed, reloaded five times and removed: the copy follows it and old pages are not kept');
+
+  // Pictures that do not fit in one frame: only pictures are left out, never the application.
+  const budget = await ev('window.__mirrorFrames.budget()');
+  const total = budget.each.reduce((n, chars) => n + chars, 0);
+  assert.ok(total > 4000000 && total < 8000000, `pictures between 4 and 8 million characters (${total})`);
+  assert.equal(budget.frame, '', 'the application is copied');
+  assert.equal(budget.input, '3'); assert.equal(budget.button, true);
+  assert.ok(budget.pictures >= 1 && budget.closed >= 1 && budget.pictures + budget.closed === 3, JSON.stringify(budget));
+  assert.ok(budget.chars <= 3000000, `pictures of one frame stay in its room (${budget.chars})`);
+  console.log(`PASS  frame with ${(total / 1e6).toFixed(1)} million characters of pictures: controls copied, ${budget.pictures} picture(s) shown, ${budget.closed} kept as place`);
 } finally {
   await page?.close();
 }
