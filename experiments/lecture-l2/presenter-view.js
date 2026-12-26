@@ -3,7 +3,7 @@
 // Page Up/Down move in both windows, as a presentation clicker does; B or ".", W or ",", and a number followed by Enter work too.
 // Nothing here runs the lesson: the next slide is a passive mirror and each move is a request that the teacher's tab validates.
 import { createPresenterView } from '../../assets/js/presenter/view.js?v=1.1.107';
-import { lecturePresenterText, validLectureAction, validLectureState } from './presenter-core.js';
+import { followLectureTimer, lecturePresenterText, validLectureAction, validLectureState } from './presenter-core.js';
 
 const $ = id => document.getElementById(id);
 const session = new URLSearchParams(location.search).get('session') || '';
@@ -69,9 +69,10 @@ function paintCover() {
   for (const color of ['black', 'white']) $(`lecture-${color}`).setAttribute('aria-pressed', String(screen === color));
 }
 
-// Lesson time, from the first slide presented, kept for this presenter session if the annotation screen opens again.
+// Lesson time, from when the teacher started presenting (slides.startedAt); Pause and Reset are kept for this presenter session
+// if the annotation screen opens again.
 const TIMER_KEY = `eevl-lecture-timer:${session}`;
-let timer = { start: null, paused: null };
+let timer = { start: null, paused: null, anchor: null };
 try { timer = { ...timer, ...JSON.parse(sessionStorage.getItem(TIMER_KEY) || '{}') }; } catch { /* a fresh timer */ }
 const keepTimer = () => { try { sessionStorage.setItem(TIMER_KEY, JSON.stringify(timer)); } catch { /* memory only */ } };
 const elapsed = () => timer.start === null ? 0 : (timer.paused ?? Date.now()) - timer.start;
@@ -81,7 +82,8 @@ function duration(ms) {
 }
 function tick() {
   if (!preview) return;
-  if (slides?.presenting && timer.start === null) { timer.start = Date.now(); keepTimer(); }
+  const followed = followLectureTimer(timer, slides?.presenting ? slides.startedAt : null);
+  if (followed !== timer) { timer = followed; keepTimer(); }
   $('lecture-timer').textContent = duration(elapsed());
   $('lecture-clock').textContent = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(new Date());
   const pause = $('lecture-timer-pause');
@@ -96,7 +98,7 @@ $('lecture-timer-pause').addEventListener('click', () => {
   keepTimer(); tick();
 });
 $('lecture-timer-reset').addEventListener('click', () => {
-  timer = { start: slides?.presenting ? Date.now() : null, paused: null };
+  timer = { ...timer, start: slides?.presenting ? Date.now() : null, paused: null };
   keepTimer(); tick();
 });
 

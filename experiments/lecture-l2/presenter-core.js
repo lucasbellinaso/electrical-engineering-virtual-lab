@@ -8,19 +8,35 @@ import { validMirror } from '../../assets/js/presenter/mirror-schema.js?v=1.1.90
 export const LECTURE_PRESENTER_COMMANDS = Object.freeze(['next', 'previous', 'present', 'black', 'white', 'show', 'go']);
 export const LECTURE_SCREENS = Object.freeze(['black', 'white']);
 export const LECTURE_NOTES_LIMIT = 20000;
-const SLIDE_KEYS = ['presenting', 'position', 'total', 'title', 'next', 'nextTitle', 'notes', 'screen'];
+const SLIDE_KEYS = ['presenting', 'position', 'total', 'title', 'next', 'nextTitle', 'notes', 'screen', 'startedAt'];
 const text = (value, limit) => typeof value === 'string' && value.length <= limit;
 const count = value => Number.isSafeInteger(value) && value >= 0 && value <= 10000;
 
 /**
  * `position` counts from 1 among the slides that are presented; 0 while the lesson is being edited. `screen` is 'black' or 'white'
- * while the projection is covered (the keys B and W of the player), else null.
+ * while the projection is covered (the keys B and W of the player), else null. `startedAt` is when the teacher started presenting
+ * (milliseconds since 1970, from the teacher's clock), so that the lesson time does not depend on when the annotation screen opened.
  */
 export function validLectureSlides(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== SLIDE_KEYS.length || !SLIDE_KEYS.every(key => Object.hasOwn(value, key))) return false;
-  const { presenting, position, total, title, next, nextTitle, notes, screen } = value;
-  return (screen === null || (presenting && LECTURE_SCREENS.includes(screen))) && typeof presenting === 'boolean' && count(position) && count(total) && position <= total && (presenting ? position >= 1 : position === 0) &&
+  const { presenting, position, total, title, next, nextTitle, notes, screen, startedAt } = value;
+  return (presenting ? Number.isSafeInteger(startedAt) && startedAt > 0 : startedAt === null) && (screen === null || (presenting && LECTURE_SCREENS.includes(screen))) && typeof presenting === 'boolean' && count(position) && count(total) && position <= total && (presenting ? position >= 1 : position === 0) &&
     text(title, 500) && text(nextTitle, 500) && text(notes, LECTURE_NOTES_LIMIT) && (next === null || validMirror(next)) && validPlainData(value);
+}
+
+/** Index in the lesson of the slide at `position`, counted from 1 among the slides that are presented (hidden ones are skipped). */
+export function lectureSlideIndex(lesson, position) {
+  const shown = lesson.map((_slide, index) => index).filter(index => !lesson[index].skip);
+  return Number.isSafeInteger(position) && position >= 1 && position <= shown.length ? shown[position - 1] : -1;
+}
+
+/**
+ * The lesson time on the annotation screen: it starts when the teacher started presenting (`startedAt`), and starts over when the
+ * teacher presents again. Pause and Reset change only this copy. `timer` is { start, paused, anchor } (milliseconds or null).
+ */
+export function followLectureTimer(timer, startedAt) {
+  if (startedAt === null || timer.anchor === startedAt) return timer;
+  return { start: startedAt, paused: null, anchor: startedAt };
 }
 
 export function validLectureState(state) {

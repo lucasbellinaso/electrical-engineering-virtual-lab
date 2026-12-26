@@ -57,13 +57,12 @@ export function createPresentation({ label, onClose, onOpen = () => {} }) {
       if (this.screen) press(page, 'u');
       if (color) press(page, color === 'white' ? 'w' : 'b');
     },
-    /** Goes to a slide by its number, as typing the number and Enter does. */
-    goTo(number) {
+    /** Shows the slide at `index` in the lesson, as opening the presentation there does, and uncovers the screen. */
+    goTo(index) {
       const page = this.window?.document;
-      if (!page || player?.reading || !Number.isSafeInteger(number) || number < 1) return;
+      if (!page || !player || player.reading || !Number.isSafeInteger(index) || index < 0) return;
       if (this.screen) press(page, 'u');
-      for (const digit of String(number)) press(page, digit);
-      press(page, 'Enter');
+      player.show(player.placeOf(index + 1));
     },
     /** `reading` opens it as continuous text. */
     open(model, equations, index, reading = false) {

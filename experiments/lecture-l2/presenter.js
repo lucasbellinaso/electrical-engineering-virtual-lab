@@ -6,7 +6,7 @@ import { createPresenterController } from '../../assets/js/presenter/controller.
 import { createMirrorCapture, snapshotElement } from '../../assets/js/presenter/mirror.js?v=1.1.90';
 import { presenterIcon } from '../../assets/js/presenter/icons.js?v=1.1.107';
 import { PRESENTER_HOST_MESSAGES } from '../../assets/js/presenter/messages.js?v=1.1.86';
-import { LECTURE_NOTES_LIMIT, validLectureAction, validLectureState } from './presenter-core.js';
+import { LECTURE_NOTES_LIMIT, lectureSlideIndex, validLectureAction, validLectureState } from './presenter-core.js';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 // The miniature of the next slide: the slide is 960 × 540, drawn at half its size.
@@ -59,13 +59,15 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
     return next.picture;
   }
 
+  let startedAt = null;
   function slides() {
     const lesson = deck.slides(), shown = lesson.map((_slide, index) => index).filter(index => !lesson[index].skip);
-    if (!presentation.isOpen) return { presenting: false, position: 0, total: shown.length, title: '', next: null, nextTitle: '', notes: '', screen: null };
+    if (!presentation.isOpen) { startedAt = null; return { presenting: false, position: 0, total: shown.length, title: '', next: null, nextTitle: '', notes: '', screen: null, startedAt: null }; }
+    startedAt ??= Date.now(); // a presentation opened before this presenter mode existed
     const index = presentation.index, following = shown.find(at => at > index) ?? -1;
     return { presenting: true, position: Math.max(1, shown.filter(at => at <= index).length), total: Math.max(1, shown.length),
       title: deck.title(index).slice(0, 500), next: nextPicture(following), nextTitle: following < 0 ? '' : deck.title(following).slice(0, 500),
-      notes: deck.notes(index).slice(0, LECTURE_NOTES_LIMIT), screen: presentation.screen };
+      notes: deck.notes(index).slice(0, LECTURE_NOTES_LIMIT), screen: presentation.screen, startedAt };
   }
   const slideId = () => deck.slides()[presentation.index]?.id;
 
@@ -82,7 +84,7 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
     getContent: () => ({ mirror: mirror(), lang: LANGS.includes(document.documentElement.lang) ? document.documentElement.lang : 'en',
       theme: 'light', options: { layout: 'mirror', showConsole: false, fontSize: 22 }, slides: slides() }),
     getContentSignature: state => [state.slides.presenting, state.slides.position, state.slides.total, state.slides.title,
-      state.slides.next?.revision ?? null, state.slides.nextTitle, state.slides.notes, state.slides.screen],
+      state.slides.next?.revision ?? null, state.slides.nextTitle, state.slides.notes, state.slides.screen, state.slides.startedAt],
     onAppAction(action) {
       if (action.type !== 'lecture') return false;
       if (action.command === 'present') { void start().catch(() => {}); return true; }
@@ -91,7 +93,8 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
       // As in the player, B or W again, or a move, shows the slide again (a move does not change the slide while it is covered);
       // a slide number goes there and shows it.
       if (action.command === 'black' || action.command === 'white') presentation.cover(covered === action.command ? null : action.command);
-      else if (action.command === 'go') presentation.goTo(action.position);
+      // The number is the position shown on the annotation screen ("Slide 3 of 5"), counted among the slides presented.
+      else if (action.command === 'go') { const at = lectureSlideIndex(deck.slides(), action.position); if (at >= 0) presentation.goTo(at); }
       else if (action.command === 'show' || covered) presentation.cover(null);
       else presentation.step(action.command === 'next' ? 1 : -1);
       return true;
@@ -102,6 +105,8 @@ export function createLecturePresenter({ button, presentation, deck, announce = 
 
   /** The same control in the bar of the presentation, where the button of the editor is covered. */
   function decorate(page) {
+    // The presentation has just opened: the lesson time counts from here, whether or not a presenter window is open.
+    startedAt = Date.now();
     const control = page.createElement('button');
     control.type = 'button';
     control.dataset.presenter = '';
