@@ -15,7 +15,8 @@ function copied() {
   const input = find(frame?.shadow?.tree, node => node.tag === 'input');
   return { heading: heading?.children.map(child => child.text).join('') ?? null, value: input?.value ?? null };
 }
-async function settle() { await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 20))); }
+// Timers, not animation frames: the page may be behind the projection window, where animation frames do not run.
+async function settle() { await new Promise(resolve => setTimeout(resolve, 60)); }
 
 window.__mirrorFrames = {
   async run() {
