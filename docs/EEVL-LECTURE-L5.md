@@ -36,7 +36,7 @@ Nas propriedades de um aplicativo com modo compacto, **Definir valores e control
 - O que fica igual ao aplicativo não vai para a aula.
 - Os controles fixos saem da tela, e o espaço fica para os outros e para os resultados. **Valores fixos** mostra quanto eles valem.
 - **Limitar a faixa dos valores** dá mínimo, máximo e passo a um controle numérico que o aluno muda. A faixa aparece abaixo do nome do controle. Um número digitado fora dela não muda os resultados e, ao sair do campo, vai para o valor mais próximo. Uma experiência guiada também fica dentro da faixa.
-- O valor do professor precisa estar na faixa, e ela não passa da faixa do aplicativo. A janela avisa e **Usar na aula** espera.
+- O valor do professor precisa estar na faixa, e ela não passa da faixa do aplicativo. O mínimo, o máximo e o passo seguem o passo do próprio campo: em um que vai de 10 em 10, a partir de 10, a faixa pode começar em 20, mas não em 15. A janela avisa e **Usar na aula** espera. Numa aula escrita à mão, o aplicativo fecha a faixa nos valores que o campo alcança.
 - **Restaurar padrão**, no slide, volta aos valores do professor.
 - Uma experiência guiada muda todos os valores, também os fixos. Para evitar isso, deixe-a desmarcada.
 - **Simulador completo ↗** abre a página do site com todos os controles, nos valores do slide. Os controles fixos orientam o aluno; não são uma restrição.
@@ -52,13 +52,13 @@ O aplicativo abre do site, com internet. Nas propriedades, **Guardar na aula, pa
 
 | Parte do pacote, em KB | Codificação de entropia | Streaming adaptativo | Compressão com DCT |
 | --- | --- | --- | --- |
-| Código, sem o KaTeX | 35 | 26 | 32 |
+| Código, sem o KaTeX | 35 | 27 | 32 |
 | Estilo do site e do aplicativo | 39 | 35 | 35 |
 | Equações desenhadas | 67 | 73 | 82 |
 | Textos, no idioma da aula | 8 | 6 | 7 |
 | Conteúdo da página | 6 | 7 | 6 |
 | Caracteres trocados por códigos, para o texto não ser lido como HTML | 8 | 7 | 8 |
-| **Total** | **163** | **155** | **169** |
+| **Total** | **163** | **156** | **170** |
 
 - Os resultados são os do site: é o mesmo código. As equações são desenhos, como as da aula, e um leitor de tela lê o LaTeX.
 - A aula com todos os aplicativos dentro dela não alcança nenhum site. A CSP autoriza cada script e cada estilo por hash.

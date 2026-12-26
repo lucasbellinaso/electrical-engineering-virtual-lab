@@ -237,7 +237,7 @@ export const messages = {
   'app-setup-min': ['Mínimo', 'Minimum', 'Mínimo'],
   'app-setup-max': ['Máximo', 'Maximum', 'Máximo'],
   'app-setup-step': ['Passo', 'Step', 'Paso'],
-  'app-setup-range-wrong': ['{control}: use uma faixa entre {min} e {max}, com o mínimo menor que o máximo e um passo que caiba nela.', '{control}: use a range between {min} and {max}, with the minimum below the maximum and a step that fits in it.', '{control}: use un rango entre {min} y {max}, con el mínimo menor que el máximo y un paso que quepa en él.'],
+  'app-setup-range-wrong': ['{control}: use uma faixa entre {min} e {max}, com valores e passo de {step} em {step} a partir de {min}, e o mínimo menor que o máximo.', '{control}: use a range between {min} and {max}, with values and step in multiples of {step} from {min}, and the minimum below the maximum.', '{control}: use un rango entre {min} y {max}, con valores y paso de {step} en {step} a partir de {min}, y el mínimo menor que el máximo.'],
   'app-setup-range-value': ['{control}: o valor atual, {value}, está fora da faixa ou do passo. Mude o valor no aplicativo ou a faixa.', '{control}: the present value, {value}, is outside the range or the steps. Change the value in the application, or the range.', '{control}: el valor actual, {value}, está fuera del rango o del paso. Cambie el valor en la aplicación o el rango.'],
   'app-setup-limited': ['Com faixa limitada.', 'With a limited range.', 'Con rango limitado.'],
   'app-setup-refused': ['O aplicativo não aceita um dos valores. Corrija-o para usar na aula.', 'The application does not accept one of the values. Correct it to use them in the lesson.', 'La aplicación no acepta uno de los valores. Corríjalo para usarlos en la clase.'],

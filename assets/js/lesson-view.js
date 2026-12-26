@@ -4,7 +4,7 @@
 // The page shows no header and one part at a time. An application takes part by declaring "lessonView": true in
 // data/simulators.json, marking its sections with data-part and calling setupLessonParts. See docs/LESSON-VIEW.md.
 
-import {fitLimit, parseLimits} from './lesson-limits.js';
+import {fitLimit, limitWithin, parseLimits} from './lesson-limits.js';
 
 /** Request of the address: null for the ordinary page. */
 export function readLessonView(search = '') {
@@ -92,10 +92,12 @@ function fixControls(controls, free, title) {
   panel.querySelector('form').before(button);
 }
 
-/** The number that a control asks for, when it is only one. */
+/** A field without its own minimum, maximum and step has nothing that the limits could be compared with. */
+const hasRange = field => ['min', 'max', 'step'].every(name => field.getAttribute(name) && Number.isFinite(Number(field[name]))) && Number(field.step) > 0;
+/** The number that a control asks for, when it is only one and has a range. */
 const numberOf = ({elements}) => {
   const fields = elements.flatMap(element => [...element.querySelectorAll('input[type="number"]')]);
-  return fields.length === 1 ? fields[0] : null;
+  return fields.length === 1 && hasRange(fields[0]) ? fields[0] : null;
 };
 const rangeOf = field => ({min: Number(field.min), max: Number(field.max), step: Number(field.step)});
 
@@ -103,24 +105,23 @@ const rangeOf = field => ({min: Number(field.min), max: Number(field.max), step:
 function limitControls(controls, limits) {
   const limited = new Map();
   for (const control of controls) {
-    const field = numberOf(control), limit = limits[control.name];
-    if (!field || !limit) continue;
-    const own = rangeOf(field);
-    // The application does not accept more than its own limits.
-    const range = {min: Math.max(own.min, limit.min ?? own.min), max: Math.min(own.max, limit.max ?? own.max), step: limit.step};
-    if (range.min >= range.max) continue;
+    const field = numberOf(control);
+    if (!field || !Object.hasOwn(limits, control.name)) continue;
+    // A lesson written by hand can ask for more than the application accepts.
+    const range = limitWithin(rangeOf(field), limits[control.name]);
+    if (!range) continue;
     limited.set(field, range);
     const box = field.closest('[data-control]');
     for (const input of box.querySelectorAll('input[type="number"], input[type="range"]')) {
       input.min = range.min;
       input.max = range.max;
-      if (range.step) input.step = range.step;
+      input.step = range.step;
     }
     const note = document.createElement('small');
     note.className = 'lesson-range';
-    note.id = `${field.id}-range`;
+    note.id = `${field.id || control.name}-range`;
     note.textContent = [range.min, range.max].map(value => value.toLocaleString(document.documentElement.lang)).join(' – ');
-    box.querySelector('label').after(note);
+    (box.querySelector('label') ?? field).after(note);
     field.setAttribute('aria-describedby', [field.getAttribute('aria-describedby'), note.id].filter(Boolean).join(' '));
   }
   const fit = field => {
@@ -135,9 +136,9 @@ function limitControls(controls, limits) {
     if (range && (event.target.value === '' || fitLimit(Number(event.target.value), range) !== Number(event.target.value))) event.stopImmediatePropagation();
   }, true);
   document.addEventListener('change', ({target}) => { if (limited.has(target)) fit(target); }, true);
-  // An experiment, or the button that restores.
   const fitAll = () => { for (const field of limited.keys()) if (!field.disabled) fit(field); };
-  document.addEventListener('click', fitAll);
+  // The buttons that write values: an experiment, the one that restores, a new seed. Any other click leaves alone what is being typed.
+  document.addEventListener('click', ({target}) => { if (target.closest?.('.experiments button, .controls button')) fitAll(); });
   fitAll();
 }
 

@@ -67,8 +67,14 @@ try {
     }
     // The limits hold for what is typed, for the experiments and for the button that restores. The ones of the application still count.
     const [name] = CASES[app.id].free, field = CASES[app.id].own[0];
-    const range = await (async () => { await compact(app, ''); return ev(`(x => [Number(x.min), Number(x.max)])(document.querySelector('${field}'))`); })();
-    const [low, high] = [range[0] + 2, range[0] + 6].map(x => Number(x.toFixed(3)));
+    const range = await (async () => { await compact(app, ''); return ev(`(x => [Number(x.min), Number(x.max), Number(x.step)])(document.querySelector('${field}'))`); })();
+    const unit = range.pop();
+    // A guided experiment that writes a number out of the steps of its field would change when the control is limited.
+    for (const preset of await ev("[...document.querySelectorAll('[data-preset]')].map(x => x.dataset.preset)")) {
+      await ev(press(`[data-preset="${preset}"]`));
+      assert.deepEqual(await ev("[...document.querySelectorAll('[data-control] input[type=\"number\"]')].filter(x => x.id && x.validity.stepMismatch).map(x => x.id)"), [], `${app.id} ${preset}`);
+    }
+    const [low, high] = [range[0] + 2 * unit, range[0] + 6 * unit].map(x => Number(x.toFixed(3)));
     await compact(app, `&limits=${name}=${low}:${high}`);
     assert.equal(await ev(`(x => x.value !== '' && !x.validity.rangeOverflow && !x.validity.rangeUnderflow)(document.querySelector('${field}'))`), true, 'o valor inicial entra na faixa');
     await ev(CASES[app.id].teacher[0]);
@@ -87,6 +93,11 @@ try {
     await leave();
     assert.equal((await now())[0], high);
     await ev(set(field, ''));
+    // Whoever erases the field and clicks in it again is still going to type.
+    await ev(`(x => { x.focus(); x.click(); })(document.querySelector('${field}'))`);
+    assert.equal(await ev(`document.querySelector('${field}').value`), '', 'o campo em edição espera');
+    await ev("document.querySelector('.lesson-parts button').click()");
+    assert.equal(await ev(`document.querySelector('${field}').value`), '');
     await leave();
     assert.equal((await now())[0], low);
     await page.sleep(400);
@@ -97,6 +108,14 @@ try {
       assert.ok(inside && value >= low && value <= high, `${button}: ${value}`);
     }
     assert.equal(await ev("document.querySelector('#error-box').hidden"), true);
+    // Numbers that the field does not reach, in a lesson written by hand: the range closes to the ones that it does.
+    await compact(app, `&limits=${name}=${Number((range[0] + unit / 2).toFixed(6))}:${high}:${Number((unit * 1.25).toFixed(6))}`);
+    await ev(set(field, String(range[0])));
+    await leave();
+    const closed = await now();
+    assert.deepEqual(closed.map(x => typeof x === 'number' ? Number(((x - range[0]) / unit).toFixed(6)) : x), [1, 1, 6, true], JSON.stringify(closed));
+    await page.sleep(400);
+    assert.equal(await ev("document.querySelector('#error-box').hidden"), true, 'o aplicativo aceita');
     await compact(app, `&limits=${name}=${range[0] - 1}:${range[1] + 1}`);
     assert.deepEqual((await now()).slice(1, 3), range, 'a faixa do aplicativo continua valendo');
     // Values that the application refuses, a part and a control that it does not have.
@@ -203,7 +222,9 @@ try {
     // Only the controls that the student changes have limits, and the value of the teacher is inside them.
     assert.deepEqual(await ev("[...document.querySelectorAll('.app-setup-row')].filter(x => !x.hidden).map(x => x.dataset.name)"), use.free);
     const [first] = use.free, teacher = Number(use.own[1]);
-    for (const [text, reason] of [[`${first}=99999:`, /faixa entre/], [`${first}=${teacher}:${teacher}`, /faixa entre/], [`${first}=::-1`, /faixa entre/], [`${first}=${teacher + 1}:`, /valor atual/]]) {
+    const unit = Number(await ev(`document.querySelector('.app-setup-row[data-name="${first}"] [data-key="step"]').placeholder`));
+    const next = steps => Number((teacher + steps * unit).toFixed(6));
+    for (const [text, reason] of [[`${first}=99999:`, /faixa entre/], [`${first}=${teacher}:${teacher}`, /faixa entre/], [`${first}=::-1`, /faixa entre/], [`${first}=${next(-1.5)}:`, /faixa entre/], [`${first}=:${next(1.5)}`, /faixa entre/], [`${first}=::${unit * 2.5}`, /faixa entre/], [`${first}=${next(1)}:`, /valor atual/]]) {
       await limit(text);
       const [message, disabled] = await wrong();
       assert.match(message, reason, text);

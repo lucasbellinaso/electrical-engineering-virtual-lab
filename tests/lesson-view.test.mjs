@@ -45,3 +45,16 @@ test('Modo compacto: cada aplicativo declara os controles que o professor pode d
   }
   for (const lang of ['pt-BR', 'en', 'es']) assert.ok(JSON.parse(await read(`locales/${lang}.json`)).fixedValues, lang);
 });
+
+test('Modo compacto: todo campo numérico de um controle tem faixa, passo e nome, para poder ser limitado', async () => {
+  for (const app of JSON.parse(await read('data/simulators.json')).filter(app => app.lessonView)) {
+    const page = await read(app.path);
+    const fields = [...page.matchAll(/<input\b[^>]*\btype="number"[^>]*>/g)].map(([tag]) => name => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1]);
+    assert.ok(fields.length, app.id);
+    for (const field of fields) {
+      const [min, max, step] = ['min', 'max', 'step'].map(name => Number.parseFloat(field(name)));
+      assert.ok(min < max && step > 0, `${app.id} ${field('id')}: ${min} ${max} ${step}`);
+      assert.ok(page.includes(`<label for="${field('id')}"`), `${app.id} ${field('id')}: sem label`);
+    }
+  }
+});

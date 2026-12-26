@@ -1,5 +1,5 @@
 import { EEVL_SITE, LECTURE_APP_SETUP, LECTURE_COMPACT_APPS, lectureAppLink, mountLectureApp } from '../../assets/js/lecture/app.js';
-import { fitLimit, formatLimits, parseLimits } from '../../assets/js/lesson-limits.js';
+import { fitLimit, formatLimits, limitWithin, parseLimits } from '../../assets/js/lesson-limits.js';
 import { makeElement } from './canvas.js';
 import { previewSite } from './presentation.js';
 
@@ -61,7 +61,7 @@ export function createAppSetup({ label, lessonLanguage }) {
         field.step = 'any';
         field.dataset.key = key;
         field.placeholder = range[key];
-        field.value = limits[name]?.[key] ?? '';
+        field.value = (Object.hasOwn(limits, name) ? limits[name][key] : undefined) ?? '';
         field.setAttribute('aria-label', `${title}: ${label(`app-setup-${key}`)}`);
         line.append(field);
         return line;
@@ -79,10 +79,11 @@ export function createAppSetup({ label, lessonLanguage }) {
       const { label: title, range } = told.controls.find(({ name }) => name === row.dataset.name);
       const fields = [...row.querySelectorAll('input')];
       const given = Object.fromEntries(fields.filter(field => field.value !== '' && Number(field.value) !== range[field.dataset.key]).map(field => [field.dataset.key, Number(field.value)]));
-      const all = { min: range.min, max: range.max, ...given };
+      const all = limitWithin(range, given);
       const text = value => value.toLocaleString(document.documentElement.lang);
-      const say = key => label(key).replace('{control}', title).replace('{min}', text(range.min)).replace('{max}', text(range.max)).replace('{value}', text(range.value));
-      if (fields.some(field => field.validity.badInput) || all.min < range.min || all.max > range.max || all.min >= all.max || given.step <= 0 || given.step > all.max - all.min) return { problem: say('app-setup-range-wrong') };
+      const say = key => label(key).replace('{control}', title).replaceAll('{min}', text(range.min)).replaceAll('{max}', text(range.max)).replaceAll('{step}', text(range.step)).replaceAll('{value}', text(range.value));
+      // The application would refuse, or change, a number out of its own steps.
+      if (fields.some(field => field.validity.badInput) || !all || Object.keys(given).some(key => given[key] !== all[key])) return { problem: say('app-setup-range-wrong') };
       if (!Object.keys(given).length) continue;
       if (fitLimit(range.value, all) !== range.value) return { problem: say('app-setup-range-value') };
       // What the lesson keeps has up to six decimal places.

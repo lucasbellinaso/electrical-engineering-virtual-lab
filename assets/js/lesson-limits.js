@@ -20,6 +20,23 @@ export function parseLimits(text) {
 export const formatLimits = limits => Object.entries(limits)
   .map(([name, { min = '', max = '', step }]) => `${name}=${min}:${max}${step === undefined ? '' : `:${step}`}`).join(' ');
 
+/**
+ * The limits of the teacher inside what the field of the application accepts: numbers that its own steps reach from its minimum, and a
+ * step that is a multiple of its own. What is missing is the one of the field. null when no range is left.
+ */
+export function limitWithin({ min, max, step }, limit) {
+  const clean = value => Number(value.toPrecision(12));
+  const range = { min, max, step };
+  if (limit.min !== undefined) range.min = Math.max(min, clean(min + Math.ceil((limit.min - min) / step - 1e-6) * step));
+  if (limit.max !== undefined) range.max = Math.min(max, clean(min + Math.floor((limit.max - min) / step + 1e-6) * step));
+  if (range.min >= range.max) return null;
+  if (limit.step !== undefined) {
+    const own = clean(Math.max(1, Math.ceil(limit.step / step - 1e-6)) * step);
+    if (own <= range.max - range.min) range.step = own;
+  }
+  return range;
+}
+
 /** The nearest value inside the limits. The steps count from the minimum, as in the fields of a page. */
 export function fitLimit(value, { min, max, step }) {
   const inside = Math.min(max, Math.max(min, value));

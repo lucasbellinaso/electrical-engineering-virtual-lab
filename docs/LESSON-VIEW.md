@@ -29,7 +29,7 @@ O Lecture só envia os parâmetros a quem está na lista, com o identificador e 
 | `lang`, `theme` | Idioma e tema claro ou escuro da aula |
 | `part=timeline` | Parte que aparece primeiro |
 | `controls=mean,buffer` | Controles que o aluno muda. Os outros ficam desativados e fora da tela, com os valores em **Valores fixos**. Vazio é nenhum; sem o parâmetro, todos |
-| `limits=buffer=10:40:5,mean=1:8` | Faixa dos controles numéricos: mínimo, máximo e passo. Vale para um controle com um só campo numérico, que precisa ter `min`, `max` e `step`. A leitura e o arredondamento estão em [`lesson-limits.js`](../assets/js/lesson-limits.js) |
+| `limits=buffer=10:40:5,mean=1:8` | Faixa dos controles numéricos: mínimo, máximo e passo. Vale para um controle com um só campo numérico, que precisa ter `min`, `max`, `step` e um `label`. Os números fora do passo do campo são ajustados para dentro dele, e as experiências guiadas precisam segui-lo. A leitura e o arredondamento estão em [`lesson-limits.js`](../assets/js/lesson-limits.js) |
 | `setup=1` | Janela do editor: todos os controles ficam livres, e a página envia os valores, a parte aberta e a lista de controles, com a faixa dos numéricos, a quem a abriu, com `postMessage`, a cada mudança. Com um valor que o aplicativo não aceita, `values` vai `null` |
 | `#lecture-state=…` | [Valores](#valores-no-endereço) preparados pelo professor. No slide, não aparece o aviso de que foram abertos |
 
