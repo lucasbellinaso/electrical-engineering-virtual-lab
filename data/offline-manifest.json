@@ -4643,6 +4643,7 @@
         "assets/js/lecture/text-box.js",
         "assets/js/lecture/text.js",
         "assets/js/lecture/theme.js",
+        "assets/js/lesson-limits.js",
         "assets/js/lesson-view.js",
         "assets/js/math-notation/greek.js",
         "assets/js/math-notation/symbols.js",
