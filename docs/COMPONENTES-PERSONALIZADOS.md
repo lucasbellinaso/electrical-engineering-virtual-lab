@@ -407,14 +407,14 @@ Cada PR parte da `main`, traz testes, três idiomas e documentação do que muda
 | **F0** | Avisar, em vez de ignorar: tipo, estrutural ou constante de instância que não será usado; `variants` dentro de `case`; desenho de `external` que será perdido | pequeno | `evlm/validate.js` | **feito** (#671) |
 | **F1** | Resolvedor por instância: `variants`, estrutural, `component(...)` e `constants`; retira os avisos que deixam de valer | grande | módulo novo; chamada em `expand.js` e `compile-fastsim.js` | **feito** (#671) |
 | **S1** | Ler, guardar, desenhar e copiar para a biblioteca o `external` que a linguagem **já aceita** | médio | módulo novo de símbolo; `component-library.js` | **feito** (#681) |
-| **S2** | Primitivas novas, cores por papel, `glyph`, ícone, condição e exportação; uso no Spice | médio | módulo de símbolo; `language.js` | **parcial**: cores por papel, `when=`, pino em lugar escrito (S2a, #853), `glyph` e texto com `{parâmetro}` (S2b, #855) feitos; moldura `icon` e uso no Spice (S2c) faltam |
+| **S2** | Primitivas novas, cores por papel, `glyph`, ícone, condição e exportação; uso no Spice | médio | módulo de símbolo; `language.js` | **parcial**: cores por papel, `when=`, pino em lugar escrito (S2a, #853), `glyph` e texto com `{parâmetro}` (S2b, #855) e ícone próprio da paleta (S2c, #859) feitos; falta o uso no Spice, **bloqueado por decisão** (25/12/2026): o bloco `spice_subckt` desenha por primitivas (`chipSymbol`), não pelo renderizador do Canvas, e falta decidir que desenhos ele aceita (notas com LaTeX? glyphs do FastSim, que não existem no Spice?) e como o símbolo vai no netlist (`* @block`) |
 | **S3** | Modo Símbolo no Canvas | médio | editor compartilhado | **feito** (#731) |
 | **C1** | Portas condicionais no símbolo; `labels` e rótulos por idioma | pequeno | `submodel.js` | **feito** (#831) |
 | **C2** | `role` no Inspetor com miniaturas; biblioteca aceita `variants`, estrutural e modelo trocável | médio | `param-window.js`, `inspector.js` | **feito** (#830, #852) |
 | **C3** | Troca que preserva fios e parâmetros, diagnóstico e um só desfazer | médio | `submodel.js`, `commands.js` | **feito** (#831) |
 | **L1** | `extras`, índice gerado, aba Catálogo, busca e atualização | médio | `component-library/`, `ui/component-library-panel.js` | adiada: sem bibliotecas oficiais o catálogo nasceria vazio (decisão de 25/12/2026) |
 | **P1** | Perfil SEP declarado e conferido; componente sem perfil fica fora da região, com o motivo | médio | `regions.js`, depois da #647 | **feito** (#694, #715) |
-| **P2** | Moldura `single` e portas agrupadas de componente | médio | `port-profile.js`, depois da #646 | falta |
+| **P2** | Moldura `single` e portas agrupadas de componente | médio | `port-profile.js`, depois da #646 | falta; **bloqueada por decisão** (25/12/2026): a #646 entrou pela #671 só no texto (uma porta por condutor, `bus.A`), mas no desenho a porta agrupada de um submodelo não aparece (nem componente de porta dentro dele, nem pino de feixe na instância); falta decidir como ela é desenhada, no núcleo do editor |
 | **B1** | Biblioteca CC-CC (Buck, Boost, Buck-Boost, ponte H) com dois níveis e testes numéricos | médio | `assets/libraries/` | em espera (D8) |
 | **B2+** | Uma PR por família: inversores, DAB, controle com rede, LCC, VSC-HVDC, MMC | médias | `assets/libraries/` | em espera (D8) |
 
@@ -480,4 +480,4 @@ Respondidas pelo autor em 22/12/2026, salvo a D9, que segue a recomendação e a
 | **D9** | O nível «permanente» fica fora até existir análise de regime fora da SEP? | Sim | **Sim:** o nível permanente fica fora (25/12/2026) |
 | **D10** | Referências científicas de cada componente | Só as que o autor fornecer ou conferir; este plano não cita trabalhos | **Só as que o autor fornecer ou conferir** |
 
-Ordem decidida em 25/12/2026: parte de miniaturas do **C2** (feita, #852), depois **S2** (S2a e S2b feitas; falta S2c) e **P2** (moldura unifilar). L1, B1 e B2+ esperam o autor retomá-las (D8).
+Ordem decidida em 25/12/2026: parte de miniaturas do **C2** (feita, #852), depois **S2** (S2a, S2b e S2c feitas; falta o uso no Spice) e **P2** (moldura unifilar). O uso no Spice e o P2 esperam decisões do autor (tabela da seção 7). L1, B1 e B2+ esperam o autor retomá-las (D8).
