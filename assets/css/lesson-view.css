@@ -134,6 +134,11 @@
   content: "▾ ";
 }
 
+:root[data-lesson-view] .lesson-range {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* Without any control to change, the results take the whole width. */
 :root[data-lesson-view] .sim-wrapper > :has(> .controls[data-all-fixed]:not([data-show-fixed], [hidden])) {
   grid-template-columns: minmax(0, 1fr);
