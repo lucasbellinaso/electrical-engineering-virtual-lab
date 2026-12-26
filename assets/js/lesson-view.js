@@ -1,7 +1,10 @@
 // Compact view of an application inside a slide of EEVL Lecture: ?lesson=1&lang=pt-BR&theme=light
-// The teacher can also choose the part that opens first (part=…) and the controls that the student changes (controls=a,b).
+// The teacher can also choose the part that opens first (part=…) and the controls that the student changes (controls=a,b),
+// with limits for the numeric ones (limits=a=10:40:5).
 // The page shows no header and one part at a time. An application takes part by declaring "lessonView": true in
 // data/simulators.json, marking its sections with data-part and calling setupLessonParts. See docs/LESSON-VIEW.md.
+
+import {fitLimit, limitWithin, parseLimits} from './lesson-limits.js';
 
 /** Request of the address: null for the ordinary page. */
 export function readLessonView(search = '') {
@@ -12,6 +15,7 @@ export function readLessonView(search = '') {
     lang: query.get('lang') ?? '', theme: ['light', 'dark'].includes(theme) ? theme : '', part: query.get('part') ?? '',
     // null when the student changes all of them. An empty list is none.
     controls: query.get('controls')?.split(',').filter(Boolean) ?? null,
+    limits: parseLimits((query.get('limits') ?? '').replaceAll(',', ' ')) ?? {},
     // Inside the editor, while the teacher prepares it: the application tells its values, and every control is free.
     setup: query.get('setup') === '1',
   };
@@ -88,6 +92,56 @@ function fixControls(controls, free, title) {
   panel.querySelector('form').before(button);
 }
 
+/** A field without its own minimum, maximum and step has nothing that the limits could be compared with. */
+const hasRange = field => ['min', 'max', 'step'].every(name => field.getAttribute(name) && Number.isFinite(Number(field[name]))) && Number(field.step) > 0;
+/** The number that a control asks for, when it is only one and has a range. */
+const numberOf = ({elements}) => {
+  const fields = elements.flatMap(element => [...element.querySelectorAll('input[type="number"]')]);
+  return fields.length === 1 && hasRange(fields[0]) ? fields[0] : null;
+};
+const rangeOf = field => ({min: Number(field.min), max: Number(field.max), step: Number(field.step)});
+
+/** Keeps the numbers inside the limits of the teacher, whatever changes them, and shows the limits below the name of the control. */
+function limitControls(controls, limits) {
+  const limited = new Map();
+  for (const control of controls) {
+    const field = numberOf(control);
+    if (!field || !Object.hasOwn(limits, control.name)) continue;
+    // A lesson written by hand can ask for more than the application accepts.
+    const range = limitWithin(rangeOf(field), limits[control.name]);
+    if (!range) continue;
+    limited.set(field, range);
+    const box = field.closest('[data-control]');
+    for (const input of box.querySelectorAll('input[type="number"], input[type="range"]')) {
+      input.min = range.min;
+      input.max = range.max;
+      input.step = range.step;
+    }
+    const note = document.createElement('small');
+    note.className = 'lesson-range';
+    note.id = `${field.id || control.name}-range`;
+    note.textContent = [range.min, range.max].map(value => value.toLocaleString(document.documentElement.lang)).join(' – ');
+    (box.querySelector('label') ?? field).after(note);
+    field.setAttribute('aria-describedby', [field.getAttribute('aria-describedby'), note.id].filter(Boolean).join(' '));
+  }
+  const fit = field => {
+    const value = field.value === '' ? limited.get(field).min : Number(field.value), next = fitLimit(value, limited.get(field));
+    if (field.value !== '' && next === value) return;
+    field.value = next;
+    field.dispatchEvent(new Event('input', {bubbles: true}));
+  };
+  // While someone types, 2 can be the start of 25: the application only knows a number that is accepted, and the field is corrected at the end.
+  document.addEventListener('input', event => {
+    const range = limited.get(event.target);
+    if (range && (event.target.value === '' || fitLimit(Number(event.target.value), range) !== Number(event.target.value))) event.stopImmediatePropagation();
+  }, true);
+  document.addEventListener('change', ({target}) => { if (limited.has(target)) fit(target); }, true);
+  const fitAll = () => { for (const field of limited.keys()) if (!field.disabled) fit(field); };
+  // The buttons that write values: an experiment, the one that restores, a new seed. Any other click leaves alone what is being typed.
+  document.addEventListener('click', ({target}) => { if (target.closest?.('.experiments button, .controls button')) fitAll(); });
+  fitAll();
+}
+
 /**
  * Buttons that show one part at a time. A section may be in more than one part: data-part="source tree".
  * `label` gives the short name of a part. `fullPage` is the text of the link to the ordinary page, which opens with the
@@ -128,10 +182,16 @@ export function setupLessonParts({label, fullPage, stateHash, text, fixed}) {
   document.querySelectorAll('a[href]').forEach(anchor => { anchor.target = '_blank'; anchor.rel = 'noopener'; });
   show(parts.includes(lessonView.part) ? lessonView.part : parts[0]);
   if (lessonView.setup) document.documentElement.dataset.lessonSetup = '';
-  else if (lessonView.controls) fixControls(controls, lessonView.controls, fixed);
+  else {
+    if (lessonView.controls) fixControls(controls, lessonView.controls, fixed);
+    limitControls(controls.filter(({name}) => lessonView.controls?.includes(name) ?? true), lessonView.limits);
+  }
   // Only the page that holds this one gets the message, and the editor checks who sent it. The values are not private, and null is
   // for one that the application does not accept.
-  const tell = values => parent.postMessage({eevlLessonApp: {values, part: shown, parts, controls: controls.map(({name, label: title}) => ({name, label: title}))}}, '*');
+  const tell = values => parent.postMessage({eevlLessonApp: {values, part: shown, parts, controls: controls.map(control => {
+    const field = numberOf(control);
+    return {name: control.name, label: control.label, range: field && {...rangeOf(field), value: Number(field.value)}};
+  })}}, '*');
   if (stateHash) keepState(link, stateHash, lessonView.setup && parent !== window ? tell : null);
 }
 
