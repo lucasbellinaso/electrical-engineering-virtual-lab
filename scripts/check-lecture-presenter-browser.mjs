@@ -155,7 +155,7 @@ try {
   console.log('PASS  frame changed, reloaded five times and removed: the copy follows it and old pages are not kept');
 
   // Pictures that do not fit in one frame: only pictures are left out, never the application.
-  const budget = await ev('window.__mirrorFrames.budget()');
+  const budget = await within(ev('window.__mirrorFrames.budget()'), 'frame with large pictures');
   const total = budget.each.reduce((n, chars) => n + chars, 0);
   assert.ok(total > 4000000 && total < 8000000, `pictures between 4 and 8 million characters (${total})`);
   assert.equal(budget.frame, '', 'the application is copied');
