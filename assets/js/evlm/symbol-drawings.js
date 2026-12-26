@@ -52,8 +52,10 @@ function valid(spec, v) {
 }
 export function symbolFromExternal(ext) {
   const symbol = {}, lost = [], drawings = [], pins = {}, sides = {};
-  // the frame a glyph's corner must be inside: the size written in `box`, wherever the line is (more room only when it is not written)
-  const box = (ext ?? []).find((e) => e.type === 'box' && e.name === 'symbol'), side = (k) => (Number.isFinite(box?.[k]) && box[k] >= SYMBOL_SIZE.min && box[k] <= SYMBOL_SIZE.max ? box[k] : SYMBOL_SIZE.max);
+  // the frame a glyph's corner must be inside: the one of its view (`symbol = box(...)`, or `icon = box(...)` for `view='icon'`), as written, wherever the
+  // line is (more room only when it is not written)
+  const boxOf = (name) => (ext ?? []).find((e) => e.type === 'box' && e.name === name);
+  const side = (view, k) => { const box = boxOf(view === 'icon' ? 'icon' : 'symbol'); return Number.isFinite(box?.[k]) && box[k] >= SYMBOL_SIZE.min && box[k] <= SYMBOL_SIZE.max ? box[k] : SYMBOL_SIZE.max; };
   for (const e of ext ?? []) {
     if (e.type === 'pin') {
       const side = e.side ?? 'left', vertical = side === 'left' || side === 'right', at = vertical ? e.y : e.x, other = vertical ? e.x : e.y, axis = vertical ? 'y' : 'x';
@@ -64,16 +66,16 @@ export function symbolFromExternal(ext) {
       continue;
     }
     if (e.type === 'sep_profile') continue;   // o perfil SEP não é desenho
+    if (e.view !== undefined && !SYMBOL_VIEWS.includes(e.view)) { lost.push(e.name); continue; }   // a view this EEVL does not draw (a glyph too)
     if (e.type === 'glyph') {
       const rot = e.rot ?? 0, ok = drawings.length < MAX_SYMBOL_DRAWINGS && typeof e.glyph === 'string' && component(e.glyph) && !NOT_GLYPHS.has(e.glyph)
-        && [0, 90, 180, 270].includes(rot) && [[e.x ?? 0, side('width')], [e.y ?? 0, side('height')]].every(([v, most]) => Number.isFinite(v) && v >= 0 && v <= most)
+        && [0, 90, 180, 270].includes(rot) && [[e.x ?? 0, side(e.view, 'width')], [e.y ?? 0, side(e.view, 'height')]].every(([v, most]) => Number.isFinite(v) && v >= 0 && v <= most)
         && (e.mirror === undefined || typeof e.mirror === 'boolean') && (e.color === undefined || SYMBOL_TONES.includes(e.color) || /^#[0-9a-f]{6}$/i.test(e.color));
       if (!ok) { lost.push(e.name); continue; }
       drawings.push({ id: e.name, type: 'glyph', glyph: e.glyph, domainId: 'fastsim', position: { x: e.x ?? 0, y: e.y ?? 0 }, rotation: rot, mirror: e.mirror === true, params: {},
         ...(SYMBOL_TONES.includes(e.color) && e.color !== 'ink' ? { tone: e.color } : /^#/.test(e.color ?? '') ? { color: e.color } : {}), ...(typeof e.when === 'string' && e.when.trim() ? { when: e.when } : {}), ...(e.view ? { view: e.view } : {}) });
       continue;
     }
-    if (e.view !== undefined && !SYMBOL_VIEWS.includes(e.view)) { lost.push(e.name); continue; }   // a view this EEVL does not draw
     if (e.type === 'box' && e.name === 'icon') {
       const icon = {};
       for (const k of ['width', 'height']) if (Number.isFinite(e[k]) && e[k] >= SYMBOL_SIZE.min && e[k] <= SYMBOL_SIZE.max) icon[k] = e[k]; else lost.push(`icon.${k}`);

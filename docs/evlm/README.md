@@ -556,7 +556,8 @@ Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas �
 - **Ícone da paleta:** sem nada escrito, o ícone é o próprio símbolo reduzido. Quando ele fica ilegível, `icon = box(width=, height=)` dá uma moldura própria ao ícone, e
   os desenhos com `view='icon'` são dele: a paleta mostra a moldura e esses desenhos, sem pinos nem título (um desenho com `when=` fica de fora, porque o ícone é um só), e o
   Canvas não os desenha. O modo Símbolo os guarda como foram escritos e os conta no limite de 200. Outra palavra em `view=` (como `'single'`, reservada para a moldura
-  unifilar) ou uma moldura `icon` fora de 20 a 1000 px: W211.
+  unifilar, ou vazia), também num glyph, ou uma moldura `icon` fora de 20 a 1000 px: W211. O canto de um glyph do ícone é conferido na moldura `icon`, e o dos outros
+  na do símbolo.
 - **Tamanho da moldura com glyphs:** a largura e a altura do símbolo, arrastadas no modo Símbolo ou digitadas no painel, nunca deixam o canto de um glyph de fora; apagar o
   valor com um glyph além do tamanho automático deixa o que ele pede.
 - **Título:** um símbolo com desenhos só mostra título se `label` for escrito, e no alto. Ao girar, os textos ficam de pé; ao alargar a instância, o desenho acompanha.

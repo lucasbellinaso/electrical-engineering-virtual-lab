@@ -33,9 +33,24 @@ test("uma vista que este EEVL não desenha (view='single', por ora) ou uma moldu
     assert.match(JSON.stringify(v.problems.validation), new RegExp(`W211[^]*\\b${name}\\b`));
     assert.deepEqual(v.model.submodels.conv.external.symbol.drawings.map((d) => d.id), ['L1', 'I2']);
   }
+  // um glyph também: vista desconhecida, reservada ou vazia
+  for (const view of ['single', 'nada', '']) {
+    const g = evlmView(model(EXT.replace("I2 = glyph('igbt', x=5, y=5, view='icon')", `I2 = glyph('igbt', x=5, y=5, view='${view}')`)), { lang: 'pt-BR' });
+    assert.match(JSON.stringify(g.problems.validation), /W211[^]*\bI2\b/, `view='${view}'`);
+    assert.deepEqual(g.model.submodels.conv.external.symbol.drawings.map((d) => d.id), ['L1', 'I1'], `view='${view}'`);
+  }
   const v = evlmView(model(EXT.replace('icon = box(width=40, height=40)', 'icon = box(width=5, height=40)')), { lang: 'pt-BR' });
   assert.match(JSON.stringify(v.problems.validation), /icon\.width/);
   assert.equal(v.model.submodels.conv.external.symbol.icon, undefined);
+});
+
+test('o canto de um glyph é conferido na moldura da sua vista: a do ícone para view=icon, a do símbolo para os outros', () => {
+  const ext = (sym, icon, glyph) => EXT.replace('symbol = box(width=120, height=80)', `symbol = box(width=${sym}, height=${sym})`).replace('icon = box(width=40, height=40)', `icon = box(width=${icon}, height=${icon})`).replace("I2 = glyph('igbt', x=5, y=5, view='icon')", glyph).replace('L1 = line(points=[10 40; 110 40])', 'L1 = line(points=[1 1; 2 2])');
+  const ids = (t) => evlmView(model(t), { lang: 'pt-BR' }).model.submodels.conv.external.symbol.drawings.map((d) => d.id);
+  assert.ok(ids(ext(40, 100, "I2 = glyph('igbt', x=60, y=60, view='icon')")).includes('I2'), 'inside the icon (100), outside the symbol (40): kept');
+  assert.ok(!ids(ext(100, 40, "I2 = glyph('igbt', x=60, y=60, view='icon')")).includes('I2'), 'outside the icon (40), inside the symbol (100): W211');
+  assert.ok(ids(ext(100, 40, "I2 = glyph('igbt', x=60, y=60)")).includes('I2'), 'a glyph of the symbol: the symbol frame');
+  assert.ok(!ids(ext(40, 100, "I2 = glyph('igbt', x=60, y=60)")).includes('I2'), 'and outside it: W211');
 });
 
 test('no Canvas do símbolo os desenhos do ícone e a moldura dele ficam como estavam, e contam no limite', () => {
