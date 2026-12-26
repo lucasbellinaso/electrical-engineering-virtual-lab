@@ -252,7 +252,7 @@ podem servir ao editor de slides. L2 reutiliza essas funções e L3 valida naveg
 foco e escala no HTML do aluno. L9 integra o Modo Apresentador existente: a primeira versão (26/12/2026) projeta o
 editor ou, durante a apresentação, o slide na tela, com uma transparência de anotações por slide e, na Tela de anotações,
 o próximo slide, Voltar/Avançar e as notas ([integração](docs/PRESENTER-INTEGRATION.md#slides-o-lecture)); aplicativos
-do site incorporados nos slides aparecem na projeção pelo espelho dos iframes (os que vêm dentro do arquivo da aula, não). O editor também tem o botão **Disponibilizar offline** dos outros
+incorporados nos slides aparecem na projeção pelo espelho dos iframes e dos canvas. O editor também tem o botão **Disponibilizar offline** dos outros
 aplicativos (pacote `lecture` do inventário offline). O conteúdo
 permanece em HTML semântico. O Reveal.js serve apenas como referência funcional.
 KaTeX e CodeMirror continuam disponíveis para as funções especializadas.

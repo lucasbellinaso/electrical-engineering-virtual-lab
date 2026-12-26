@@ -54,3 +54,20 @@ test('the mirror copies a same-origin frame into a shadow root and keeps only th
   const schema = await readFile(new URL('../assets/js/presenter/mirror-schema.js', import.meta.url), 'utf8');
   assert.doesNotMatch(schema.match(/HTML_TAGS = new Set\('([^']+)'/)[1], /\biframe\b/);
 });
+
+test('a canvas goes as a PNG picture of its pixels, checked again while the presenter is connected', async () => {
+  const source = await readFile(new URL('../assets/js/presenter/mirror.js', import.meta.url), 'utf8');
+  assert.match(source, /if \(!svg && tag === 'canvas'\) return snapshotCanvas\(node, context\);/);
+  assert.match(source, /canvas\.toDataURL\('image\/png'\)/);
+  assert.match(source, /const CANVAS_PIXELS = 3000000;/);
+  assert.match(source, /const CANVAS_CHECK = 400, CANVAS_BUDGET = 8000000;/);
+  assert.match(source, /checkCanvases\(\);/);
+  // A canvas that cannot be read keeps its place, and the picture is an image the passive vocabulary accepts.
+  assert.match(source, /'data-mirror-canvas': 'closed'/);
+  const { encodeCanvas } = await import('../assets/js/presenter/mirror.js');
+  assert.equal(encodeCanvas({ width: 0, height: 10 }), '');
+  assert.equal(encodeCanvas({ width: 10, height: 10, toDataURL() { throw Error('tainted'); } }), '');
+  assert.equal(encodeCanvas({ width: 10, height: 10, toDataURL: type => `data:${type};base64,AA` }), 'data:image/png;base64,AA');
+  const { safeUrl } = await import('../assets/js/presenter/mirror-schema.js');
+  assert.equal(safeUrl('data:image/png;base64,AA', 'https://x.test', 'https://x.test/'), 'data:image/png;base64,AA');
+});

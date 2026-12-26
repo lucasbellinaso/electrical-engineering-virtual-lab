@@ -80,7 +80,7 @@ export const BROWSER = Object.freeze({
   lecture: {
     pages: ['experiments/lecture-l2/index.html', 'simulators/digital-communications/entropy-coding/index.html',
       'simulators/digital-communications/adaptive-streaming/index.html', 'simulators/signal-processing/image-compression-dct/index.html'],
-    scripts: ['scripts/check-lecture-embedded-browser.mjs', 'scripts/check-lecture-app-setup-browser.mjs', 'scripts/build-lecture-apps.mjs', 'scripts/check-lecture-offline-browser.mjs', 'scripts/check-lecture-presenter-browser.mjs'],
+    scripts: ['scripts/check-lecture-embedded-browser.mjs', 'scripts/check-lecture-app-setup-browser.mjs', 'scripts/build-lecture-apps.mjs', 'scripts/check-lecture-offline-browser.mjs', 'scripts/check-lecture-presenter-browser.mjs', 'scripts/check-lecture-presenter-apps-browser.mjs'],
     // Read when a lesson is saved, and not imported by any page.
     paths: ['assets/js/lecture/embedded/', 'tests/browser/mirror-frames.html', 'tests/browser/mirror-frames.js', 'service-worker.js', 'assets/js/offline.js', 'data/offline-manifest.json', 'locales/', 'assets/css/main.css', 'assets/css/lesson-view.css',
       'simulators/digital-communications/entropy-coding/', 'simulators/digital-communications/adaptive-streaming/',
