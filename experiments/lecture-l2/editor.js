@@ -590,8 +590,8 @@ function appPanel(panel, object) {
   setup.hidden = object.content.attrs['data-app-view'] !== 'compact';
   const actions = makeElement('div', 'theme-actions');
   actions.append(setup, button);
-  const { 'data-app-values': values, 'data-app-part': part, 'data-app-controls': controls } = object.content.attrs;
-  const prepared = makeElement('p', 'hint', [values && 'app-setup-values', part && 'app-setup-part', controls !== undefined && (controls ? 'app-setup-some' : 'app-setup-none')]
+  const { 'data-app-values': values, 'data-app-part': part, 'data-app-controls': controls, 'data-app-limits': limits } = object.content.attrs;
+  const prepared = makeElement('p', 'hint', [values && 'app-setup-values', part && 'app-setup-part', controls !== undefined && (controls ? 'app-setup-some' : 'app-setup-none'), limits && 'app-setup-limited']
     .filter(Boolean).map(label).join(' '));
   prepared.hidden = !prepared.textContent;
   const compact = makeElement('label', 'check');

@@ -56,7 +56,7 @@ test('Lecture L5: valores, parte inicial e controles que o professor deixa, só 
     return lesson(content);
   };
   const values = JSON.stringify({ version: 1, state: { mode: 'text', text: 'ação "<b>" & \'x\'', preset: '' } });
-  const all = { 'data-app-values': values, 'data-app-part': 'tree', 'data-app-controls': 'message new-seed' };
+  const all = { 'data-app-values': values, 'data-app-part': 'tree', 'data-app-controls': 'message new-seed', 'data-app-limits': 'length=100:500:50' };
   validateLecture(withSetup(all));
   validateLecture(withSetup({ 'data-app-controls': '' }));
   const html = serializeLecture(withSetup(all));
@@ -68,6 +68,7 @@ test('Lecture L5: valores, parte inicial e controles que o professor deixa, só 
       // Short in the lesson and long in the address: 1e9 is written there as 1000000000.
       `{"version":1,"state":{"list":[${Array(2400).fill('1e9').join(',')}]}}`,
       JSON.stringify({ version: 1, state: { text: 'é'.repeat(LECTURE_APP_VALUES_LIMIT / 2) } })].map(text => ({ 'data-app-values': text })),
+    ...['', 'length', 'length=5:1', 'length=1:2,seed=1:2', 'length=1:2 length=1:3'].map(text => ({ 'data-app-limits': text })),
     ...['', 'A', 'a b', '&setup=1', 'a"'].map(text => ({ 'data-app-part': text })),
     ...[' ', 'a,b', 'a  b', ' a', 'Mean', 'a&b'].map(text => ({ 'data-app-controls': text })),
   ]) assert.throws(() => validateLecture(withSetup(attrs)), { code: 'invalid-app' }, JSON.stringify(attrs).slice(0, 80));

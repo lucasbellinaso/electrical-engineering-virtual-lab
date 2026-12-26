@@ -193,16 +193,24 @@
     <h2 id="app-setup-title"></h2>
     <p class="hint" data-label="app-setup-hint"></p>
     <div id="app-setup-place"></div>
-    <p id="app-setup-refused" role="status"></p>
     <fieldset id="app-setup-controls">
       <legend data-label="app-setup-controls"></legend>
       <div id="app-setup-list" class="window-row"></div>
       <p class="hint" data-label="app-setup-controls-hint"></p>
+      <details id="app-setup-ranges">
+        <summary data-label="app-setup-ranges"></summary>
+        <p class="hint" data-label="app-setup-ranges-hint"></p>
+        <div id="app-setup-rows"></div>
+      </details>
     </fieldset>
-    <div class="crop-actions">
-      <button type="button" id="app-setup-original" data-label="app-setup-original"></button>
-      <button type="button" id="app-setup-cancel" data-label="crop-cancel"></button>
-      <button type="button" class="primary" id="app-setup-use" data-label="app-setup-use"></button>
+    <div class="app-setup-end">
+      <p id="app-setup-refused" role="status"></p>
+      <p id="app-setup-wrong" role="status"></p>
+      <div class="crop-actions">
+        <button type="button" id="app-setup-original" data-label="app-setup-original"></button>
+        <button type="button" id="app-setup-cancel" data-label="crop-cancel"></button>
+        <button type="button" class="primary" id="app-setup-use" data-label="app-setup-use"></button>
+      </div>
     </div>
   </dialog>
   <dialog id="check-dialog" class="window" aria-labelledby="check-title">

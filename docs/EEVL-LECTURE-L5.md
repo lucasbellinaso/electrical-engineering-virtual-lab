@@ -15,7 +15,7 @@ No editor, o aplicativo aparece como um quadro com o título e se move, gira, co
 - `data-app` é o `id` do aplicativo em [`data/simulators.json`](../data/simulators.json).
 - `data-app-view="compact"` é opcional e pede o [modo compacto](LESSON-VIEW.md). Em um aplicativo que não o oferece, a aula abre a página inteira.
 - `data-app-from="lesson"` é opcional e pede o aplicativo [dentro do arquivo da aula](#dentro-da-aula). Exige o modo compacto.
-- `data-app-values`, `data-app-part` e `data-app-controls` são opcionais e guardam [o que o professor preparou](#valores-e-controles). Exigem o modo compacto.
+- `data-app-values`, `data-app-part`, `data-app-controls` e `data-app-limits` são opcionais e guardam [o que o professor preparou](#valores-e-controles). Exigem o modo compacto.
 - O conteúdo é um único link, no site do EEVL, sem parâmetros nem fragmento. O texto do link é o título mostrado.
 - Posição e tamanho são opcionais. Sem eles, o aplicativo ocupa a largura do slide e 380 px de altura.
 - O editor avisa quando o `id` e o endereço não são do mesmo aplicativo do catálogo.
@@ -24,16 +24,19 @@ Sem JavaScript, resta o link.
 
 ## Valores e controles
 
-Nas propriedades de um aplicativo com modo compacto, **Definir valores e controles** abre o aplicativo em uma janela. O professor o deixa como ele deve abrir no slide e marca o que o aluno pode mudar. **Usar na aula** guarda três coisas:
+Nas propriedades de um aplicativo com modo compacto, **Definir valores e controles** abre o aplicativo em uma janela. O professor o deixa como ele deve abrir no slide e marca o que o aluno pode mudar. **Usar na aula** guarda o que ele escolheu:
 
 | Atributo | O que guarda | Sem ele |
 | --- | --- | --- |
 | `data-app-values` | Os valores, em JSON: `{"version":1,"state":{…}}`, com até 14.000 bytes, contados também como vão no endereço (`1e9` vira `1000000000`). São os mesmos do [endereço](LESSON-VIEW.md#valores-no-endereço) | Os valores iniciais do aplicativo |
 | `data-app-part` | A parte que aparece primeiro, como `timeline` | A primeira |
 | `data-app-controls` | Os controles que o aluno pode mudar, separados por espaço, como `mean buffer`. Vazio é nenhum | Todos |
+| `data-app-limits` | A faixa dos controles numéricos, como `buffer=10:40:5 mean=1:8`: mínimo, máximo e passo. Qualquer um pode faltar, como em `buffer=:40` | A faixa do aplicativo |
 
 - O que fica igual ao aplicativo não vai para a aula.
 - Os controles fixos saem da tela, e o espaço fica para os outros e para os resultados. **Valores fixos** mostra quanto eles valem.
+- **Limitar a faixa dos valores** dá mínimo, máximo e passo a um controle numérico que o aluno muda. A faixa aparece abaixo do nome do controle. Um número digitado fora dela não muda os resultados e, ao sair do campo, vai para o valor mais próximo. Uma experiência guiada também fica dentro da faixa.
+- O valor do professor precisa estar na faixa, e ela não passa da faixa do aplicativo. O mínimo, o máximo e o passo seguem o passo do próprio campo: em um que vai de 10 em 10, a partir de 10, a faixa pode começar em 20, mas não em 15. A janela avisa e **Usar na aula** espera. Numa aula escrita à mão, o aplicativo fecha a faixa nos valores que o campo alcança.
 - **Restaurar padrão**, no slide, volta aos valores do professor.
 - Uma experiência guiada muda todos os valores, também os fixos. Para evitar isso, deixe-a desmarcada.
 - **Simulador completo ↗** abre a página do site com todos os controles, nos valores do slide. Os controles fixos orientam o aluno; não são uma restrição.
@@ -49,13 +52,13 @@ O aplicativo abre do site, com internet. Nas propriedades, **Guardar na aula, pa
 
 | Parte do pacote, em KB | Codificação de entropia | Streaming adaptativo | Compressão com DCT |
 | --- | --- | --- | --- |
-| Código, sem o KaTeX | 32 | 24 | 29 |
+| Código, sem o KaTeX | 35 | 27 | 32 |
 | Estilo do site e do aplicativo | 39 | 35 | 35 |
 | Equações desenhadas | 67 | 73 | 82 |
 | Textos, no idioma da aula | 8 | 6 | 7 |
 | Conteúdo da página | 6 | 7 | 6 |
 | Caracteres trocados por códigos, para o texto não ser lido como HTML | 8 | 7 | 8 |
-| **Total** | **160** | **153** | **167** |
+| **Total** | **163** | **156** | **170** |
 
 - Os resultados são os do site: é o mesmo código. As equações são desenhos, como as da aula, e um leitor de tela lê o LaTeX.
 - A aula com todos os aplicativos dentro dela não alcança nenhum site. A CSP autoriza cada script e cada estilo por hash.
@@ -95,7 +98,7 @@ O primeiro roteiro usa uma cópia local do site, que sai do ar durante o teste. 
 
 - A aula confere se o site responde, não se o aplicativo ainda existe. Se o endereço mudar, aparece a página de erro do site.
 - Fora do arquivo da aula, o aplicativo precisa de internet.
-- O professor escolhe quais controles o aluno muda, mas ainda não os limites e o passo de cada um. Os aplicativos sem modo compacto abrem sempre com os valores iniciais.
+- As opções de uma lista, como a duração do segmento, ainda não podem ser limitadas. Os aplicativos sem modo compacto abrem sempre com os valores iniciais.
 - **Simulador completo ↗**, no modo compacto, [leva os valores](LESSON-VIEW.md#valores-no-endereço) para a página completa. Os aplicativos sem modo compacto já aparecem com a página inteira e não têm esse link.
 - Sem modo compacto, aparece a página inteira, com cabeçalho, no idioma do navegador ou da última escolha no site.
 - Com o foco dentro do aplicativo, as setas do teclado são dele. Os botões da aula continuam funcionando.

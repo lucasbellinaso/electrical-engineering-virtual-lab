@@ -3,7 +3,9 @@
 // data-app-view="compact" asks for the view without header, in the language of the lesson. The file keeps an ordinary link. The presentation shows the application in its place when the site answers.
 // data-app-from="lesson" asks for the application inside the file, to work without the site: see embedded-app.js. It has the compact view.
 // In the compact view the teacher also leaves the values (data-app-values, JSON), the part that opens first (data-app-part) and the
-// controls that the student changes (data-app-controls, all of them when it is missing). See docs/EEVL-LECTURE-L5.md.
+// controls that the student changes (data-app-controls, all of them when it is missing), with limits (data-app-limits, lesson-limits.js). See docs/EEVL-LECTURE-L5.md.
+
+import { parseLimits } from '../lesson-limits.js';
 
 export const EEVL_SITE = 'https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/';
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -15,7 +17,7 @@ const CONTROLS = new RegExp(`^(?:${NAME}(?: ${NAME})*)?$`);
 /** Bytes of data-app-values, as written and as they go in the address with the name of the application: they fit in STATE_LIMIT of app-state.js. */
 export const LECTURE_APP_VALUES_LIMIT = 14000;
 /** What the teacher prepares in an application. It goes away with the compact view. */
-export const LECTURE_APP_SETUP = Object.freeze(['data-app-values', 'data-app-part', 'data-app-controls']);
+export const LECTURE_APP_SETUP = Object.freeze(['data-app-values', 'data-app-part', 'data-app-controls', 'data-app-limits']);
 
 export const isLectureApp = node => typeof node === 'object' && Object.hasOwn(node.attrs, 'data-app');
 /** The application asks to go inside the file of the lesson. */
@@ -47,14 +49,15 @@ function acceptsValues(text, app) {
 /** Returns null or { name, message } for the first problem of the element. */
 export function lectureAppProblem({ attrs, children }) {
   if (!ID.test(attrs['data-app'])) return { name: 'data-app', message: 'Use o identificador do aplicativo no catálogo do EEVL.' };
-  const { 'data-app': _id, 'data-app-view': view, 'data-app-from': from, 'data-app-values': values, 'data-app-part': part, 'data-app-controls': controls, ...others } = attrs;
+  const { 'data-app': _id, 'data-app-view': view, 'data-app-from': from, 'data-app-values': values, 'data-app-part': part, 'data-app-controls': controls, 'data-app-limits': limits, ...others } = attrs;
   if (view !== undefined && view !== 'compact') return { name: 'data-app-view', message: 'A apresentação do aplicativo aceita apenas compact.' };
   if (from !== undefined && (from !== 'lesson' || view !== 'compact')) return { name: 'data-app-from', message: 'A origem do aplicativo aceita apenas lesson, com o modo compacto.' };
   const prepared = LECTURE_APP_SETUP.find(name => attrs[name] !== undefined);
-  if (prepared && view !== 'compact') return { name: prepared, message: 'Os valores, a parte inicial e os controles de um aplicativo exigem o modo compacto.' };
+  if (prepared && view !== 'compact') return { name: prepared, message: 'Os valores, a parte inicial, os controles e os limites de um aplicativo exigem o modo compacto.' };
   if (values !== undefined && !acceptsValues(values, attrs['data-app'])) return { name: 'data-app-values', message: `Os valores do aplicativo são um JSON com version e state, de até ${LECTURE_APP_VALUES_LIMIT} bytes.` };
   if (part !== undefined && !PART.test(part)) return { name: 'data-app-part', message: 'A parte inicial do aplicativo é um nome, em minúsculas.' };
   if (controls !== undefined && !CONTROLS.test(controls)) return { name: 'data-app-controls', message: 'Os controles do aplicativo são nomes em minúsculas, separados por um espaço.' };
+  if (limits !== undefined && (typeof limits !== 'string' || !parseLimits(limits))) return { name: 'data-app-limits', message: 'Os limites do aplicativo são nome=mínimo:máximo:passo, separados por um espaço.' };
   if (Object.keys(others).length) return { name: 'data-app', message: 'Um aplicativo não aceita outros atributos.' };
   const elements = children.filter(child => typeof child !== 'string' || child.trim());
   if (elements.length !== 1 || elements[0].tag !== 'a' || !PATH.test(pathOf(elements[0].attrs.href))) {
@@ -98,7 +101,7 @@ export function mountLectureApp(element, canonical, site, compact) {
   const compactQuery = () => {
     const [red, green, blue] = document.defaultView.getComputedStyle(element).backgroundColor.match(/[\d.]+/g).map(Number);
     const theme = red * .3 + green * .59 + blue * .11 < 128 ? 'dark' : 'light';
-    const { appPart: part, appControls: controls, appValues: values, appSetup: setup } = element.dataset;
+    const { appPart: part, appControls: controls, appLimits: limits, appValues: values, appSetup: setup } = element.dataset;
     let hash = '';
     // The same address as app-state.js, not compressed. Values that cannot be read leave the ones of the application.
     try {
@@ -106,7 +109,7 @@ export function mountLectureApp(element, canonical, site, compact) {
       hash = `#lecture-state=0.${btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}`;
     } catch { /* Without values. */ }
     return `?lesson=1&lang=${encodeURIComponent(lang)}&theme=${theme}${part ? `&part=${encodeURIComponent(part)}` : ''
-    }${controls === undefined ? '' : `&controls=${encodeURIComponent(controls.trim().replace(/\s+/g, ','))}`}${setup === undefined ? '' : '&setup=1'}${hash}`;
+    }${controls === undefined ? '' : `&controls=${encodeURIComponent(controls.trim().replace(/\s+/g, ','))}`}${limits ? `&limits=${encodeURIComponent(limits.trim().replace(/\s+/g, ','))}` : ''}${setup === undefined ? '' : '&setup=1'}${hash}`;
   };
   const createFrame = sandbox => {
     const frame = document.createElement('iframe');
