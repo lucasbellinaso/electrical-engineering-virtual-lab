@@ -96,3 +96,29 @@ test('strict schema bounds items, points and text while preserving the existing 
   assert.equal(validToolPreferences(toolPreferences()), true);
   assert.throws(() => createAnnotationSession({ context: 'x'.repeat(513) }), TypeError);
 });
+
+test('sessions of different slides share tools and colors: going A→B→A keeps changes made in each', async () => {
+  const { createPresenterPreferences } = await import('../assets/js/presenter/preferences.js');
+  const memory = new Map(), storage = () => ({ getItem: k => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v) });
+  const preferences = createPresenterPreferences({ key: 'test-tools', normalize: toolPreferences, storage });
+  const session = context => createAnnotationSession({ context, preferences: preferences.get, onPreferences: preferences.set });
+  const a = session('slide:a'), b = session('slide:b');
+  const color = COLORS.find(c => c !== toolPreferences({}).colors.pen);
+  assert.equal(b.apply({ type: 'color', tool: 'pen', color }), true);
+  assert.equal(a.apply({ type: 'text-size', size: 44 }), true);
+  for (const value of [preferences.get(), a.snapshot().toolPrefs, b.snapshot().toolPrefs]) {
+    assert.equal(value.colors.pen, color); assert.equal(value.textSize, 44);
+  }
+  assert.equal(a.apply({ type: 'tool', tool: 'eraser' }), true);
+  assert.equal(b.snapshot().toolPrefs.tool, 'eraser'); assert.equal(preferences.get().colors.pen, color);
+  // Drawings stay in their own slide, with their own undo history.
+  assert.equal(a.apply({ type: 'annotations', context: 'slide:a', items: [line] }), true);
+  assert.deepEqual(b.snapshot().annotations['slide:b'], []);
+  assert.deepEqual(a.snapshot().annotations['slide:a'], [line]);
+});
+
+test('the presenter controller hands every slide the shared preferences, read when used', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../assets/js/presenter/controller.js', import.meta.url), 'utf8');
+  assert.match(source, /createAnnotationSession\(\{ context, preferences: preferences\.get, onPreferences: preferences\.set \}\)/);
+});
