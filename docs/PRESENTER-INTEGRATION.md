@@ -50,8 +50,12 @@ e campos de documento, figura e console por esse mecanismo.
   imagem PNG dos seus pixels, no tamanho que tem na página, comparada no máximo a cada
   400 ms (desenhar não muda o DOM); canvas acima de 3 megapixels é reduzido, e as
   imagens de uma captura ficam abaixo de 8 milhões de caracteres. Um canvas WebGL sem
-  `preserveDrawingBuffer` pode sair vazio, e um canvas com pixels de outra origem guarda
-  só o lugar. Um iframe da mesma origem vira um bloco do seu tamanho com a página
+  `preserveDrawingBuffer` sai vazio quando lido fora do quadro que o desenhou: só para
+  esse canvas (imagem igual à de um canvas vazio do mesmo tamanho), e só enquanto a
+  captura existe, um `captureStream()` entrega os quadros que o navegador compõe (até 8
+  canvas). O aplicativo não muda e nada roda fora do modo do apresentador. O Plotly
+  (`scattergl`, 3D) já cria seus canvas WebGL com `preserveDrawingBuffer`. Um canvas com
+  pixels de outra origem guarda só o lugar. Um iframe da mesma origem vira um bloco do seu tamanho com a página
   dele num shadow root (`mirror-frame-css.js`): `html` e `body` do quadro passam a
   elementos com classes próprias, unidades de viewport valem para o tamanho do quadro
   e as media queries são decididas pela janela do quadro no momento da captura. Um

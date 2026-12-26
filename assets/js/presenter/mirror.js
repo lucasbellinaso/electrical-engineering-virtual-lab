@@ -151,9 +151,49 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
   const CANVAS_CHECK = 400, CANVAS_BUDGET = 8000000;
   const pictures = new WeakMap(), canvases = new Set();
   let canvasCheck = 0, canvasRoom = CANVAS_BUDGET;
+  // A WebGL canvas made without preserveDrawingBuffer is empty when read outside the frame that drew it. Only for such a canvas
+  // (its picture equals an empty canvas of its size), and only while this capture lives, a stream of the canvas (captureStream)
+  // gives its frames as the browser composes them; the app itself is not changed and pays nothing outside the presenter mode.
+  const STREAMS = 8, streams = new Map(), blanks = new Map();
+  function blankOf(element) {
+    const key = `${element.width}x${element.height}`;
+    if (!blanks.has(key)) {
+      const empty = element.ownerDocument.createElement('canvas');
+      empty.width = element.width; empty.height = element.height;
+      blanks.set(key, encodeCanvas(empty));
+    }
+    return blanks.get(key);
+  }
+  function streamed(element) {
+    let entry = streams.get(element);
+    if (!entry) {
+      if (streams.size >= STREAMS || typeof element.captureStream !== 'function') return '';
+      try {
+        const doc = element.ownerDocument, stream = element.captureStream(4), video = doc.createElement('video');
+        video.muted = true; video.playsInline = true; video.srcObject = stream;
+        Promise.resolve(video.play()).catch(() => {});
+        entry = { stream, video, copy: doc.createElement('canvas') };
+        streams.set(element, entry);
+      } catch { return ''; }
+    }
+    const { video, copy } = entry;
+    if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return '';
+    copy.width = video.videoWidth; copy.height = video.videoHeight;
+    try { copy.getContext('2d').drawImage(video, 0, 0); } catch { return ''; }
+    return encodeCanvas(copy);
+  }
+  function pictureOf(element) {
+    const picture = encodeCanvas(element);
+    if (!picture || (!streams.has(element) && picture !== blankOf(element))) return picture;
+    return streamed(element) || picture;
+  }
+  function stopStreams() {
+    for (const { stream, video } of streams.values()) { for (const track of stream.getTracks()) track.stop(); video.srcObject = null; }
+    streams.clear();
+  }
   function canvas(element) {
     canvases.add(element);
-    if (!pictures.has(element)) pictures.set(element, encodeCanvas(element));
+    if (!pictures.has(element)) pictures.set(element, pictureOf(element));
     const picture = pictures.get(element);
     if (picture.length > canvasRoom) return '';
     canvasRoom -= picture.length;
@@ -164,8 +204,13 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
     if (!canvases.size || now - canvasCheck < CANVAS_CHECK) return;
     canvasCheck = now;
     for (const element of [...canvases]) {
-      if (!element.isConnected) { canvases.delete(element); mark(); continue; }
-      const picture = encodeCanvas(element);
+      if (!element.isConnected) {
+        canvases.delete(element); mark();
+        const entry = streams.get(element);
+        if (entry) { for (const track of entry.stream.getTracks()) track.stop(); entry.video.srcObject = null; streams.delete(element); }
+        continue;
+      }
+      const picture = pictureOf(element);
       if (picture !== pictures.get(element)) { pictures.set(element, picture); mark(); }
     }
   }
@@ -189,7 +234,7 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
       }
       return { ...cached, cursor: { ...cursor, visible: cursor.visible && !document.hidden && !cursorHidden() } };
     },
-    destroy() { for (const mo of observers) mo.disconnect(); for (const root of watched) { root.removeEventListener('scroll', mark, true); root.removeEventListener('input', mark, true); root.removeEventListener('change', mark, true); } document.removeEventListener('pointermove', pointer, true); document.documentElement.removeEventListener('pointerleave', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', leave); window.removeEventListener('resize', mark); },
+    destroy() { stopStreams(); for (const mo of observers) mo.disconnect(); for (const root of watched) { root.removeEventListener('scroll', mark, true); root.removeEventListener('input', mark, true); root.removeEventListener('change', mark, true); } document.removeEventListener('pointermove', pointer, true); document.documentElement.removeEventListener('pointerleave', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', leave); window.removeEventListener('resize', mark); },
   };
 }
 
