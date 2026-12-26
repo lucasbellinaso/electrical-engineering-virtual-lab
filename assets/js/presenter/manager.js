@@ -13,7 +13,9 @@ export function createPresenterManager({ presentationUrl, getState, validateStat
   let destroyed = false;
   function report(next) { status = next; onStatus?.(next); }
   function refresh(force = false) {
-    if (!host || destroyed) return false;
+    // Nobody connected: nothing to send, and the content (a copy with canvas streams, for example) is not taken for nobody. A
+    // window that connects asks for the state itself (hello, request).
+    if (!host || destroyed || status !== 'connected') return false;
     const state = getState(), next = getSignature(state);
     if (!force && next === signature) return false;
     signature = next;

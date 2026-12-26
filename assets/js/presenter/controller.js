@@ -51,7 +51,12 @@ export function createPresenterController({ button, getContent, getContentSignat
     open: () => manager.open(), close: () => manager.close(), preview: controls.preview, closeAnnotations: controls.closeAnnotations, raise: controls.raise,
     isPreviewOpen: controls.isOpen,
     refresh: force => manager.refresh(force),
-    snapshot() { const { session, status } = manager.snapshot(); const state = session ? capture() : null; return { session, status, options: state?.options || { layout: 'mirror', showConsole: false, fontSize: 22 }, state }; },
+    snapshot() {
+      const { session, status } = manager.snapshot(), state = session ? capture() : null;
+      // A look at the state with nobody connected lets go again of what the capture took for it.
+      if (status !== 'connected') onIdle();
+      return { session, status, options: state?.options || { layout: 'mirror', showConsole: false, fontSize: 22 }, state };
+    },
     destroy() { if (destroyed) return; destroyed = true; manager.destroy(); controls.destroy(); onDestroy(); },
   };
 }
