@@ -38,7 +38,7 @@ test('a module change runs its tests and the tests that reach the changed files,
   assert.ok(fastsim.files.includes('tests/fastsim-engine.test.mjs'));
   assert.ok(fastsim.browser.includes('canvas'));
   // An application goes inside a lesson with its code, the style and the texts of the site.
-  for (const path of ['assets/js/lecture/embedded-app.js', 'assets/js/lecture/embedded/katex.js', 'data/lecture-apps/entropy-coding.json', 'assets/js/lesson-view.js', 'locales/es.json', 'assets/css/lesson-view.css',
+  for (const path of ['assets/js/lecture/embedded-app.js', 'assets/js/lecture/embedded/katex.js', 'data/lecture-apps/entropy-coding.json', 'assets/js/lesson-view.js', 'experiments/lecture-l2/app-setup.js', 'scripts/check-lecture-app-setup-browser.mjs', 'locales/es.json', 'assets/css/lesson-view.css',
     'simulators/signal-processing/image-compression-dct/ui.js', 'simulators/digital-communications/adaptive-streaming/locales.json']) assert.ok(plan(path).browser.includes('lecture'), path);
   const changedTest = plan('tests/ltspice-asc-flyback.test.mjs');
   assert.ok(changedTest.files.includes('tests/ltspice-asc-flyback.test.mjs'));

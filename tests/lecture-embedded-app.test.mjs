@@ -56,7 +56,7 @@ test('Aplicativo na aula: a página leva os textos de um idioma e cada contorno 
     assert.match(html, new RegExp(`^<!doctype html>\n<html lang="${language}" data-lesson-page="">`));
     assert.equal(html.match(/<script type="application\/json" id="lesson-app-data"><\/script>/g).length, 1);
     assert.deepEqual(data.files['locales.json'], { [language]: texts });
-    assert.deepEqual(data.messages, { fullSimulator: `fullSimulator <${language}>` });
+    assert.deepEqual(data.messages, Object.fromEntries(['fullSimulator', 'fixedValues', 'stateVersion', 'stateInvalid'].map(key => [key, `${key} <${language}>`])));
     assert.deepEqual(Object.keys(data.equations), equations.map(({ latex, mode }) => `${mode} ${latex}`));
     assert.deepEqual(data.outlines, ['M0 0L0 1Z', 'M5 5H9', 'M0 0L1 1Z', 'M0 0L2 1Z']);
     assert.ok(Object.values(data.equations).every(svg => !/title|xmlns|style=|data-/.test(svg) && / d="\d"/.test(svg)));

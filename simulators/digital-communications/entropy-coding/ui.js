@@ -2,7 +2,7 @@ import {initialize} from '../../../assets/js/common.js';
 import {escapeHtml, downloadBlob} from '../../../assets/js/util.js';
 import {language, t} from '../../../assets/js/i18n.js';
 import {setupLessonParts} from '../../../assets/js/lesson-view.js';
-import {appStateChanged, appStateHash, openAppState} from '../../../assets/js/app-state.js';
+import {appStateChanged, appStateHash, openAppState, resetAppState} from '../../../assets/js/app-state.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {bounds, checkState, presets, simulate} from './model.js';
 import {equations} from './equations.js';
@@ -391,7 +391,7 @@ $('new-realization').addEventListener('click', () => {
   $('seed').value = Number.isInteger(seed) && seed < bounds.seed[1] ? seed + 1 : 1;
   run();
 });
-$('reset').addEventListener('click', () => selectPreset('text'));
+$('reset').addEventListener('click', () => { if (!resetAppState(state)) selectPreset('text'); });
 $('export-csv').addEventListener('click', exportCsv);
 
 let previousPresetText = '';
@@ -411,7 +411,7 @@ try {
   previousPresetText = tr('presetText');
   selectPreset('text');
   await openAppState(state, t);
-  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), stateHash: () => appStateHash(state)});
+  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), stateHash: () => appStateHash(state), text: tr, fixed: t('fixedValues')});
 } catch (error) {
   console.error(error);
   showError('GENERIC');

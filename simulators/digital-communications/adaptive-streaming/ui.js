@@ -2,7 +2,7 @@ import {initialize} from '../../../assets/js/common.js';
 import {escapeHtml} from '../../../assets/js/util.js';
 import {language, t} from '../../../assets/js/i18n.js';
 import {setupLessonParts} from '../../../assets/js/lesson-view.js';
-import {appStateChanged, appStateHash, openAppState} from '../../../assets/js/app-state.js';
+import {appStateChanged, appStateHash, openAppState, resetAppState} from '../../../assets/js/app-state.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {presets, simulate, checkState, RULES, bounds} from './model.js';
 import {equations} from './equations.js';
@@ -231,7 +231,7 @@ $('new-realization').addEventListener('click', () => {
   $('seed').value = Number.isInteger(s) && s < bounds.seed[1] ? s + 1 : 1;
   run();
 });
-$('reset').addEventListener('click', () => selectPreset('drop'));
+$('reset').addEventListener('click', () => { if (!resetAppState(state)) selectPreset('drop'); });
 document.addEventListener('languagechange', () => {
   if (!dictionary.en) return;
   applyTranslations();
@@ -244,7 +244,7 @@ try {
   dictionary = await fetch(new URL('./locales.json', import.meta.url)).then(r => r.json());
   selectPreset('drop');
   await openAppState(state, t);
-  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), stateHash: () => appStateHash(state)});
+  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), stateHash: () => appStateHash(state), text: tr, fixed: t('fixedValues')});
 } catch (error) {
   console.error(error);
   showError('GENERIC');

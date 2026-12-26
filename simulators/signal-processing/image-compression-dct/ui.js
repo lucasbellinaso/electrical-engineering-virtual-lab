@@ -2,7 +2,7 @@ import {initialize} from '../../../assets/js/common.js';
 import {escapeHtml} from '../../../assets/js/util.js';
 import {language, t} from '../../../assets/js/i18n.js';
 import {lessonView, setupLessonParts} from '../../../assets/js/lesson-view.js';
-import {appStateChanged, appStateHash, openAppState} from '../../../assets/js/app-state.js';
+import {appStateChanged, appStateHash, openAppState, resetAppState} from '../../../assets/js/app-state.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {dctBasis} from '../../../assets/js/core/transform-coding.js';
 import {bounds, checkState, presets, syntheticImage, analyzeImage, encode, psnrAxis, rateDistortion, inspectBlock} from './model.js';
@@ -348,7 +348,7 @@ $('quality-number').addEventListener('input', e => {
 });
 $('upload').addEventListener('change', e => { const file = e.target.files?.[0]; if (file) loadUpload(file); e.target.value = ''; });
 document.querySelectorAll('canvas.pick').forEach(c => c.addEventListener('click', pickBlock));
-$('reset').addEventListener('click', () => selectPreset('typical'));
+$('reset').addEventListener('click', () => { if (!resetAppState(state)) selectPreset('typical'); });
 document.addEventListener('languagechange', () => {
   if (!dictionary.en) return;
   applyTranslations();
@@ -361,9 +361,9 @@ try {
   dictionary = await fetch(new URL('./locales.json', import.meta.url)).then(r => r.json());
   // In a slide the quality comes first: it is what a lesson changes most.
   if (lessonView) form.prepend($('quality-number').closest('.field-group'));
-  selectPreset('typical');
-  await openAppState(state, t);
-  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), stateHash: () => appStateHash(state)});
+  // Each image takes more than a second of calculation: the first experiment only opens when there are no values in the address.
+  if (!await openAppState(state, t)) selectPreset('typical');
+  setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), stateHash: () => appStateHash(state), text: tr, fixed: t('fixedValues')});
 } catch (error) {
   console.error(error);
   showError('GENERIC');

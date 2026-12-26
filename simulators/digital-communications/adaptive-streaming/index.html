@@ -37,7 +37,7 @@
   <p class="simulator-authors" data-simulator-id="adaptive-streaming" hidden></p>
   <p class="intro" data-m="intro"></p>
 
-  <div class="experiments" role="group" data-m-aria="experiments">
+  <div class="experiments" data-control="experiments" role="group" data-m-aria="experiments">
     <button type="button" data-preset="drop" data-m="expDrop"></button>
     <button type="button" data-preset="oscillating" data-m="expOscillating"></button>
     <button type="button" data-preset="smallBuffer" data-m="expSmallBuffer"></button>
@@ -54,7 +54,7 @@
     <section class="panel controls" data-part="rules" aria-labelledby="parameters-title">
       <h2 id="parameters-title" data-m="parameters"></h2>
       <form id="parameters" novalidate>
-        <fieldset>
+        <fieldset data-control="trace">
           <legend data-m="traceLegend"></legend>
           <div class="choices two">
             <label class="choice"><input type="radio" name="trace" value="constant"><span data-m="traceConstant"></span></label>
@@ -63,7 +63,7 @@
             <label class="choice"><input type="radio" name="trace" value="mobile"><span data-m="traceMobile"></span></label>
           </div>
         </fieldset>
-        <div class="field-group">
+        <div class="field-group" data-control="mean">
           <label for="mean-number" data-m="meanLabel"></label>
           <div class="slider-row">
             <input id="mean-slider" type="range" min="0.3" max="20" step="0.1" data-m-aria="meanLabel">
@@ -71,7 +71,7 @@
           </div>
           <p class="hint" data-m="meanHint"></p>
         </div>
-        <div class="field-group" id="seed-group">
+        <div class="field-group" id="seed-group" data-control="seed">
           <label for="seed" data-m="seedLabel"></label>
           <div class="slider-row">
             <input id="seed" type="number" min="1" max="2147483647" step="1" inputmode="numeric">
@@ -79,7 +79,7 @@
           </div>
         </div>
 
-        <fieldset>
+        <fieldset data-control="ladder">
           <legend data-m="ladderLegend"></legend>
           <label class="choice wide"><input type="radio" name="ladder" value="typical"><span data-m="ladderTypical"></span></label>
           <label class="choice wide"><input type="radio" name="ladder" value="gapped"><span data-m="ladderGapped"></span></label>
@@ -87,16 +87,16 @@
         </fieldset>
 
         <div class="field-row">
-          <div class="field-group">
+          <div class="field-group" data-control="segment">
             <label for="segment" data-m="segmentLabel"></label>
             <select id="segment"><option value="2">2 s</option><option value="4">4 s</option><option value="6">6 s</option></select>
           </div>
-          <div class="field-group">
+          <div class="field-group" data-control="duration">
             <label for="duration" data-m="durationLabel"></label>
             <input id="duration" type="number" min="60" max="600" step="30" inputmode="numeric">
           </div>
         </div>
-        <div class="field-group">
+        <div class="field-group" data-control="buffer">
           <label for="buffer-number" data-m="bufferLabel"></label>
           <div class="slider-row">
             <input id="buffer-slider" type="range" min="8" max="120" step="1" data-m-aria="bufferLabel">
@@ -104,7 +104,7 @@
           </div>
         </div>
 
-        <fieldset>
+        <fieldset data-control="rules">
           <legend data-m="showLegend"></legend>
           <label class="check rule-throughput"><input type="checkbox" name="show" value="throughput" checked><i></i><span data-m="ruleThroughput"></span></label>
           <label class="check rule-bba"><input type="checkbox" name="show" value="bba" checked><i></i><span data-m="ruleBba"></span></label>

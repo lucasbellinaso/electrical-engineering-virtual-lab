@@ -4764,6 +4764,7 @@
         "experiments/lecture-l1/sistemas-arquivos.html",
         "experiments/lecture-l2/ai-guide.js",
         "experiments/lecture-l2/app-dialog.js",
+        "experiments/lecture-l2/app-setup.js",
         "experiments/lecture-l2/background-dialog.js",
         "experiments/lecture-l2/canvas.js",
         "experiments/lecture-l2/clipboard.js",

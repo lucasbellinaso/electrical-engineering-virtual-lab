@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { EEVL_SITE, findLectureApp, LECTURE_COMPACT_APPS, lectureAppContent } from '../assets/js/lecture/app.js';
+import { EEVL_SITE, findLectureApp, LECTURE_APP_VALUES_LIMIT, LECTURE_COMPACT_APPS, lectureAppContent } from '../assets/js/lecture/app.js';
 import { serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
 import { blankLecture } from '../assets/js/lecture/editor-state.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from '../assets/js/lecture/layouts.js';
@@ -45,6 +45,32 @@ test('Lecture L5: recusa aplicativo com outro endereço, conteúdo ou atributo',
     app([link(good), link(good)]), app(['texto', link(good)]), app([link(good)], { 'data-shape': 'box' }), app([link(good)], { 'data-app': 'A b' }), app([link(good)], { 'data-app-view': 'full' })]) {
     assert.throws(() => validateLecture(lesson(content)), { code: 'invalid-app' });
   }
+});
+
+test('Lecture L5: valores, parte inicial e controles que o professor deixa, só no modo compacto', () => {
+  const entropy = apps.find(app => app.id === 'entropy-coding');
+  const withSetup = (attrs, view = 'compact') => {
+    const content = lectureAppContent(entropy, 'pt-BR');
+    Object.assign(content.attrs, attrs);
+    if (!view) delete content.attrs['data-app-view'];
+    return lesson(content);
+  };
+  const values = JSON.stringify({ version: 1, state: { mode: 'text', text: 'ação "<b>" & \'x\'', preset: '' } });
+  const all = { 'data-app-values': values, 'data-app-part': 'tree', 'data-app-controls': 'message new-seed' };
+  validateLecture(withSetup(all));
+  validateLecture(withSetup({ 'data-app-controls': '' }));
+  const html = serializeLecture(withSetup(all));
+  assert.ok(html.includes('data-app-controls="message new-seed"') && html.includes('data-app-part="tree"'));
+  assert.doesNotMatch(/<div data-app[^]*?<a /.exec(html)[0], /<b>/, 'os valores são texto');
+  for (const [name, value] of Object.entries(all)) assert.throws(() => validateLecture(withSetup({ [name]: value }, '')), { code: 'invalid-app' }, name);
+  for (const attrs of [
+    ...['', '{', '1', 'null', '[]', '{"version":1}', '{"version":"1","state":{}}', '{"version":1,"state":[]}', '{"version":1,"state":null}', '{"version":1,"state":{},"app":"x"}',
+      // Short in the lesson and long in the address: 1e9 is written there as 1000000000.
+      `{"version":1,"state":{"list":[${Array(2400).fill('1e9').join(',')}]}}`,
+      JSON.stringify({ version: 1, state: { text: 'é'.repeat(LECTURE_APP_VALUES_LIMIT / 2) } })].map(text => ({ 'data-app-values': text })),
+    ...['', 'A', 'a b', '&setup=1', 'a"'].map(text => ({ 'data-app-part': text })),
+    ...[' ', 'a,b', 'a  b', ' a', 'Mean', 'a&b'].map(text => ({ 'data-app-controls': text })),
+  ]) assert.throws(() => validateLecture(withSetup(attrs)), { code: 'invalid-app' }, JSON.stringify(attrs).slice(0, 80));
 });
 
 test('Lecture L5: a CSP só abre o site do EEVL, e só em aula com aplicativo', () => {

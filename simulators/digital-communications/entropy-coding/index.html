@@ -37,7 +37,7 @@
   <p class="simulator-authors" data-simulator-id="entropy-coding" hidden></p>
   <p class="intro" data-m="intro"></p>
 
-  <div class="experiments" role="group" data-m-aria="experiments">
+  <div class="experiments" data-control="experiments" role="group" data-m-aria="experiments">
     <button type="button" data-preset="dyadic" data-m="expDyadic"></button>
     <button type="button" data-preset="skewed" data-m="expSkewed"></button>
     <button type="button" data-preset="text" data-m="expText"></button>
@@ -53,20 +53,20 @@
     <section class="panel controls" data-part="source" aria-labelledby="parameters-title">
       <h2 id="parameters-title" data-m="parameters"></h2>
       <form id="parameters" novalidate>
-        <fieldset>
+        <fieldset data-control="mode">
           <legend data-m="modeLegend"></legend>
           <label class="mode-choice"><input type="radio" name="mode" value="text"><span data-m="modeText"></span></label>
           <label class="mode-choice"><input type="radio" name="mode" value="memoryless"><span data-m="modeMemoryless"></span></label>
         </fieldset>
 
-        <div id="text-fields">
+        <div id="text-fields" data-control="message">
           <label for="message" data-m="textLabel"></label>
           <textarea id="message" name="text" rows="6" maxlength="4000" spellcheck="false"></textarea>
           <p class="hint"><span data-m="textHint"></span> <span id="char-count" class="char-count"></span></p>
         </div>
 
         <div id="source-fields" hidden>
-          <fieldset>
+          <fieldset data-control="symbols">
             <legend data-m="symbolsLegend"></legend>
             <table class="symbol-editor">
               <thead><tr><th scope="col" data-m="colSymbol"></th><th scope="col" data-m="colProbability"></th><th scope="col"><span class="sr-only">−</span></th></tr></thead>
@@ -75,15 +75,15 @@
             <button type="button" id="add-symbol" class="small" data-m="addSymbol"></button>
             <p id="probability-note" class="hint" hidden></p>
           </fieldset>
-          <div class="field-group">
+          <div class="field-group" data-control="length">
             <label for="length" data-m="lengthLabel"></label>
             <input id="length" name="length" type="number" min="10" max="5000" step="10" inputmode="numeric">
           </div>
-          <div class="field-group">
+          <div class="field-group" data-control="seed">
             <label for="seed" data-m="seedLabel"></label>
             <input id="seed" name="seed" type="number" min="1" max="2147483647" step="1" inputmode="numeric">
           </div>
-          <button type="button" id="new-realization" data-m="newRealization"></button>
+          <button type="button" id="new-realization" data-control="seed" data-m="newRealization"></button>
         </div>
 
         <div id="error-box" class="error-box" role="alert" hidden></div>

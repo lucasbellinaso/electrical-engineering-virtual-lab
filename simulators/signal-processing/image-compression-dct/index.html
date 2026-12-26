@@ -38,7 +38,7 @@
   <p class="intro" data-m="intro"></p>
   <p class="notice" id="image-left" data-m="imageLeft" hidden></p>
 
-  <div class="experiments" role="group" data-m-aria="experiments">
+  <div class="experiments" data-control="experiments" role="group" data-m-aria="experiments">
     <button type="button" data-preset="typical" data-m="expTypical"></button>
     <button type="button" data-preset="blocking" data-m="expBlocking"></button>
     <button type="button" data-preset="ringing" data-m="expRinging"></button>
@@ -55,7 +55,7 @@
     <section class="panel controls" data-part="images" aria-labelledby="parameters-title">
       <h2 id="parameters-title" data-m="parameters"></h2>
       <form id="parameters" novalidate>
-        <fieldset>
+        <fieldset data-control="image">
           <legend data-m="imageLegend"></legend>
           <div class="image-choices">
             <label class="choice"><input type="radio" name="image" value="scene"><span data-m="imgScene"></span></label>
@@ -71,7 +71,7 @@
           <p class="hint" data-m="uploadHint"></p>
         </fieldset>
 
-        <div class="field-group">
+        <div class="field-group" data-control="quality">
           <label for="quality-number" data-m="qualityLabel"></label>
           <div class="quality-row">
             <input id="quality-slider" type="range" min="1" max="100" step="1" data-m-aria="qualityLabel">
@@ -79,7 +79,7 @@
           </div>
         </div>
 
-        <fieldset>
+        <fieldset data-control="table">
           <legend data-m="tableLegend"></legend>
           <label class="choice wide"><input type="radio" name="table" value="jpeg"><span data-m="tableJpeg"></span></label>
           <label class="choice wide"><input type="radio" name="table" value="uniform"><span data-m="tableUniform"></span></label>

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {deflateRawSync} from 'node:zlib';
-import {STATE_LIMIT, appStateHash, openAppState, readAppState} from '../assets/js/app-state.js';
+import {STATE_LIMIT, appStateHash, openAppState, readAppState, resetAppState} from '../assets/js/app-state.js';
+import {LECTURE_APP_VALUES_LIMIT, lectureAppProblem, EEVL_SITE} from '../assets/js/lecture/app.js';
 import * as entropy from '../simulators/digital-communications/entropy-coding/model.js';
 import * as streaming from '../simulators/digital-communications/adaptive-streaming/model.js';
 import * as dct from '../simulators/signal-processing/image-compression-dct/model.js';
@@ -20,6 +21,9 @@ async function comesBack(target, state, expected = state) {
   for (const hash of [now, await short]) assert.deepEqual(await readAppState(target, hash), expected);
   return {now, short: await short};
 }
+/** The first problem of a lesson with these values, in data-app-values. */
+const inLesson = (target, state) => lectureAppProblem({attrs: {'data-app': target.id, 'data-app-view': 'compact', 'data-app-values': JSON.stringify(hashOf(target, state).values)},
+  children: [{tag: 'a', attrs: {href: `${EEVL_SITE}simulators/a/`}, children: ['t']}]});
 /** An address written by hand, with any content. */
 const forged = content => `#lecture-state=1.${deflateRawSync(typeof content === 'string' ? content : JSON.stringify(content)).toString('base64url')}`;
 const refused = (target, hash, code = 'STATE_INVALID') => assert.rejects(readAppState(target, hash), {code}, hash.slice(0, 90));
@@ -31,6 +35,8 @@ test('Estado no endereço: cada experimento dos três aplicativos volta igual', 
     assert.match(now, /^#lecture-state=0\.[A-Za-z0-9_-]+$/);
     assert.match(short, /^#lecture-state=1\.[A-Za-z0-9_-]+$/);
     assert.ok(short.length < now.length && short.length < 300, `${target.id} ${preset}: ${short.length}`);
+    assert.deepEqual(hashOf(target, state).values, {version: 1, state});
+    assert.equal(inLesson(target, state), null);
   }
 });
 
@@ -51,7 +57,11 @@ test('Estado no endereço: o maior estado aceito por cada aplicativo cabe', asyn
     const state = {mode: 'text', text: long, preset: 'text'};
     const {now} = await comesBack(text, state);
     assert.ok(now.length <= STATE_LIMIT + 15, String(now.length));
+    assert.equal(inLesson(text, state), null, 'na aula também');
   }
+  // What the lesson accepts always fits in the address that opens the application.
+  const space = JSON.stringify({app: 'x'.repeat(80), version: 1, state: {}}).length + LECTURE_APP_VALUES_LIMIT;
+  assert.ok(Math.ceil(space * 4 / 3) + 2 <= STATE_LIMIT, String(space));
   // A state that does not fit gives no fragment, and never one that is cut.
   const any = {id: 'any', version: 1, check: state => state};
   const tooLong = hashOf(any, {text: random(20000, 0x4e00, 20000)});
@@ -124,13 +134,22 @@ test('Estado no endereço: um erro do aplicativo ao abrir vira aviso, e o aviso 
   const state = {...entropy.presets.dyadic, preset: 'dyadic'};
   let fails = true;
   put('location', {hash: hashOf(text, state).now});
-  await openAppState({...text, write() { if (fails) throw new Error('falha do aplicativo'); }}, key => key);
+  assert.equal(await openAppState({...text, write() { if (fails) throw new Error('falha do aplicativo'); }}, key => key), false);
   assert.equal(note.textContent, 'stateInvalid');
   assert.equal(logged.mock.callCount(), 1);
   fails = false;
-  await changed();
+  assert.equal(await changed(), true);
   assert.equal(note.textContent, 'stateOpened');
   location.hash = '#main';
-  await changed();
+  assert.equal(await changed(), false);
   assert.equal(note, null);
+  // Two addresses in a row: the first one is packed and arrives later, and both answers are the one of the second.
+  const {short} = hashOf(text, state);
+  location.hash = await short;
+  const written = [];
+  const first = openAppState({...text, write: value => { written.push(value.length); }}, key => key);
+  location.hash = hashOf(text, {...state, length: 77}).now;
+  assert.deepEqual([await changed(), await first, written], [true, true, [77]]);
+  // Only in a slide the button of the application goes back to the values that it opened with.
+  assert.equal(resetAppState({write() { throw new Error('fora do slide'); }}), false);
 });
