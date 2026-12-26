@@ -14,12 +14,12 @@ const set = (selector, value) => `(() => { const x = document.querySelector(${JS
 const press = selector => `document.querySelector(${JSON.stringify(selector)}).click()`;
 /**
  * In each application: what the teacher does, the part that he leaves open, the controls of the student, a value of the teacher in one of
- * them and another one of the student, and a value of the teacher that stays fixed.
+ * them and another one of the student, a value of the teacher that stays fixed, and the limits of the ones that the student changes.
  */
 const CASES = {
-  'entropy-coding': { teacher: [press('[data-preset="skewed"]'), set('#length', '730'), set('#seed', '12')], part: 'tree', free: ['length'], own: ['#length', '730', '90'], fixed: ['#seed', '12'], results: '#metrics' },
-  'adaptive-streaming': { teacher: [press('[data-preset="mobile"]'), set('#mean-number', '4.2'), set('#duration', '240')], part: 'timeline', free: ['mean', 'buffer'], own: ['#mean-number', '4.2', '9'], fixed: ['#duration', '240'], results: '#metrics-rows' },
-  'image-compression-dct': { teacher: [press('[data-preset="ringing"]'), set('#quality-number', '37'), press('input[name="table"][value="uniform"]')], part: 'block', free: ['quality'], own: ['#quality-number', '37', '80'], fixed: ['input[name="table"]:checked', 'uniform'], results: '#metrics' },
+  'entropy-coding': { teacher: [press('[data-preset="skewed"]'), set('#length', '730'), set('#seed', '12')], part: 'tree', free: ['length'], limits: 'length=50:900:20', own: ['#length', '730', '90'], fixed: ['#seed', '12'], results: '#metrics' },
+  'adaptive-streaming': { teacher: [press('[data-preset="mobile"]'), set('#mean-number', '4.2'), set('#duration', '240')], part: 'timeline', free: ['mean', 'buffer'], limits: 'mean=2:10:0.2 buffer=20:', own: ['#mean-number', '4.2', '9'], fixed: ['#duration', '240'], results: '#metrics-rows' },
+  'image-compression-dct': { teacher: [press('[data-preset="ringing"]'), set('#quality-number', '37'), press('input[name="table"][value="uniform"]')], part: 'block', free: ['quality'], limits: 'quality=20:90', own: ['#quality-number', '37', '80'], fixed: ['input[name="table"]:checked', 'uniform'], results: '#metrics' },
 };
 
 let page;
@@ -65,11 +65,64 @@ try {
       assert.equal(await visible('#reset'), 1, 'o que muda pode ser restaurado');
       assert.equal(await visible('.experiments') > 0, name === 'experiments');
     }
+    // The limits hold for what is typed, for the experiments and for the button that restores. The ones of the application still count.
+    const [name] = CASES[app.id].free, field = CASES[app.id].own[0];
+    const range = await (async () => { await compact(app, ''); return ev(`(x => [Number(x.min), Number(x.max), Number(x.step)])(document.querySelector('${field}'))`); })();
+    const unit = range.pop();
+    // A guided experiment that writes a number out of the steps of its field would change when the control is limited.
+    for (const preset of await ev("[...document.querySelectorAll('[data-preset]')].map(x => x.dataset.preset)")) {
+      await ev(press(`[data-preset="${preset}"]`));
+      assert.deepEqual(await ev("[...document.querySelectorAll('[data-control] input[type=\"number\"]')].filter(x => x.id && x.validity.stepMismatch).map(x => x.id)"), [], `${app.id} ${preset}`);
+    }
+    const [low, high] = [range[0] + 2 * unit, range[0] + 6 * unit].map(x => Number(x.toFixed(3)));
+    await compact(app, `&limits=${name}=${low}:${high}`);
+    assert.equal(await ev(`(x => x.value !== '' && !x.validity.rangeOverflow && !x.validity.rangeUnderflow)(document.querySelector('${field}'))`), true, 'o valor inicial entra na faixa');
+    await ev(CASES[app.id].teacher[0]);
+    const now = () => ev(`(x => [Number(x.value), Number(x.min), Number(x.max), !x.validity.rangeOverflow && !x.validity.rangeUnderflow])(document.querySelector('${field}'))`);
+    const leave = () => ev(`document.querySelector('${field}').dispatchEvent(new Event('change', { bubbles: true }))`);
+    await ev(set(field, '99999'));
+    await leave();
+    assert.deepEqual(await now(), [high, low, high, true], 'o digitado também');
+    assert.equal(await ev(`document.getElementById(document.querySelector('${field}').getAttribute('aria-describedby').split(' ').at(-1)).textContent`), [low, high].map(x => x.toLocaleString('pt-BR')).join(' – '));
+    await page.sleep(400);
+    const link = () => ev("document.querySelector('.lesson-parts a').href");
+    const before = await link();
+    await ev(set(field, String(high * 10)));
+    await page.sleep(400);
+    assert.equal(await link(), before, 'fora da faixa, enquanto digita, nada muda');
+    await leave();
+    assert.equal((await now())[0], high);
+    await ev(set(field, ''));
+    // Whoever erases the field and clicks in it again is still going to type.
+    await ev(`(x => { x.focus(); x.click(); })(document.querySelector('${field}'))`);
+    assert.equal(await ev(`document.querySelector('${field}').value`), '', 'o campo em edição espera');
+    await ev("document.querySelector('.lesson-parts button').click()");
+    assert.equal(await ev(`document.querySelector('${field}').value`), '');
+    await leave();
+    assert.equal((await now())[0], low);
+    await page.sleep(400);
+    assert.notEqual(await link(), before);
+    for (const button of [...await ev("[...document.querySelectorAll('[data-preset]')].map(x => `[data-preset=\"${x.dataset.preset}\"]`)"), '#reset']) {
+      await ev(press(button));
+      const [value, , , inside] = await now();
+      assert.ok(inside && value >= low && value <= high, `${button}: ${value}`);
+    }
+    assert.equal(await ev("document.querySelector('#error-box').hidden"), true);
+    // Numbers that the field does not reach, in a lesson written by hand: the range closes to the ones that it does.
+    await compact(app, `&limits=${name}=${Number((range[0] + unit / 2).toFixed(6))}:${high}:${Number((unit * 1.25).toFixed(6))}`);
+    await ev(set(field, String(range[0])));
+    await leave();
+    const closed = await now();
+    assert.deepEqual(closed.map(x => typeof x === 'number' ? Number(((x - range[0]) / unit).toFixed(6)) : x), [1, 1, 6, true], JSON.stringify(closed));
+    await page.sleep(400);
+    assert.equal(await ev("document.querySelector('#error-box').hidden"), true, 'o aplicativo aceita');
+    await compact(app, `&limits=${name}=${range[0] - 1}:${range[1] + 1}`);
+    assert.deepEqual((await now()).slice(1, 3), range, 'a faixa do aplicativo continua valendo');
     // Values that the application refuses, a part and a control that it does not have.
     await compact(app, `&part=nada#lecture-state=0.${Buffer.from(JSON.stringify({ app: app.id, version: 1, state: {} })).toString('base64url')}`);
     assert.match(await ev("document.querySelector('#app-state-note').textContent"), /não aceita/);
     assert.equal(await ev("document.querySelector('.lesson-parts button').getAttribute('aria-pressed')"), 'true');
-    console.log(`OK: ${app.id} deixa livres só os controles escolhidos, entre ${controls.length}, e mostra os valores dos outros.`);
+    console.log(`OK: ${app.id} deixa livres só os controles escolhidos, entre ${controls.length}, mostra os valores dos outros e respeita a faixa.`);
   }
 
   await page.size(1366, 768);
@@ -111,10 +164,19 @@ try {
   const value = selector => `document.querySelector(${JSON.stringify(selector)}).value`;
   const open = "document.querySelector('.lesson-parts [aria-pressed=\"true\"]').dataset.show";
 
+  /** Writes limits in the dialog, as "mean=2:10:0.2". */
+  const limit = async text => {
+    for (const [name, numbers] of text.split(' ').map(item => item.split('='))) {
+      const keys = ['min', 'max', 'step'];
+      for (const [i, number] of (numbers + '::').split(':').slice(0, 3).entries()) await ev(set(`.app-setup-row[data-name="${name}"] [data-key="${keys[i]}"]`, number));
+    }
+  };
+  const wrong = () => ev("[document.querySelector('#app-setup-wrong').textContent, document.querySelector('#app-setup-use').disabled]");
   /** Without the equations: the ones in the file are drawings. */
   const textOf = selector => `(x => { x.querySelectorAll('.katex, .lesson-equation').forEach(y => y.remove()); return x.textContent; })(document.querySelector('${selector}').cloneNode(true))`;
   /** The application in the lesson, for the student. `run` evaluates in it. */
-  async function check({ part, free, own, fixed, results }, run, expected) {
+  async function check({ part, free, own, fixed, results, limits }, run, expected) {
+    assert.equal(await run("document.querySelectorAll('.lesson-range').length"), limits.split(' ').length);
     assert.equal(await run(open), part);
     assert.deepEqual(await run(usable), free);
     assert.deepEqual([await run(value(own[0])), await run(value(fixed[0]))], [own[1], fixed[1]]);
@@ -157,12 +219,27 @@ try {
     await page.wait(() => ev("!document.querySelector('#app-setup-use').disabled && !document.querySelector('#app-setup-refused').textContent"), 'Valor corrigido');
     await page.sleep(400);
     const expected = await inside(DIALOG, textOf(use.results));
+    // Only the controls that the student changes have limits, and the value of the teacher is inside them.
+    assert.deepEqual(await ev("[...document.querySelectorAll('.app-setup-row')].filter(x => !x.hidden).map(x => x.dataset.name)"), use.free);
+    const [first] = use.free, teacher = Number(use.own[1]);
+    const unit = Number(await ev(`document.querySelector('.app-setup-row[data-name="${first}"] [data-key="step"]').placeholder`));
+    const next = steps => Number((teacher + steps * unit).toFixed(6));
+    for (const [text, reason] of [[`${first}=99999:`, /faixa entre/], [`${first}=${teacher}:${teacher}`, /faixa entre/], [`${first}=::-1`, /faixa entre/], [`${first}=${next(-1.5)}:`, /faixa entre/], [`${first}=:${next(1.5)}`, /faixa entre/], [`${first}=::${unit * 2.5}`, /faixa entre/], [`${first}=${next(1)}:`, /valor atual/]]) {
+      await limit(text);
+      const [message, disabled] = await wrong();
+      assert.match(message, reason, text);
+      assert.equal(disabled, true);
+    }
+    await page.shot(`preparo-${app.id}-faixa-errada`);
+    await limit(use.limits);
+    assert.deepEqual(await wrong(), ['', false]);
     await page.shot(`preparo-${app.id}-janela`);
     await click('#app-setup-use');
     assert.equal(await ev("document.activeElement === document.querySelector('[data-setup]')"), true);
-    assert.match(await ev("document.querySelector('.inspector').textContent"), /Abre com os valores que você definiu\. Abre na parte que você escolheu\. O aluno muda só os controles que você escolheu\./);
+    assert.match(await ev("document.querySelector('.inspector').textContent"), /Abre com os valores que você definiu\. Abre na parte que você escolheu\. O aluno muda só os controles que você escolheu\. Com faixa limitada\./);
     await save();
     const kept = await element();
+    assert.equal(kept['data-app-limits'], use.limits);
     assert.deepEqual([kept['data-app-part'], kept['data-app-controls'], JSON.parse(kept['data-app-values']).version], [use.part, use.free.join(' '), 1]);
 
     await click('#present');
@@ -179,7 +256,9 @@ try {
     await prepare();
     assert.deepEqual([await chosen(), await inside(DIALOG, open), await inside(DIALOG, value(use.own[0])), await inside(DIALOG, value(use.fixed[0]))], [use.free, use.part, use.own[1], use.fixed[1]]);
     assert.deepEqual((await inside(DIALOG, usable)).sort(), (await inside(DIALOG, names)).sort(), 'o professor muda tudo');
+    assert.deepEqual(await ev("[document.querySelector('#app-setup-ranges').open, document.querySelector('.app-setup-row:not([hidden]) [data-key=\"min\"]').value]"), [true, use.limits.split(/[=:]/)[1]]);
     await choose([]);
+    assert.equal(await ev("document.querySelector('#app-setup-ranges').hidden"), true);
     await click('#app-setup-cancel');
     await save();
     assert.deepEqual(await element(), kept);
