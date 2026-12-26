@@ -530,6 +530,8 @@ external
   N1 = note(text='MRAC', x=40, y=60, when=ctrl == 'mrac')  % só nas instâncias com ctrl='mrac'
   S = glyph('igbt', x=30, y=10)                            % símbolo de um componente do catálogo
   N2 = note(text='$f_s$ = {fsw}', x=30, y=60)             % o valor de fsw de cada instância
+  icon = box(width=40, height=40)                          % moldura do ícone da paleta (opcional)
+  I1 = glyph('igbt', x=5, y=5, view='icon')                % desenho só do ícone
 end
 ```
 Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita. No FastSim, ele também é desenhado no Canvas: abra o submodelo e escolha **Símbolo**
@@ -551,6 +553,13 @@ Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas �
   de um glyph de fora, e os glyphs contam no limite de 200 desenhos.
 - **Valor de um parâmetro no texto:** numa `note`, `{nome}` mostra o valor que a instância dá ao parâmetro `nome` (um texto, sem as aspas). Dentro de `$...$` as chaves são da
   fórmula e não mudam; um nome que não é parâmetro fica como está. O parâmetro citado assim conta como usado (sem W201).
+- **Ícone da paleta:** sem nada escrito, o ícone é o próprio símbolo reduzido. Quando ele fica ilegível, `icon = box(width=, height=)` dá uma moldura própria ao ícone, e
+  os desenhos com `view='icon'` são dele: a paleta mostra a moldura e esses desenhos, sem pinos nem título (um desenho com `when=` fica de fora, porque o ícone é um só), e o
+  Canvas não os desenha. O modo Símbolo os guarda como foram escritos e os conta no limite de 200. Outra palavra em `view=` (como `'single'`, reservada para a moldura
+  unifilar, ou vazia), também num glyph, ou uma moldura `icon` fora de 20 a 1000 px: W211. O canto de um glyph do ícone é conferido na moldura `icon`, e o dos outros
+  na do símbolo.
+- **Tamanho da moldura com glyphs:** a largura e a altura do símbolo, arrastadas no modo Símbolo ou digitadas no painel, nunca deixam o canto de um glyph de fora; apagar o
+  valor com um glyph além do tamanho automático deixa o que ele pede.
 - **Título:** um símbolo com desenhos só mostra título se `label` for escrito, e no alto. Ao girar, os textos ficam de pé; ao alargar a instância, o desenho acompanha.
 - O que não dá para desenhar é listado no aviso W211 e fica fora. O símbolo nunca muda a simulação, e vai junto quando o componente é copiado para uma biblioteca.
 

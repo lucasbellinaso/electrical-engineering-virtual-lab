@@ -52,6 +52,10 @@ test("role='symbol' numa porta que entra e sai (when=) ou muda de tamanho, diret
   assert.match(codes(port("o = electrical(when=kind == 'b')"))[0]?.message ?? '', /ports: o/);
   assert.match(codes(port("o = electrical(when=big)", "constants\nbig = const(strcmp(kind, 'b'))\nend\n"))[0]?.message ?? '', /ports: o/);
   assert.deepEqual(codes(port("o = electrical(when=kind == 'b')", '', 'topology')), []);
+  // size= (um barramento de n condutores): mudar o tamanho de uma porta também muda o circuito
+  const sized = (role) => T(`n0 = param(1, choices=[1, 3], role='${role}')`, 'R1 = resistor(p=p, n=n, R=1)').replace('n = electrical()\nend', 'n = electrical()\nb = electrical(size=n0)\nend');
+  assert.match(codes(sized('symbol'))[0]?.message ?? '', /ports: b/);
+  assert.deepEqual(codes(sized('topology')), []);
 });
 
 test('mais de oito opções: a lista, também para level', () => {

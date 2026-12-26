@@ -807,15 +807,24 @@ function subSymbol(component, baseSpec, doc, {drawings = true} = {}) {
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: '', internalDisplayText: !!custom};
 }
 
+/** The icon of a submodel in the palette (`icon = box(...)` and the drawings with `view='icon'`): its frame and drawings, without pins or title. */
+function subIcon(component, icon, doc) {
+  const g = mk(doc, 'g', {'data-sym': 'submodel-icon'});
+  g.appendChild(mk(doc, 'rect', {x: 1, y: 1, width: icon.W - 2, height: icon.H - 2, rx: BLOCK_RX, fill: 'none', 'class': 'fs-submodel'}));
+  for (const d of icon.drawings) if (!d.when) g.appendChild(symbolDrawing(component, d, 1, 1, doc));   // the icon is one picture: a drawing of one type only is left out
+  return {node: g, bbox: {x: 0, y: 0, w: icon.W, h: icon.H}, valueText: '', internalDisplayText: false};
+}
+
 /** Pinos que a análise da região não lê: na rede fasorial (regime e dinâmica RMS) o ângulo é o da própria tensão, então a carga não precisa do sinal θ. Só o desenho os esconde, e só sem fio; o modelo salvo não muda. */
 const idlePins = (type, region) => (type === 'cpl_ac3' && region && region.mode !== 'emt' ? ['theta'] : []);
 
 /** `connected(id)`: o pino tem fio? (sem a função, nenhum tem). O resultado traz em `hidePorts` os pinos que não aparecem (`idlePins`). `region`: a Região SEP de que o componente é membro (ou null). Dentro dela o corpo é o símbolo unifilar do catálogo SEP; fora, o convencional. */
-export function fastsimSymbolRenderer(component, {document: doc = document, region = null, connected = null} = {}) {
+export function fastsimSymbolRenderer(component, {document: doc = document, region = null, connected = null, icon = false} = {}) {
   if (component.type === 'drawing') return renderCanvasDrawing(mk(doc, 'g'), component, doc);
   if (component.type === 'note') return renderCanvasNote(mk(doc, 'g'), component, doc);
   if (component.type === 'sep_region') return renderSepRegion(mk(doc, 'g'), component, doc);
   const sub = getSubSpec(component.type);
+  if (sub && icon && sub.icon) return subIcon(component, sub.icon, doc);   // `icon`: the palette's picture, when the submodel writes one
   if (sub) return subSymbol(component, sub, doc);
   const full = getSpec(component.type, component.params);
   if (!full) throw new RangeError('Unknown fastsim type: ' + component.type);

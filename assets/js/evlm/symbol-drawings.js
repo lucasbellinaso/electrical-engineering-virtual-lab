@@ -12,6 +12,8 @@
  * `glyph('igbt', x=, y=, rot=, mirror=)`: the symbol of a component of the catalog, as the Canvas draws it, without its pins (`{type: 'glyph', glyph, position, ...}`).
  * Its corner (`x`, `y`) is inside the block (the size written in `box`); the drawing, of the component's own size, may pass the edge.
  * A note's text may show the value an instance gives a parameter: `{fsw}`.
+ * `icon = box(width=, height=)`: the frame of the palette's icon, for when the symbol made small is not legible; a drawing with `view='icon'` belongs to it
+ * (`symbol.icon = {width, height}`; the drawing keeps `view`), and the Canvas does not draw it. Without `icon`, the icon is the symbol made small.
  * @module evlm/symbol-drawings
  */
 import { DRAWING_TYPE, DRAWING_NOTE_TYPE, canvasDrawingDescriptor, canvasNoteDescriptor } from '../editor/drawing.js?v=1.1.183';
@@ -22,6 +24,8 @@ export const MAX_SYMBOL_DRAWINGS = 200;
 export const SYMBOL_SIZE = Object.freeze({ min: 20, max: 1000 });
 /** Colours of a symbol by role (they follow the theme); `ink` is the one a drawing has when it sets none. */
 export const SYMBOL_TONES = Object.freeze(['ink', 'muted', 'accent']);
+/** The views a drawing may belong to besides the symbol (`view=`): the palette's icon. ('single', the one-line frame, is for later.) */
+export const SYMBOL_VIEWS = Object.freeze(['icon']);
 /** Types that are not a symbol to draw inside another: texts, drawings, regions and net labels. */
 const NOT_GLYPHS = new Set(['note', 'drawing', 'sep_region', 'label', 'net_label']);
 /** A pin's place along its side: on the grid of 10 px, from 10 px of the corner on; null when it is not one. */
@@ -48,8 +52,10 @@ function valid(spec, v) {
 }
 export function symbolFromExternal(ext) {
   const symbol = {}, lost = [], drawings = [], pins = {}, sides = {};
-  // the frame a glyph's corner must be inside: the size written in `box`, wherever the line is (more room only when it is not written)
-  const box = (ext ?? []).find((e) => e.type === 'box' && e.name === 'symbol'), side = (k) => (Number.isFinite(box?.[k]) && box[k] >= SYMBOL_SIZE.min && box[k] <= SYMBOL_SIZE.max ? box[k] : SYMBOL_SIZE.max);
+  // the frame a glyph's corner must be inside: the one of its view (`symbol = box(...)`, or `icon = box(...)` for `view='icon'`), as written, wherever the
+  // line is (more room only when it is not written)
+  const boxOf = (name) => (ext ?? []).find((e) => e.type === 'box' && e.name === name);
+  const side = (view, k) => { const box = boxOf(view === 'icon' ? 'icon' : 'symbol'); return Number.isFinite(box?.[k]) && box[k] >= SYMBOL_SIZE.min && box[k] <= SYMBOL_SIZE.max ? box[k] : SYMBOL_SIZE.max; };
   for (const e of ext ?? []) {
     if (e.type === 'pin') {
       const side = e.side ?? 'left', vertical = side === 'left' || side === 'right', at = vertical ? e.y : e.x, other = vertical ? e.x : e.y, axis = vertical ? 'y' : 'x';
@@ -60,13 +66,20 @@ export function symbolFromExternal(ext) {
       continue;
     }
     if (e.type === 'sep_profile') continue;   // o perfil SEP não é desenho
+    if (e.view !== undefined && !SYMBOL_VIEWS.includes(e.view)) { lost.push(e.name); continue; }   // a view this EEVL does not draw (a glyph too)
     if (e.type === 'glyph') {
       const rot = e.rot ?? 0, ok = drawings.length < MAX_SYMBOL_DRAWINGS && typeof e.glyph === 'string' && component(e.glyph) && !NOT_GLYPHS.has(e.glyph)
-        && [0, 90, 180, 270].includes(rot) && [[e.x ?? 0, side('width')], [e.y ?? 0, side('height')]].every(([v, most]) => Number.isFinite(v) && v >= 0 && v <= most)
+        && [0, 90, 180, 270].includes(rot) && [[e.x ?? 0, side(e.view, 'width')], [e.y ?? 0, side(e.view, 'height')]].every(([v, most]) => Number.isFinite(v) && v >= 0 && v <= most)
         && (e.mirror === undefined || typeof e.mirror === 'boolean') && (e.color === undefined || SYMBOL_TONES.includes(e.color) || /^#[0-9a-f]{6}$/i.test(e.color));
       if (!ok) { lost.push(e.name); continue; }
       drawings.push({ id: e.name, type: 'glyph', glyph: e.glyph, domainId: 'fastsim', position: { x: e.x ?? 0, y: e.y ?? 0 }, rotation: rot, mirror: e.mirror === true, params: {},
-        ...(SYMBOL_TONES.includes(e.color) && e.color !== 'ink' ? { tone: e.color } : /^#/.test(e.color ?? '') ? { color: e.color } : {}), ...(typeof e.when === 'string' && e.when.trim() ? { when: e.when } : {}) });
+        ...(SYMBOL_TONES.includes(e.color) && e.color !== 'ink' ? { tone: e.color } : /^#/.test(e.color ?? '') ? { color: e.color } : {}), ...(typeof e.when === 'string' && e.when.trim() ? { when: e.when } : {}), ...(e.view ? { view: e.view } : {}) });
+      continue;
+    }
+    if (e.type === 'box' && e.name === 'icon') {
+      const icon = {};
+      for (const k of ['width', 'height']) if (Number.isFinite(e[k]) && e[k] >= SYMBOL_SIZE.min && e[k] <= SYMBOL_SIZE.max) icon[k] = e[k]; else lost.push(`icon.${k}`);
+      if (icon.width && icon.height) symbol.icon = icon;
       continue;
     }
     if (e.type === 'box') {
@@ -75,7 +88,7 @@ export function symbolFromExternal(ext) {
       for (const k of ['width', 'height']) if (e[k] !== undefined) { if (Number.isFinite(e[k]) && e[k] >= SYMBOL_SIZE.min && e[k] <= SYMBOL_SIZE.max) symbol[k] = e[k]; else lost.push(k); }
       continue;
     }
-    const { when, ...plain } = e, tone = SYMBOL_TONES.includes(e.color) ? e.color : null, fillTone = e.fill === 'fill' && e.type !== 'note';
+    const { when, view, ...plain } = e, tone = SYMBOL_TONES.includes(e.color) ? e.color : null, fillTone = e.fill === 'fill' && e.type !== 'note';
     if (tone) delete plain.color;
     if (fillTone) delete plain.fill;
     const c = drawingComponent(plain), spec = specOf(e.type);
@@ -84,6 +97,7 @@ export function symbolFromExternal(ext) {
     if (tone && tone !== 'ink') c.tone = tone;
     if (fillTone) c.fillTone = true;
     if (typeof when === 'string' && when.trim()) c.when = when;
+    if (view) c.view = view;
     if (e.strokeWidth === undefined) delete c.params.strokeWidth;
     const ok = drawings.length < MAX_SYMBOL_DRAWINGS && [0, 90, 180, 270].includes(c.rotation) && Number.isFinite(c.position.x) && Number.isFinite(c.position.y)
       && Object.entries(c.params).every(([k, v]) => valid(spec[k], v)) && (e.type !== 'image' || c.params.src !== '');

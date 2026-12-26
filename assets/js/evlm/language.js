@@ -45,7 +45,7 @@ export const SECTION_CALLS = Object.freeze({
     sep_profile: { pos: [0, 0], kw: ['analyses', 'representations'] },
     pen: { pos: [0, 0], kw: DRAW }, highlight: { pos: [0, 0], kw: DRAW }, line: { pos: [0, 0], kw: DRAW }, arrow: { pos: [0, 0], kw: DRAW },
     circle: { pos: [0, 0], kw: DRAW }, image: { pos: [0, 0], kw: DRAW }, note: { pos: [0, 0], kw: DRAW },
-    glyph: { pos: [1, 1], kw: ['x', 'y', 'rot', 'mirror', 'color', 'when'] },   // the symbol of a component of the catalog, drawn inside the block's
+    glyph: { pos: [1, 1], kw: ['x', 'y', 'rot', 'mirror', 'color', 'when', 'view'] },   // the symbol of a component of the catalog, drawn inside the block's
   },
   layout: { place: { pos: [0, 0], kw: PLACE } },
   wires: {

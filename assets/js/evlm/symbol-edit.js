@@ -21,11 +21,29 @@ export const SYMBOL_STYLE = Object.freeze({ color: 'currentColor', strokeWidth: 
 export const SYMBOL_TEXT_SIZE = 11;
 export const allowedInSymbol = (c) => c?.type === DRAWING_TYPE || c?.type === DRAWING_NOTE_TYPE;
 
+/**
+ * The size a frame needs for the glyphs' corners (their place is written from the corner of the block): `patch` ({width?, height?}, `undefined` = automatic)
+ * with a width or height that leaves a corner outside raised to it, in steps of 20 px; erasing a size with a glyph past the automatic one keeps the room.
+ * `drawings`: the symbol's, as written. The pins may still ask for more (deriveSubSpec).
+ */
+export function glyphRoom(patch, drawings = []) {
+  const corner = (axis) => Math.max(0, ...drawings.filter((d) => d.type === 'glyph' && !d.view).map((d) => d.position?.[axis] ?? 0));
+  const out = { ...patch };
+  for (const [k, axis] of [['width', 'x'], ['height', 'y']]) {
+    if (!(k in patch)) continue;
+    const need = corner(axis) ? 20 * Math.ceil(corner(axis) / 20) : 0;
+    if (need && (patch[k] === undefined || patch[k] < need)) out[k] = need;
+  }
+  return out;
+}
+
+/** What the Canvas of the symbol does not edit: a glyph, and a drawing of another view (the icon). */
+export const keptAside = (d) => d.type === 'glyph' || !!d.view;
 /** Why the symbol cannot become `state`: 'sym.onlyDrawings', 'sym.full' (more than MAX_SYMBOL_DRAWINGS), or null. One that already passes a limit can still get smaller. */
 export function symbolRefusal(state, now = null) {
   if (!state.components.every(allowedInSymbol)) return 'sym.onlyDrawings';
-  // the glyphs are not in the document, but count in the limit (`meta.symbol.glyphs`, set by symbolDocument)
-  const total = (s) => s.components.length + (s.meta?.symbol?.glyphs ?? 0);
+  // the glyphs and the drawings of another view are not in the document, but count in the limit (`meta.symbol.kept`, set by symbolDocument)
+  const total = (s) => s.components.length + (s.meta?.symbol?.kept ?? 0);
   return total(state) > MAX_SYMBOL_DRAWINGS && total(state) > (now ? total(now) : 0) ? 'sym.full' : null;
 }
 
@@ -44,8 +62,9 @@ function toStored(c, id) {
 const editable = (name) => /^[A-Za-z][A-Za-z0-9_]*$/.test(name) && !name.includes('__');
 
 export function symbolDocument(external, empty) {
-  // a `glyph` (a catalog component drawn in the symbol) is not a drawing of the Canvas: the view shows it under the drawings, and it stays as written
-  const symbol = external?.symbol ?? {}, list = (symbol.drawings ?? []).filter((d) => d.type !== 'glyph'), taken = new Set((symbol.drawings ?? []).map((d) => d.id)), names = {}, component = {};
+  // a `glyph` (a catalog component drawn in the symbol) and a drawing of another view (`view='icon'`) are not drawings of this Canvas: they stay as written
+  // (the view shows the glyphs under the drawings)
+  const symbol = external?.symbol ?? {}, list = (symbol.drawings ?? []).filter((d) => !keptAside(d)), taken = new Set((symbol.drawings ?? []).map((d) => d.id)), names = {}, component = {};
   let n = 0;
   const components = list.map((d) => {
     let id = d.id;
@@ -54,8 +73,8 @@ export function symbolDocument(external, empty) {
   });
   // new drawings are numbered after the ones there, so an id never comes back for another drawing in the same view
   for (const { id } of components) { const m = /^([A-Za-z]+)(\d{1,6})$/.exec(id); if (m) component[m[1]] = Math.max(component[m[1]] ?? 0, Number(m[2])); }
-  const glyphs = (symbol.drawings ?? []).length - list.length;
-  const frame = { ports: structuredClone(external?.ports ?? []), names, ...(glyphs ? { glyphs } : {}) };
+  const kept = (symbol.drawings ?? []).length - list.length;
+  const frame = { ports: structuredClone(external?.ports ?? []), names, ...(kept ? { kept } : {}) };
   for (const k of ['label', 'width', 'height']) if (symbol[k] !== undefined) frame[k] = symbol[k];
   return { ...empty, components, counters: { ...empty.counters, component }, meta: { ...empty.meta, symbol: frame } };
 }
@@ -63,8 +82,8 @@ export function symbolDocument(external, empty) {
 export function externalFromState(state, previous, portNames = []) {
   const { ports = [], names = {}, label, width, height } = state.meta?.symbol ?? {}, before = new Map((previous?.symbol?.drawings ?? []).map((d) => [d.id, d]));
   // a drawing shares its section of the text with the pins and with the frame, so it cannot have the name of one; `sep` is the SEP profile of the component
-  const glyphs = (previous?.symbol?.drawings ?? []).filter((d) => d.type === 'glyph');   // kept as they were, under the drawings
-  const reserved = new Set(['symbol', 'sep', ...portNames, ...ports.map((p) => p.id), ...glyphs.map((d) => d.id)]), used = new Set(reserved);
+  const glyphs = (previous?.symbol?.drawings ?? []).filter(keptAside);   // kept as they were, under the drawings
+  const reserved = new Set(['symbol', 'icon', 'sep', ...portNames, ...ports.map((p) => p.id), ...glyphs.map((d) => d.id)]), used = new Set(reserved);
   const items = state.components.filter(allowedInSymbol), behind = items.filter((c) => c.params.behind === true);
   const drawings = [...behind, ...items.filter((c) => c.params.behind !== true)].map((c) => {   // all of them: the limit is kept by symbolRefusal, before a change, and never by cutting here
     let id = names[c.id] ?? c.id;
@@ -80,7 +99,8 @@ export function externalFromState(state, previous, portNames = []) {
     return stored;
   });
   const all = [...glyphs, ...drawings];
-  const symbol = { ...(label ? { label } : {}), ...(width ? { width } : {}), ...(height ? { height } : {}), ...(all.length ? { drawings: all } : {}) };
+  const icon = previous?.symbol?.icon;   // the icon's frame is written in the text only
+  const symbol = { ...(label ? { label } : {}), ...(width ? { width } : {}), ...(height ? { height } : {}), ...(icon ? { icon: structuredClone(icon) } : {}), ...(all.length ? { drawings: all } : {}) };
   const old = previous?.symbol ?? {};
   return { ...previous, ports: same(ports, previous?.ports ?? []) ? previous?.ports ?? [] : ports, symbol: same(sorted(symbol), sorted(old)) ? old : symbol };
 }
