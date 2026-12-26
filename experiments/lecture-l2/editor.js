@@ -2099,6 +2099,8 @@ const presenter = location.protocol.startsWith('http') ? createLecturePresenter(
   },
 }) : null;
 if (!presenter) get('presenter-btn').hidden = true;
+// Same name as in FastSim, for the browser checks.
+window.__presenterHost = presenter;
 get('status').textContent = '';
 // Examples open by address too, as in the other EEVL applications.
 if (new URLSearchParams(location.search).get('example') === 'sistemas-arquivos') void openReference();

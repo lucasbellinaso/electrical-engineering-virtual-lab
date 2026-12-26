@@ -28,7 +28,23 @@ try {
   const projected = expression => ev(expression, { sessionId });
   const preview = "document.querySelector('#presenter-preview iframe').contentWindow";
   const inPreview = expression => ev(`(() => { const w = ${preview}; const document = w.document; return (${expression}); })()`);
-  await wait(() => inPreview("w.__presenter?.snapshot().status === 'connected' && !!w.__presenter.snapshot().state"), 'annotation screen connected');
+  // Which part of the state the validators refuse, when the annotation screen does not connect.
+  const diagnose = () => ev(`(async () => {
+    const { validLectureSlides } = await import('./presenter-core.js');
+    const { validPresentationState } = await import('../../assets/js/presenter/schema.js?v=1.1.90');
+    const { validMirror } = await import('../../assets/js/presenter/mirror-schema.js?v=1.1.90');
+    const host = window.__presenterHost.snapshot(), state = host.state, { slides, ...shared } = state;
+    const find = (m, tree, path) => { for (const node of tree) { if (!validMirror({ ...m, tree: [node] })) {
+      const inner = node.children && find(m, node.children, path + '>' + (node.tag || '#text'));
+      return inner || path + '>' + (node.tag || '#text') + JSON.stringify(node.attrs || {}).slice(0, 200); } } return null; };
+    const w = document.querySelector('#presenter-preview iframe')?.contentWindow;
+    return JSON.stringify({ status: host.status, slides: validLectureSlides(slides), shared: validPresentationState(shared), mirror: validMirror(state.mirror),
+      badNode: validMirror(state.mirror) ? null : find(state.mirror, state.mirror.tree, ''), sheets: state.mirror.sheets.length,
+      chars: JSON.stringify(state.mirror).length, warning: document.querySelector('#presenter-preview [role=status]')?.textContent,
+      preview: w ? { url: w.location.href, view: !!w.__presenter, status: w.__presenter?.snapshot().status } : null });
+  })()`);
+  try { await wait(() => inPreview("w.__presenter?.snapshot().status === 'connected' && !!w.__presenter.snapshot().state"), 'annotation screen connected'); }
+  catch (error) { throw Error(`${error.message}\n${await diagnose().catch(e => e.message)}`); }
   await wait(() => projected("window.__presenter?.snapshot().status === 'connected'"), 'projection connected');
 
   // While editing: the projection mirrors the editor, the side tells how to present, and only the annotation screen shows it.
