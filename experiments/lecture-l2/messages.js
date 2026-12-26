@@ -688,4 +688,11 @@ export const messages = {
   'folder.summary': ['Arquivos na lista: {n}.', 'Files in the list: {n}.', 'Archivos en la lista: {n}.'],
   'folder.treeLabel': ['Arquivos de {name}', 'Files of {name}', 'Archivos de {name}'],
   'folder.openTitle': ['Inserir {name} no slide', 'Insert {name} on the slide', 'Insertar {name} en la diapositiva'],
+  'offlineDownload': ['Disponibilizar offline', 'Make available offline', 'Guardar para uso sin conexión'],
+  'offlineReady': ['Disponível offline', 'Available offline', 'Disponible sin conexión'],
+  'offlinePreparing': ['Preparando...', 'Preparing...', 'Preparando...'],
+  'offlineProgress': ['Salvando {done}/{total}', 'Saving {done}/{total}', 'Guardando {done}/{total}'],
+  'offlineError': ['Falha. Tentar novamente', 'Failed. Retry', 'Error. Reintentar'],
+  'offlineUnsupported': ['Offline indisponível', 'Offline unavailable', 'Sin conexión no disponible'],
+  'offlineNeedsUpdate': ['Atualizar para baixar', 'Update to download', 'Actualizar para descargar'],
 };

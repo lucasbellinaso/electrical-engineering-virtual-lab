@@ -48,8 +48,15 @@ async function build(entry){
 }
 const simulators={};for(const entry of catalogue.filter(e=>e.status==='available'))simulators[entry.id]={path:entry.path,files:await build(entry)};
 // Integration resources are packaged independently of the simulator catalogue.
+// The Lecture editor reads its example, its AI guide and the applications that go inside a lesson by fetch. The probe of
+// the site (assets/js/lecture/app.js) loads logoEEVL.svg before opening an application of the site in a slide.
+const lectureApps=[];
+for(const name of (await readdir(resolve(root,'data/lecture-apps'))).filter(n=>n.endsWith('.json')).sort()){
+ const pkg=JSON.parse(await readFile(resolve(root,'data/lecture-apps',name),'utf8'));lectureApps.push(...pkg.styles,pkg.locales);
+}
 const integrationEntries=[
  {id:'ai-connection',path:'experiments/ai-connection/index.html',offlineDependencies:['assets/js/script/','assets/js/core/','assets/js/fastsim/','assets/vendor/wcc/']},
+ {id:'lecture',path:'experiments/lecture-l2/index.html',offlineDependencies:['logoEEVL.svg','experiments/lecture-l1/sistemas-arquivos.html','docs/EEVL-LECTURE-AI.md','data/lecture-apps/',...new Set(lectureApps)]},
 ];
 const integrations={};for(const integration of integrationEntries)integrations[integration.id]={path:integration.path,files:await build(integration)};
 const output=JSON.stringify({version:1,simulators,integrations},null,2)+'\n',target=resolve(root,'data/offline-manifest.json');

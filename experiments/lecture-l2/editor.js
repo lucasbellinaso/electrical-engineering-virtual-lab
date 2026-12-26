@@ -77,12 +77,15 @@ import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { bindSplitter } from '../../assets/js/ui/panel-layout.js?v=1.1.138';
 import { prepareOfflineMath } from './offline-math.js';
 import { messages } from './messages.js';
+import { registerPWA } from '../../assets/js/common.js';
+import { setupOfflineButton } from '../../assets/js/offline.js';
 
 guardReload();
 
 const get = id => document.getElementById(id);
 let language = resolveLanguage(storage.get('eevl-language'), navigator.language);
 const label = key => messages[key][SUPPORTED_LANGUAGES.indexOf(language)];
+const labelWith = (key, params = {}) => Object.entries(params).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), label(key));
 const blank = () => newLecture(language, label('untitled'));
 const FIRST_LAYOUT = 'title-content';
 const editor = createLectureEditor(blank());
@@ -1549,6 +1552,8 @@ function translate() {
   for (const element of document.querySelectorAll('textarea[data-placeholder]')) element.placeholder = label(element.dataset.placeholder);
   files.translate();
   render();
+  // The shared offline button reads its texts again.
+  document.dispatchEvent(new CustomEvent('languagechange'));
 }
 
 get('language').addEventListener('change', event => {
@@ -2086,6 +2091,12 @@ document.addEventListener('keydown', event => {
 });
 translate();
 install(themes.start(blank()), 'aula.html');
+// As in the other applications: the site worker and, beside the language, the button that keeps the editor offline
+// (assets/js/offline.js, package "lecture" of data/offline-manifest.json). The single-file editor opens from file:// and has neither.
+if (location.protocol.startsWith('http')) {
+  void registerPWA();
+  setupOfflineButton({ before: get('language'), translate: labelWith });
+}
 get('status').textContent = '';
 // Examples open by address too, as in the other EEVL applications.
 if (new URLSearchParams(location.search).get('example') === 'sistemas-arquivos') void openReference();
