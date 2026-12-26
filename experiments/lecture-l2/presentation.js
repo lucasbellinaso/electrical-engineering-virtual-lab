@@ -13,6 +13,9 @@ export const previewSite = location.protocol.startsWith('http') ? new URL('../..
  * Presents the lesson being edited, without saving it. The page of the student is parsed as inert data and
  * placed in an empty frame, where the same engine runs from the editor. No script of the page is executed.
  */
+// A key as the teacher would press it in the presentation: the player handles black and white screens and slide numbers itself.
+const press = (page, key) => page.body.dispatchEvent(new page.defaultView.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
 export function createPresentation({ label, onClose, onOpen = () => {} }) {
   const dialog = document.getElementById('presentation');
   let player = null;
@@ -40,6 +43,26 @@ export function createPresentation({ label, onClose, onOpen = () => {} }) {
     step(direction) {
       const control = this.window?.document.querySelector(direction > 0 ? '.lecture-bar [data-next]' : '.lecture-bar [data-previous]');
       if (control && control.getAttribute('aria-disabled') !== 'true') control.click();
+    },
+    /** The black or white screen of the player that covers the slide, as 'black' or 'white', or null. */
+    get screen() {
+      const blank = this.window?.document.querySelector('.lecture-blank');
+      if (!blank) return null;
+      return /255|#fff/i.test(blank.style.getPropertyValue('background')) ? 'white' : 'black';
+    },
+    /** Covers the slide with a black or white screen, as the keys B and W do, or shows it again with null. */
+    cover(color) {
+      const page = this.window?.document;
+      if (!page || player?.reading) return;
+      if (this.screen) press(page, 'u');
+      if (color) press(page, color === 'white' ? 'w' : 'b');
+    },
+    /** Shows the slide at `index` in the lesson, as opening the presentation there does, and uncovers the screen. */
+    goTo(index) {
+      const page = this.window?.document;
+      if (!page || !player || player.reading || !Number.isSafeInteger(index) || index < 0) return;
+      if (this.screen) press(page, 'u');
+      player.show(player.placeOf(index + 1));
     },
     /** `reading` opens it as continuous text. */
     open(model, equations, index, reading = false) {

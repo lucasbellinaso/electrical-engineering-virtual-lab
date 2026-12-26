@@ -22,4 +22,23 @@
 .lecture-editing p { margin: 0; color: var(--muted); }
 .lecture-present { background: #1569a8; border-color: #1569a8; color: #fff; }
 .lecture-present:hover { background: #0d5388; }
+/* Lesson time and clock, black or white screen, a slide by its number: on the annotation screen only. */
+.lecture-side-time { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem .75rem; }
+.lecture-time { display: flex; flex-direction: column; color: var(--muted); font-size: .8rem; }
+.lecture-timer, .lecture-clock { color: var(--ink); font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.lecture-time-actions { grid-column: 1 / -1; display: flex; gap: .5rem; }
+.lecture-time-actions button, .lecture-side-screen button { min-height: 2.25rem; padding: .2rem .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); color: var(--ink); font: inherit; cursor: pointer; }
+.lecture-time-actions button:hover, .lecture-side-screen button:hover { border-color: var(--blue); }
+.lecture-side-screen { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.lecture-side-screen button[aria-pressed="true"] { background: #1f2937; border-color: #1f2937; color: #fff; }
+.lecture-side-screen #lecture-white[aria-pressed="true"] { background: #fff; border-color: #1f2937; color: #1f2937; }
+.lecture-go { display: flex; align-items: center; gap: .4rem; }
+.lecture-go label { font-size: .85rem; color: var(--muted); }
+.lecture-go input { width: 4.5rem; min-height: 2.25rem; padding: .2rem .4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; }
+.lecture-covered { margin: 0; padding: .5rem .6rem; border-radius: 6px; background: #1f2937; color: #fff; }
+.lecture-covered[data-color="white"] { background: #fff; color: #1f2937; border: 1px solid #1f2937; }
+/* The projection draws the black or white screen over everything, the full screen included. */
+.lecture-cover { position: fixed; inset: 0; z-index: 2147483647; background: #000; }
+.lecture-cover[data-color="white"] { background: #fff; }
+.lecture-cover[hidden], body.is-preview .lecture-cover { display: none !important; }
 @media (max-width: 720px) { .lecture-presenter { flex-direction: column; } .lecture-side { width: auto; max-height: 40vh; border-left: 0; border-top: 1px solid var(--line); } }
