@@ -150,6 +150,7 @@
   "originalNotice": "Laboratorio original · interfaz original en portugués, con presentación EN/ES parcial. Se conservan el modelo y la interfaz proporcionados. Validación científica: experimental; no se han proporcionado evidencias independientes.",
   "fullscreen": "Abrir página completa ↗",
   "fullSimulator": "Simulador completo ↗",
+  "fixedValues": "Valores fijos",
   "stateOpened": "Abierto con los valores que estaban en la clase.",
   "stateVersion": "Esta dirección se creó en otra versión de la aplicación. Sus valores no se abrieron.",
   "stateInvalid": "Esta dirección tiene valores que la aplicación no acepta. No se abrieron.",

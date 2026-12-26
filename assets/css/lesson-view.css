@@ -104,6 +104,62 @@
   margin: 0 0 6px;
 }
 
+/* Controls that the teacher left fixed: out of the way, with only their value when the student asks for it. */
+:root[data-lesson-view] :is(.experiments, .controls button)[data-fixed],
+:root[data-lesson-view] .controls:not([data-show-fixed]) :is([data-fixed], .field-row:not(:has(> :not([data-fixed])))),
+:root[data-lesson-view] .controls [data-fixed] :is(button, .hint, .upload, input[type="range"], label:has(input:not(:checked):is([type="radio"], [type="checkbox"]))) {
+  display: none;
+}
+
+:root[data-lesson-view] .controls [data-fixed] :disabled {
+  color: inherit;
+  opacity: 1;
+  cursor: default;
+}
+
+:root[data-lesson-view] .controls .lesson-fixed {
+  margin-bottom: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font-size: 13px;
+}
+
+:root[data-lesson-view] .lesson-fixed::before {
+  content: "▸ ";
+}
+
+:root[data-lesson-view] .lesson-fixed[aria-expanded="true"]::before {
+  content: "▾ ";
+}
+
+/* Without any control to change, the results take the whole width. */
+:root[data-lesson-view] .sim-wrapper > :has(> .controls[data-all-fixed]:not([data-show-fixed], [hidden])) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+:root[data-lesson-view] .controls[data-all-fixed]:not([data-show-fixed]) {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-block: 0;
+}
+
+:root[data-lesson-view] .controls[data-all-fixed]:not([data-show-fixed]) > h2 {
+  display: none;
+}
+
+:root[data-lesson-view] .controls[data-all-fixed]:not([data-show-fixed]) :is(.lesson-fixed, .actions) {
+  margin-block: 0;
+}
+
+/* In the editor: an image of the teacher does not go with the values. */
+:root[data-lesson-setup] :is(.upload, .upload + .hint) {
+  display: none;
+}
+
 /* With room for two columns, each one scrolls: the result stays in sight while a parameter changes. */
 @media (min-width: 561px) {
   :root[data-lesson-view] .sim-wrapper > :has(> .controls) {

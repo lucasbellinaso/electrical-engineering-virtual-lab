@@ -311,6 +311,18 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 #app-list { list-style: none; margin: 0; padding: 3px; display: grid; gap: .35rem; max-height: 40vh; overflow: auto; }
 .app-choice { display: grid; gap: .1rem; width: 100%; padding: .5rem .7rem; text-align: start; font-weight: 400; }
 .app-choice span { color: var(--muted); font-size: .84rem; }
+#app-setup { width: min(62rem, calc(100% - 2rem)); }
+#app-setup > .hint { margin: 0 0 .6rem; }
+#app-setup-place { height: clamp(16rem, 44vh, 28rem); border: 1px solid var(--line); border-radius: .5rem; overflow: hidden; }
+#app-setup-place > [data-app] { position: relative; height: 100%; display: grid; place-content: center; background: #fff; }
+#app-setup-place a, #app-setup-place [data-app]:not([data-app-state="open"]) > .app-frame { visibility: hidden; }
+#app-setup-place .app-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+#app-setup-refused { margin: .5rem 0 0; color: #9d2934; }
+#app-setup-refused:empty { margin: 0; }
+#app-setup-controls { margin: .8rem 0 0; padding: .2rem .8rem .6rem; border: 1px solid var(--line); border-radius: .5rem; }
+#app-setup-controls legend { padding: 0 .3rem; font-weight: 600; color: #163553; }
+#app-setup-controls .hint { margin: .3rem 0 0; }
+#app-setup-original { margin-inline-end: auto; }
 #import-dialog { width: min(44rem, calc(100% - 2rem)); max-height: 90vh; padding: 1.15rem; border: 1px solid #8ca6c2; border-radius: .7rem; color: #1e2c40; }
 #import-dialog::backdrop { background: #102a4988; }
 #import-report { max-height: 56vh; overflow: auto; margin-bottom: 1rem; }

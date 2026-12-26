@@ -14,11 +14,23 @@ Vale para aplicativos que usam `common.js`, `i18n.js` e um `main.sim-wrapper`.
 
 1. Marque cada seção do HTML com `data-part="nome"`. Uma seção pode estar em mais de uma parte: `data-part="fonte arvore"`. Não use `data-part` em um elemento que o aplicativo já esconde com `hidden`.
 2. Em `locales.json`, dê o nome curto de cada parte em pt-BR, en e es, com a chave `part-nome`.
-3. Depois de carregar as traduções, chame `setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator')})`, de [`lesson-view.js`](../assets/js/lesson-view.js).
+3. Depois de carregar as traduções, chame `setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), text: tr, fixed: t('fixedValues')})`, de [`lesson-view.js`](../assets/js/lesson-view.js).
 4. O último filho do `main` ocupa a altura restante e rola. Com `.controls` e `.results` dentro dele, cada coluna rola em separado. Os demais espaços ficam no CSS do aplicativo, sob `:root[data-lesson-view]`.
 5. Acrescente `"lessonView": true` ao aplicativo em `data/simulators.json` e a sua pasta em `LECTURE_COMPACT_APPS`, em [`app.js`](../assets/js/lecture/app.js). A aula leva essa lista no arquivo, e um teste confere se ela é igual ao catálogo.
 
+6. Marque cada controle com `data-control="nome"`, na `fieldset` ou no `div` dele, e o grupo de experiências com `data-control="experiments"`. É o que o professor vê em [Definir valores e controles](EEVL-LECTURE-L5.md#valores-e-controles), com o texto do primeiro `data-m` de dentro, sem o que está entre `$`. Um campo sem controle não pode ser fixado, e o roteiro de navegador recusa isso. O formulário fica em `.controls`, com o botão que restaura em `.actions`.
+
 O Lecture só envia os parâmetros a quem está na lista, com o identificador e o endereço do mesmo aplicativo. Uma página sem `data-part` também ignora o pedido e aparece inteira.
+
+## O que a aula pede no endereço
+
+| Parâmetro | Significado |
+| --- | --- |
+| `lang`, `theme` | Idioma e tema claro ou escuro da aula |
+| `part=timeline` | Parte que aparece primeiro |
+| `controls=mean,buffer` | Controles que o aluno muda. Os outros ficam desativados e fora da tela, com os valores em **Valores fixos**. Vazio é nenhum; sem o parâmetro, todos |
+| `setup=1` | Janela do editor: todos os controles ficam livres, e a página envia os valores, a parte aberta e a lista de controles a quem a abriu, com `postMessage`, a cada mudança. Com um valor que o aplicativo não aceita, `values` vai `null` |
+| `#lecture-state=…` | [Valores](#valores-no-endereço) preparados pelo professor. No slide, não aparece o aviso de que foram abertos |
 
 ## Dentro do arquivo da aula
 
@@ -67,12 +79,16 @@ O módulo é [`app-state.js`](../assets/js/app-state.js). O aplicativo declara:
 ```js
 const state = {id: 'entropy-coding', version: 1, check: checkState, read: () => ({…}), write: input => {…}};
 await openAppState(state, t);
-setupLessonParts({label, fullPage: t('fullSimulator'), stateHash: () => appStateHash(state)});
+setupLessonParts({label, fullPage: t('fullSimulator'), stateHash: () => appStateHash(state), text: tr, fixed: t('fixedValues')});
+// No slide, restaurar volta aos valores do professor.
+reset.addEventListener('click', () => { if (!resetAppState(state)) selectPreset('text'); });
 ```
 
 - `check` fica no modelo, sem DOM. Devolve uma cópia só com os campos do estado ou lança um erro. O endereço é escrito por qualquer pessoa: confira tipo, limites e listas fechadas, e nunca execute o conteúdo.
 - Chame `appStateChanged()` depois de aplicar uma mudança. O link já segue os eventos `input`, `change` e `click`; o aviso cobre o que termina depois deles, como a leitura de um arquivo.
-- Aumente `version` quando um estado antigo deixar de valer.
+- Aumente `version` só quando um estado antigo deixar de valer. O estado não está apenas em links: ele também fica [guardado nas aulas salvas](EEVL-LECTURE-L5.md#valores-e-controles). Com outra versão, a aula abre com os valores iniciais do aplicativo e um aviso, e o professor perde o que preparou.
+  - Para um campo novo, mantenha a versão e faça `check` completar o que falta com o valor que o aplicativo usava antes.
+  - Se a mudança for inevitável, o aplicativo precisa converter o estado da versão anterior. Hoje `readAppState` recusa qualquer outra versão antes de chamar `check`, então a conversão começa por ali.
 - O estado no endereço tem até 20.000 caracteres. Se ele só couber compactado, o link espera a compactação. Se nem assim couber, abre a página sem estado, e o aplicativo precisa oferecer um arquivo. Nos três atuais, o maior estado aceito cabe sem compactar, e um teste confere.
 
 ## Reprodução
@@ -81,6 +97,7 @@ setupLessonParts({label, fullPage: t('fullSimulator'), stateHash: () => appState
 node --test tests/lesson-view.test.mjs tests/app-state.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lesson-view-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-app-state-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-app-setup-browser.mjs
 ```
 
 O roteiro percorre todas as partes de cada aplicativo que declara o modo, em 874 × 420 e em largura de celular. Verificado em Chrome. Firefox e Safari ainda requerem teste.

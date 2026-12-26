@@ -150,6 +150,7 @@
   "originalNotice": "Original laboratory · original interface in Portuguese, with partial EN/ES presentation. The supplied model and interface are preserved. Scientific validation: experimental; no independent evidence has been supplied.",
   "fullscreen": "Open full page ↗",
   "fullSimulator": "Full simulator ↗",
+  "fixedValues": "Fixed values",
   "stateOpened": "Opened with the values that were in the lesson.",
   "stateVersion": "This address was created in another version of the application. Its values were not opened.",
   "stateInvalid": "This address has values that the application does not accept. They were not opened.",

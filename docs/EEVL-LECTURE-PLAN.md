@@ -170,7 +170,7 @@ servem de referência para os testes.
   instantâneo à parte, nunca sobrescrevendo a linha de base sem ação explícita.
 - Três níveis de interatividade por quadro: **somente visualização**, **parâmetros e
   execução**, **edição completa**; o nível é propriedade do quadro, não do aplicativo.
-- **Versão simplificada [Proposta, pedido do autor em 25/12/2026]:** no nível "parâmetros e execução", o professor escolhe **quais parâmetros** o aluno pode mudar (lista de ids declarada pelo aplicativo, com limites e passo definidos pelo professor); os demais ficam fixos. Os parâmetros expostos fazem parte do documento do quadro, junto da linha de base. O aplicativo declara quais parâmetros são expostáveis (esquema do inspetor, seção 4), e o professor só escolhe entre eles; o aluno nunca edita o circuito. Ver 8.1.
+- **Versão simplificada [Primeira parte feita em 25/12/2026, pedido do autor]:** nos três aplicativos com modo compacto, o professor [define os valores, a parte inicial e os controles que o aluno muda](EEVL-LECTURE-L5.md#valores-e-controles). Faltam os limites e o passo de cada parâmetro, e os demais aplicativos. No nível "parâmetros e execução", o professor escolhe **quais parâmetros** o aluno pode mudar (lista de ids declarada pelo aplicativo, com limites e passo definidos pelo professor); os demais ficam fixos. Os parâmetros expostos fazem parte do documento do quadro, junto da linha de base. O aplicativo declara quais parâmetros são expostáveis (esquema do inspetor, seção 4), e o professor só escolhe entre eles; o aluno nunca edita o circuito. Ver 8.1.
 
 ### 6.4 Critérios de aceitação do motor próprio
 
@@ -460,7 +460,7 @@ incorporado). Nada disso foi testado; o que se sabe e o que falta:
 
 ### 8.1 Abrir no simulador completo, com o estado da aula **[Primeira parte feita em 25/12/2026]**
 
-**Feito:** Codificação de entropia, Streaming adaptativo e Compressão com DCT levam os valores do slide para a página completa, no [formato proposto abaixo](LESSON-VIEW.md#valores-no-endereço). O link é do próprio aplicativo, e não da aula: em um arquivo local ou no Moodle, a aula está em outra origem e não lê o estado do quadro. **Falta:** os demais aplicativos (o SISO já lê a configuração do endereço, em outro formato), os parâmetros escolhidos pelo professor, o download do estado que não couber no endereço e o instantâneo sem rede.
+**Feito:** Codificação de entropia, Streaming adaptativo e Compressão com DCT levam os valores do slide para a página completa, no [formato proposto abaixo](LESSON-VIEW.md#valores-no-endereço). O link é do próprio aplicativo, e não da aula: em um arquivo local ou no Moodle, a aula está em outra origem e não lê o estado do quadro. A linha de base do professor usa o mesmo estado. **Falta:** os demais aplicativos (o SISO já lê a configuração do endereço, em outro formato), o download do estado que não couber no endereço e o instantâneo sem rede.
 
 Origem: uma sugestão externa de prompt para o Lecture, avaliada em 25/12/2026. Do que ela propunha, só esta parte entra no plano; o restante está em "Não adotado" abaixo.
 
@@ -483,7 +483,7 @@ Origem: uma sugestão externa de prompt para o Lecture, avaliada em 25/12/2026. 
 
 **Feito na Codificação de entropia, no Streaming adaptativo e na Compressão com DCT:** o professor escolhe por quadro, o editor mostra o tamanho, e o aplicativo inteiro, em modo compacto, vai [dentro da aula, com cerca de 160 KB](EEVL-LECTURE-L5.md#dentro-da-aula). Do empacotamento, foi escolhida a opção (a) abaixo: um script clássico por aplicativo, gerado no build com esbuild e guardado em `data/lecture-apps/`. O estilo, os textos e as equações entram ao salvar. Abriu por duplo clique, sem rede, no Chrome 159 e no Firefox 162.
 
-O piloto não foi o SISO porque o modo compacto, que é a versão simplificada, só existe nos três aplicativos que não usam Plotly. **Falta:** os aplicativos sem modo compacto, a divisão por vistas, os parâmetros escolhidos pelo professor, o tamanho total antes de baixar, e os testes no Safari, no celular e no Moodle.
+O piloto não foi o SISO porque o modo compacto, que é a versão simplificada, só existe nos três aplicativos que não usam Plotly. O professor também [escolhe os valores e os controles](EEVL-LECTURE-L5.md#valores-e-controles). **Falta:** os aplicativos sem modo compacto, a divisão por vistas, o tamanho total antes de baixar, e os testes no Safari, no celular e no Moodle.
 
 **Meta do autor:** a aula em HTML deve ser **pequena e ter tudo embutido** quando o professor quiser, e continuar podendo usar o simulador completo. O tamanho do arquivo é a questão central. Por isso o professor escolhe, **por quadro**:
 

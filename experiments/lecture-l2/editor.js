@@ -47,8 +47,9 @@ import { createToolbar } from './toolbar.js';
 import { createNumberingDialog } from './numbering-dialog.js';
 import { createReferencePicker } from './reference-picker.js';
 import { createAppDialog, loadApps } from './app-dialog.js';
+import { createAppSetup } from './app-setup.js';
 import { createEmbeddedApps } from './embedded-apps.js';
-import { findLectureApp, isLectureApp, isLectureAppInside, lectureAppLink } from '../../assets/js/lecture/app.js';
+import { findLectureApp, isLectureApp, isLectureAppInside, LECTURE_APP_SETUP, lectureAppLink } from '../../assets/js/lecture/app.js';
 import { lectureAppSize } from '../../assets/js/lecture/embedded-app.js';
 import { createFilesPanel } from './files-panel.js';
 import { copyAiGuide, lectureAiGuide } from './ai-guide.js';
@@ -138,6 +139,7 @@ const textPanel = createTextPanel({ label, cells: tablePanel.cells, math, editSo
 const shapePanel = createShapePanel({ label, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive, say });
 const cropDialog = createCropDialog({ label });
 const appDialog = createAppDialog({ label, say, language: () => language, lessonLanguage: () => lesson.lang });
+const appSetup = createAppSetup({ label, lessonLanguage: () => lesson.lang });
 const importDialog = createImportDialog({ label });
 const backgroundDialog = createBackgroundDialog({ label });
 const thumbnails = createThumbnails({ label, math });
@@ -560,6 +562,18 @@ function changeApp(object) {
   });
 }
 
+function setupApp(object) {
+  const slide = slideId;
+  appSetup.open(object.content, prepared => {
+    if (slide !== slideId) return;
+    edit(draft => {
+      const { attrs } = changeObject(draft, object.id).content;
+      for (const [name, value] of Object.entries(prepared)) if (value === undefined) delete attrs[name]; else attrs[name] = value;
+    });
+    get('object-properties').querySelector('[data-setup]')?.focus();
+  });
+}
+
 function appPanel(panel, object) {
   const { field, element } = labeledInput(label('app-name'), lectureAppLink(object.content).children.join(''), { key: 'app-name' });
   bindLive(element, `${object.id}:app`, (draft, value) => { lectureAppLink(changeObject(draft, object.id).content).children = [value]; });
@@ -569,8 +583,17 @@ function appPanel(panel, object) {
   button.type = 'button';
   button.dataset.change = '';
   button.addEventListener('click', () => changeApp(object));
+  const setup = makeElement('button', '', label('app-setup'));
+  setup.type = 'button';
+  setup.dataset.setup = '';
+  setup.addEventListener('click', () => setupApp(object));
+  setup.hidden = object.content.attrs['data-app-view'] !== 'compact';
   const actions = makeElement('div', 'theme-actions');
-  actions.append(button);
+  actions.append(setup, button);
+  const { 'data-app-values': values, 'data-app-part': part, 'data-app-controls': controls } = object.content.attrs;
+  const prepared = makeElement('p', 'hint', [values && 'app-setup-values', part && 'app-setup-part', controls !== undefined && (controls ? 'app-setup-some' : 'app-setup-none')]
+    .filter(Boolean).map(label).join(' '));
+  prepared.hidden = !prepared.textContent;
   const compact = makeElement('label', 'check');
   const box = makeElement('input');
   box.type = 'checkbox';
@@ -579,8 +602,8 @@ function appPanel(panel, object) {
   box.addEventListener('change', () => edit(draft => {
     const { attrs } = changeObject(draft, object.id).content;
     if (box.checked) attrs['data-app-view'] = 'compact';
-    // Only the compact view goes in the file of the lesson.
-    else { delete attrs['data-app-view']; delete attrs['data-app-from']; }
+    // Only the compact view goes in the file of the lesson and follows what the teacher prepared.
+    else for (const name of ['data-app-view', 'data-app-from', ...LECTURE_APP_SETUP]) delete attrs[name];
   }));
   compact.append(box, label('app-compact'));
   compact.hidden = true;
@@ -598,7 +621,7 @@ function appPanel(panel, object) {
   inside.hidden = true;
   const size = makeElement('p', 'hint');
   size.hidden = true;
-  panel.append(field, problem, compact, inside, size, actions, makeElement('p', 'hint', label(keep.checked ? 'app-inside-hint' : 'app-hint')));
+  panel.append(field, problem, compact, inside, size, actions, prepared, makeElement('p', 'hint', label(keep.checked ? 'app-inside-hint' : 'app-hint')));
   // An assistant can write the identifier and the address: both must be of the same application.
   void loadApps().then(apps => {
     const app = findLectureApp(lectureAppLink(object.content).attrs.href, apps);
@@ -606,6 +629,7 @@ function appPanel(panel, object) {
     compact.hidden = !app?.lessonView && !box.checked;
     // Written outside of the editor: the lesson opens the whole page, and the mark can be taken away.
     if (app && !app.lessonView && box.checked) compact.append(makeElement('span', 'math-error', label('app-compact-none')));
+    setup.hidden = !(app?.lessonView && box.checked);
     inside.hidden = !keep.checked && !(app?.lessonFile && box.checked);
     if (inside.hidden) return;
     if (!app?.lessonFile) { inside.append(makeElement('span', 'math-error', label('app-inside-none'))); return; }

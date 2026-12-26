@@ -7,8 +7,12 @@ const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('Modo compacto: só com o pedido no endereço, com idioma e tema conferidos', () => {
   for (const search of ['', '?lang=en', '?lesson=0', '?embed=1']) assert.equal(readLessonView(search), null);
-  assert.deepEqual(readLessonView('?lesson=1&lang=pt-BR&theme=dark'), {lang: 'pt-BR', theme: 'dark'});
-  assert.deepEqual(readLessonView('?lesson=1&theme=x'), {lang: '', theme: ''});
+  const plain = {lang: '', theme: '', part: '', controls: null, setup: false};
+  assert.deepEqual(readLessonView('?lesson=1&lang=pt-BR&theme=dark'), {...plain, lang: 'pt-BR', theme: 'dark'});
+  assert.deepEqual(readLessonView('?lesson=1&theme=x'), plain);
+  // Without the list, the student changes every control. An empty list is none.
+  assert.deepEqual(readLessonView('?lesson=1&part=tree&controls=mean,buffer'), {...plain, part: 'tree', controls: ['mean', 'buffer']});
+  assert.deepEqual(readLessonView('?lesson=1&controls=&setup=1'), {...plain, controls: [], setup: true});
 });
 
 test('Modo compacto: quem o declara no catálogo tem as partes e os nomes em três idiomas', async () => {
@@ -22,4 +26,20 @@ test('Modo compacto: quem o declara no catálogo tem as partes e os nomes em tr�
     const locales = JSON.parse(await read(`${folder}locales.json`));
     for (const lang of ['pt-BR', 'en', 'es']) for (const part of parts) assert.ok(locales[lang][`part-${part}`], `${app.id} ${lang} ${part}`);
   }
+});
+
+test('Modo compacto: cada aplicativo declara os controles que o professor pode deixar fixos, com nome em três idiomas', async () => {
+  for (const app of JSON.parse(await read('data/simulators.json')).filter(app => app.lessonView)) {
+    const page = await read(app.path);
+    const locales = JSON.parse(await read(`${app.path.replace('index.html', '')}locales.json`));
+    // The name is the text that the control shows: its own, or the first one in it.
+    const controls = [...page.matchAll(/<[^>]*\bdata-control="([^"]*)"[^>]*>/g)].map(({0: tag, 1: name, index}) =>
+      ({name, text: /data-m(?:-aria)?="([^"]+)"/.exec(page.slice(tag.includes('data-m') ? index : index + tag.length))[1]}));
+    assert.ok(new Set(controls.map(({name}) => name)).size > 2, app.id);
+    for (const {name, text} of controls) {
+      assert.match(name, /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, app.id);
+      for (const lang of ['pt-BR', 'en', 'es']) assert.ok(locales[lang][text], `${app.id} ${lang} ${name}: ${text}`);
+    }
+  }
+  for (const lang of ['pt-BR', 'en', 'es']) assert.ok(JSON.parse(await read(`locales/${lang}.json`)).fixedValues, lang);
 });

@@ -3,6 +3,8 @@
 // `check(state)` returns a clean copy of a state or throws, `read()` gives the state that is on the page, and `write(state)` puts one there.
 // What comes in an address is data written by anyone: it is limited, checked, and never run. See docs/LESSON-VIEW.md.
 
+import {lessonView, pageHash} from './lesson-view.js';
+
 const PREFIX = '#lecture-state=';
 /** How the JSON goes: as it is, or compressed with deflate-raw. */
 const PLAIN = '0';
@@ -38,16 +40,18 @@ const fragment = (packing, bytes) => {
 
 /**
  * Fragment for the present state: `now` is ready at once, and `short` is a promise of the shortest one, as the compression takes a
- * moment. Both open the same state. '' is a state too long for an address. Throws when the state is not valid.
+ * moment. Both open the same state. '' is a state too long for an address. `values` is what the lesson keeps in data-app-values.
+ * Throws when the state is not valid.
  */
 export function appStateHash({id, version, check, read}) {
-  const content = new TextEncoder().encode(JSON.stringify({app: id, version, state: check(read())}));
+  const values = {version, state: check(read())};
+  const content = new TextEncoder().encode(JSON.stringify({app: id, ...values}));
   const now = fragment(PLAIN, content);
   const shorten = async () => {
     const packed = fragment(PACKED, await through(content, new CompressionStream('deflate-raw')));
     return packed && (!now || packed.length < now.length) ? packed : now;
   };
-  return {now, short: shorten().catch(() => now)};
+  return {now, short: shorten().catch(() => now), values};
 }
 
 /** For the application to say that its state changed, also when that was not at once, as after opening a file. */
@@ -71,25 +75,34 @@ export async function readAppState({id, version, check}, hash = '') {
   try { return check(content.state); } catch { return refuse('STATE_INVALID'); }
 }
 
+/** In a slide, the state that the teacher left. */
+let prepared = null;
+/** For the button that restores the application: in a slide, back to the values of the teacher. Returns false when there are none. */
+export function resetAppState({write}) {
+  if (prepared) write(prepared);
+  return Boolean(prepared);
+}
+
 const NOTES = {opened: 'stateOpened', STATE_VERSION: 'stateVersion', STATE_INVALID: 'stateInvalid'};
 
 /**
  * Puts the state of the address on the page, now and when the address changes, and says so in a line below the introduction.
- * `translate` is `t` of i18n.js. The address keeps the state: a reload opens the same values.
+ * In a slide the values are part of the lesson, and only an error is said.
+ * `translate` is `t` of i18n.js. The address keeps the state: a reload opens the same values. Returns whether it opened one.
  */
 export async function openAppState(app, translate) {
-  let last = 0;
-  const open = async () => {
-    const turn = ++last;
+  let last = 0, latest;
+  const read = async turn => {
     let state, result = 'opened';
-    try { state = await readAppState(app, location.hash); } catch (error) { result = error.code; }
-    // The address changed again in the meantime.
-    if (turn !== last) return;
+    try { state = await readAppState(app, pageHash()); } catch (error) { result = error.code; }
+    // The address changed again in the meantime: the newer one decides.
+    if (turn !== last) return latest;
     let note = document.getElementById('app-state-note');
     // Without a state, the values on the page stay and are of the reader: the note would speak of another address.
-    if (state === null) { note?.remove(); return; }
+    if (state === null) { note?.remove(); return false; }
     // A state that passes the check and still fails in the application is a mistake of the application. The page says so and goes on.
     if (state) try { app.write(state); } catch (error) { console.error(error); result = 'STATE_INVALID'; }
+    if (lessonView && result === 'opened') { prepared = state; return true; }
     if (!note) {
       note = document.createElement('p');
       note.id = 'app-state-note';
@@ -100,7 +113,9 @@ export async function openAppState(app, translate) {
     // translate() of i18n.js follows data-i18n when the language changes.
     note.dataset.i18n = NOTES[result];
     note.textContent = translate(NOTES[result]);
+    return result === 'opened';
   };
+  const open = () => { latest = read(++last); return latest; };
   addEventListener('hashchange', open);
-  await open();
+  return open();
 }

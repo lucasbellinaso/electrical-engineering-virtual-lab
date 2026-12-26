@@ -1,24 +1,25 @@
 # Roadmap do EEVL
 
-Planejamento incremental; estado revisto em 10/12/2026. Para contratos implementados consulte
+Planejamento incremental; estado revisto em 26/12/2026. Para contratos implementados consulte
 [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/API.md](docs/API.md). Propostas não são
 funcionalidades prontas. Não criar módulos vazios nem implementar infraestrutura sem
 consumidor ou testes. A [PR #27](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/27)
 foi integrada em 10/12/2026 como atualização documental de [docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md) e
 [docs/NETLIST-GENERALIZADA.md](docs/NETLIST-GENERALIZADA.md). A linguagem geral de modelos continua sendo proposta e não está
-implementada; [docs/LANGUAGE.md](docs/LANGUAGE.md) explica esse limite.
+implementada; [docs/LANGUAGE.md](docs/LANGUAGE.md) explica esse limite. A linguagem `.evlm` do FastSim, com especificação
+própria, é outra coisa e já está implementada como candidata à versão 1.0 ([docs/evlm/PLANO.md](docs/evlm/PLANO.md)).
 
 ## Estado verificado
 
 | Área | Disponível ou parcial | Pendente |
 |---|---|---|
-| Aplicativos e PWA | 27 aplicativos; cache sob demanda e botão offline por aplicativo | Validar caminhos dinâmicos e limites de armazenamento por aplicativo |
-| Matemática | Matrizes, complexos, FFT/Bluestein, filtros, interpolação 1D/2D, quantização, solvers, ODE45 (Dormand–Prince 5(4)), ODE23 (Bogacki–Shampine 3(2)), otimização BFGS e ajuste de curvas; veja a API | Detecção/localização de eventos e integração híbrida; outras funções conforme casos concretos |
+| Aplicativos e PWA | 28 aplicativos no catálogo (o FastSim entrou pela PR #568); cache sob demanda e botão offline por aplicativo | Validar caminhos dinâmicos e limites de armazenamento por aplicativo |
+| Matemática | Matrizes, complexos, FFT/Bluestein, filtros, interpolação 1D/2D, quantização, solvers, ODE45 (Dormand–Prince 5(4)), ODE23 (Bogacki–Shampine 3(2)), otimização BFGS e ajuste de curvas; transformadas de Clarke/Park (#577), componentes simétricas ABC/012 (#585) e por unidade (#580); veja a API | Detecção/localização de eventos e integração híbrida; outras funções conforme casos concretos |
 | Cálculo em segundo plano | Piloto de fila/cancelamento/prazo compartilhado em RC/RL/RLC; Workers específicos em outros apps | Adoção incremental e pool somente com cargas independentes comprovadas |
-| Arquivos | JSON e recuperação local na busca de mínimo e no fotovoltaico; o fotovoltaico tem Novo e recentes; o EEVL Scripts experimental tem abas, sessão IndexedDB, abrir/salvar arquivos e pasta para leitura/gravação de dados | Adoção de projetos e pastas em outros aplicativos, formatos/migrações compartilhados e ZIP/múltiplos arquivos conforme necessidade |
+| Arquivos | JSON e recuperação local na busca de mínimo e no fotovoltaico; o fotovoltaico tem Novo e recentes; o EEVL Scripts experimental tem abas, sessão IndexedDB, abrir/salvar arquivos e pasta para leitura/gravação de dados; o FastSim abre e salva `.evlm`, abre um modelo por link (#670) e compartilha por link (#679) | Adoção de projetos e pastas em outros aplicativos, formatos/migrações compartilhados e ZIP/múltiplos arquivos conforme necessidade |
 | Interface | Idiomas, temas, KaTeX, gráficos e componentes pontualmente compartilhados | Extrair controles repetidos de maneira gradual |
-| Modelos e linguagem | Modelos puros em vários apps; o EEVL Scripts experimental implementa parser/AST, tradutor, runtime, depuração e funções matemáticas próprias; o FastSim já possui modelo hierárquico e motor próprio; o núcleo de circuitos já oferece recortes SPICE reutilizáveis | Contratos explícitos entre modelos e motores; evolução para motores gerais sem exigir um único método numérico; APIs diretas do EEVL Scripts para FastSim e EEVL Spice; a proposta de [LANGUAGE.md](docs/LANGUAGE.md) não é executável |
-| Motores de simulação | FastSim em desenvolvimento para sistemas rápidos multidomínio, inclusive elétricos; fundação SPICE em desenvolvimento para circuitos/dispositivos | Separar claramente os domínios numéricos, expor ambos ao EEVL Scripts e criar extração/validação de modelos reduzidos EEVL Spice → FastSim |
+| Modelos e linguagem | Modelos puros em vários apps; o EEVL Scripts experimental implementa parser/AST, tradutor, runtime, depuração e funções matemáticas próprias; o FastSim já possui modelo hierárquico e motor próprio; a linguagem `.evlm` tem leitor, validador, representação intermediária e compilação para o FastSim (etapas 1 a 6c), `checks`, janela de parâmetros e `simulate()` no EEVL Scripts (#531 a #540); o núcleo de circuitos já oferece recortes SPICE reutilizáveis | Contratos explícitos entre modelos e motores; evolução para motores gerais sem exigir um único método numérico; API direta do EEVL Scripts para o EEVL Spice; etapas pendentes do `.evlm` (`bypass`, 13 a 16, 18 e 19); a proposta de [LANGUAGE.md](docs/LANGUAGE.md) não é executável |
+| Motores de simulação | FastSim em Beta no catálogo (#568) para sistemas rápidos multidomínio, inclusive elétricos, com Região SEP (fluxo de potência, RMS, ABC/012; #583 a #589, #689); cenários de simulação (#743, #760); fundação SPICE em desenvolvimento para circuitos/dispositivos | Separar claramente os domínios numéricos, expor o EEVL Spice ao EEVL Scripts (o FastSim já é exposto por `simulate()`) e criar extração/validação de modelos reduzidos EEVL Spice → FastSim |
 
 ## Ordem e divisão em pequenas PRs
 
@@ -80,7 +81,9 @@ implementada; [docs/LANGUAGE.md](docs/LANGUAGE.md) explica esse limite.
    varreduras paramétricas, otimização de controladores e componentes, Monte Carlo,
    análise de robustez e execução em lote; usar `parfor` somente quando as simulações
    forem independentes e o custo justificar Workers adicionais. Cada motor mantém seus
-   modos específicos e seus contratos de resultado. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md),
+   modos específicos e seus contratos de resultado. **Estado em 26/12/2026:** `simulate()` e `validate()`
+   de modelos `.evlm` do FastSim já existem no EEVL Scripts (#540), inclusive com `parfor`; a API do
+   EEVL Spice para o EEVL Scripts continua pendente. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md),
    [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) e [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md).
 10. **Motores de simulação:** permitir motores gerais com seleção numérica adequada ao problema.
     **FastSim** é o motor rápido de sistemas multidomínio, inclusive sistemas elétricos,
@@ -102,6 +105,9 @@ implementada; [docs/LANGUAGE.md](docs/LANGUAGE.md) explica esse limite.
     versões/commit dos motores, entradas, tolerâncias, sementes, avisos e convergência para
     permitir auditoria e reprodução. Integrações não podem exigir IA nem expor credenciais
     no repositório; o usuário mantém controle explícito sobre execução e arquivos.
+    **Estado em 26/12/2026:** ferramentas `evlm.catalog`, `evlm.validate` e `evlm.simulate` e a linha
+    de comando `node scripts/evlm.mjs` (#534), com `checks` conferidos depois de cada simulação (#532);
+    a Action que roda os checks a cada PR fica para quando for pedida.
 
 ## IA, inspeção do processo e reprodutibilidade
 
@@ -160,7 +166,8 @@ A composição de aulas que reúnam texto, equações e aplicativos interativos 
 ## Modo Apresentador (entregue; manutenção incremental)
 
 A extração compartilhada para EEVL Scripts e SISO foi integrada pela PR #128; as 10
-etapas dessa entrega estão concluídas. Em 03/12/2026 o autor relatou testes
+etapas dessa entrega estão concluídas. O FastSim ganhou o botão do Modo do apresentador
+pela PR #419. **Falta no EEVL Spice**, que ainda não tem o botão. Em 03/12/2026 o autor relatou testes
 satisfatórios no Edge e Firefox, com dois monitores e ferramentas. Evidências,
 escopo e limitações em [SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md) e
 [PRESENTER-MODE.md](docs/PRESENTER-MODE.md). Ensaios de acessibilidade e outros
@@ -180,8 +187,13 @@ detalha questões parametrizadas e atividades ligadas a medições dos simulador
 Proposta de um aplicativo de **autoria e apresentação de aulas interativas** de Engenharia
 Elétrica em HTML (no catálogo, simplesmente "Lecture"). O professor apresentaria teoria,
 equações, circuitos, códigos e simulações no mesmo ambiente; o aluno abriria depois a mesma
-aula, alteraria parâmetros e reproduziria os experimentos no navegador. **Nada disso existe
-hoje**: não há código, formato de arquivo, API ou entrada no catálogo, e o Modo Apresentador
+aula, alteraria parâmetros e reproduziria os experimentos no navegador. **Estado em 26/12/2026:** o
+editor é experimental e ainda não entra no catálogo. Já existem o formato HTML nativo v1 (#599), o
+editor visual (#601), os temas (#655), o motor de apresentação offline (#661), texto, equações
+em LaTeX, formas e imagens (#669, #683), o recorte (#686), a importação de HTML (#709) e os
+aplicativos no slide com modo compacto (#739, #748, #854, #856, #857). Faltam o editor visual de
+equações (L4b), FastSim e EEVL Scripts no slide (L6, L7), as sessões compartilhadas (L8) e o Modo
+Apresentador dentro do Lecture (L9). O Modo Apresentador
 (acima) é outra funcionalidade, que projeta e anota aplicativos já existentes. A escolha de
 tecnologia de incorporação e da sintaxe dos objetos HTML fica para a etapa de especificação, com consumidores
 reais; o que se registra aqui é a intenção. A diretriz que orienta, desde já, os demais
@@ -259,7 +271,7 @@ aviso quando o erro em regime é lido antes da acomodação. Próximas etapas, n
    de plantas (vértices, grade, Monte Carlo com semente) sobreposta nos gráficos e métricas de
    pior caso para projetar considerando variações paramétricas. Entregue em 19/12/2026 ([SISO.md](docs/SISO.md#planta-paramétrica-19122026)); próximos passos possíveis: busca
    do pior caso por otimização, sensibilidade das métricas a cada parâmetro e incerteza multiplicativa.
-3. **Nyquist/Nichols** em gráfico separado, aberto opcionalmente.
+3. **Nyquist/Nichols** em gráfico separado, aberto opcionalmente. Entregue em 19/12/2026 pela PR #495 ([SISO.md](docs/SISO.md#exemplos-nyquistnichols-e-layout-19122026)).
 4. **Idiomas nativos:** substituir a sobreposição de textos por i18n pt-BR/en/es. Adiado por decisão do
    autor (a sobreposição já traduz o app). As funções de transferência já são renderizadas com KaTeX local
    desde 19/12/2026 (Gp, Gf, Gc com os fatores, Gc expandido e T), com HTML simples como alternativa.
@@ -446,6 +458,7 @@ O EEVL Scripts é a camada programável de experimentação do EEVL. A integraç
 EEVL Spice e FastSim deve ocorrer pelas APIs puras dos motores/Workers, e **não** por
 cliques, DOM ou controle remoto dos editores. O mesmo arquivo ou modelo deve poder ser
 simulado pela interface gráfica ou por script usando o mesmo motor matemático.
+Para o FastSim isso já vale com `simulate()` no EEVL Scripts (#540); para o EEVL Spice ainda não.
 
 Buscar uma convenção de alto nível consistente — carregar modelo, consultar/alterar
 parâmetros, simular e acessar resultados — sem esconder capacidades específicas de cada

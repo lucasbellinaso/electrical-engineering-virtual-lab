@@ -25,7 +25,7 @@ const REPLACED = {
   'assets/vendor/katex/katex.mjs': 'assets/js/lecture/embedded/katex.js',
 };
 /** Texts of the site that the compact view shows. */
-const MESSAGES = ['fullSimulator'];
+const MESSAGES = ['fullSimulator', 'fixedValues', 'stateVersion', 'stateInvalid'];
 
 const apps = JSON.parse(await read('data/simulators.json')).filter(app => app.lessonFile);
 
