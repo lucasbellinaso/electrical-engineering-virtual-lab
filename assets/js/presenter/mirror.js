@@ -183,7 +183,7 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
   // Drawing on a canvas changes no DOM: its pictures are compared at most every CANVAS_CHECK ms, and a change starts a new
   // capture. Pictures in one capture stay under CANVAS_BUDGET characters, so that a large drawing cannot refuse the whole copy.
   const CANVAS_CHECK = 400, CANVAS_BUDGET = 8000000;
-  const pictures = new WeakMap(), canvases = new Set();
+  const pictures = new WeakMap(), boxes = new WeakMap(), canvases = new Set();
   let canvasCheck = 0, canvasRoom = CANVAS_BUDGET;
   // A WebGL canvas made without preserveDrawingBuffer is empty when read outside the frame that drew it. Only for such a canvas
   // (its picture equals an empty canvas of its size), and only while this capture lives, a stream of the canvas (captureStream)
@@ -231,6 +231,7 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
   function stopStreams() { for (const element of [...streams.keys()]) release(element); }
   function canvas(element) {
     canvases.add(element);
+    boxes.set(element, `${element.offsetWidth}x${element.offsetHeight}`);
     if (!pictures.has(element)) pictures.set(element, pictureOf(element));
     const picture = pictures.get(element);
     if (picture.length > canvasRoom) return '';
@@ -246,8 +247,10 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
         canvases.delete(element); mark(); release(element);
         continue;
       }
-      const picture = pictureOf(element);
+      const picture = pictureOf(element), box = `${element.offsetWidth}x${element.offsetHeight}`;
       if (picture !== pictures.get(element)) { pictures.set(element, picture); mark(); }
+      // A canvas laid out again (its box grows with the page) changes no DOM and no pixels: its size is compared too.
+      if (boxes.get(element) !== box) { boxes.set(element, box); mark(); }
     }
   }
   const refund = n => { canvasRoom += n; };
