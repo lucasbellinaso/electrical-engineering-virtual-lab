@@ -94,6 +94,6 @@ test('with no projection and no annotation screen, the adapters let go of the ca
   assert.match(await read('experiments/lecture-l2/presenter.js'), /onIdle\(\) \{ try \{ capture\?\.pause\(\); \}/);
   assert.match(await read('assets/js/presenter/mirror-presenter.js'), /onIdle: \(\) => capture\.pause\(\)/);
   const mirror = await read('assets/js/presenter/mirror.js');
-  assert.match(mirror, /pause\(\) \{ stopStreams\(\); \}/);
+  assert.match(mirror, /pause\(\) \{ for \(const element of streams\.keys\(\)\) pictures\.delete\(element\); stopStreams\(\); mark\(\); \}/);
   assert.match(mirror, /for \(const element of \[\.\.\.streams\.keys\(\)\]\) if \(!canvases\.has\(element\)\) release\(element\);/);
 });

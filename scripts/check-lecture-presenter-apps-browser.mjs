@@ -98,7 +98,8 @@ try {
     const { frame } = await present('entropy-coding', { inside: true });
     const heading = await ev(`${frame}.contentDocument.querySelector('h1, h2, h3')?.textContent.trim() ?? ''`);
     await wait(() => projected(`${host('entropy-coding')}?.getAttribute('data-mirror-frame') === '' && (${host('entropy-coding')}.shadowRoot?.querySelectorAll('*').length ?? 0) > 30`), 'application of the file in the projection', 20000);
-    if (heading) assert.ok((await projected(`${host('entropy-coding')}.shadowRoot.textContent`)).includes(heading));
+    // The application may still be writing its texts when it is first copied: the projection follows within a moment.
+    if (heading) await wait(async () => (await projected(`${host('entropy-coding')}.shadowRoot.textContent`)).includes(heading), `heading "${heading}" in the projection`, 10000);
     console.log('PASS  application marked to go inside the file: copied into the projection');
     await leave(2);
   }
