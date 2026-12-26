@@ -18,7 +18,7 @@ export function createPresenterController({ button, getContent, getContentSignat
   const sessions = new Map();
   const contextOf = () => { const key = getAnnotationContext(); return typeof key === 'string' && key && key.length <= 512 ? key : 'screen'; };
   function annotationsOf(context) {
-    if (!sessions.has(context)) sessions.set(context, createAnnotationSession({ context, preferences: preferences.get(), onPreferences: preferences.set }));
+    if (!sessions.has(context)) sessions.set(context, createAnnotationSession({ context, preferences: preferences.get, onPreferences: preferences.set }));
     return sessions.get(context);
   }
   const capture = () => ({ ...getContent(), ...annotationsOf(contextOf()).snapshot(), toolPrefs: preferences.get() });
