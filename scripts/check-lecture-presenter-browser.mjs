@@ -147,11 +147,13 @@ try {
   const copied = await projected(`[${host}.offsetWidth, ${host}.offsetHeight]`);
   assert.deepEqual(copied, sizes, 'the copy has the size of the frame');
   // The heading of the application, as the teacher sees it.
-  const heading = await ev(`${app}.querySelector('iframe').contentDocument.querySelector('h1, h2, h3')?.textContent.trim() ?? ''`);
-  // The application may still be writing its texts when it is first copied: the projection follows within a moment.
+  // The application may still be writing its texts (its language, for one) when it is first copied: the heading is read again
+  // until the projection shows the one that the teacher sees.
+  const teacherHeading = () => ev(`${app}.querySelector('iframe').contentDocument.querySelector('h1, h2, h3')?.textContent.trim() ?? ''`);
+  let heading = await teacherHeading();
   if (heading) {
-    try { await wait(async () => (await projected(`${host}.shadowRoot.textContent`)).includes(heading), `heading "${heading}" in the projection`, 10000); }
-    catch (error) { throw Error(`${error.message}; the copy shows: ${JSON.stringify(await projected(`${host}.shadowRoot.querySelector('h1, h2, h3')?.textContent ?? ${host}.shadowRoot.textContent.slice(0, 200)`))}`); }
+    try { await wait(async () => { heading = await teacherHeading(); return (await projected(`${host}.shadowRoot.textContent`)).includes(heading); }, 'heading of the application in the projection', 10000); }
+    catch (error) { throw Error(`${error.message} ("${heading}"); the copy shows: ${JSON.stringify(await projected(`${host}.shadowRoot.querySelector('h1, h2, h3')?.textContent ?? ${host}.shadowRoot.textContent.slice(0, 200)`))}`); }
   }
   assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
   console.log(`PASS  application of the site in a slide, copied into the projection (${sizes.join(' × ')} px${heading ? `, "${heading}"` : ''})`);
