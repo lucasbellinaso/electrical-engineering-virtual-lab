@@ -142,7 +142,8 @@ try {
   // A frame changed, reloaded and removed: the copy follows each page, and the capture keeps nothing of the old ones.
   await page.navigate('/tests/browser/mirror-frames.html');
   await wait(() => ev("document.documentElement.dataset.ready === '1'"), 'frame page');
-  const steps = await ev('window.__mirrorFrames.run()');
+  const within = (promise, label) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(Error(`${label}: no answer in 60 s`)), 60000))]);
+  const steps = await within(ev('window.__mirrorFrames.run()'), 'frame changed, reloaded and removed');
   const at = name => steps.find(step => step.step === name);
   assert.deepEqual(at('open'), { step: 'open', heading: 'Page 1', value: '1', roots: 2, frames: 1 });
   assert.equal(at('typed').value, '42', 'a control changed in the frame reaches the copy');
