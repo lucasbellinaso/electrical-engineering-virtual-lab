@@ -77,7 +77,7 @@ test('a WebGL canvas that reads empty is read from a stream, only while the capt
   assert.match(source, /element\.captureStream\(4\)/);
   assert.match(source, /picture !== blankOf\(element\)/, 'only for a canvas whose picture equals an empty one');
   assert.match(source, /const STREAMS = 8,/);
-  assert.match(source, /destroy\(\) \{ stopStreams\(\);/, 'the streams end with the capture');
+  assert.match(source, /destroy\(\) \{\s*stopStreams\(\);/, 'the streams end with the capture');
   assert.match(source, /track\.stop\(\)/);
   // Nothing is created on a canvas that has no context: the mirror never calls getContext on the page's canvases.
   assert.doesNotMatch(source.replace(/copy\.getContext\('2d'\)/g, '').replace(/context\.getContext/g, ''), /\belement\.getContext\(|canvas\.getContext\(/);

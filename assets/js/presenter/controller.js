@@ -9,10 +9,10 @@ export function createPresenterController({ button, getContent, getContentSignat
   validateState = validPresentationState, validateAction = validPresentationAction,
   presentationUrl = new URL('../../presenter/view.html?v=1.1.90', import.meta.url),
   source = button.ownerDocument.defaultView, preferenceKey = 'eevl-presenter-tools-v1',
-  getAnnotationContext = () => 'screen', onAppAction = () => false,
+  getAnnotationContext = () => 'screen', onAppAction = () => false, onIdle = () => {},
   onHover = () => {}, announce = () => {}, onDestroy = () => {} }) {
   if (typeof getContent !== 'function' || typeof getContentSignature !== 'function') throw new TypeError('Presentation content callbacks are required');
-  if (typeof getAnnotationContext !== 'function' || typeof onAppAction !== 'function') throw new TypeError('Annotation context and application action callbacks must be functions');
+  if (typeof getAnnotationContext !== 'function' || typeof onAppAction !== 'function' || typeof onIdle !== 'function') throw new TypeError('Annotation context, application action and idle callbacks must be functions');
   const preferences = createPresenterPreferences({ key: preferenceKey, normalize: toolPreferences, storage: () => source.sessionStorage });
   // One transparency per context (one per slide, for example), each with its own undo history. Tools and colors are shared.
   const sessions = new Map();
@@ -30,7 +30,9 @@ export function createPresenterController({ button, getContent, getContentSignat
     refresh: force => manager.refresh(force),
   });
   manager = createPresenterManager({ presentationUrl, source, getState: capture, getSignature: signature,
-    validateState, validateAction, onStatus: controls.setStatus, onWarning: controls.setWarning, onSync: controls.sync,
+    validateState, validateAction,
+    // No projection and no annotation screen look at the content: the adapter may let go of what it holds for them (canvas streams).
+    onStatus(status) { controls.setStatus(status); if (status !== 'connected') onIdle(); }, onWarning: controls.setWarning, onSync: controls.sync,
     onAction(value) {
       if (value.type === 'options') return true; // The current UI has one full-application composition.
       // Actions of the application (validated by its validateAction), such as going to the next slide.

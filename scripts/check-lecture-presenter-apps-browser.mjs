@@ -22,6 +22,14 @@ try {
   assert.deepEqual(colours.gl, [255, 0, 0, 255]);
   assert.deepEqual(colours.kept, [0, 0, 255, 255]);
   console.log(`PASS  WebGL canvases in the mirror, with and without preserveDrawingBuffer (read directly, the first gives ${JSON.stringify(direct)})`);
+  // Canvases removed and created again faster than they are compared, then nobody looking and somebody again.
+  const life = await ev('window.__mirrorWebgl.lifecycle()');
+  const step = name => life.find(item => item.step === name);
+  for (let n = 0; n < 12; n++) assert.equal(step(`canvas ${n}`).streams, 2, `canvas ${n}: one stream for the static canvas, one for the new one (${JSON.stringify(life)})`);
+  assert.equal(step('removed').streams, 1, 'the stream of a removed canvas is let go with the next copy');
+  assert.equal(step('paused').streams, 0, 'with nobody looking, no stream is kept');
+  assert.equal(step('resumed').streams, 1); assert.deepEqual(step('resumed').gl, [255, 0, 0, 255], 'the stream comes back with the next capture');
+  console.log('PASS  twelve WebGL canvases replaced quickly keep one stream each at most; streams stop with nobody looking and come back');
 
   await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
   await wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'example lesson');

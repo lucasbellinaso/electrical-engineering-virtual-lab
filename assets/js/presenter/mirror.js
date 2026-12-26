@@ -219,10 +219,14 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
     if (!picture || (!streams.has(element) && picture !== blankOf(element))) return picture;
     return streamed(element) || picture;
   }
-  function stopStreams() {
-    for (const { stream, video } of streams.values()) { for (const track of stream.getTracks()) track.stop(); video.srcObject = null; }
-    streams.clear();
+  function release(element) {
+    const entry = streams.get(element);
+    if (!entry) return;
+    for (const track of entry.stream.getTracks()) track.stop();
+    entry.video.srcObject = null;
+    streams.delete(element);
   }
+  function stopStreams() { for (const element of [...streams.keys()]) release(element); }
   function canvas(element) {
     canvases.add(element);
     if (!pictures.has(element)) pictures.set(element, pictureOf(element));
@@ -237,9 +241,7 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
     canvasCheck = now;
     for (const element of [...canvases]) {
       if (!element.isConnected) {
-        canvases.delete(element); mark();
-        const entry = streams.get(element);
-        if (entry) { for (const track of entry.stream.getTracks()) track.stop(); entry.video.srcObject = null; streams.delete(element); }
+        canvases.delete(element); mark(); release(element);
         continue;
       }
       const picture = pictureOf(element);
@@ -257,6 +259,8 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
         met = new Set();
         let tree;
         try { tree = Array.from(document.body.childNodes, snapshot).filter(Boolean); } finally { forget(); met = null; }
+        // A stream belongs to a canvas of this copy: the others (removed, in a frame that left, no longer shown) let it go now.
+        for (const element of [...streams.keys()]) if (!canvases.has(element)) release(element);
         const root = { className: document.body.className, styles: styles(document.documentElement), bodyStyles: styles(document.body), dataset: { ...document.body.dataset }, rootDataset: rootDataset(document) };
         // Plotly's CSP shim installs its CSS as constructed document sheets.
         // Missing these places its overlay SVGs in normal flow, outside the plot.
@@ -276,8 +280,10 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
       roots.clear(); frames.clear();
       document.removeEventListener('pointermove', pointer, true); document.documentElement.removeEventListener('pointerleave', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', leave); window.removeEventListener('resize', mark);
     },
-    /** How many pages and shadow roots, and how many frames, the capture listens to (for checks and diagnosis). */
-    watching: () => ({ roots: roots.size, frames: frames.size }),
+    /** How many pages and shadow roots, frames and canvas streams the capture holds (for checks and diagnosis). */
+    watching: () => ({ roots: roots.size, frames: frames.size, streams: streams.size }),
+    /** Nobody looks at the copy (no projection, no annotation screen): canvas streams stop until the next capture. */
+    pause() { stopStreams(); },
   };
 }
 

@@ -31,5 +31,36 @@ window.__mirrorWebgl = {
     const find = id => tree.find(node => node.attrs?.id === id)?.attrs.src ?? '';
     return { gl: await middle(find('gl')), kept: await middle(find('kept')) };
   },
+  /**
+   * WebGL canvases removed and created again faster than the canvases are compared (as slides with applications come and go),
+   * then nobody looking at the copy and somebody again: streams follow the canvases of the copy, never pile up.
+   */
+  async lifecycle() {
+    const steps = [], host = document.body;
+    const settle = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 30)));
+    let canvas = null;
+    for (let n = 0; n < 12; n++) {
+      canvas?.remove();
+      canvas = document.createElement('canvas'); canvas.width = 80; canvas.height = 45; canvas.id = 'churn';
+      host.append(canvas);
+      const gl = canvas.getContext('webgl', { preserveDrawingBuffer: false });
+      const draw = () => { if (!canvas.isConnected || canvas.dataset.n !== String(n)) return; gl.clearColor(0, 1, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); requestAnimationFrame(draw); };
+      canvas.dataset.n = String(n); draw();
+      await settle(); capture.capture();
+      steps.push({ step: `canvas ${n}`, streams: capture.watching().streams });
+    }
+    canvas.remove(); await settle(); capture.capture();
+    steps.push({ step: 'removed', streams: capture.watching().streams });
+    capture.pause();
+    steps.push({ step: 'paused', streams: capture.watching().streams });
+    // Back: the canvases that are still on the page get their stream again with the next capture.
+    for (let i = 0; i < 40; i++) {
+      await settle();
+      const { gl } = await this.pictures();
+      if (gl && gl[0] > 200 && gl[1] < 60 && gl[2] < 60) break;
+    }
+    steps.push({ step: 'resumed', streams: capture.watching().streams, gl: (await this.pictures()).gl });
+    return steps;
+  },
 };
 document.documentElement.dataset.ready = '1';

@@ -19,5 +19,5 @@ export function createMirrorPresenter({ button, source = button.ownerDocument.de
       lang: LANGS.includes(doc.documentElement.lang) ? doc.documentElement.lang : 'en',
       theme: doc.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
       options: { layout: 'mirror', showConsole: false, fontSize: 22 } }),
-    onDestroy: () => capture.destroy() });
+    onIdle: () => capture.pause(), onDestroy: () => capture.destroy() });
 }
