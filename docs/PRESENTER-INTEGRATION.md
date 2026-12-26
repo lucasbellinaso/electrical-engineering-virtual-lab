@@ -49,18 +49,24 @@ e campos de documento, figura e console por esse mecanismo.
   Não copia listeners, scripts, Workers, handles ou execução. Um canvas vai como
   imagem PNG dos seus pixels, no tamanho que tem na página, comparada no máximo a cada
   400 ms (desenhar não muda o DOM); canvas acima de 3 megapixels é reduzido, e as
-  imagens de uma captura ficam abaixo de 8 milhões de caracteres. Um canvas WebGL sem
+  imagens de uma captura ficam abaixo de 8 milhões de caracteres, e as de um mesmo
+  iframe abaixo de 3 milhões; a imagem que não cabe guarda só o lugar do canvas, sem
+  tirar o resto do aplicativo da cópia. Um canvas WebGL sem
   `preserveDrawingBuffer` sai vazio quando lido fora do quadro que o desenhou: só para
   esse canvas (imagem igual à de um canvas vazio do mesmo tamanho), e só enquanto a
   captura existe, um `captureStream()` entrega os quadros que o navegador compõe (até 8
-  canvas). O aplicativo não muda e nada roda fora do modo do apresentador. O Plotly
-  (`scattergl`, 3D) já cria seus canvas WebGL com `preserveDrawingBuffer`. Um canvas com
-  pixels de outra origem guarda só o lugar. Um iframe da mesma origem vira um bloco do seu tamanho com a página
+  canvas). O fluxo de um canvas que sai da cópia é liberado na cópia seguinte, e todos
+  os fluxos param quando nenhuma janela de projeção ou de anotações está aberta
+  (`capture.pause()`); voltam ao reabrir. O aplicativo não muda e nada roda fora do modo
+  do apresentador. O Plotly (`scattergl`, 3D) já cria seus canvas WebGL com
+  `preserveDrawingBuffer`. Um canvas com pixels de outra origem guarda só o lugar. Um
+  iframe da mesma origem vira um bloco do seu tamanho com a página
   dele num shadow root (`mirror-frame-css.js`): `html` e `body` do quadro passam a
   elementos com classes próprias, unidades de viewport valem para o tamanho do quadro
   e as media queries são decididas pela janela do quadro no momento da captura. Um
-  iframe de outra origem, com sandbox sem a origem, ou grande demais (mais de 4 milhões
-  de caracteres) guarda só o lugar. Senhas e conteúdo sensível devem ser
+  iframe de outra origem, com sandbox sem a origem, ou grande demais mesmo sem as
+  imagens (mais de 4 milhões de caracteres) guarda só o lugar. Os quadros que saem da
+  página ou são recarregados deixam de ser observados na cópia seguinte. Senhas e conteúdo sensível devem ser
   excluídos pelo consumidor antes da captura, também dentro dos quadros.
 - `getContentSignature(state)` deve incluir revisões extras quando o consumidor
   transmite outros campos. O padrão acompanha revisão/cursor do espelho, idioma,

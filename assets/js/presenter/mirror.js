@@ -13,7 +13,7 @@ function sheetsOf(sheets) {
 }
 // A frame of the same origin is copied as a block of its size holding the frame's page in a shadow root. A frame of another
 // origin, without that origin (sandbox) or too large to copy keeps only its place.
-const FRAME_LIMIT = 4000000;
+const FRAME_LIMIT = 4000000, FRAME_PICTURES = 3000000;
 const attributesOf = node => Object.fromEntries(Array.from(node.attributes, ({ name, value }) => [name, value]).filter(([name]) => safeAttribute(name) && name !== 'class'));
 function snapshotFrame(frame, context) {
   const attrs = attributesOf(frame);
@@ -24,21 +24,41 @@ function snapshotFrame(frame, context) {
   let doc = null;
   try { doc = frame.contentDocument; } catch { /* another origin */ }
   const view = doc?.defaultView;
-  if (!doc?.documentElement || !doc.body || !view) return place;
-  context.frame(frame, doc);
+  const ready = !!(doc?.documentElement && doc.body && view);
+  context.frame(frame, ready ? doc : null);
+  if (!ready) return place;
   const html = doc.documentElement, body = doc.body;
-  const children = Array.from(body.childNodes, child => snapshotNode(child, context)).filter(Boolean);
+  // Pictures of canvases inside the frame have FRAME_PICTURES of its room; the rest is left to its DOM and styles. A picture
+  // beyond that keeps only its place. If the page still does not fit, it is copied once more without pictures, so that only
+  // pictures, never the controls of the application, are lost. Room refused here goes back to the capture.
+  let room = FRAME_PICTURES, spent = 0;
+  const refund = n => { room += n; spent -= n; context.refund(n); };
+  const build = pictures => {
+    const inner = { ...context, refund, canvas(element) {
+      if (!pictures) return '';
+      const picture = context.canvas(element);
+      if (!picture) return '';
+      if (picture.length > room) { context.refund(picture.length); return ''; }
+      room -= picture.length; spent += picture.length;
+      return picture;
+    } };
+    const children = Array.from(body.childNodes, child => snapshotNode(child, inner)).filter(Boolean);
+    return { tag: 'div', ns: 'html', attrs: { ...attributesOf(html), class: `${FRAME_HTML} ${html.getAttribute('class') ?? ''}`.trim() },
+      styles: { ...styles(html), '--mirror-frame-vh': `${view.innerHeight / 100}px`, '--mirror-frame-vw': `${view.innerWidth / 100}px` },
+      children: [{ tag: 'div', ns: 'html', attrs: { ...attributesOf(body), class: `${FRAME_BODY} ${body.getAttribute('class') ?? ''}`.trim() }, styles: styles(body), children }] };
+  };
+  let root = build(true), size = JSON.stringify(root).length;
+  if (size >= FRAME_LIMIT && spent) { context.refund(spent); spent = 0; root = build(false); size = JSON.stringify(root).length; }
   const scrolling = doc.scrollingElement ?? html;
-  const root = { tag: 'div', ns: 'html', attrs: { ...attributesOf(html), class: `${FRAME_HTML} ${html.getAttribute('class') ?? ''}`.trim() },
-    styles: { ...styles(html), '--mirror-frame-vh': `${view.innerHeight / 100}px`, '--mirror-frame-vw': `${view.innerWidth / 100}px` },
-    children: [{ tag: 'div', ns: 'html', attrs: { ...attributesOf(body), class: `${FRAME_BODY} ${body.getAttribute('class') ?? ''}`.trim() }, styles: styles(body), children }] };
   if (scrolling.scrollTop || scrolling.scrollLeft) root.scroll = { top: scrolling.scrollTop, left: scrolling.scrollLeft };
   const matches = condition => { try { return view.matchMedia(condition).matches; } catch { return false; } };
   const css = FRAME_BASE_CSS + '\n' + [...doc.styleSheets, ...doc.adoptedStyleSheets].map(sheet => {
     try { return frameRulesCss(sheet.cssRules, { matches, base: sheet.href || doc.baseURI, states: rewriteStates }); } catch { return ''; }
   }).join('\n') + POPOVER_CSS;
   const result = { tag: 'div', ns: 'html', attrs, styles: hostStyles, children: [], shadow: { sheets: [css], tree: [root] } };
-  return css.length < 2000000 && JSON.stringify(root).length < FRAME_LIMIT ? result : place;
+  if (css.length < 2000000 && size < FRAME_LIMIT) return result;
+  context.refund(spent);
+  return place;
 }
 // A canvas has no DOM to copy: it goes as a PNG picture of its pixels, at its size on the page. A very large canvas is
 // reduced to about 3 megapixels. A canvas that cannot be read (pixels of another origin) keeps only its place.
@@ -106,16 +126,20 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
   const document = source.document, window = source, location = source.location;
   let dirty = true, previous = '', previousContext = '', revision = 0, context = 0, cached = null;
   let cursor = { x: 0, y: 0, visible: false }, previousTarget = null;
-  const watched = new Set(), observers = [];
+  // What this capture listens to: the page, the shadow roots and frame pages that the last copy met. A copy forgets
+  // whatever it no longer meets (a frame removed, the old page of a reloaded frame), so that a long lesson keeps nothing.
+  const roots = new Map(), frames = new Map();
+  let met = null;
   const mark = () => { dirty = true; };
   function observe(root) {
-    if (watched.has(root)) return;
-    watched.add(root);
+    met?.add(root);
+    if (roots.has(root)) return;
     const mo = new source.MutationObserver(records => {
       if (records.some(r => !exclude(r.target.nodeType === 1 ? r.target : r.target.parentElement))) mark();
     });
-    mo.observe(root, { subtree: true, childList: true, attributes: true, characterData: true }); observers.push(mo);
-    root.addEventListener('scroll', mark, true); root.addEventListener('input', mark, true); root.addEventListener('change', mark, true);
+    mo.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
+    for (const type of ['scroll', 'input', 'change']) root.addEventListener(type, mark, true);
+    roots.set(root, () => { mo.disconnect(); for (const type of ['scroll', 'input', 'change']) root.removeEventListener(type, mark, true); });
   }
   observe(document.documentElement);
   const pointer = event => {
@@ -129,22 +153,30 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
   window.addEventListener('blur', leave);
   document.addEventListener('visibilitychange', leave);
   window.addEventListener('resize', mark);
-  // The page of a frame: its changes, its reloads and the pointer over it.
-  const frames = new WeakSet();
-  function frame(element, doc) {
-    observe(doc.documentElement);
-    if (frames.has(element)) return;
-    frames.add(element);
-    element.addEventListener('load', mark);
+  // The page of a frame: its changes, its reloads and the pointer over it. One record per frame element, with one load
+  // listener; the listeners of its page are replaced when the frame shows another page.
+  function watchPage(element, doc) {
     const view = doc.defaultView;
-    view?.addEventListener('resize', mark);
-    doc.addEventListener('pointermove', event => {
+    const move = event => {
       // The frame may be scaled (a slide drawn smaller): its own pixels times the scale of its box.
       const box = element.getBoundingClientRect(), sx = element.offsetWidth ? box.width / element.offsetWidth : 1, sy = element.offsetHeight ? box.height / element.offsetHeight : 1;
       cursor = { x: box.left + (element.clientLeft + event.clientX) * sx, y: box.top + (element.clientTop + event.clientY) * sy, visible: !exclude(element) };
       if (previousTarget !== event.target) { previousTarget = event.target; mark(); }
-    }, true);
-    element.addEventListener('load', () => frames.delete(element), { once: true });
+    };
+    view?.addEventListener('resize', mark);
+    doc.addEventListener('pointermove', move, true);
+    return () => { view?.removeEventListener('resize', mark); doc.removeEventListener('pointermove', move, true); };
+  }
+  function frame(element, doc) {
+    met?.add(element);
+    let record = frames.get(element);
+    if (!record) { element.addEventListener('load', mark); record = { doc: null, release: () => {} }; frames.set(element, record); }
+    if (record.doc !== doc) { record.release(); record.doc = doc; record.release = doc ? watchPage(element, doc) : () => {}; }
+    if (doc) observe(doc.documentElement);
+  }
+  function forget() {
+    for (const [root, release] of roots) if (root !== document.documentElement && !met.has(root)) { release(); roots.delete(root); }
+    for (const [element, record] of frames) if (!met.has(element)) { record.release(); element.removeEventListener('load', mark); frames.delete(element); }
   }
   // Drawing on a canvas changes no DOM: its pictures are compared at most every CANVAS_CHECK ms, and a change starts a new
   // capture. Pictures in one capture stay under CANVAS_BUDGET characters, so that a large drawing cannot refuse the whole copy.
@@ -214,14 +246,17 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
       if (picture !== pictures.get(element)) { pictures.set(element, picture); mark(); }
     }
   }
-  const snapshot = node => snapshotNode(node, { location, exclude, observe, frame, canvas });
+  const refund = n => { canvasRoom += n; };
+  const snapshot = node => snapshotNode(node, { location, exclude, observe, frame, canvas, refund });
   return {
     capture() {
       const width = source.innerWidth, height = source.innerHeight;
       checkCanvases();
       if (dirty || !cached || width !== cached.width || height !== cached.height) {
         dirty = false; canvases.clear(); canvasRoom = CANVAS_BUDGET;
-        const tree = Array.from(document.body.childNodes, snapshot).filter(Boolean);
+        met = new Set();
+        let tree;
+        try { tree = Array.from(document.body.childNodes, snapshot).filter(Boolean); } finally { forget(); met = null; }
         const root = { className: document.body.className, styles: styles(document.documentElement), bodyStyles: styles(document.body), dataset: { ...document.body.dataset }, rootDataset: rootDataset(document) };
         // Plotly's CSP shim installs its CSS as constructed document sheets.
         // Missing these places its overlay SVGs in normal flow, outside the plot.
@@ -234,7 +269,15 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
       }
       return { ...cached, cursor: { ...cursor, visible: cursor.visible && !document.hidden && !cursorHidden() } };
     },
-    destroy() { stopStreams(); for (const mo of observers) mo.disconnect(); for (const root of watched) { root.removeEventListener('scroll', mark, true); root.removeEventListener('input', mark, true); root.removeEventListener('change', mark, true); } document.removeEventListener('pointermove', pointer, true); document.documentElement.removeEventListener('pointerleave', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', leave); window.removeEventListener('resize', mark); },
+    destroy() {
+      stopStreams();
+      for (const release of roots.values()) release();
+      for (const [element, record] of frames) { record.release(); element.removeEventListener('load', mark); }
+      roots.clear(); frames.clear();
+      document.removeEventListener('pointermove', pointer, true); document.documentElement.removeEventListener('pointerleave', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', leave); window.removeEventListener('resize', mark);
+    },
+    /** How many pages and shadow roots, and how many frames, the capture listens to (for checks and diagnosis). */
+    watching: () => ({ roots: roots.size, frames: frames.size }),
   };
 }
 
@@ -244,7 +287,7 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
  */
 export function snapshotElement(element, { width, height, location = element.ownerDocument.defaultView.location, exclude = () => false } = {}) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) throw new TypeError('A positive size is required');
-  const node = snapshotNode(element, { location, exclude, observe: () => {}, frame: () => {}, canvas: encodeCanvas });
+  const node = snapshotNode(element, { location, exclude, observe: () => {}, frame: () => {}, canvas: encodeCanvas, refund: () => {} });
   if (!node) return null;
   return { width: Math.round(width), height: Math.round(height), revision: 0, context: 0,
     root: { className: '', styles: {}, bodyStyles: { margin: '0px', overflow: 'hidden' }, dataset: {}, rootDataset: {} },
