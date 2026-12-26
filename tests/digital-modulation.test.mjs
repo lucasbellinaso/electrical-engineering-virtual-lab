@@ -15,7 +15,7 @@ import {
   impairedTheoreticalErrorRates,
   simulate
 } from '../simulators/digital-communications/digital-modulation/model.js';
-import { steps } from '../simulators/digital-communications/digital-modulation/equations.js';
+import { equations } from '../simulators/digital-communications/digital-modulation/equations.js';
 
 const near = (a, b, tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol, `${a} != ${b} (tol=${tol})`);
 const relNear = (a, b, tol = 1e-12) => {
@@ -222,8 +222,8 @@ test('Digital Modulation: local equations render in KaTeX and UI translations ha
     }
   }
 
-  for (const group of steps) {
-    for (const eq of group) {
+  for (const { latex } of equations) {
+    for (const eq of latex) {
       assert.match(katex.renderToString(eq, { throwOnError: true, trust: false, output: 'htmlAndMathml' }), /<math/);
     }
   }

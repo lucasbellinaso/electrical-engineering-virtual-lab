@@ -29,6 +29,14 @@ const apps = [
     invalid: [set('#duration', '7')], error: '#error-box',
   },
   {
+    path: 'simulators/digital-communications/digital-modulation/index.html',
+    results: ['#constellation', '#m-ber', '#ber-chart', '#ber-table', '#sample-detail'],
+    cases: {
+      fase: [press('[data-preset="qam64Phase"]'), set('#ebn0-slider', '14.5'), press('#toggle-labels'), press('#toggle-compare'), press('#new-noise'), press('#sample-buttons button:nth-child(4)')],
+    },
+    invalid: [set('#symbols-input', '7')], error: '#error-box',
+  },
+  {
     path: 'simulators/signal-processing/image-compression-dct/index.html',
     results: ['#metrics', '#inspector-title', '#grid-levels', '#symbols'],
     cases: {
@@ -125,7 +133,7 @@ try {
   }
 
   // An image that was sent stays in the lesson, and the page says so.
-  const dct = apps[2];
+  const dct = apps.at(-1);
   await page.navigate(`/${dct.path}?lesson=1&lang=pt-BR&theme=light`);
   await page.wait(() => ev("!!document.querySelector('.lesson-parts a')?.hash"), 'DCT compacto');
   await ev(`(async () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#357'; g.fillRect(9, 5, 30, 41);

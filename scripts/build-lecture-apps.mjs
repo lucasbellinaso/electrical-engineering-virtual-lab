@@ -71,6 +71,8 @@ async function build(app, esbuild) {
   const main = /<main\b[\s\S]*<\/main>/.exec(page)[0].replace(/ (href|src)="(\.[^"]*)"/g, (_all, name, address) => ` ${name}="${new URL(address, EEVL_SITE + app.path)}"`)
     .replace(/\n\s*/g, '\n');
   if (/<script| on[a-z]+=| style=/i.test(main)) throw new Error(`${app.id}: the page has code or style that the CSP of a lesson refuses.`);
+  // Inside the lesson, no one translates them.
+  if (/ data-i18n(-aria)?=/.test(main)) throw new Error(`${app.id}: the page has data-i18n. Use data-m, with the text in locales.json.`);
   const {equations} = await import(pathToFileURL(resolve(root, folder, 'equations.js')));
   const used = [...Object.keys(metafile.inputs), app.path, SCRIPT].sort();
   return {

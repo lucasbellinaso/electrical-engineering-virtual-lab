@@ -1063,8 +1063,8 @@ domínio e limiares em [TRANSMISSION-LINE.md](TRANSMISSION-LINE.md).
 `MODULATIONS`, `bounds`, `defaults`, `presets`, `SWEEP_EBN0_DB`, `validate(input)`,
 `erfc(x)`, `qfunc(z)`, `constellationSpec(modulation)`,
 `theoreticalErrorRates(modulation, ebN0Db)`,
-`impairedTheoreticalErrorRates(modulation, ebN0Db, phaseOffsetDeg)` e
-`simulate(input=defaults)`. Módulo ESM puro sem DOM. Entradas: `modulation`
+`impairedTheoreticalErrorRates(modulation, ebN0Db, phaseOffsetDeg)`,
+`simulate(input=defaults)`, `OVERLAYS` e `checkState(state)`, o [estado no endereço](LESSON-VIEW.md#valores-no-endereço). Módulo ESM puro sem DOM. Entradas: `modulation`
 (`'BPSK'`, `'QPSK'`, `'8-PSK'`, `'16-QAM'`, `'64-QAM'`), `ebN0Db` (`[0, 24]`),
 `symbolCount` inteiro (`[100, 20000]`), `phaseOffsetDeg` (`[-45, 45]`) e
 `seed` inteiro (`[1, 2147483647]`). Normalização $E_s = 1$, $E_b = E_s / k$,

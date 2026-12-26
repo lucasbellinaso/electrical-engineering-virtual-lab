@@ -9,6 +9,8 @@ Contratos em [API.md](API.md); evidências em [validation/digital-modulation.md]
 
 Relacionar constelação I/Q, codificação Gray, distância euclidiana mínima $d_{\min}$, eficiência espectral $k = \log_2 M$ e probabilidades de erro de símbolo ($P_s$) e de bit ($P_b$) em canal AWGN sem memória. Inclui quatro experiências guiadas (QPSK ideal, BPSK em baixo SNR, 16-QAM e 64-QAM com erro de fase da portadora), curvas analíticas de comparação e inspeção bit a bit de amostras recebidas.
 
+No [EEVL Lecture](LESSON-VIEW.md), o aplicativo abre em modo compacto, com quatro partes: constelação, curvas de erro, amostras e equações.
+
 ## Hipóteses, normalizações e convenções
 
 - **Energia média unitária:** toda constelação é normalizada de modo que $E_s = \frac{1}{M}\sum_{m=0}^{M-1} |s_m|^2 = 1$, com $E_b = E_s / k$ e $E_s/N_0 = k\,(E_b/N_0)$.

@@ -40,6 +40,8 @@ export const presets = Object.freeze({
 });
 
 export const SWEEP_EBN0_DB = Object.freeze([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24]);
+/** What the charts can show besides the results: names of the toggles of the page. */
+export const OVERLAYS = Object.freeze(['boundaries', 'labels', 'ser', 'compare']);
 const MAX_SCATTER_POINTS = 2000;
 const INSPECTOR_COUNT = 12;
 
@@ -68,6 +70,18 @@ export function validate(input) {
     p[key] = value;
   }
   return p;
+}
+
+/**
+ * State of the page in an address (assets/js/app-state.js): the input, what the charts show, the inspected sample and the chosen
+ * experiment, '' for none. Throws as `validate`.
+ * @param {object} state
+ */
+export function checkState(state) {
+  const p = validate(state);
+  const { show, sample, preset } = state;
+  if (!Array.isArray(show) || !Number.isInteger(sample) || sample < 0 || sample >= INSPECTOR_COUNT) throw fail('invalid');
+  return { ...p, show: OVERLAYS.filter(name => show.includes(name)), sample, preset: Object.hasOwn(presets, preset) ? preset : '' };
 }
 
 // Preserve the simulator's public NaN behavior while sharing the core implementation.

@@ -5,15 +5,17 @@ import {STATE_LIMIT, appStateHash, openAppState, readAppState, resetAppState} fr
 import {LECTURE_APP_VALUES_LIMIT, lectureAppProblem, EEVL_SITE} from '../assets/js/lecture/app.js';
 import * as entropy from '../simulators/digital-communications/entropy-coding/model.js';
 import * as streaming from '../simulators/digital-communications/adaptive-streaming/model.js';
+import * as modulation from '../simulators/digital-communications/digital-modulation/model.js';
 import * as dct from '../simulators/signal-processing/image-compression-dct/model.js';
 
 const app = (id, model, extra = {}) => ({id, version: 1, check: model.checkState, extra, presets: model.presets});
 const apps = [
   app('entropy-coding', entropy),
   app('adaptive-streaming', streaming, {show: ['throughput', 'bola']}),
+  app('digital-modulation', modulation, {show: ['boundaries', 'compare'], sample: 7}),
   app('image-compression-dct', dct, {block: {bx: 31, by: 0}}),
 ];
-const [text, stream, image] = apps;
+const [text, stream, digital, image] = apps;
 const hashOf = (target, state) => appStateHash({...target, read: () => state});
 /** Both forms of the fragment have to open the state. */
 async function comesBack(target, state, expected = state) {
@@ -28,7 +30,7 @@ const inLesson = (target, state) => lectureAppProblem({attrs: {'data-app': targe
 const forged = content => `#lecture-state=1.${deflateRawSync(typeof content === 'string' ? content : JSON.stringify(content)).toString('base64url')}`;
 const refused = (target, hash, code = 'STATE_INVALID') => assert.rejects(readAppState(target, hash), {code}, hash.slice(0, 90));
 
-test('Estado no endereço: cada experimento dos três aplicativos volta igual', async () => {
+test('Estado no endereço: cada experimento dos aplicativos volta igual', async () => {
   for (const target of apps) for (const [preset, input] of Object.entries(target.presets)) {
     const state = {...input, ...target.extra, preset};
     const {now, short} = await comesBack(target, state);
@@ -114,6 +116,9 @@ test('Estado no endereço: valores fora do que o aplicativo aceita são recusado
   const drop = {...streaming.presets.drop, show: []};
   for (const change of [{trace: 'drop"]'}, {ladder: 'toString'}, {meanMbps: '3'}, {bufferMax: 7}, {segmentDuration: 3}, {show: undefined}, {show: 'bba'}]) await send(stream, {...drop, ...change});
   assert.deepEqual(streaming.checkState({...drop, show: ['x', 'bola', 'bba']}).show, ['bba', 'bola']);
+  const qpsk = {...modulation.presets.qpsk, show: [], sample: 0};
+  for (const change of [{modulation: '32-QAM'}, {modulation: undefined}, {ebN0Db: '8'}, {ebN0Db: 24.5}, {symbolCount: 150.5}, {phaseOffsetDeg: -46}, {seed: 0}, {show: undefined}, {show: 'ser'}, {sample: 12}, {sample: -1}, {sample: 1.5}, {sample: undefined}]) await send(digital, {...qpsk, ...change});
+  assert.deepEqual(modulation.checkState({...qpsk, show: ['x', 'ser', 'labels'], other: 1}), {...qpsk, show: ['labels', 'ser'], preset: ''});
   const typical = {...dct.presets.typical, block: {bx: 1, by: 2}};
   for (const change of [{image: 'x'}, {image: undefined}, {quality: 0}, {quality: 50.5}, {quality: '50'}, {table: 'x'}, {block: undefined}, {block: {bx: 32, by: 0}}, {block: {bx: -1, by: 0}}]) await send(image, {...typical, ...change});
 });

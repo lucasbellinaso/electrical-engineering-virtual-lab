@@ -48,17 +48,17 @@ Nas propriedades de um aplicativo com modo compacto, **Definir valores e control
 
 ## Dentro da aula
 
-O aplicativo abre do site, com internet. Nas propriedades, **Guardar na aula, para funcionar sem internet** o leva dentro do arquivo HTML, e o editor mostra quantos KB isso acrescenta. Vale para os três aplicativos com modo compacto. Dois slides com o mesmo aplicativo levam um só pacote, e uma aula com os três fica com 0,58 MB.
+O aplicativo abre do site, com internet. Nas propriedades, **Guardar na aula, para funcionar sem internet** o leva dentro do arquivo HTML, e o editor mostra quantos KB isso acrescenta. Vale para os quatro aplicativos com modo compacto. Dois slides com o mesmo aplicativo levam um só pacote, e uma aula com os quatro fica com cerca de 0,8 MB.
 
-| Parte do pacote, em KB | Codificação de entropia | Streaming adaptativo | Compressão com DCT |
-| --- | --- | --- | --- |
-| Código, sem o KaTeX | 35 | 27 | 32 |
-| Estilo do site e do aplicativo | 39 | 35 | 35 |
-| Equações desenhadas | 67 | 73 | 82 |
-| Textos, no idioma da aula | 8 | 6 | 7 |
-| Conteúdo da página | 6 | 7 | 6 |
-| Caracteres trocados por códigos, para o texto não ser lido como HTML | 8 | 7 | 8 |
-| **Total** | **163** | **156** | **170** |
+| Parte do pacote, em KB | Codificação de entropia | Streaming adaptativo | Modulação digital | Compressão com DCT |
+| --- | --- | --- | --- | --- |
+| Código, sem o KaTeX | 35 | 27 | 37 | 32 |
+| Estilo do site e do aplicativo | 39 | 35 | 42 | 35 |
+| Equações desenhadas | 67 | 73 | 108 | 82 |
+| Textos, no idioma da aula | 8 | 6 | 7 | 7 |
+| Conteúdo da página | 6 | 7 | 9 | 6 |
+| Caracteres trocados por códigos, para o texto não ser lido como HTML | 8 | 7 | 12 | 8 |
+| **Total** | **163** | **156** | **215** | **170** |
 
 - Os resultados são os do site: é o mesmo código. As equações são desenhos, como as da aula, e um leitor de tela lê o LaTeX.
 - A aula com todos os aplicativos dentro dela não alcança nenhum site. A CSP autoriza cada script e cada estilo por hash.
@@ -92,7 +92,7 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-embedded-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-app-setup-browser.mjs
 ```
 
-O primeiro roteiro usa uma cópia local do site, que sai do ar durante o teste. O segundo salva a aula com o aplicativo dentro, abre o arquivo sem rede e compara com o site os textos, os valores, as cores e as imagens dos três aplicativos. O terceiro prepara cada aplicativo no editor e confere, na prévia e na aula salva sem rede, os valores, a parte inicial e os controles de cada escolha. Os dois últimos também rodam no GitHub, quando uma mudança alcança o editor ou um desses aplicativos.
+O primeiro roteiro usa uma cópia local do site, que sai do ar durante o teste. O segundo salva a aula com o aplicativo dentro, abre o arquivo sem rede e compara com o site os textos, os valores, as cores e as imagens dos quatro aplicativos. O terceiro prepara cada aplicativo no editor e confere, na prévia e na aula salva sem rede, os valores, a parte inicial e os controles de cada escolha. Os dois últimos também rodam no GitHub, quando uma mudança alcança o editor ou um desses aplicativos.
 
 ## Limites
 

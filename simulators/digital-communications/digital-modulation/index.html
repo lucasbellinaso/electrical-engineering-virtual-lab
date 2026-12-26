@@ -37,23 +37,23 @@
   <p class="simulator-authors" data-simulator-id="digital-modulation" hidden></p>
   <p class="intro" data-m="intro"></p>
 
-  <div class="experiments" role="group" data-m-aria="experiments">
+  <div class="experiments" data-control="experiments" role="group" data-m-aria="experiments">
     <button type="button" data-preset="qpsk" data-m="expQpsk"></button>
     <button type="button" data-preset="bpsk" data-m="expBpsk"></button>
     <button type="button" data-preset="qam16" data-m="expQam16"></button>
     <button type="button" data-preset="qam64Phase" data-m="expQam64Phase"></button>
   </div>
 
-  <details class="prediction">
+  <details class="prediction" data-part="constellation">
     <summary data-m="predict"></summary>
     <p id="prediction"></p>
   </details>
 
   <div class="dc-layout">
-    <section class="panel controls" aria-labelledby="parameters-title">
+    <section class="panel controls" data-part="constellation ber" aria-labelledby="parameters-title">
       <h2 id="parameters-title" data-m="parameters"></h2>
       <form id="parameters">
-        <fieldset class="mod-choices">
+        <fieldset class="mod-choices" data-control="modulation">
           <legend data-m="modulationLegend"></legend>
           <label class="mod-choice" for="mod-bpsk">
             <input id="mod-bpsk" type="radio" name="modulation" value="BPSK">
@@ -77,41 +77,41 @@
           </label>
         </fieldset>
 
-        <div class="field-group">
+        <div class="field-group" data-control="ebn0">
           <label for="ebn0-input"><span data-m="ebN0Label"></span></label>
           <input id="ebn0-input" name="ebN0Db" type="number" min="0" max="24" step="0.5" required value="8">
           <input id="ebn0-slider" type="range" min="0" max="24" step="0.5" value="8" data-m-aria="ebN0Label" aria-label="Eb/N0 (dB)">
         </div>
 
-        <div class="field-group">
+        <div class="field-group" data-control="symbols">
           <label for="symbols-input"><span data-m="symbolCountLabel"></span></label>
           <input data-int-stepper id="symbols-input" name="symbolCount" type="number" min="100" max="20000" step="100" required value="2000">
         </div>
 
-        <div class="field-group">
+        <div class="field-group" data-control="phase">
           <label for="phase-input"><span data-m="phaseOffsetLabel"></span></label>
           <input id="phase-input" name="phaseOffsetDeg" type="number" min="-45" max="45" step="0.5" required value="0">
           <input id="phase-slider" type="range" min="-45" max="45" step="0.5" value="0" data-m-aria="phaseOffsetLabel" aria-label="Phase offset">
         </div>
 
-        <div class="field-group">
+        <div class="field-group" data-control="seed">
           <label for="seed-input"><span data-m="seedLabel"></span></label>
           <input data-int-stepper id="seed-input" name="seed" type="number" min="1" max="2147483647" step="1" required value="2026">
         </div>
 
         <div class="actions">
           <button class="primary" type="submit" data-m="simulate"></button>
-          <button id="new-noise" type="button" data-m="newNoise"></button>
-          <button id="reset" type="button" data-i18n="reset">Reset</button>
+          <button id="new-noise" type="button" data-control="seed" data-m="newNoise"></button>
+          <button id="reset" type="button" data-m="reset"></button>
         </div>
       </form>
-      <p id="error" role="alert" class="error" hidden></p>
+      <p id="error-box" role="alert" class="error" hidden></p>
       <p id="phase-warning" class="notice" hidden></p>
       <p class="hint" data-m="channelNote"></p>
     </section>
 
     <div id="results" class="results">
-      <section class="panel" aria-labelledby="constellation-heading">
+      <section class="panel constellation-panel" data-part="constellation samples" aria-labelledby="constellation-heading">
         <div class="panel-heading">
           <h2 id="constellation-heading" data-m="constellationTitle"></h2>
           <div class="toolbar">
@@ -148,7 +148,7 @@
         </div>
       </section>
 
-      <section class="panel" aria-labelledby="ber-heading">
+      <section class="panel" data-part="ber" aria-labelledby="ber-heading">
         <div class="panel-heading">
           <h2 id="ber-heading" data-m="berTitle"></h2>
           <div class="toolbar">
@@ -198,7 +198,7 @@
         </details>
       </section>
 
-      <section class="panel" aria-labelledby="inspector-heading">
+      <section class="panel inspector-panel" data-part="samples" aria-labelledby="inspector-heading">
         <h2 id="inspector-heading" data-m="inspectorTitle"></h2>
         <p class="hint" data-m="inspectorHint"></p>
         <div id="sample-buttons" class="sample-pills" role="group" data-m-aria="inspectorTitle"></div>
@@ -219,28 +219,27 @@
         </div>
       </section>
     </div>
-  </div>
 
-  <section class="panel theory" aria-labelledby="theory-heading">
-    <h2 id="theory-heading" data-m="understand"></h2>
-    <div id="derivation"></div>
-    <details>
-      <summary data-m="limitations"></summary>
-      <p data-m="limitationsText"></p>
-      <p data-m="boundsText"></p>
-      <p data-m="statisticalText"></p>
-    </details>
-    <p class="doc-links">
-      <a class="back" href="../../../docs/DIGITAL-MODULATION.md" data-m="modelDocumentation"></a> ·
-      <a class="back" href="../../../docs/validation/digital-modulation.md" data-m="validationDocumentation"></a>
-    </p>
-  </section>
+    <section class="panel theory" data-part="equations" aria-labelledby="theory-heading">
+      <h2 id="theory-heading" data-m="understand"></h2>
+      <div id="derivation"></div>
+      <details>
+        <summary data-m="limitations"></summary>
+        <p data-m="limitationsText"></p>
+        <p data-m="boundsText"></p>
+        <p data-m="statisticalText"></p>
+      </details>
+      <p class="doc-links">
+        <a class="back" href="../../../docs/DIGITAL-MODULATION.md" data-m="modelDocumentation"></a> ·
+        <a class="back" href="../../../docs/validation/digital-modulation.md" data-m="validationDocumentation"></a>
+      </p>
+    </section>
+  </div>
 </main>
 
 <div class="update-bar" id="update" hidden role="status">
   <span data-i18n="updateReady"></span>
   <button id="update-button" type="button" data-i18n="update"></button>
 </div>
-<script type="module" src="../../../assets/js/ui/int-stepper.js"></script>
 </body>
 </html>

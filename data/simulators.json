@@ -1409,6 +1409,8 @@
         "BER"
       ]
     },
+    "lessonView": true,
+    "lessonFile": true,
     "path": "simulators/digital-communications/digital-modulation/index.html",
     "thumbnail": "assets/images/digital-modulation.svg",
     "authors": [

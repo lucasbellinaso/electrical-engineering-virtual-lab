@@ -29,6 +29,7 @@ export const lectureAppLink = content => content.children.find(child => child.ta
  */
 export const LECTURE_COMPACT_APPS = Object.freeze({
   'adaptive-streaming': 'simulators/digital-communications/adaptive-streaming/',
+  'digital-modulation': 'simulators/digital-communications/digital-modulation/',
   'entropy-coding': 'simulators/digital-communications/entropy-coding/',
   'image-compression-dct': 'simulators/signal-processing/image-compression-dct/',
 });

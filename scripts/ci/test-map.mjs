@@ -78,13 +78,13 @@ export const BROWSER = Object.freeze({
   },
   // Applications in a lesson, inside its file or prepared by the teacher: their frame and its policy only exist in a browser.
   lecture: {
-    pages: ['experiments/lecture-l2/index.html', 'simulators/digital-communications/entropy-coding/index.html',
+    pages: ['experiments/lecture-l2/index.html', 'simulators/digital-communications/entropy-coding/index.html', 'simulators/digital-communications/digital-modulation/index.html',
       'simulators/digital-communications/adaptive-streaming/index.html', 'simulators/signal-processing/image-compression-dct/index.html'],
     scripts: ['scripts/check-lecture-embedded-browser.mjs', 'scripts/check-lecture-app-setup-browser.mjs', 'scripts/build-lecture-apps.mjs'],
     // Read when a lesson is saved, and not imported by any page.
     paths: ['assets/js/lecture/embedded/', 'locales/', 'assets/css/main.css', 'assets/css/lesson-view.css',
       'simulators/digital-communications/entropy-coding/', 'simulators/digital-communications/adaptive-streaming/',
-      'simulators/signal-processing/image-compression-dct/'],
+      'simulators/digital-communications/digital-modulation/', 'simulators/signal-processing/image-compression-dct/'],
   },
 });
 

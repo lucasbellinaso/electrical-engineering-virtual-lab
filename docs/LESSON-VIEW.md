@@ -4,6 +4,7 @@ Dentro de um slide, a página inteira de um aplicativo ocupa espaço demais. O m
 
 - [Codificação de entropia](../simulators/digital-communications/entropy-coding/index.html?lesson=1&lang=pt-BR&theme=light)
 - [Streaming adaptativo](../simulators/digital-communications/adaptive-streaming/index.html?lesson=1&lang=pt-BR&theme=light)
+- [Modulação digital](../simulators/digital-communications/digital-modulation/index.html?lesson=1&lang=pt-BR&theme=light)
 - [Compressão de imagens com DCT](../simulators/signal-processing/image-compression-dct/index.html?lesson=1&lang=pt-BR&theme=light)
 
 O [EEVL Lecture](EEVL-LECTURE-L5.md) abre o endereço com `?lesson=1&lang=pt-BR&theme=light`. Sem `lesson=1`, a página é a de sempre.
@@ -15,7 +16,7 @@ Vale para aplicativos que usam `common.js`, `i18n.js` e um `main.sim-wrapper`.
 1. Marque cada seção do HTML com `data-part="nome"`. Uma seção pode estar em mais de uma parte: `data-part="fonte arvore"`. Não use `data-part` em um elemento que o aplicativo já esconde com `hidden`.
 2. Em `locales.json`, dê o nome curto de cada parte em pt-BR, en e es, com a chave `part-nome`.
 3. Depois de carregar as traduções, chame `setupLessonParts({label: part => tr(`part-${part}`), fullPage: t('fullSimulator'), text: tr, fixed: t('fixedValues')})`, de [`lesson-view.js`](../assets/js/lesson-view.js).
-4. O último filho do `main` ocupa a altura restante e rola. Com `.controls` e `.results` dentro dele, cada coluna rola em separado. Os demais espaços ficam no CSS do aplicativo, sob `:root[data-lesson-view]`.
+4. O último filho do `main` ocupa a altura restante e rola. Com `.controls` e `.results` dentro dele, cada coluna rola em separado. Os demais espaços ficam no CSS do aplicativo, sob `:root[data-lesson-view]`. Um botão que só calcula de novo o que já está na tela pode sair no modo compacto.
 5. Acrescente `"lessonView": true` ao aplicativo em `data/simulators.json` e a sua pasta em `LECTURE_COMPACT_APPS`, em [`app.js`](../assets/js/lecture/app.js). A aula leva essa lista no arquivo, e um teste confere se ela é igual ao catálogo.
 
 6. Marque cada controle com `data-control="nome"`, na `fieldset` ou no `div` dele, e o grupo de experiências com `data-control="experiments"`. É o que o professor vê em [Definir valores e controles](EEVL-LECTURE-L5.md#valores-e-controles), com o texto do primeiro `data-m` de dentro, sem o que está entre `$`. Um campo sem controle não pode ser fixado, e o roteiro de navegador recusa isso. O formulário fica em `.controls`, com o botão que restaura em `.actions`.
@@ -39,9 +40,11 @@ Um aplicativo com modo compacto pode ir [dentro da aula](EEVL-LECTURE-L5.md#dent
 
 1. As equações ficam em `equations.js`, com `latex` em cada item, e nos textos de `locales.json`, entre `$`. O pacote desenha as que encontra nesses dois lugares. Um valor que muda fica fora do `$`: `$Q$ = {q}`, e não `$Q = {q}$`.
 2. O HTML e o que o código escreve nele não têm `style="…"`, que a CSP da aula recusa. Use classes, atributos do SVG ou `element.style`.
-3. Os arquivos que o aplicativo lê com `fetch` precisam ir no pacote. Hoje, é só o `locales.json`.
-4. Acrescente `"lessonFile": true` ao aplicativo em `data/simulators.json` e rode `npm run lecture:apps`, que gera `data/lecture-apps/<id>.json`.
-5. Inclua em `check-lecture-embedded-browser.mjs` as ações do leitor que o teste compara com o site.
+3. O texto dentro do `main` usa `data-m`, com a chave em `locales.json`. O pacote não traduz `data-i18n`, e o comando recusa.
+4. Os arquivos que o aplicativo lê com `fetch` precisam ir no pacote. Hoje, é só o `locales.json`.
+5. Se o aplicativo usa `ui/int-stepper.js`, importe `enhanceIntegerFields` e chame antes de `setupLessonParts`, para que os botões − e + de um controle fixo também fiquem fixos.
+6. Acrescente `"lessonFile": true` ao aplicativo em `data/simulators.json` e rode `npm run lecture:apps`, que gera `data/lecture-apps/<id>.json`.
+7. Inclua em `check-lecture-embedded-browser.mjs` as ações do leitor que o teste compara com o site.
 
 O pacote tem o código e o conteúdo da página. O estilo e os textos entram quando a aula é salva, então mudar um deles não pede um pacote novo. Depois de alterar um módulo do pacote, rode o comando de novo: `node scripts/check.mjs` diz qual arquivo mudou.
 
@@ -69,6 +72,7 @@ A página completa abre com esses valores e diz isso abaixo da introdução. Uma
 | --- | --- |
 | Codificação de entropia | Experimento, modelo da fonte e, conforme o modelo, a mensagem ou os símbolos, as probabilidades como foram digitadas, o comprimento e a semente |
 | Streaming adaptativo | Experimento, rede, vazão, escada, segmento, buffer, duração, semente e as regras mostradas |
+| Modulação digital | Experimento, modulação, $E_b/N_0$, número de símbolos, erro de fase, semente, o que os gráficos mostram e a amostra inspecionada |
 | Compressão de imagens com DCT | Experimento, imagem de teste, qualidade, tabela e o bloco escolhido. Uma imagem enviada pelo leitor não vai, e a página avisa |
 
 Não vão a parte aberta, o idioma nem o tema: a página completa usa os que o leitor escolheu no site. Com um valor inválido no slide, o link continua com os últimos valores aceitos, que são os dos resultados na tela.
@@ -90,7 +94,7 @@ reset.addEventListener('click', () => { if (!resetAppState(state)) selectPreset(
 - Aumente `version` só quando um estado antigo deixar de valer. O estado não está apenas em links: ele também fica [guardado nas aulas salvas](EEVL-LECTURE-L5.md#valores-e-controles). Com outra versão, a aula abre com os valores iniciais do aplicativo e um aviso, e o professor perde o que preparou.
   - Para um campo novo, mantenha a versão e faça `check` completar o que falta com o valor que o aplicativo usava antes.
   - Se a mudança for inevitável, o aplicativo precisa converter o estado da versão anterior. Hoje `readAppState` recusa qualquer outra versão antes de chamar `check`, então a conversão começa por ali.
-- O estado no endereço tem até 20.000 caracteres. Se ele só couber compactado, o link espera a compactação. Se nem assim couber, abre a página sem estado, e o aplicativo precisa oferecer um arquivo. Nos três atuais, o maior estado aceito cabe sem compactar, e um teste confere.
+- O estado no endereço tem até 20.000 caracteres. Se ele só couber compactado, o link espera a compactação. Se nem assim couber, abre a página sem estado, e o aplicativo precisa oferecer um arquivo. Nos quatro atuais, o maior estado aceito cabe sem compactar, e um teste confere.
 
 ## Reprodução
 
