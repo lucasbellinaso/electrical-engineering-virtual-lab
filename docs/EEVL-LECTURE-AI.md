@@ -271,7 +271,7 @@ Um aplicativo do EEVL funciona dentro do slide, com internet, para o aluno exper
 3. Se o material trazia um simulador externo e o catálogo tem um equivalente, troque e avise ao professor, com o endereço original. Sem equivalente, deixe um link no texto.
 4. Um aplicativo por slide, só com o título. Não precisa de posição.
 5. Nos marcados com "sim" em **Compacto**, acrescente `data-app-view="compact"`. Nos outros, não.
-6. Se a aula recebida já tem `data-app-from`, `data-app-values`, `data-app-part` ou `data-app-controls` em um aplicativo, mantenha-os como estão. Em um aplicativo novo, não os escreva: o professor os define no editor. Avise a ele quando convém deixar um valor pronto, e qual.
+6. Se a aula recebida já tem `data-app-from`, `data-app-values`, `data-app-part`, `data-app-controls` ou `data-app-limits` em um aplicativo, mantenha-os como estão. Em um aplicativo novo, não os escreva: o professor os define no editor. Avise a ele quando convém deixar um valor pronto, e qual.
 
 <!-- catálogo -->
 
