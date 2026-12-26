@@ -282,8 +282,9 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
     },
     /** How many pages and shadow roots, frames and canvas streams the capture holds (for checks and diagnosis). */
     watching: () => ({ roots: roots.size, frames: frames.size, streams: streams.size }),
-    /** Nobody looks at the copy (no projection, no annotation screen): canvas streams stop until the next capture. */
-    pause() { stopStreams(); },
+    /** Nobody looks at the copy (no projection, no annotation screen): canvas streams stop, and the next capture reads those
+     *  canvases again, starting their streams anew. */
+    pause() { for (const element of streams.keys()) pictures.delete(element); stopStreams(); mark(); },
   };
 }
 
