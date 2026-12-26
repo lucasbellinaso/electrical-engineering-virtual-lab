@@ -70,7 +70,9 @@ try {
   assert.ok(first.next, 'a picture of the next slide');
   assert.equal(await inPreview("document.getElementById('lecture-position').textContent"), `Slide ${first.position} de 3`);
   assert.equal(await inPreview("w.__presenter.snapshot().state.annotationContext"), `slide:${ids[first.position - 1]}`);
-  await wait(async () => (await inPreview("document.getElementById('lecture-next-frame').contentDocument.body.textContent")).trim().length > 0, 'next slide drawn beside');
+  // The miniature keeps its content in a shadow root, as in the editor.
+  const nextText = "(document.getElementById('lecture-next-frame').contentDocument.body.firstElementChild?.shadowRoot?.textContent ?? '')";
+  await wait(async () => (await inPreview(nextText)).includes(first.nextTitle), 'next slide drawn beside');
   assert.equal(await inPreview("document.getElementById('lecture-next-name').textContent"), first.nextTitle);
   // The projection shows the slide, without the bar that the teacher uses to move.
   const slideMirror = () => projected("document.getElementById('mirror-frame').contentDocument.querySelector('main section:not([hidden])')?.id ?? ''");
