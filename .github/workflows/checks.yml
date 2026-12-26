@@ -318,7 +318,7 @@ jobs:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.browser), 'lecture')
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
@@ -336,6 +336,9 @@ jobs:
       - name: Verify the presenter mode of the Lecture (projection, next slide, moves, a transparency per slide)
         timeout-minutes: 5
         run: node scripts/check-lecture-presenter-browser.mjs
+      - name: Verify applications in a slide in the projection (FastSim, canvas, application of the file)
+        timeout-minutes: 6
+        run: node scripts/check-lecture-presenter-apps-browser.mjs
 
   result:
     name: Verify portal result

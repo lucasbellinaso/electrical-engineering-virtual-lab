@@ -46,8 +46,12 @@ e campos de documento, figura e console por esse mecanismo.
   mesma origem, recrie a captura após `load`; mantenha uma revisão crescente entre
   recargas. O SISO demonstra esse caso sem mudar seu arquivo de execução.
 - O espelho comum transfere DOM passivo validado, estilos locais e campos visíveis.
-  Não copia listeners, scripts, Workers, handles ou execução. Canvas e WebGL não
-  são espelhados. Um iframe da mesma origem vira um bloco do seu tamanho com a página
+  Não copia listeners, scripts, Workers, handles ou execução. Um canvas vai como
+  imagem PNG dos seus pixels, no tamanho que tem na página, comparada no máximo a cada
+  400 ms (desenhar não muda o DOM); canvas acima de 3 megapixels é reduzido, e as
+  imagens de uma captura ficam abaixo de 8 milhões de caracteres. Um canvas WebGL sem
+  `preserveDrawingBuffer` pode sair vazio, e um canvas com pixels de outra origem guarda
+  só o lugar. Um iframe da mesma origem vira um bloco do seu tamanho com a página
   dele num shadow root (`mirror-frame-css.js`): `html` e `body` do quadro passam a
   elementos com classes próprias, unidades de viewport valem para o tamanho do quadro
   e as media queries são decididas pela janela do quadro no momento da captura. Um
@@ -84,8 +88,9 @@ acrescenta campos e ações sem outra infraestrutura:
   `{type:'lecture',command}`; o professor valida e clica nos mesmos botões do motor de apresentação.
 - A apresentação também é um diálogo modal: depois de abri-la, `raise()` devolve a Tela de anotações para cima. Um botão
   na barra da apresentação reabre o modo do apresentador.
-- Aplicativos do site incorporados nos slides aparecem na projeção pelo espelho dos iframes (acima). Os que vêm dentro do
-  arquivo da aula rodam num quadro sem a origem do editor e só guardam o lugar; gráficos em canvas também não aparecem.
+- Aplicativos incorporados nos slides aparecem na projeção pelo espelho dos iframes e dos canvas (acima). Na apresentação
+  do editor, mesmo os marcados para ir dentro do arquivo carregam do site, da mesma origem; o quadro isolado, sem origem,
+  só existe na página do aluno, onde não há modo do apresentador.
 
 ## Recursos e verificação
 

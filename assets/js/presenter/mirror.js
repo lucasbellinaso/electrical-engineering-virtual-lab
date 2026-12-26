@@ -40,9 +40,33 @@ function snapshotFrame(frame, context) {
   const result = { tag: 'div', ns: 'html', attrs, styles: hostStyles, children: [], shadow: { sheets: [css], tree: [root] } };
   return css.length < 2000000 && JSON.stringify(root).length < FRAME_LIMIT ? result : place;
 }
+// A canvas has no DOM to copy: it goes as a PNG picture of its pixels, at its size on the page. A very large canvas is
+// reduced to about 3 megapixels. A canvas that cannot be read (pixels of another origin) keeps only its place.
+const CANVAS_PIXELS = 3000000;
+export function encodeCanvas(canvas) {
+  try {
+    const { width, height } = canvas;
+    if (!width || !height) return '';
+    if (width * height <= CANVAS_PIXELS) return canvas.toDataURL('image/png');
+    const k = Math.sqrt(CANVAS_PIXELS / (width * height)), copy = canvas.ownerDocument.createElement('canvas');
+    copy.width = Math.max(1, Math.round(width * k)); copy.height = Math.max(1, Math.round(height * k));
+    copy.getContext('2d').drawImage(canvas, 0, 0, copy.width, copy.height);
+    return copy.toDataURL('image/png');
+  } catch { return ''; }
+}
+function snapshotCanvas(canvas, context) {
+  const attrs = attributesOf(canvas);
+  if (canvas.getAttribute('class')) attrs.class = canvas.getAttribute('class');
+  const width = canvas.offsetWidth || canvas.width, height = canvas.offsetHeight || canvas.height;
+  const box = { ...styles(canvas), width: `${width}px`, height: `${height}px` };
+  const picture = context.canvas(canvas);
+  if (!picture) return { tag: 'span', ns: 'html', attrs: { ...attrs, 'data-mirror-canvas': 'closed' }, styles: { display: 'inline-block', ...box }, children: [] };
+  return { tag: 'img', ns: 'html', attrs: { ...attrs, src: picture, 'data-mirror-canvas': '' }, styles: box, children: [] };
+}
 /**
- * Passive description of a node and its subtree; `observe(shadowRoot)` lets a live capture follow the editor inside it and
- * `frame(element, document)` the page of a frame. Addresses resolve against the node's own document.
+ * Passive description of a node and its subtree; `observe(shadowRoot)` lets a live capture follow the editor inside it,
+ * `frame(element, document)` the page of a frame and `canvas(element)` give the picture of a canvas. Addresses resolve against
+ * the node's own document.
  */
 function snapshotNode(node, context) {
   const { location, exclude, observe } = context;
@@ -51,6 +75,7 @@ function snapshotNode(node, context) {
   if (node.nodeType !== 1 || exclude(node)) return null;
   const svg = node.namespaceURI === SVG, tag = svg ? node.localName : node.localName.toLowerCase();
   if (!svg && tag === 'iframe') return snapshotFrame(node, context);
+  if (!svg && tag === 'canvas') return snapshotCanvas(node, context);
   if (!(svg ? SVG_TAGS : HTML_TAGS).has(tag)) return null;
   const attrs = {}, base = node.ownerDocument?.baseURI || location.href;
   for (const { name, value } of node.attributes) {
@@ -121,12 +146,36 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
     }, true);
     element.addEventListener('load', () => frames.delete(element), { once: true });
   }
-  const snapshot = node => snapshotNode(node, { location, exclude, observe, frame });
+  // Drawing on a canvas changes no DOM: its pictures are compared at most every CANVAS_CHECK ms, and a change starts a new
+  // capture. Pictures in one capture stay under CANVAS_BUDGET characters, so that a large drawing cannot refuse the whole copy.
+  const CANVAS_CHECK = 400, CANVAS_BUDGET = 8000000;
+  const pictures = new WeakMap(), canvases = new Set();
+  let canvasCheck = 0, canvasRoom = CANVAS_BUDGET;
+  function canvas(element) {
+    canvases.add(element);
+    if (!pictures.has(element)) pictures.set(element, encodeCanvas(element));
+    const picture = pictures.get(element);
+    if (picture.length > canvasRoom) return '';
+    canvasRoom -= picture.length;
+    return picture;
+  }
+  function checkCanvases() {
+    const now = Date.now();
+    if (!canvases.size || now - canvasCheck < CANVAS_CHECK) return;
+    canvasCheck = now;
+    for (const element of [...canvases]) {
+      if (!element.isConnected) { canvases.delete(element); mark(); continue; }
+      const picture = encodeCanvas(element);
+      if (picture !== pictures.get(element)) { pictures.set(element, picture); mark(); }
+    }
+  }
+  const snapshot = node => snapshotNode(node, { location, exclude, observe, frame, canvas });
   return {
     capture() {
       const width = source.innerWidth, height = source.innerHeight;
+      checkCanvases();
       if (dirty || !cached || width !== cached.width || height !== cached.height) {
-        dirty = false;
+        dirty = false; canvases.clear(); canvasRoom = CANVAS_BUDGET;
         const tree = Array.from(document.body.childNodes, snapshot).filter(Boolean);
         const root = { className: document.body.className, styles: styles(document.documentElement), bodyStyles: styles(document.body), dataset: { ...document.body.dataset }, rootDataset: rootDataset(document) };
         // Plotly's CSP shim installs its CSS as constructed document sheets.
@@ -150,7 +199,7 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
  */
 export function snapshotElement(element, { width, height, location = element.ownerDocument.defaultView.location, exclude = () => false } = {}) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) throw new TypeError('A positive size is required');
-  const node = snapshotNode(element, { location, exclude, observe: () => {}, frame: () => {} });
+  const node = snapshotNode(element, { location, exclude, observe: () => {}, frame: () => {}, canvas: encodeCanvas });
   if (!node) return null;
   return { width: Math.round(width), height: Math.round(height), revision: 0, context: 0,
     root: { className: '', styles: {}, bodyStyles: { margin: '0px', overflow: 'hidden' }, dataset: {}, rootDataset: {} },
