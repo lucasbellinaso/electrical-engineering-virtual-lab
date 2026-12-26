@@ -1,6 +1,7 @@
 // Captures visible application DOM, including CodeMirror's rendered ShadowRoot.
 // File handles, listeners and JavaScript execution state are never copied.
 import { HTML_TAGS, SVG_TAGS, safeAttribute, safeUrl, validMirror } from './mirror-schema.js?v=1.1.90';
+import { FRAME_BASE_CSS, FRAME_BODY, FRAME_HTML, frameRulesCss } from './mirror-frame-css.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const rewriteStates = css => css.replace(/:hover\b/g, '.mirror-hover').replace(/:focus-visible\b/g, '.mirror-focus-visible').replace(/:focus\b/g, '.mirror-focus').replace(/:active\b/g, '.mirror-active').replace(/:popover-open\b/g, '.mirror-popover-open');
@@ -10,17 +11,51 @@ const styles = el => Object.fromEntries(Array.from(el.style || [], name => [name
 function sheetsOf(sheets) {
   return Array.from(sheets || [], sheet => { try { return rewriteStates(Array.from(sheet.cssRules, r => r.cssText).join('\n')); } catch { return ''; } }).filter(Boolean);
 }
-/** Passive description of a node and its subtree; `observe(shadowRoot)` lets a live capture follow the editor inside it. */
-function snapshotNode(node, { location, exclude, observe }) {
-  const snapshot = child => snapshotNode(child, { location, exclude, observe });
+// A frame of the same origin is copied as a block of its size holding the frame's page in a shadow root. A frame of another
+// origin, without that origin (sandbox) or too large to copy keeps only its place.
+const FRAME_LIMIT = 4000000;
+const attributesOf = node => Object.fromEntries(Array.from(node.attributes, ({ name, value }) => [name, value]).filter(([name]) => safeAttribute(name) && name !== 'class'));
+function snapshotFrame(frame, context) {
+  const attrs = attributesOf(frame);
+  attrs['data-mirror-frame'] = '';
+  const hostStyles = { ...styles(frame), display: 'block', width: `${frame.offsetWidth}px`, height: `${frame.offsetHeight}px`, 'box-sizing': 'border-box', overflow: 'hidden' };
+  if (frame.className) attrs.class = String(frame.getAttribute('class'));
+  const place = { tag: 'div', ns: 'html', attrs: { ...attrs, 'data-mirror-frame': 'closed' }, styles: hostStyles, children: [] };
+  let doc = null;
+  try { doc = frame.contentDocument; } catch { /* another origin */ }
+  const view = doc?.defaultView;
+  if (!doc?.documentElement || !doc.body || !view) return place;
+  context.frame(frame, doc);
+  const html = doc.documentElement, body = doc.body;
+  const children = Array.from(body.childNodes, child => snapshotNode(child, context)).filter(Boolean);
+  const scrolling = doc.scrollingElement ?? html;
+  const root = { tag: 'div', ns: 'html', attrs: { ...attributesOf(html), class: `${FRAME_HTML} ${html.getAttribute('class') ?? ''}`.trim() },
+    styles: { ...styles(html), '--mirror-frame-vh': `${view.innerHeight / 100}px`, '--mirror-frame-vw': `${view.innerWidth / 100}px` },
+    children: [{ tag: 'div', ns: 'html', attrs: { ...attributesOf(body), class: `${FRAME_BODY} ${body.getAttribute('class') ?? ''}`.trim() }, styles: styles(body), children }] };
+  if (scrolling.scrollTop || scrolling.scrollLeft) root.scroll = { top: scrolling.scrollTop, left: scrolling.scrollLeft };
+  const matches = condition => { try { return view.matchMedia(condition).matches; } catch { return false; } };
+  const css = FRAME_BASE_CSS + '\n' + [...doc.styleSheets, ...doc.adoptedStyleSheets].map(sheet => {
+    try { return frameRulesCss(sheet.cssRules, { matches, base: sheet.href || doc.baseURI, states: rewriteStates }); } catch { return ''; }
+  }).join('\n') + POPOVER_CSS;
+  const result = { tag: 'div', ns: 'html', attrs, styles: hostStyles, children: [], shadow: { sheets: [css], tree: [root] } };
+  return css.length < 2000000 && JSON.stringify(root).length < FRAME_LIMIT ? result : place;
+}
+/**
+ * Passive description of a node and its subtree; `observe(shadowRoot)` lets a live capture follow the editor inside it and
+ * `frame(element, document)` the page of a frame. Addresses resolve against the node's own document.
+ */
+function snapshotNode(node, context) {
+  const { location, exclude, observe } = context;
+  const snapshot = child => snapshotNode(child, context);
   if (node.nodeType === 3) return { text: node.nodeValue };
   if (node.nodeType !== 1 || exclude(node)) return null;
   const svg = node.namespaceURI === SVG, tag = svg ? node.localName : node.localName.toLowerCase();
+  if (!svg && tag === 'iframe') return snapshotFrame(node, context);
   if (!(svg ? SVG_TAGS : HTML_TAGS).has(tag)) return null;
-  const attrs = {};
+  const attrs = {}, base = node.ownerDocument?.baseURI || location.href;
   for (const { name, value } of node.attributes) {
     if (name === 'src' || name === 'href' || name === 'xlink:href') {
-      const url = safeUrl(value, location.origin, location.href); if (url) attrs[name === 'xlink:href' ? 'href' : name] = url;
+      const url = safeUrl(value, location.origin, base); if (url) attrs[name === 'xlink:href' ? 'href' : name] = url;
     } else if (safeAttribute(name)) attrs[name] = value;
   }
   let className = attrs.class || '';
@@ -69,7 +104,24 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
   window.addEventListener('blur', leave);
   document.addEventListener('visibilitychange', leave);
   window.addEventListener('resize', mark);
-  const snapshot = node => snapshotNode(node, { location, exclude, observe });
+  // The page of a frame: its changes, its reloads and the pointer over it.
+  const frames = new WeakSet();
+  function frame(element, doc) {
+    observe(doc.documentElement);
+    if (frames.has(element)) return;
+    frames.add(element);
+    element.addEventListener('load', mark);
+    const view = doc.defaultView;
+    view?.addEventListener('resize', mark);
+    doc.addEventListener('pointermove', event => {
+      // The frame may be scaled (a slide drawn smaller): its own pixels times the scale of its box.
+      const box = element.getBoundingClientRect(), sx = element.offsetWidth ? box.width / element.offsetWidth : 1, sy = element.offsetHeight ? box.height / element.offsetHeight : 1;
+      cursor = { x: box.left + (element.clientLeft + event.clientX) * sx, y: box.top + (element.clientTop + event.clientY) * sy, visible: !exclude(element) };
+      if (previousTarget !== event.target) { previousTarget = event.target; mark(); }
+    }, true);
+    element.addEventListener('load', () => frames.delete(element), { once: true });
+  }
+  const snapshot = node => snapshotNode(node, { location, exclude, observe, frame });
   return {
     capture() {
       const width = source.innerWidth, height = source.innerHeight;
@@ -98,7 +150,7 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
  */
 export function snapshotElement(element, { width, height, location = element.ownerDocument.defaultView.location, exclude = () => false } = {}) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) throw new TypeError('A positive size is required');
-  const node = snapshotNode(element, { location, exclude, observe: () => {} });
+  const node = snapshotNode(element, { location, exclude, observe: () => {}, frame: () => {} });
   if (!node) return null;
   return { width: Math.round(width), height: Math.round(height), revision: 0, context: 0,
     root: { className: '', styles: {}, bodyStyles: { margin: '0px', overflow: 'hidden' }, dataset: {}, rootDataset: {} },
@@ -154,7 +206,7 @@ export function applyMirror(snapshot, { lang, theme, document = globalThis.docum
         if (info.shadow) {
           const shadow = el.shadowRoot || el.attachShadow({ mode: 'open' });
           installSheets(shadow, info.shadow.sheets); patch(shadow, info.shadow.tree);
-        }
+        } else if (el.shadowRoot?.childNodes.length) el.shadowRoot.replaceChildren(); // a frame that can no longer be copied
         if (info.value !== undefined && el.value !== info.value) el.value = info.value;
         if (typeof info.checked === 'boolean') el.checked = info.checked;
         if (info.scroll) scrolls.push([el, info.scroll]);
