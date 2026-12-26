@@ -258,6 +258,25 @@ try {
   const fit = await ev(`(()=>{const d=document.querySelector('#library-dialog'),r=d.getBoundingClientRect();return {l:r.left,r:r.right,w:innerWidth,over:d.scrollWidth-d.clientWidth,small:[...d.querySelectorAll('button')].filter(b=>b.offsetParent&&b.getBoundingClientRect().height<43.5).map(b=>b.textContent)}})()`);
   assert.ok(fit.l >= 0 && fit.r <= fit.w && fit.over <= 0, J(fit)); assert.deepEqual(fit.small, [], 'touch targets of 44 px');
   console.log('PASS  en, es and pt-BR; phone: the window fits and the targets are 44 px');
+  // 6) a component with its own palette icon (icon = box(...) and view='icon'): the palette shows the icon; the Canvas, the symbol without the icon's drawings
+  {
+    await size(1366, 850, true); await sleep(200);
+    const ic = `model ic\n${PORTS}netlist\nR1 = resistor(p=p, n=n, R=1)\nend\nexternal\nsymbol = box(width=100, height=60)\nicon = box(width=40, height=40)\nL1 = line(points=[10 30; 90 30])\nI1 = line(points=[5 20; 35 20], view='icon')\nI2 = glyph('diode', x=5, y=5, view='icon')\nend\nend\n`;
+    await ev(`${T}.openModelText(${J(`evlib 1\nlibrary icones\nid = 'x.icones'\nversion = '1.0.0'\n${ic}end\n`)},'i.evlib');true`);
+    await wait(() => ev(`!!document.querySelector('[data-act=file-install]')`), 'summary'); await click('[data-act=file-install]');
+    await wait(() => ev(`!document.querySelector('.lib-file')`), 'installed'); await ev(`document.querySelector('#library-dialog').close();true`);
+    const btn = ".fs-lib [data-component=ic]";
+    await ev(`(document.querySelector(${J(btn)}).scrollIntoView({block:'center'}),true)`);
+    await wait(() => ev(`!!document.querySelector(${J(btn + ' svg')})`), 'the preview is drawn');
+    assert.equal(await ev(`document.querySelector(${J(btn)}).querySelectorAll('[data-sym=submodel-icon]').length`), 1, 'the icon, not the symbol made small');
+    assert.equal(await ev(`[...document.querySelector(${J(btn)}).querySelectorAll('[data-symbol-drawing]')].map(n=>n.dataset.symbolDrawing).join()`), 'I1,I2');
+    await shot('icone-paleta');
+    await click(btn); await tapCanvas(150, 150); await ev(`${T}.view.setTool('select');true`);
+    await wait(() => ev(`${T}.doc.state.components.some(c=>c.type==='sub.ic')`), 'placed');
+    const id = await ev(`${T}.doc.state.components.find(c=>c.type==='sub.ic').id`);
+    assert.equal(await ev(`[...document.querySelector('#canvas [data-id=${J(id)}],#canvas [data-component=${J(id)}]').querySelectorAll('[data-symbol-drawing]')].map(n=>n.dataset.symbolDrawing).join()`), 'L1', 'the Canvas draws the symbol only');
+    console.log('PASS  a component with its own icon: the palette shows it, the Canvas does not');
+  }
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS  no console errors');
 } finally { await page.close(); }

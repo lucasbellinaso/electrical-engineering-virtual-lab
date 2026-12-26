@@ -3,7 +3,7 @@
 // The page (app.js) owns the document and switches the view; the data is of assets/js/evlm/symbol-edit.js.
 import {deriveSubSpec} from '../../assets/js/fastsim/submodel.js';
 import {renderSubFrame} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
-import {SYMBOL_STYLE, SYMBOL_TEXT_SIZE, frameSize, movePin, nearestSide, withFrame} from '../../assets/js/evlm/symbol-edit.js?v=1.1.183';
+import {SYMBOL_STYLE, SYMBOL_TEXT_SIZE, frameSize, glyphRoom, movePin, nearestSide, withFrame} from '../../assets/js/evlm/symbol-edit.js?v=1.1.183';
 
 const NS = 'http://www.w3.org/2000/svg';
 const mk = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v)); e.append(...kids); return e; };
@@ -19,11 +19,10 @@ export function createSymbolMode({view, doc, stack, tr, active, locked, key, sub
   const frame = () => doc.state.meta?.symbol ?? {ports: []};
   // the glyphs (catalog components drawn in the symbol) are not in the document: they come from the submodel as written, and are drawn in the frame, under the
   // drawings and without handles
-  const glyphs = () => (sub()?.external?.symbol?.drawings ?? []).filter((d) => d.type === 'glyph');
+  const glyphs = () => (sub()?.external?.symbol?.drawings ?? []).filter((d) => d.type === 'glyph' && !d.view);
   const specOf = (f) => deriveSubSpec(key(), {...sub(), external: {ports: f.ports, symbol: {label: f.label, width: f.width, height: f.height, drawings: [...glyphs(), ...doc.state.components]}}});
-  /** The frame never leaves a glyph's corner outside it (its place is written from the corner of the block). */
-  const least = (axis) => Math.max(0, ...glyphs().map((d) => d.position[axis]));
-  const fit = (v, axis) => Math.max(frameSize(v) ?? 20, 20 * Math.ceil(least(axis) / 20));
+  /** The frame never leaves a glyph's corner outside it (its place is written from the corner of the block): the same rule as the panel's fields. */
+  const fit = (v, axis) => { const k = axis === 'x' ? 'width' : 'height'; return glyphRoom({[k]: frameSize(v) ?? 20}, glyphs())[k]; };
   const spec = () => specOf(drag?.frame ?? frame());
   const change = (patch, label) => { try { return stack.applyState(withFrame(doc.state, patch), tr(label)); } catch (e) { if (!locked()) console.error(e); return false; } };   // refused by the lock, with its message
 

@@ -189,6 +189,7 @@ export function drawingLine(c, id, nameOf = (m) => m, { symbol = false } = {}) {
   if (c.type === 'glyph') {   // the symbol of a catalog component inside a block's symbol (evlm/symbol-drawings.js)
     const a = [quote(c.glyph), ...(c.position?.x ? [`x=${num(c.position.x)}`] : []), ...(c.position?.y ? [`y=${num(c.position.y)}`] : []), ...(c.rotation ? [`rot=${c.rotation}`] : []), ...(c.mirror ? ['mirror=true'] : []),
       ...(c.tone ? [`color=${quote(c.tone)}`] : c.color ? [`color=${quote(c.color)}`] : []), ...(c.when ? [`when=${c.when}`] : [])];
+    if (c.view) a.push(`view=${quote(c.view)}`);
     return `${id} = glyph(${a.join(', ')})`;
   }
   const note = c.type === DRAWING_NOTE_TYPE, spec = (note ? canvasNoteDescriptor : canvasDrawingDescriptor).params;
@@ -210,6 +211,7 @@ export function drawingLine(c, id, nameOf = (m) => m, { symbol = false } = {}) {
   if (symbol && c.fillTone) args.push("fill='fill'");
   args.push(place({ x: c.position?.x ?? 0, y: c.position?.y ?? 0, rotation: c.rotation, mirror: c.mirror }));
   if (symbol && typeof c.when === 'string' && c.when) args.push(`when=${c.when}`);
+  if (symbol && c.view) args.push(`view=${quote(c.view)}`);
   return `${id} = ${kind}(${args.join(', ')})`;
 }
 const fence = (f, pad) => {
@@ -350,10 +352,11 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
     if (D.length) { L.push(`${I(1)}drawings`); L.push(...D.map((x) => I(2) + x)); L.push(`${I(1)}end`); }
   }
   const ext = model.external ?? {}, sepLine = model.sep && (model.sep.analyses?.length || model.sep.representations?.length) ? `sep = sep_profile(analyses=${quote((model.sep.analyses ?? []).join(' '))}, representations=${quote((model.sep.representations ?? []).join(' '))})` : '';
-  if (isObj(ext) && (sepLine || (ext.ports ?? []).length || ['label', 'width', 'height', 'drawings'].some((k) => ext.symbol?.[k]))) {
+  if (isObj(ext) && (sepLine || (ext.ports ?? []).length || ['label', 'width', 'height', 'drawings', 'icon'].some((k) => ext.symbol?.[k]))) {
     L.push(`${I(1)}external`);
     const box = [...['width', 'height'].filter((k) => ext.symbol?.[k]).map((k) => `${k}=${num(ext.symbol[k])}`), ...(ext.symbol?.label ? [`label=${quote(ext.symbol.label)}`] : [])];
     if (box.length) L.push(`${I(2)}symbol = box(${box.join(', ')})`);
+    if (ext.symbol?.icon) L.push(`${I(2)}icon = box(width=${num(ext.symbol.icon.width)}, height=${num(ext.symbol.icon.height)})`);
     for (const p of ext.ports ?? []) if (SIDE_WORD[p.side]) L.push(`${I(2)}${identOf(p.id)} = pin(side=${SIDE_WORD[p.side]}${Number.isInteger(p.order) ? `, order=${p.order + 1}` : ''}${Number.isFinite(p.at) ? `, ${p.side === 'l' || p.side === 'r' ? 'y' : 'x'}=${p.at}` : ''})`);
     for (const c of ext.symbol?.drawings ?? []) L.push(I(2) + drawingLine(c, identOf(c.id), undefined, { symbol: true }));
     if (sepLine) L.push(I(2) + sepLine);

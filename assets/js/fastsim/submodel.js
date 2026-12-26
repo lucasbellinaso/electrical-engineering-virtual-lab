@@ -69,6 +69,7 @@ export function listSubPorts(sub) {
  * Passo de 20 px (portas na grade de 10 px): H = max(40, 20·n+20) para n portas na maior lateral vertical; W idem para topo/base (mínimo 80).
  * Uma porta com lugar escrito (`at`: `pin(side='right', y=50)`, na grade de 10 px) fica nele, e o bloco cresce até ele; as outras do lado ocupam, pela
  * ordem, os lugares de 20 em 20 px que não esbarram nela. `drawn(values)`: os desenhos do símbolo cujo `when=` vale com os valores de uma instância.
+ * `icon` ({W, H, drawings}): a moldura do ícone da paleta e os desenhos com `view='icon'`, quando o texto a escreve; esses desenhos não estão em `drawings`.
  */
 export function deriveSubSpec(key, sub) {
   const { ports, issues } = listSubPorts(sub);
@@ -83,7 +84,9 @@ export function deriveSubSpec(key, sub) {
   for (const p of placed) bySide[p.side].push(p);
   for (const s of Object.values(bySide)) s.sort((a, b) => a.order - b.order || a.index - b.index);
   // the size written in `external` (rounded up to 20 px, so both sides stay on the grid), never smaller than its ports need
-  const symbol = sub?.external?.symbol, drawings = Array.isArray(symbol?.drawings) ? symbol.drawings : [];
+  // the drawings of the symbol; the ones of another view (`view='icon'`) go with that view only
+  const symbol = sub?.external?.symbol, all = Array.isArray(symbol?.drawings) ? symbol.drawings : [], drawings = all.filter((d) => !d.view);
+  const icon = symbol?.icon ? { W: symbol.icon.width, H: symbol.icon.height, drawings: all.filter((d) => d.view === 'icon') } : null;
   const size = (v, auto, least) => (Number.isFinite(v) && v > 0 ? Math.max(least, 20 * Math.ceil(Math.min(v, 1000) / 20)) : Math.max(auto, least));
   // the place of each pin along its side: the written ones first, then the others in order on the free places of 20 px
   const along = new Map();
@@ -125,7 +128,7 @@ export function deriveSubSpec(key, sub) {
   const shown = out.some((p) => conditions[p.id]) ? (values = {}) => { const v = { ...defaults, ...values }; return out.filter((p) => portActive(conditions[p.id], v, derived)); } : null;
   const title = String(label || (drawings.length ? '' : sub?.name || key));   // a drawn symbol has a title only when the author writes one
   const drawn = drawings.some((d) => d.when) ? (values = {}) => { const v = { ...defaults, ...values }; return drawings.filter((d) => portActive(d.when, v, derived)); } : null;
-  return { type: subTypeName(key), key, title, W, H, drawings, base: { W, H }, ports: out, ...(shown ? { shown } : {}), ...(drawn ? { drawn } : {}), params, issues, sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
+  return { type: subTypeName(key), key, title, W, H, drawings, base: { W, H }, ports: out, ...(shown ? { shown } : {}), ...(drawn ? { drawn } : {}), ...(icon ? { icon } : {}), params, issues, sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
 }
 
 const SPECS = new Map();

@@ -2,7 +2,7 @@
 // empty submodel or from the current selection, and (inside a submodel) the external layout editor: symbol title, size and side / order of every port.
 // Pure DOM wiring: the page (app.js) owns the model and the editor and supplies the callbacks. No innerHTML.
 import {listSubPorts} from '../../assets/js/fastsim/submodel.js';
-import {frameSize} from '../../assets/js/evlm/symbol-edit.js?v=1.1.183';
+import {frameSize, glyphRoom} from '../../assets/js/evlm/symbol-edit.js?v=1.1.183';
 import {checkSepProfile, normalizeSepProfile, SEP_PROFILE_ANALYSES, SEP_PROFILE_REPRESENTATIONS} from '../../assets/js/editor/sep-profile.js?v=1.1.183';
 
 const el = (tag, attrs = {}, text) => {
@@ -112,7 +112,9 @@ export function createSubmodelPanel({host, tr, getSubs, getPath, getContext, get
     if (!drawn) c.external = {ports: [...(c.external?.ports ?? [])], symbol: {...(c.external?.symbol ?? {})}};
     const list = structuredClone(drawn ? drawn.ports : c.external.ports), look = {...(drawn ?? c.external.symbol)};
     /** `patch`: {ports} or a field of the symbol (undefined = automatic). */
-    const change = (patch) => {
+    const change = (raw) => {
+      const patch = raw.ports ? raw : glyphRoom(raw, c.external?.symbol?.drawings ?? []);   // a size never leaves a glyph's corner outside the frame
+      for (const k of ['width', 'height']) if (k in patch && patch[k] !== raw[k]) { const i = ext.querySelector('#fs-ext-' + k); if (i) i.value = patch[k] ?? ''; }
       if (!drawn) { if (patch.ports) c.external.ports = patch.ports; else { c.external.symbol = {...c.external.symbol, ...patch}; for (const k of Object.keys(patch)) if (patch[k] === undefined) delete c.external.symbol[k]; } }
       setExternal(patch); extSig = signature();   // what was just typed is not drawn again under the cursor
     };
