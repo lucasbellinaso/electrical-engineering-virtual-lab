@@ -333,6 +333,9 @@ jobs:
       - name: Verify the presenter mode of the Lecture (projection, next slide, moves, a transparency per slide)
         timeout-minutes: 5
         run: node scripts/check-lecture-presenter-browser.mjs
+      - name: Verify the shared presenter on the SISO mirror (same controller and mirror as the Lecture)
+        timeout-minutes: 5
+        run: node scripts/check-presenter-browser.mjs --only-siso
 
   result:
     name: Verify portal result
