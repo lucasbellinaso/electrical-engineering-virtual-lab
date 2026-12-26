@@ -39,6 +39,13 @@ window.__mirrorFrames = {
     const after = frame.contentDocument.getElementById('level');
     after.value = '7'; after.dispatchEvent(new Event('input', { bubbles: true })); await settle();
     steps.push({ step: 'typed after reloads', ...copied(), ...watched() });
+    // The frame goes to a page it cannot be read in (a sandbox without its origin, as another origin): the copy keeps only its
+    // place and the rest goes on; back to a readable page, it is followed again.
+    const opaque = loaded(frame); frame.setAttribute('sandbox', ''); frame.srcdoc = page(7); await opaque; await settle();
+    const closed = () => { const { tree } = capture.capture(); return tree.some(function seek(node) { return node.attrs?.['data-mirror-frame'] === 'closed' || (node.children || []).some(seek); }); };
+    steps.push({ step: 'unreadable', closed: closed(), ...watched() });
+    const readable = loaded(frame); frame.removeAttribute('sandbox'); frame.srcdoc = page(8); await readable; await settle();
+    steps.push({ step: 'readable again', ...copied(), ...watched() });
     // The frame leaves (another slide): nothing of it is kept.
     frame.remove(); await settle();
     steps.push({ step: 'removed', ...copied(), ...watched() });
