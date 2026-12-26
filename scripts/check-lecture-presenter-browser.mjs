@@ -11,6 +11,31 @@ try {
   const { ev, cdp, wait } = page;
   await page.size(1440, 940);
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try{localStorage.setItem('eevl-language','pt-BR')}catch{}" });
+  // First, on a page of its own (the lesson below asks before it is left): a frame changed, reloaded and removed. The copy
+  // follows each page, and the capture keeps nothing of the old ones.
+  await page.navigate('/tests/browser/mirror-frames.html');
+  await wait(() => ev("document.documentElement.dataset.ready === '1'"), 'frame page');
+  const within = (promise, label) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(Error(`${label}: no answer in 60 s`)), 60000))]);
+  const steps = await within(ev('window.__mirrorFrames.run()'), 'frame changed, reloaded and removed');
+  const at = name => steps.find(step => step.step === name);
+  assert.deepEqual(at('open'), { step: 'open', heading: 'Page 1', value: '1', roots: 2, frames: 1 });
+  assert.equal(at('typed').value, '42', 'a control changed in the frame reaches the copy');
+  for (let n = 2; n <= 6; n++) assert.deepEqual(at(`reload ${n}`), { step: `reload ${n}`, heading: `Page ${n}`, value: String(n), roots: 2, frames: 1 }, `reload ${n}`);
+  assert.equal(at('typed after reloads').value, '7', 'the reloaded page is followed');
+  assert.deepEqual(at('removed'), { step: 'removed', heading: null, value: null, roots: 1, frames: 0 });
+  assert.deepEqual(at('destroyed'), { step: 'destroyed', roots: 0, frames: 0 });
+  console.log('PASS  frame changed, reloaded five times and removed: the copy follows it and old pages are not kept');
+
+  // Pictures that do not fit in one frame: only pictures are left out, never the application.
+  const budget = await within(ev('window.__mirrorFrames.budget()'), 'frame with large pictures');
+  const total = budget.each.reduce((n, chars) => n + chars, 0);
+  assert.ok(total > 4000000 && total < 8000000, `pictures between 4 and 8 million characters (${total})`);
+  assert.equal(budget.frame, '', 'the application is copied');
+  assert.equal(budget.input, '3'); assert.equal(budget.button, true);
+  assert.ok(budget.pictures >= 1 && budget.closed >= 1 && budget.pictures + budget.closed === 3, JSON.stringify(budget));
+  assert.ok(budget.chars <= 3000000, `pictures of one frame stay in its room (${budget.chars})`);
+  console.log(`PASS  frame with ${(total / 1e6).toFixed(1)} million characters of pictures: controls copied, ${budget.pictures} picture(s) shown, ${budget.closed} kept as place`);
+
   await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
   await wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'example lesson');
   const ids = await ev("[...document.querySelectorAll('#slide-list [data-slide]')].map(b => b.dataset.slide)");
@@ -138,31 +163,6 @@ try {
   }
   assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
   console.log(`PASS  application of the site in a slide, copied into the projection (${sizes.join(' × ')} px${heading ? `, "${heading}"` : ''})`);
-
-  // A frame changed, reloaded and removed: the copy follows each page, and the capture keeps nothing of the old ones.
-  await page.navigate('/tests/browser/mirror-frames.html');
-  await wait(() => ev("document.documentElement.dataset.ready === '1'"), 'frame page');
-  const within = (promise, label) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(Error(`${label}: no answer in 60 s`)), 60000))]);
-  const steps = await within(ev('window.__mirrorFrames.run()'), 'frame changed, reloaded and removed');
-  const at = name => steps.find(step => step.step === name);
-  assert.deepEqual(at('open'), { step: 'open', heading: 'Page 1', value: '1', roots: 2, frames: 1 });
-  assert.equal(at('typed').value, '42', 'a control changed in the frame reaches the copy');
-  for (let n = 2; n <= 6; n++) assert.deepEqual(at(`reload ${n}`), { step: `reload ${n}`, heading: `Page ${n}`, value: String(n), roots: 2, frames: 1 }, `reload ${n}`);
-  assert.equal(at('typed after reloads').value, '7', 'the reloaded page is followed');
-  assert.deepEqual(at('removed'), { step: 'removed', heading: null, value: null, roots: 1, frames: 0 });
-  assert.deepEqual(at('destroyed'), { step: 'destroyed', roots: 0, frames: 0 });
-  assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
-  console.log('PASS  frame changed, reloaded five times and removed: the copy follows it and old pages are not kept');
-
-  // Pictures that do not fit in one frame: only pictures are left out, never the application.
-  const budget = await within(ev('window.__mirrorFrames.budget()'), 'frame with large pictures');
-  const total = budget.each.reduce((n, chars) => n + chars, 0);
-  assert.ok(total > 4000000 && total < 8000000, `pictures between 4 and 8 million characters (${total})`);
-  assert.equal(budget.frame, '', 'the application is copied');
-  assert.equal(budget.input, '3'); assert.equal(budget.button, true);
-  assert.ok(budget.pictures >= 1 && budget.closed >= 1 && budget.pictures + budget.closed === 3, JSON.stringify(budget));
-  assert.ok(budget.chars <= 3000000, `pictures of one frame stay in its room (${budget.chars})`);
-  console.log(`PASS  frame with ${(total / 1e6).toFixed(1)} million characters of pictures: controls copied, ${budget.pictures} picture(s) shown, ${budget.closed} kept as place`);
 } finally {
   await page?.close();
 }
