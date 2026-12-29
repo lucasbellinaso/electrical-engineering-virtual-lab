@@ -17,7 +17,7 @@ test('FastSim examples: each one has a known category and every category has a n
 
 test('FastSim examples: the published-article example is under Papers', () => {
   assert.equal(EXAMPLES.find((e) => e.id === 'pv-boost-mrac').category, 'papers');
-  assert.deepEqual(EXAMPLES.filter((e) => e.category === 'live').map((e) => e.id).sort(), ['buck-live', 'inverter-motor-live', 'pv-generator-live']);
+  assert.deepEqual(EXAMPLES.filter((e) => e.category === 'live').map((e) => e.id).sort(), ['buck-live', 'inverter-motor-live', 'pv-generator-live', 'widgets-xy']);
   assert.equal(EXAMPLES.find((e) => e.id === 'pv-generator').category, 'models');
 });
 

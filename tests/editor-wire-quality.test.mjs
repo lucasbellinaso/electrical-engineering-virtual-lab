@@ -33,6 +33,7 @@ const SPICE_SOFT_CEILING = {
 };
 // FastSim examples rebuilt from their netlists (GridRouter, not touched by this work): ceilings at the values measured now (the required criteria are not met yet there).
 const FAST_CEILING = {
+  'widgets-xy.evlm': { crossings: 1, crossingsNearPin: 1 },   // automatic rebuild only; the stored drawing is hand arranged (checked below)
   'inverter-pll-pq.evlm': { throughBody: 7, uTurns: 3, crossings: 1, crossingsNearPin: 1, pinsOnWire: 1 },   // automatic rebuild only (PLL and P/Q control in submodels); the stored drawing is hand arranged and checked in the browser
   'dab-battery.json': { throughBody: 2, uTurns: 2, crossings: 1 }, // rebuild only, stored diagram verified by generator
   'anti-windup.evlm': { throughBody: 2, uTurns: 2, crossings: 1, crossingsNearPin: 1 }, 'buck-submodel.json': { throughBody: 1, uTurns: 2 },
@@ -165,6 +166,7 @@ test('FastSim auto-layout bends: regression ceilings (was 101; the clearance pas
     else if (c.name === 'pv-boost-mrac.evlm') assert.ok(count <= 38, 'PV boost bends ' + count);   // two converters, switched and averaged, with their sources and energy measurement (24 with the switched ones only); auto-layout of the bare netlist (the stored drawing is hand arranged)
     else if (c.name === 'inverter-pll-pq.evlm') assert.ok(count <= 36, 'inverter PLL example bends ' + count);   // PLL and P/Q control as submodels plus the region; auto-layout of the bare netlist (a hand arranged drawing is a later cleanup)
     else if (c.name === 'ieee30-gd-faltas.evlm') assert.ok(count <= 70, 'IEEE 30 bus bends ' + count);   // 92 parts, 30 buses; auto-layout of the bare netlist (the stored drawing is arranged by the generator)
+    else if (c.name === 'widgets-xy.evlm') assert.ok(count <= 26, c.name + ' bends ' + count);   // widgets around an alpha-beta transform (25 parts); auto-layout of the bare netlist
     else if (c.name.startsWith('hvdc-elo-')) assert.ok(count <= (c.name.endsWith('emt.evlm') ? 6 : 16), c.name + ' bends ' + count);   // sibling HVDC link examples (five parts and two grounds); auto-layout of the bare netlist
     else if (c.name === 'distribution-feeder.evlm') assert.ok(count <= 25, 'distribution feeder bends ' + count);   // single-line feeder of 20 parts; auto-layout of the bare netlist (the stored drawing is hand arranged)
     else if (c.name.startsWith('maquina-rede-falta-')) assert.ok(count <= (c.name.endsWith('emt.evlm') ? 12 : 6), c.name + ' bends ' + count);   // two sibling EMT/RMS examples (the EMT one with its measurement chain of 8 blocks); auto-layout of the bare netlist measured 10 and 4 (the stored drawing is hand arranged)
@@ -177,7 +179,7 @@ test('FastSim auto-layout bends: regression ceilings (was 101; the clearance pas
   assert.ok(fast <= 120, `fast ${fast}`);   // 106 + 10 of the three nlss-* examples + 4 of filtros-medicao (auto-layout of the bare netlist)
 });
 
-for (const file of ['synchronous-generators.evlm', 'distribution-feeder.evlm', 'swer-line.evlm', 'voltage-regulator.evlm', 'pv-boost-mrac.evlm']) test(`${file}: the stored drawing (layout + wires, hand arranged) is clean and is restored exactly, without re-routing`, () => {
+for (const file of ['synchronous-generators.evlm', 'distribution-feeder.evlm', 'swer-line.evlm', 'voltage-regulator.evlm', 'pv-boost-mrac.evlm', 'widgets-xy.evlm']) test(`${file}: the stored drawing (layout + wires, hand arranged) is clean and is restored exactly, without re-routing`, () => {
   const parsed = parseExample(file);
   assert.ok(parsed.ok && parsed.warnings.length === 0, JSON.stringify([parsed.errors, parsed.warnings]));
   const merged = mergeTextIntoModel(null, parsed);

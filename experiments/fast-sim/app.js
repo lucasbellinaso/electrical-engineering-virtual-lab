@@ -2096,7 +2096,8 @@ function showResults(result) {
   for (const m of direct) { figures.apply(m); for (const o of m.ops ?? []) if (o.op === 'set') shownFigs.push(o.id); }
   if (ops.length) { figures.apply({type: 'fig', ops, current: ops.findLast((o) => o.op === 'set')?.id ?? 0}); for (const o of ops) if (o.op === 'set') shownFigs.push(o.id); }
   if (!any && result.t && result.signals) {
-    const nodes = Object.keys(result.signals).filter((k) => result.signals[k] && typeof result.signals[k][0] === 'number');
+    const scalars = Object.keys(result.signals).filter((k) => result.signals[k] && typeof result.signals[k][0] === 'number');
+    const onCanvas = new Set(widgetSinks().flatMap(widgetSignalNames)), others = scalars.filter((k) => !onCanvas.has(k)), nodes = others.length ? others : scalars;   // what a gauge or a scope shows on the diagram is not repeated here
     if (nodes.length) {
       const id = nextFig++;
       const {spec} = tranWaveformSpec({nodes, time: result.t, nodeVoltages: result.signals, nodeTimes: result.times}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: tr('run.signalsFig')}});

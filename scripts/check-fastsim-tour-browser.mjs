@@ -89,7 +89,7 @@ try {
     assert.deepEqual(seen, expectedSteps);
     console.log(`PASS  ${label}: ${seen.length} steps: target visible, halo over it, popover inside the window and off the target`);
   };
-  const STEPS = ['welcome', 'layout-left', 'layout-center', 'layout-right', 'layout-console', 'toolbar', 'palette', 'variants', 'wiring', 'probe', 'simtype', 'init', 'run', 'workspace', 'figures', 'post', 'runs', 'files', 'help', 'end'];
+  const STEPS = ['welcome', 'layout-left', 'layout-center', 'layout-right', 'layout-console', 'toolbar', 'palette', 'variants', 'wiring', 'probe', 'simtype', 'init', 'run', 'workspace', 'figures', 'post', 'runs', 'widgets', 'files', 'help', 'end'];
   await walk('desktop', STEPS);
 
   // 4) «Fazer por mim» builds the missing wire and the probe, configures nothing by itself, runs init, the simulation, plots, runs post and saves the run
@@ -243,7 +243,7 @@ try {
     assert.equal(await ev(`${T}.projectTabs.count`), 2, 'the example tab is still there');
     console.log('PASS  the tutorial opens in a new tab and leaves the open project alone');
 
-    // 7) phone (390x844): the same 20 steps, sheet above the bottom tab bar, views switched by the adapter
+    // 7) phone (390x844): the same 21 steps, sheet above the bottom tab bar, views switched by the adapter
     await size(390, 844, true);
     await open('?test=1');
     await ev(`document.querySelector('#ce-menu-btn').click();true`);
@@ -325,7 +325,7 @@ try {
       await wait(() => ev(`!!document.querySelector('.gt-pop')`), `tour opens at ${w}x${h}`);
       await sleep(400);
       await walk(`${w}x${h}`, STEPS);
-      console.log(`PASS  ${w}x${h}: the 20 steps keep target, halo and popover inside the window`);
+      console.log(`PASS  ${w}x${h}: the 21 steps keep target, halo and popover inside the window`);
     }
     await size(390, 844, true);
     await open('?test=1', '#tour=variants');

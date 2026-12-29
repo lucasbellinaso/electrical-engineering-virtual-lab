@@ -1,0 +1,109 @@
+evlm 1
+model widgets_vetor_xy
+  title = text(
+    en='Space vector on an XY scope',
+    pt_BR='Vetor espacial no osciloscópio XY',
+    es='Vector espacial en el osciloscopio XY',
+  )
+  description = text(
+    en='Three-phase voltages in alpha-beta: balanced and without harmonics, the vector draws a circle. The knob changes the amplitude of phase b, and the circle becomes an ellipse. The slider adds a fifth harmonic, and the path gets six lobes. To command it by hand: turn on Continuous simulation and Real time in the simulation settings, press Run and then Interact. The scenario Recorded commands repeats a sequence of commands.',
+    pt_BR='Tensões trifásicas em alfa-beta: equilibradas e sem harmônicas, o vetor desenha um círculo. O botão giratório muda a amplitude da fase b, e o círculo vira uma elipse. O deslizante soma uma quinta harmônica, e a trajetória ganha seis lóbulos. Para comandar: ligue Simulação contínua e Tempo real na configuração da simulação, pressione Executar e depois Interagir. O cenário Recorded commands (comandos gravados) repete uma sequência de comandos.',
+    es='Tensiones trifásicas en alfa-beta: equilibradas y sin armónicos, el vector dibuja un círculo. La perilla cambia la amplitud de la fase b, y el círculo se vuelve una elipse. El deslizador suma un quinto armónico, y la trayectoria gana seis lóbulos. Para mandar: active Simulación continua y Tiempo real en la configuración de la simulación, pulse Ejecutar y luego Interactuar. El escenario Recorded commands (mandos grabados) repite una secuencia de mandos.',
+  )
+  parameters
+    f = param(60, unit='Hz', label='fundamental frequency', open=true)
+  end
+  scenarios
+    recorded = scenario(label='Recorded commands', values={}, commands=[0.1, 'KB', 0.5; 0.2, 'KB', 1; 0.25, 'H5', 0.2])
+  end
+  netlist
+    KB = cmd_knob(y=n1, caption='phase b', unit='pu', max=1.5, step=0.05, initial=1)
+    H5 = cmd_slider(y=n2, caption='5th harmonic', unit='pu', max=0.4, step=0.01)
+    VA = sine(y=n3, f=f, phase=90)
+    VB = sine(y=n4, f=f, phase=-30)
+    VC = sine(y=n5, f=f, phase=210)
+    HA = sine(y=n6, f=5*f, phase=90)
+    HB = sine(y=n7, f=5*f, phase=210)
+    HC = sine(y=n8, f=5*f, phase=-30)
+    M1 = mux(u1=n3, u2=n4, u3=n5, y=n9, n=3)
+    M5 = mux(u1=n6, u2=n7, u3=n8, y=n10, n=3)
+    ONE = constant(y=n11)
+    ONEC = constant(y=n12)
+    MK = mux(u1=n11, u2=n1, u3=n12, y=n13, n=3)
+    X1 = product(u1=n9, u2=n13, y=n14)
+    X5 = product(u1=n10, u2=n2, y=vh)
+    S1 = sum(u1=n14, u2=vh, y=n15, signs='++')
+    AB = abc2ab(abc=n15, ab=n16)
+    DM = demux(u=n16, y1=n17, y2=n18)
+    XY = xyscope(
+      x=n17,
+      y=n18,
+      caption='space vector',
+      xlabel='alpha',
+      ylabel='beta',
+      window=0.017,
+      autoscale=false,
+      xmin=-1.6,
+      xmax=1.6,
+      ymin=-1.6,
+      ymax=1.6,
+      depth=0.1,
+    )
+    SC = scope(u=n15, caption='va, vb, vc', unit='pu', window=0.05, trigMode='auto', depth=0.1)
+    P1 = probe(u=n15, name='vabc')
+  end
+  simulation = transient(tStop=0.4, dt=0.00002, decimation=5)
+  layout
+    KB = place(x=60, y=330)
+    H5 = place(x=40, y=480)
+    VA = place(x=60, y=60)
+    VB = place(x=60, y=130)
+    VC = place(x=60, y=200)
+    HA = place(x=60, y=560)
+    HB = place(x=60, y=630)
+    HC = place(x=60, y=700)
+    M1 = place(x=200, y=110)
+    M5 = place(x=200, y=610)
+    ONE = place(x=60, y=260)
+    ONEC = place(x=60, y=420)
+    MK = place(x=200, y=330)
+    X1 = place(x=300, y=120)
+    X5 = place(x=300, y=680, rot=180, mirror=true)
+    S1 = place(x=420, y=120)
+    AB = place(x=560, y=210)
+    DM = place(x=700, y=200)
+    XY = place(x=800, y=150)
+    SC = place(x=580, y=60)
+    P1 = place(x=580, y=340)
+  end
+  wires
+    NL1 = net_label('vh', x=380, y=640)
+    NL2 = net_label('vh', x=460, y=200, rot=90)
+    J1 = junction(x=550, y=110)
+    J2 = junction(x=550, y=230)
+    W1 = wire(KB.y, MK.u2)
+    W2 = wire(VB.y, M1.u2)
+    W3 = wire(HB.y, M5.u2)
+    W4 = wire(X1.y, S1.u1)
+    W5 = wire(AB.ab, DM.u)
+    W6 = wire(M1.y, X1.u1)
+    W7 = wire(M5.y, X5.u1)
+    W8 = wire(DM.y1, XY.x, via=[750 220; 750 190])
+    W9 = wire(DM.y2, XY.y, via=[750 240; 750 270])
+    W10 = wire(VA.y, M1.u1, via=[160 80; 160 130])
+    W11 = wire(VC.y, M1.u3, via=[160 220; 160 170])
+    W12 = wire(HA.y, M5.u1, via=[160 580; 160 630])
+    W13 = wire(HC.y, M5.u3, via=[160 720; 160 670])
+    W14 = wire(ONEC.y, MK.u3, via=[160 440; 160 390])
+    W15 = wire(ONE.y, MK.u1, via=[160 280; 160 350])
+    W16 = wire(H5.y, X5.u2, via=[330 500])
+    W17 = wire(MK.y, X1.u2, via=[330 370])
+    W18 = wire(S1.y, J1, via=[500 150; 500 110])
+    W19 = wire(AB.abc, J2)
+    W20 = wire(SC.u, J1)
+    W21 = wire(P1.u, J2, via=[550 360])
+    W22 = wire(J1, J2)
+    W23 = wire(X5.y, NL1.p)
+    W24 = wire(S1.u2, NL2.p)
+  end
+end

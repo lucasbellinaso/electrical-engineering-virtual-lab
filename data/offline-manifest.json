@@ -4125,6 +4125,8 @@
         "experiments/fast-sim/examples/synchronous-generators/index.html",
         "experiments/fast-sim/examples/voltage-regulator.evlm",
         "experiments/fast-sim/examples/voltage-regulator/index.html",
+        "experiments/fast-sim/examples/widgets-xy.evlm",
+        "experiments/fast-sim/examples/widgets-xy/index.html",
         "experiments/fast-sim/fast-sim.css",
         "experiments/fast-sim/filter-panel.js",
         "experiments/fast-sim/help-locales.json",

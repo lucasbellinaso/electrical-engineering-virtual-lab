@@ -26,7 +26,7 @@ const phoneTexts = Object.entries(dict['pt-BR']).filter(([k]) => k.endsWith('.ph
 
 test('steps: valid, ids unique, every step has a title and a text of at most 45 words', () => {
   assert.deepEqual(validateSteps(steps, {events: [...new Set([...DEFAULT_EVENTS, ...TOUR_EVENTS])], texts}), []);
-  assert.equal(steps.length, 20);
+  assert.equal(steps.length, 21);
   assert.equal(steps[0].id, 'welcome');
   assert.equal(steps.at(-1).id, 'end');
 });
@@ -55,7 +55,7 @@ test('phone: the step targets named for the phone exist in index.html or are dyn
 });
 
 test('steps: every static selector names an element of index.html (dynamic targets are listed)', () => {
-  const dynamic = new Set(['.ce-insp-win', '.ce-pal[data-type="wire-probe"]']);   // built by the app after load
+  const dynamic = new Set(['.ce-insp-win', '.ce-pal[data-type="wire-probe"]', '.ce-pal[data-type="cmd_slider"]']);   // built by the app after load
   const selectors = steps.flatMap((s) => (typeof s.target === 'string' ? [s.target] : Array.isArray(s.target) ? s.target : []));
   assert.ok(selectors.length > 20);
   for (const sel of selectors) {

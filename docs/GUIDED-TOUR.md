@@ -37,9 +37,9 @@ O motor destaca uma parte da tela real (halo) e a explica num popover. Ele é de
 
 ## FastSim: «Comece por aqui»
 
-Arquivos em `experiments/fast-sim/tour/`: `steps.js` (20 passos: ids, alvos, ações), `adapter.js` (único ponto que conhece o FastSim), `launcher.js` (carregado sob demanda), `tour-locales.json` (textos pt-BR, en e es), `tour-rc.evlm` e `tour-rc-build.evlm` (modelo RC com degrau; a variante «montar» sai sem o fio R1–C1 e sem a sonda). `app.js` só tem o convite (faixa não modal, item «Comece por aqui» no menu ⋯, `?tour=1` / `#tour` / `#tour=<passo>`) e eventos `fastsim:tour-event` (`sim:finished`, `script:ran`, `figure:created`, `run:saved`, `probe:added`, `tab:changed`).
+Arquivos em `experiments/fast-sim/tour/`: `steps.js` (21 passos: ids, alvos, ações), `adapter.js` (único ponto que conhece o FastSim), `launcher.js` (carregado sob demanda), `tour-locales.json` (textos pt-BR, en e es), `tour-rc.evlm` e `tour-rc-build.evlm` (modelo RC com degrau; a variante «montar» sai sem o fio R1–C1 e sem a sonda). `app.js` só tem o convite (faixa não modal, item «Comece por aqui» no menu ⋯, `?tour=1` / `#tour` / `#tour=<passo>`) e eventos `fastsim:tour-event` (`sim:finished`, `script:ran`, `figure:created`, `run:saved`, `probe:added`, `tab:changed`).
 
 - O tutorial abre numa **aba própria** («Tutorial»); mudar de aba ou fechá-la pausa o tutorial. Nada do trabalho do usuário é tocado.
 - Os dois caminhos do convite são escolhidos no primeiro passo: «Montar comigo» (o modelo vem sem o fio e a sonda; «Fazer por mim» os cria, numa única operação de desfazer) e «Só ver a tela» (modelo completo).
 - Se o estudante pular a montagem, o adaptador completa o circuito antes de simular e avisa numa linha.
-- Verificação: `tests/fastsim-tour.test.mjs` (passos, alvos no `index.html`, textos e chaves, modelo RC contra 5(1 − e^(−t/RC))) e `node scripts/check-fastsim-tour-browser.mjs` (Chrome real, percorre os 20 passos e as ações).
+- Verificação: `tests/fastsim-tour.test.mjs` (passos, alvos no `index.html`, textos e chaves, modelo RC contra 5(1 − e^(−t/RC))) e `node scripts/check-fastsim-tour-browser.mjs` (Chrome real, percorre os 21 passos e as ações).
