@@ -485,6 +485,8 @@ aceitação estão em [Editor visual — posicionamento hierárquico por domíni
   (controles à esquerda, resultados à direita). Preservar associações SEP; compactar faixas ausentes;
   aproximar conversores, máquinas e interfaces térmicas dos respectivos domínios.
   Finalizar widgets/medidores/rótulos por último.
+- [ ] Finalização tardia especializada de instrumentos, widgets e labels, após o
+  alinhamento das interfaces: [plano de implementação e validação](docs/CANVAS-LATE-PLACEMENT-PLAN.md).
 - [ ] Barramentos, referências e retornos comuns.
 - [ ] Associação série/paralelo recursiva e filtros LC/LCL.
 - [ ] Refinamento de inversores, retificadores e sistemas trifásicos.
