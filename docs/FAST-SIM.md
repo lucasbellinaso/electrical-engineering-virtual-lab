@@ -389,30 +389,7 @@ O campo **Texto no símbolo** aceita texto em múltiplas linhas e trechos LaTeX 
 
 ### Latch e Flip-flop (proposta)
 
-**Pendente.** Os blocos **Latch** (`logic_latch`: SR, D) e **Flip-flop** (`logic_flipflop`: D, JK, T; borda de subida ou
-descida; PRE/CLR assíncronos ativos em nível baixo) existem só no EEVL Spice, como aproximação analógica (portas
-suavizadas e Delay `lag1` num `.subckt` gerado; [SHARED-COMPONENTS.md 3.3](SHARED-COMPONENTS.md#latch-e-flip-flop-eevl-spice)).
-`tests/fastsim-components.test.mjs` os lista como pendentes. Nenhum bloco atual do FastSim os cobre: `relay` tem
-histerese sobre um sinal contínuo, `delay` atrasa uma amostra e `logic`/`not`/`compare` não guardam estado.
-
-Proposta (não implementada): dois tipos do domínio `fastsim`, `latch` e `flipflop`, com os mesmos parâmetros de forma do
-Spice (`kind`, `edge`, `preset`, `clear`, `q0`, `qn`) e as mesmas portas e ids (`s r | d en`, `d clk | j clk k | t clk`,
-`pre`, `clr`, `q`, `qn`), para que o descritor e o símbolo (`sequentialSymbol` de `block-symbols.js`) sejam
-compartilhados; `high`/`low`/`vth`/`vs`/`tpd` não se aplicam (saídas booleanas; entrada ≠ 0 é verdadeira, como em
-`logic`).
-
-- Estado discreto por bloco (`q`), inicializado por `q0`, atualizado uma vez por passo depois das entradas, como os
-  blocos discretos atuais; a saída do passo k é o estado no fim do passo k − 1 (sem laço algébrico em realimentações,
-  como `delay`/`zoh`).
-- Latch: SR, `q = s ? 1 : r ? 0 : q`, com S = R = 1 → `q = qn = 0` (o mesmo caso proibido do NOR do Spice; documentar);
-  D, `q = en ? d : q`.
-- Flip-flop: detecção de borda comparando `clk` com o valor do passo anterior (subida: 0 → 1; descida: 1 → 0); na borda,
-  `q⁺ = d`, `j·q̄ + k̄·q` ou `t ⊕ q`. PRE/CLR assíncronos avaliados antes da borda: PRE = 0 → 1, CLR = 0 → 0,
-  PRE = CLR = 0 → `q = qn = 1` (convenção 74x74, sem precedência).
-- Sem tpd: a transição aparece no passo seguinte ao evento (atraso de um `dt`); setup/hold e metaestabilidade não são
-  modelados. Vetores elemento a elemento como em `logic`; complexo é erro.
-- Testes a criar: tabelas de transição de cada tipo, bordas nas duas polaridades, prioridade de PRE/CLR e comparação de
-  sequência de estados (não de instantes analógicos) com os exemplos do Spice.
+O SR latch do FastSim (`latch`, pinos `s`, `r`, `q`, `qn`, prioridade configurável e `q0`) já está implementado, inclusive com eventos de comutação; ver tabela acima e `tests/fastsim-latch.test.mjs`. Os modos com clock ainda são proposta. A decisão atual é ampliar o componente existente com SR/D/JK flip-flops, preservar integralmente o SR e reaproveitar símbolos do EEVL Spice quando compatíveis. O [plano de blocos de controle (C3)](FASTSIM-CONTROL-BLOCKS-PLAN.md#4-c3--latch--flip-flop-no-mesmo-componente) substitui a proposta anterior de dois tipos separados e de saídas não complementares no caso S=R=1. O Spice mantém sua aproximação analógica documentada em [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#latch-e-flip-flop-eevl-spice).
 
 ### Divisão e tabela 1-D (`divide`, `lut`)
 
@@ -437,7 +414,7 @@ compartilhados; `high`/`low`/`vth`/`vs`/`tpd` não se aplicam (saídas booleanas
   - `linear`: prolonga o primeiro (`u < x₁`) ou o último segmento por interpolação linear, qualquer que seja `method`;
   - `error`: erro de simulação com o id do bloco e o valor de `u` (no passo seco não lança).
 - *Entrada:* `NaN` produz `NaN`. Entrada complexa é erro de compilação (use `complex2real` ou `abs_angle`); a saída é sempre real e tem a largura da entrada.
-- *Limites:* 1-D apenas (tabela 2-D fica para depois); tabelas dependentes de outro sinal ou de tempo não são suportadas; sem interpolação cúbica ou por spline; a tabela é fixa durante a simulação (os parâmetros são avaliados antes do passo 0).
+- *Limites:* 1-D apenas (2D é proposta no [plano C4](FASTSIM-CONTROL-BLOCKS-PLAN.md#5-c4--lookup-table-2d-ampliar-lut)); tabelas dependentes de outro sinal ou de tempo não são suportadas; sem interpolação cúbica ou por spline; a tabela é fixa durante a simulação (os parâmetros são avaliados antes do passo 0).
 
 ## 5. APIs dos módulos
 
