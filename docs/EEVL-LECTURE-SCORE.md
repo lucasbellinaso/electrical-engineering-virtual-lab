@@ -1,6 +1,6 @@
 # EEVL Lecture — nota da aula (L11j)
 
-**Estado: a aula salva calcula a nota e avisa quem estiver ouvindo.** O envio ao Moodle é a L11k.1, e ainda não existe no editor. A aula não mostra a nota ao aluno: ele vê só certo, parcialmente certo ou errado.
+**Estado: a aula salva calcula a nota e avisa quem estiver ouvindo.** O professor a leva ao Moodle pela [exportação SCORM](EEVL-LECTURE-SCORM.md). A aula não mostra a nota ao aluno: ele vê só certo, parcialmente certo ou errado.
 
 **A nota é formativa.** Ela é calculada no navegador do aluno, que tem o gabarito no arquivo e pode mudar o que quiser. Não serve para prova.
 
@@ -69,7 +69,6 @@ Uma aula respondida antes desta versão começa sem nota. A resposta guardada co
 
 - As respostas, os valores sorteados e as medições no resultado.
 - O arquivo de resultado para o aluno entregar, com o hash (L11j, depois do núcleo).
-- O envio ao Moodle (L11k.1).
 
 ## Verificação
 

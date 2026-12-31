@@ -74,6 +74,7 @@
         <button type="button" class="tool" id="show-narration" data-icon="mic"><span class="tool-name" data-label="narration"></span></button>
         <button type="button" class="tool" id="reference" data-icon="example"><span class="tool-name" data-label="reference"></span></button>
         <button type="button" class="tool" id="pdf-export" data-keeps-menu aria-haspopup="menu" aria-expanded="false"><span class="tool-icon tool-glyph is-letters" aria-hidden="true">PDF</span><span class="tool-name" data-label="pdf-export"></span></button>
+        <button type="button" class="tool" id="scorm-export"><span class="tool-icon tool-glyph is-letters" aria-hidden="true">ZIP</span><span class="tool-name" data-label="scorm-export"></span></button>
         <button type="button" class="tool" id="ai-guide" data-icon="copy"><span class="tool-name" data-label="ai-guide"></span></button>
         <button type="button" class="tool" id="script-password" data-icon="lock"><span class="tool-name" data-label="script-password"></span></button>
         <button type="button" class="tool" id="check-lesson" data-icon="check"><span class="tool-name" data-label="check-lesson"></span></button>
@@ -293,10 +294,19 @@
       <button type="button" class="primary" id="check-close" data-label="close"></button>
     </div>
   </dialog>
-  <dialog id="import-dialog" aria-labelledby="import-title">
+  <dialog id="scorm-dialog" class="report-dialog" aria-labelledby="scorm-title">
+    <h2 id="scorm-title" data-label="scorm-title"></h2>
+    <p id="scorm-summary"></p>
+    <div id="scorm-report" class="report-body"></div>
+    <div class="crop-actions">
+      <button type="button" id="scorm-cancel" data-label="crop-cancel"></button>
+      <button type="button" class="primary" id="scorm-accept" data-label="scorm-accept"></button>
+    </div>
+  </dialog>
+  <dialog id="import-dialog" class="report-dialog" aria-labelledby="import-title">
     <h2 id="import-title" data-label="import-title"></h2>
     <p id="import-summary"></p>
-    <div id="import-report"></div>
+    <div id="import-report" class="report-body"></div>
     <div class="crop-actions">
       <button type="button" id="import-cancel" data-label="crop-cancel"></button>
       <button type="button" class="primary" id="import-accept" data-label="import-accept"></button>
@@ -478,6 +488,7 @@
 <link rel="modulepreload" href="../../assets/js/lecture/question.js">
 <link rel="modulepreload" href="../../assets/js/lecture/reading.js">
 <link rel="modulepreload" href="../../assets/js/lecture/rich-text.js">
+<link rel="modulepreload" href="../../assets/js/lecture/scorm.js">
 <link rel="modulepreload" href="../../assets/js/lecture/script-lock.js">
 <link rel="modulepreload" href="../../assets/js/lecture/script-run.js">
 <link rel="modulepreload" href="../../assets/js/lecture/selector.js">
@@ -528,6 +539,7 @@
 <link rel="modulepreload" href="../../assets/js/ui/reload-guard.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/util.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/virtual-files.js">
+<link rel="modulepreload" href="../../assets/js/zip-store.js">
 <link rel="modulepreload" href="ai-guide.js">
 <link rel="modulepreload" href="app-dialog.js">
 <link rel="modulepreload" href="app-setup.js">
@@ -567,6 +579,7 @@
 <link rel="modulepreload" href="reference-picker.js">
 <link rel="modulepreload" href="rich-edit.js">
 <link rel="modulepreload" href="rulers.js">
+<link rel="modulepreload" href="scorm-dialog.js">
 <link rel="modulepreload" href="script-engine.js">
 <link rel="modulepreload" href="script-vault.js">
 <link rel="modulepreload" href="shape-panel.js">

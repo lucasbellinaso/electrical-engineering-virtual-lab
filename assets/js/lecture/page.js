@@ -9,6 +9,7 @@ import { isLectureQuestion, lectureAsksCode } from './question.js';
 import { lectureQuestionsSource } from './question-view.js';
 import { lectureReadingSource } from './reading.js';
 import { lectureCodeSource } from './code.js';
+import { LECTURE_SCORM_RULES, lectureScorm } from './scorm.js';
 import { lectureShapeSource } from './shape.js';
 import { isLectureSimPart, lectureSimulationSource } from './sim.js';
 import { LECTURE_STAGE_RULES } from './stage-style.js';
@@ -186,9 +187,10 @@ const cspHash = text => {
  * `packages` are the applications that go inside the file, from buildLectureApp. One that asks for it and has no package opens from the site.
  * The parts of a simulation (sim.js) open from the site too.
  * `engine` is the one of data/lecture-script-engine.json, for a lesson with scripts: it goes as text, and only then the policy accepts a Worker.
+ * `scorm`: the page is for a SCORM activity (scorm.js), and the questions keep their answers there.
  * `views` is the source of a project function (document) => views for the engine. Never pass user text.
  */
-export function buildLecturePage(document, { views = '', equations = [], packages = [], engine = '', site = EEVL_SITE } = {}) {
+export function buildLecturePage(document, { views = '', equations = [], packages = [], engine = '', site = EEVL_SITE, scorm = false } = {}) {
   // Only a lesson with applications can reach the site, and only for the ones that are not in the file.
   const contents = document.slides.flatMap(({ objects }) => objects.map(({ content }) => content)).filter(isLectureApp);
   const asks = document.slides.some(({ objects }) => objects.some(({ content }) => isLectureQuestion(content)));
@@ -201,10 +203,12 @@ export function buildLecturePage(document, { views = '', equations = [], package
   const outside = sims || contents.some(content => !packageOf(content));
   const lesson = serializeLecture(document);
   const theme = `\n${lectureThemeStylesheet(document, true)}\n`;
-  const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n${speaks ? `${NARRATION_RULES}\n` : ''}`;
+  const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n${speaks ? `${NARRATION_RULES}\n` : ''}${scorm ? `${LECTURE_SCORM_RULES}\n` : ''}`;
   // A part of a simulation and an application open in their elements in the same way.
   const mount = sims ? `element => (element.hasAttribute('data-sim') ? ${lectureSimulationSource(site)} : ${apps ? lectureAppSource(site) : '() => {}'})(element)` : apps ? lectureAppSource(site) : 'null';
-  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${mount}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${lectureQuestionsSource(!!engine, lectureAsksCode(document))}` : speaks ? ', null' : ''}${speaks ? `, ${lectureNarrationSource()}` : ''});`;
+  const questions = asks && lectureQuestionsSource(!!engine, lectureAsksCode(document));
+  const player = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage}, ${mount}, ${lectureTableSource()}, ${lectureReadingSource()}, ${lectureCodeSource()}${asks ? `, ${scorm ? `(document, lang, options) => (${questions})(document, lang, { ...options, storage: session.storage })` : questions}` : speaks ? ', null' : ''}${speaks ? `, ${lectureNarrationSource()}` : ''});`;
+  const script = scorm ? `{ const session = (${lectureScorm})(window);\n${player} }` : player;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
   const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", `img-src 'self' data:${outside ? ` ${site}logoEEVL.svg` : ''}`, ...(outside ? [`frame-src ${site}`] : []), ...(engine ? ['worker-src blob:'] : []), ...(speaks ? ['media-src blob: data:'] : []),
     // A frame with its content in the lesson follows the policy of the lesson.

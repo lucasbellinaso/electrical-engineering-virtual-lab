@@ -277,6 +277,10 @@ O editor começa com uma aula nova, com uma capa vazia, já com o tema do profes
 
 **Instruções para IA**, no menu Mais, copia o [guia](EEVL-LECTURE-AI.md) que ensina um assistente externo a escrever ou converter uma aula, com o catálogo de aplicativos que o site tem no momento. Se o navegador não deixar copiar, o texto é baixado em um arquivo. O editor não se conecta a nenhum serviço de IA. O guia está em português também nas outras línguas da interface.
 
+## Exportar para o Moodle
+
+**Mais → Exportar para o Moodle (SCORM)** prepara a aula, mostra o tamanho, o que vale nota e o que depende de internet, e só então baixa o `.zip`. A aula aberta não muda. Ver [A aula dentro do Moodle](EEVL-LECTURE-SCORM.md).
+
 ## Conferir aula
 
 **Conferir aula**, no menu Mais, desenha cada slide fora da tela, como na apresentação, e lista o que precisa de atenção. Um toque no aviso leva ao objeto. **Copiar para a IA** copia a lista com os `id`, para devolver a quem escreveu o arquivo.

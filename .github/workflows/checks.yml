@@ -498,6 +498,9 @@ jobs:
       - name: Verify the grade of the lesson (best answer, mistakes, solution seen, weights, editor)
         timeout-minutes: 3
         run: node scripts/check-lecture-score-browser.mjs
+      - name: Verify the lesson for Moodle (menu, package, page in a simulated LMS)
+        timeout-minutes: 3
+        run: node scripts/check-lecture-scorm-browser.mjs
       - name: Verify the questions with a hidden script (saved lesson, isolated frame, editor)
         timeout-minutes: 3
         run: node scripts/check-lecture-lock-browser.mjs

@@ -545,6 +545,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     previous.setAttribute('aria-disabled', String(index === 0));
     next.setAttribute('aria-disabled', String(index === stages.length - 1));
     position.textContent = `${numbers.get(slides[index])} / ${all.length}`;
+    // For who follows the student from outside: scorm.js.
+    main.dispatchEvent(new window.CustomEvent('eevl-lecture-slide', { detail: { id: slides[index].id, index, count: slides.length } }));
   }
   /** Element that takes the focus for a slide: the reading hides a title that is repeated. */
   function startOf({ start, sheet }) {

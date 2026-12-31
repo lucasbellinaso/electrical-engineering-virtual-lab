@@ -1,7 +1,7 @@
 Chrome/159.0.8154.112, Moodle 4.5.17+ (Build: 20261215), 6c9700dc14937fc483502983acebc1ad86157d3e
 OK: a nota da primeira questão chega ao livro de notas: 33.33
 OK: resposta parcialmente certa, nota 50
-OK: sair e voltar continua a mesma tentativa, com as respostas; suspend_data tem 459 caracteres
+OK: sair e voltar continua a mesma tentativa, com as respostas; suspend_data tem 314 caracteres
 OK: outro aluno no mesmo navegador não vê as respostas do primeiro.
 OK: quem só abre e sai fica sem nota, e a atividade não consta como terminada.
 OK: terminada, nota 100 e situação completed
@@ -11,10 +11,13 @@ OK: tela cheia dentro da atividade, e a nota continua a ser registrada.
 OK: sem rede a aula avisa que o registro falhou, e Tentar de novo o envia.
 OK: com a sessão encerrada a aula avisa; ao entrar de novo, o que ficou na aba é registrado.
 OK: um registro recusado pelo Moodle é feito ao reabrir a atividade.
-OK: respostas acima de 4.096 caracteres ficam na aba, e a nota é registrada.
+OK: o Moodle com a configuração padrão guarda mais de 4.096 caracteres.
+OK: com os limites do padrão, a resposta longa fica na aba, e a nota é registrada.
 OK: o que ficou na aba não passa para outra tentativa.
 OK: o que ficou na aba não passa para outra atividade com o mesmo pacote, e volta para a de origem.
-OK: recomeçar uma questão e depois todas leva a nota da tentativa e do livro a 0
+OK: recomeçar limpa as respostas, também no Moodle, e a nota fica em 66.67
+OK: narração, aplicativo dentro da aula, questão com script e algoritmo; suspend_data tem 348 caracteres.
+OK: com 110 questões e os limites do padrão, a nota e os resultados ficam no Moodle em outro navegador, e a aula termina.
 OK: se o Moodle não abre a sessão, a aula avisa e não usa o armazenamento comum do navegador.
 OK: em janela nova, a nota também chega: 33.33
 OK: fora do Moodle é uma aula comum, com o aviso.

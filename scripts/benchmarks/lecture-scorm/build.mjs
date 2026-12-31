@@ -1,22 +1,15 @@
-// Builds the package of the lesson of L11k.0.
+// Builds the .zip of a lesson from the command line, by the same menu that the teacher uses.
 //   CHROME=… node scripts/benchmarks/lecture-scorm/build.mjs [lesson.html] <package.zip>
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { launchPage } from '../../lib/browser-page.mjs';
-import { lectureScormZip } from './package.js';
+import { exportScorm, openLesson } from '../../lib/lecture-scorm.mjs';
 
-/** The page for the student, as the editor saves it: the equations are drawn in the browser. */
 export async function buildScorm(lesson = fileURLToPath(new URL('aula.html', import.meta.url))) {
-  const html = await readFile(lesson, 'utf8');
   const browser = await launchPage({});
   try {
-    await browser.navigate('/experiments/lecture-l2/');
-    const { page, title, id } = await browser.ev(`(async () => {
-      const [{ parseLectureHtml }, { buildLecturePage }, { createLectureMath }] = await Promise.all(['html', 'page', 'math'].map(name => import('/assets/js/lecture/' + name + '.js')));
-      const lesson = parseLectureHtml(${JSON.stringify(html)});
-      return { page: buildLecturePage(lesson, { equations: await createLectureMath(document).all(lesson) }), title: lesson.title, id: lesson.lessonId };
-    })()`);
-    return lectureScormZip({ page, title, id });
+    await openLesson(browser, await readFile(lesson, 'utf8'));
+    return (await exportScorm(browser)).zip;
   } finally { await browser.close(); }
 }
 

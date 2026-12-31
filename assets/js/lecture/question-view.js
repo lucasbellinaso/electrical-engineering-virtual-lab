@@ -16,7 +16,7 @@ import { createLectureScripts } from './script-run.js';
  * `score` is createLectureScore(): then result() has the grade of the lesson, and `graded(result)` hears each change of it.
  * prepare(element) reads a question, before its equations are drawn, and mount(…) makes it answerable. `restart` starts all of them again.
  */
-export function createLectureQuestions(document, rules, lang, { id: lessonId = null, keep = true, still = false, scripts = null, algorithm = null, code = null, score = null, graded = () => {}, prefix = 'eevl-lecture-answers/1/' } = {}) {
+export function createLectureQuestions(document, rules, lang, { id: lessonId = null, keep = true, still = false, scripts = null, algorithm = null, code = null, storage = null, score = null, graded = () => {}, prefix = 'eevl-lecture-answers/1/' } = {}) {
   const TEXTS = {
     pt: {
       check: 'Conferir', solve: 'Ver solução', compare: 'Ver resposta comentada', restart: 'Recomeçar', all: 'Recomeçar todas as questões', sure: 'Apagar as respostas?',
@@ -83,24 +83,27 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
   /** In a text, where no one writes it again, the power is a small one. */
   const written = value => number(value).replace(/\^(.+)$/, (_all, power) => power.replace(/./g, sign => '⁰¹²³⁴⁵⁶⁷⁸⁹'[sign] ?? '⁻'));
 
+  /** `storage` is of who shows the lesson: in a Moodle, localStorage is of all the students of the computer. The browser can refuse its own. */
+  const shelf = () => storage ?? window.localStorage;
+
   // Answers kept in the browser. Two lessons can share the storage, and so can two tabs with the same one.
   /** Returns false when the answers will not be there the next time. */
   function store(change) {
     if (!keep) return true;
     if (!lessonId) return false;
     try {
-      const saved = JSON.parse(window.localStorage.getItem(prefix + lessonId) ?? '{}');
+      const saved = JSON.parse(shelf().getItem(prefix + lessonId) ?? '{}');
       const all = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
       change(all);
-      if (Object.keys(all).length) window.localStorage.setItem(prefix + lessonId, JSON.stringify(all));
-      else window.localStorage.removeItem(prefix + lessonId);
+      if (Object.keys(all).length) shelf().setItem(prefix + lessonId, JSON.stringify(all));
+      else shelf().removeItem(prefix + lessonId);
       return true;
     } catch { return false; }
   }
   function stored(id) {
     if (!keep || !lessonId) return null;
     try {
-      const all = JSON.parse(window.localStorage.getItem(prefix + lessonId) ?? '{}');
+      const all = JSON.parse(shelf().getItem(prefix + lessonId) ?? '{}');
       return Object.hasOwn(all, id) ? all[id] : null;
     } catch { return null; }
   }
@@ -794,7 +797,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
 
     const saved = stored(id);
     if (saved && saved.hash === version && Number.isInteger(saved.seed) && Number.isInteger(saved.tries) && saved.tries >= 0) {
-      state = { seed: saved.seed, tries: saved.tries, answer: saved.answer ?? null, seen: saved.seen ?? null, checked: saved.checked === true, done: saved.done === true };
+      state = { seed: saved.seed, tries: saved.tries, answer: saved.answer ?? null, seen: saved.seen ?? (saved.checked === true ? digest(JSON.stringify(saved.answer ?? null)) : null), checked: saved.checked === true, done: saved.done === true };
     }
     else keepSeed();
     arrange();

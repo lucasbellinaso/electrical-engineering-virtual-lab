@@ -8,6 +8,7 @@ import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
 import { guardReload, reloadConfirmed } from '../../assets/js/ui/reload-guard.js?v=1.1.183';
 import { createLectureMath, lectureEquations } from '../../assets/js/lecture/math.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
+import { lectureScormZip } from '../../assets/js/lecture/scorm.js';
 import {
   flattenLectureCrop, LECTURE_CROP_ATTRIBUTES, lectureRecropLayout, readLectureCrop,
 } from '../../assets/js/lecture/crop.js';
@@ -66,6 +67,7 @@ import { createFilesPanel } from './files-panel.js';
 import { copyAiGuide, lectureAiGuide } from './ai-guide.js';
 import { checkLesson, createCheckDialog, needsCorrection } from './lesson-check.js';
 import { createImportDialog } from './import-dialog.js';
+import { createScormDialog } from './scorm-dialog.js';
 import { openContentRuler } from './content-ruler.js';
 import { createBackgroundDialog } from './background-dialog.js';
 import { createObjectClipboard } from './clipboard.js';
@@ -176,6 +178,7 @@ const questionDialog = createQuestionDialog({
   },
 });
 const importDialog = createImportDialog({ label });
+const scormDialog = createScormDialog({ label });
 const backgroundDialog = createBackgroundDialog({ label });
 const thumbnails = createThumbnails({ label, math });
 const gallery = createLayoutGallery({ label });
@@ -1307,6 +1310,15 @@ async function loadAiGuide() {
   return lectureAiGuide(embedded ? JSON.parse(embedded.textContent) : await response.text(), await loadApps());
 }
 
+/** The page for the student, and the message of what could not go in it: { key, params } or null. */
+async function studentPage(model, options = {}) {
+  const scripted = lectureNeedsEngine(model);
+  const [equations, { packages, failed }, engine] = await Promise.all([math.all(model), embeddedApps.all(model), scripted ? loadLectureEngine().catch(() => '') : '']);
+  const complete = equations.every(({ svg }) => svg) && packages.every(app => app.complete);
+  return { html: buildLecturePage(model, { equations, packages, engine, ...options }),
+    missing: scripted && !engine ? { key: 'engine-missing' } : failed.length ? { key: 'app-inside-missing', params: { apps: failed.join(', ') } } : complete ? null : { key: 'math-missing' } };
+}
+
 async function save() {
   if (busy) return;
   document.activeElement?.blur();
@@ -1315,10 +1327,7 @@ async function save() {
   busy = true;
   status();
   try {
-    const { model } = editor;
-    const scripted = lectureNeedsEngine(model);
-    const [equations, { packages, failed }, engine] = await Promise.all([math.all(model), embeddedApps.all(model), scripted ? loadLectureEngine().catch(() => '') : '']);
-    const html = buildLecturePage(model, { equations, packages, engine });
+    const { html, missing } = await studentPage(editor.model);
     if (fileHandle) {
       const stream = await fileHandle.createWritable();
       try { await stream.write(html); await stream.close(); }
@@ -1328,10 +1337,8 @@ async function save() {
     }
     if (version === loadVersion) {
       editor.markSaved(revision);
-      const complete = equations.every(({ svg }) => svg) && packages.every(app => app.complete);
-      if (scripted && !engine) say('engine-missing', true);
-      else if (failed.length) say('app-inside-missing', true, { apps: failed.join(', ') });
-      else say(complete ? fileHandle ? 'saved' : 'download' : 'math-missing', !complete);
+      if (missing) say(missing.key, true, missing.params);
+      else say(fileHandle ? 'saved' : 'download');
     }
   } catch (error) {
     if (version === loadVersion) say('error-save', error);
@@ -1351,6 +1358,33 @@ async function present({ fromStart = false, reading = false } = {}) {
     const equations = await math.all(model);
     if (version === loadVersion) presentation.open(model, equations, index, reading);
   } catch (error) { say('error-present', error); }
+}
+
+/** The .zip of a SCORM activity. It is a copy: the lesson is still to be saved, and to be edited from its own file. */
+async function exportScorm() {
+  if (busy) return;
+  document.activeElement?.blur();
+  const { model } = editor;
+  const version = loadVersion;
+  busy = true;
+  status();
+  say('scorm-preparing');
+  try {
+    const { html, missing } = await studentPage(model, { scorm: true });
+    const zip = new Blob([lectureScormZip(model, html)], { type: 'application/zip' });
+    if (version !== loadVersion) return;
+    const name = `${filename.replace(/\.[^.]*$/, '')}-moodle.zip`;
+    if (await scormDialog.confirm({ name, size: zip.size, model, missing })) {
+      downloadBlob(zip, name);
+      say('scorm-done', false, { name });
+    } else say('scorm-cancelled');
+  } catch (error) {
+    if (version === loadVersion) say('error-scorm', error);
+  } finally {
+    busy = false;
+    status();
+    get('more-menu').focus();
+  }
 }
 
 /** `kind`: slides or reading, whatever is being shown. The lesson stays as it is. */
@@ -1697,6 +1731,7 @@ get('lesson-file').addEventListener('change', event => {
 });
 get('reference').addEventListener('click', openReference);
 get('find').addEventListener('click', () => finder.open());
+get('scorm-export').addEventListener('click', () => void exportScorm());
 get('ai-guide').addEventListener('click', () => void copyAiGuide(loadAiGuide, say));
 get('script-password').addEventListener('click', () => vault.open());
 get('check-lesson').addEventListener('click', async () => {

@@ -595,7 +595,7 @@ notas privadas antes de compartilhar o arquivo.
 | L11h | Exercício com algoritmo: editor do aluno, N casos e feedback escolhidos pelo professor. **[Verificado]** no Chrome: aluno, formulário e 1000 casos. O aluno escreve num campo de código da própria aula, que funciona sem internet, e não no EEVL Scripts do site | L11g, L7 |
 | L11i | **Exportar questões Moodle XML** (complementar, depois do SCORM): seleção, equivalência por questão e relatório de incompatibilidades; importar o resultado no banco do Moodle real | L11b–L11h |
 | L11j | **Núcleo de pontuação e resultados portáteis** (prioridade para SCORM): contrato versionado, respostas, variantes, medições disponíveis e notas locais; exportação manual e hash de integridade podem vir depois do núcleo | L11c, L11f, L11h |
-| L11k | **Exportação SCORM 1.2 (prioridade de curto prazo)**: protótipo isolado com fluxo básico validado no Moodle da UFSM em 30/12/2026 (inclusive perfil de aluno); próximo passo: exportar aulas completas com notas formativas, preservando HTML normal e offline | L11k.0 validado no fluxo observado; exportador após núcleo L11j e exportação HTML existente (L10), sem depender de L11i |
+| L11k | **Exportação SCORM 1.2 (prioridade de curto prazo)**: protótipo isolado com fluxo básico validado no Moodle da UFSM em 30/12/2026 (inclusive perfil de aluno); exportação da aula inteira, com nota formativa, [feita em 30/12/2026](EEVL-LECTURE-SCORM.md) | L11k.0 validado no fluxo observado; exportador após núcleo L11j e exportação HTML existente (L10), sem depender de L11i |
 | L11l | **Investigar validação de notas no servidor** (plugin Moodle ou LTI 1.3/AGS), sem compromisso de implantação ou backend obrigatório no EEVL | L11j |
 | L11m | **Rubricas estruturadas** para dissertativas e reutilização em outras atividades: critérios, níveis, pesos e avaliação manual/autoavaliação | L11d, núcleo L11j |
 | L11n | **Projetos multietapas**: primeiro uma aula comum com atividades, rubricas opcionais, ferramentas existentes e entrega manual; agrupar etapas, dependências e revisão avançada somente depois de validar a necessidade | L11m, L11j; L8 para sessões/medições |
@@ -711,6 +711,10 @@ com o hash de gabarito da hipótese em 7.6.5.
   não exigir que o aluno informe matrícula, copie código ou entregue arquivo quando conectado.
   Avisar sobre tamanho do ZIP antes de baixar (limite do ambiente é configurável); não prometer
   funcionamento offline de simuladores que dependem do site. Não alterar a exportação HTML ou PDF.
+
+  **Feito em 30/12/2026**, em **Mais → Exportar para o Moodle (SCORM)**, e conferido num Moodle 4.5
+  instalado só para isto: ver [A aula dentro do Moodle](EEVL-LECTURE-SCORM.md). Falta repetir no Moodle
+  da UFSM, em celular e nos outros navegadores.
 
 Reportar
 pontuação e conclusão (por exemplo, `cmi.core.score.raw` e `cmi.core.lesson_status`),
