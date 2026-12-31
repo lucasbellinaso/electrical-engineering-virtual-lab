@@ -2,7 +2,7 @@
 
 **Estado:** proposta documental, 31/12/2026. Base inspecionada: `71a63cbe`. Nenhum dos novos recursos está entregue nesta PR.
 
-**Decisões do autor:** priorizar funcionalidades ausentes, em quatro PRs pequenas: Timer (sem buffer de atraso), Triggered Sample and Hold, ampliar o latch para flip-flops com clock e ampliar o LUT existente para 2D. Não duplicar blocos nem mudar o comportamento dos modelos atuais. Melhorias de Real Pole/filtros, integradores, lead-lag e outros blocos já representáveis ficam para outra etapa.
+**Decisões do autor:** priorizar funcionalidades ausentes, em quatro PRs pequenas: Timer (sem buffer de atraso, com modos contínuo e discreto), Triggered Sample and Hold, ampliar o latch para flip-flops com clock e ampliar o LUT existente para 2D. Não duplicar blocos nem mudar o comportamento dos modelos atuais. Melhorias de Real Pole/filtros, integradores, lead-lag e outros blocos já representáveis ficam para outra etapa.
 
 ## 1. Inventário e contratos que devem ser preservados
 
@@ -19,7 +19,7 @@ A proposta histórica de dois tipos `latch`/`flipflop` na seção “Latch e Fli
 
 ## 2. C1 — Timer lógico
 
-Novo bloco em Controle → Lógica e PWM (posição final conforme catálogo), com ícones de modo TON/TOF/TP, uma entrada de comando escalar `u` (bool, ou conversão de real/int segundo `logic`), saída booleana `y`. Parâmetros propostos: `mode` = ton/tof/tp, `T` em segundos (finito, >= 0, expressão do workspace), valor inicial `y0` explícito e, se necessário, estado inicial da temporização coerente; padrão desenergizado, sem pulso ativo. Não usar tempo de parede, setTimeout ou atraso de sinal `tdelay`. Tratar NaN/complexo conforme política lógica existente; documentar comandos obrigatórios/opcionais.
+Novo bloco em Controle → Lógica e PWM (posição final conforme catálogo), com ícones de modo TON/TOF/TP, uma entrada de comando escalar `u` (bool, ou conversão de real/int segundo `logic`), saída booleana `y`. Parâmetros propostos: `mode` = ton/tof/tp, `domain` = continuous/discrete, `T` em segundos (finito, >= 0, expressão do workspace), valor inicial `y0` explícito e, se necessário, estado inicial da temporização coerente; padrão desenergizado, sem pulso ativo. Não usar tempo de parede, setTimeout ou atraso de sinal `tdelay`. Tratar NaN/complexo conforme política lógica existente; documentar comandos obrigatórios/opcionais.
 
 | Modo | Contrato proposto |
 |---|---|
@@ -29,9 +29,22 @@ Novo bloco em Controle → Lógica e PWM (posição final conforme catálogo), c
 
 TON/TOF com T=0 seguem o comando sem atraso. Inicialização: TON com entrada ativa no t=0 arma a temporização a partir de zero; TOF com entrada ativa inicializa ligado; TP inicializa com comando observado e não inventa borda na partida (padrão proposto; documentar comportamento de y0/estado inicial para todos os modos, e rejeitar combinações inconsistentes). Não ocultar inconsistências em inicialização seca.
 
-**Motor:** estado O(1) por instância (nível anterior, saída, vencimento/flag), independente de T/dt; nada de fila circular, histórico por passo ou lista crescente de vencimentos cancelados. Usar agenda e propagação de eventos existentes; registrar deadlines no tempo virtual e processar mudanças antes/depois do mesmo instante em ordem determinística, com deduplicação. Testar a estimativa de consumo de memória por bloco com durações distintas e a execução de muitas instâncias, sem limite artificial de T baseado em tamanho de buffer. Com eventos desligados, comportamento em grade documentado (primeiro passo que satisfaz a condição; sem afirmar precisão subpasso). Com eventos ligados, localizar fontes rastreáveis e vencimento dentro do passo; para sinais sem origem rastreável, declarar limitação e comportamento em grade, não criar precisão fictícia.
+### Domínios: contínuo e discreto (decisão do autor)
+
+Um único Timer no catálogo, com seletor **Tempo contínuo / Tempo discreto** no inspetor, independentemente da escolha TON/TOF/TP. O parâmetro `T` continua em segundos nos dois domínios. Usar a infraestrutura de períodos e herança descrita em [FAST-SIM.md — Ts herdado](FAST-SIM.md#ts-herdado-ts---1); não criar um relógio próprio por temporizador.
+
+- **Contínuo:** sem período de amostragem próprio (`Ts=0` se o formato precisar do campo). Avalia o comando no tempo da simulação e, ao armar, usa um vencimento absoluto `t0+T`. Usar agenda e propagação de eventos existentes; com eventos ligados, localizar bordas rastreáveis e vencimentos dentro do passo. Com eventos desligados ou origem não rastreável, documentar a precisão disponível e aplicar a regra de grade, sem prometer localização subpasso.
+- **Discreto:** `Ts > 0` definido explicitamente (número ou expressão do workspace), ou caixa **Herdar**, que salva `Ts=-1` no modelo e resolve o período efetivo e o offset a partir da entrada conforme `inheritSampleTimes`. Exibir no inspetor o período herdado, ou a razão de não haver um; recusar herança de entrada contínua, só constante ou sem taxa resolvível, como nos blocos existentes. Não substituir Ts por dt. A saída tem a taxa do Timer e fica retida entre os instantes de amostragem. Reutilizar agenda de relógios (offset + n·Ts); sem eventos, respeitar as restrições de múltiplos inteiros de dt já existentes.
+
+**Contador discreto:** na preparação do bloco, calcular uma única vez `N = ceil(T/Ts_efetivo)` (para operação válida com T > 0; T = 0 dá N = 0); normalizar uma razão indistinguível de um inteiro dentro da tolerância numérica de relógios existente, para não gerar uma amostra extra por arredondamento binário. N representa o número de **intervalos completos**, não o número de amostras incluindo o instante de disparo. Ao armar no tick k0, iniciar contador inteiro em zero (ou restante em N); atualizar uma única vez por tick válido e consumir o vencimento no tick k0+N, sem atraso adicional de um Ts ou dt. Contador saturado/reinicializado em vez de acumular tempo em ponto flutuante; validar N representável com segurança, sem recorrer a buffer ou contador de largura arbitrária. Ao cancelar, zerar o estado da temporização. No mesmo tick em que há vencimento e mudança de comando, aplicar a prioridade TON/TOF/TP da tabela acima. TON/TOF com T=0 seguem o comando **amostrado** no próprio tick; TP com T=0 não gera pulso. Borda entre ticks só é percebida na amostra seguinte se ainda estiver presente; pulsos inteiramente entre amostras podem não ser detectados, deliberadamente. Não processar bordas contínuas entre ticks nem incrementar em cortes de outro relógio ou em avaliações provisórias.
+
+Exemplo: T=50 µs, Ts=13 µs, N=4; iniciado na amostra k0, o vencimento ocorre 52 µs depois, e o TP tem largura de quatro períodos. Com T=50 µs e Ts=10 µs, N=5 e o vencimento ocorre exatamente 50 µs depois. A quantização é para o primeiro tick que não antecede o prazo, não para o inteiro mais próximo (regra proposta para não antecipar a duração solicitada). A precisão contínua por eventos é distinta da quantização intencional do domínio discreto.
+
+**Motor:** estado O(1) por instância em ambos os domínios (nível anterior, saída, flag e vencimento absoluto no contínuo; contador inteiro no discreto), independente de T/dt e T/Ts. Nada de fila circular, histórico por passo ou lista crescente de vencimentos cancelados. Processar simultaneidade determinística e deduplicar; não mutar/avançar o estado no passo seco. Testar consumo de memória para durações distintas e muitas instâncias, sem limite artificial de duração baseado em tamanho de buffer.
 
 **Testes:** TON/TOF cancelamento e reativação; TP pulso curto e não redisparo; durações zero, negativas, NaN/infinito, expressões; inicialização e simultaneidade; prazo que cruza passo (dt=13 µs, T=50 µs), pulso menor que dt quando origem rastreável, vários eventos no passo; ligação a chaves/logic, execução ao vivo e reinício; passagem pelo editor e texto.
+
+**Testes adicionais do domínio discreto:** Ts explícito/expressão e herdado (inclusive offset não nulo, cadeia de herança via bloco puro e erro de herança irresolúvel); T/Ts inteiro, fracionário, próximo de inteiro e T menor que Ts; comparar índices de amostra de TON/TOF/TP, cancelamento no tick do vencimento, pulso ignorado entre ticks e T=0; dt diferente de Ts, vários ticks dentro de dt, outros relógios/cortes coincidentes, grade sem eventos e validação de razão não inteira, reinício/execução ao vivo, estado e resultados independentes de dt quando as amostragens forem equivalentes. Confirmar contador O(1) e sem avanço indevido no passo seco. Conferir seletor de domínio, caixa Herdar e round-trip do modelo sem alterar contratos dos demais blocos.
 
 ## 3. C2 — Triggered Sample and Hold
 
@@ -84,7 +97,7 @@ Reaproveitar `interp2` em `core/numeric.js`, que hoje valida malhas a cada chama
 
 | PR | Escopo | Dependências |
 |---|---|---|
-| C1 | Timer TON/TOF/TP, O(1) de estado e integração de deadlines | Motor/eventos existente |
+| C1 | Timer TON/TOF/TP contínuo por vencimentos e discreto por contador O(1), Ts definido ou herdado | Motor/eventos e agenda de relógios existentes |
 | C2 | Triggered Sample and Hold | Eventos e contrato de captura no corte, reutilizar C1 se houver mecanismo compartilhado pertinente |
 | C3 | Modos clocked no latch SR existente | Preservar eventos do SR; reutilizar detector de borda de C2 quando aplicável |
 | C4 | LUT 2D (motor/editor, CSV e prévia de superfície; C4a/b se necessário) | Núcleo interp2 atual |
