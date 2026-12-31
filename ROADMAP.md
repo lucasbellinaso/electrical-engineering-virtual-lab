@@ -486,6 +486,9 @@ aceitação estão em [Editor visual — posicionamento hierárquico por domíni
   aproximar conversores, máquinas e interfaces térmicas dos respectivos domínios.
   Uma segunda tentativa experimental desloca faixas conectadas pelos pinos físicos, sob as mesmas guardas; integração SEP e refinamento por componente ainda pendentes.
   Finalizar widgets/medidores/rótulos por último.
+- [ ] Regeneração e comparação de layouts a partir de netlist, somente no modo de desenvolvimento, sem alterar exemplos/desenhos originais.
+- [ ] Reconhecimento funcional de conversores CC-CC (buck, boost, buck-boost e variantes síncronas), antes do acabamento dos auxiliares.
+- [ ] Finalização tardia especializada de instrumentos, widgets e labels. As três etapas seguem o [plano de implementação e validação](docs/CANVAS-LATE-PLACEMENT-PLAN.md).
 - [ ] Barramentos, referências e retornos comuns.
 - [ ] Associação série/paralelo recursiva e filtros LC/LCL.
 - [ ] Refinamento de inversores, retificadores e sistemas trifásicos.
