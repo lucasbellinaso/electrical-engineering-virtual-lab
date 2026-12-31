@@ -379,6 +379,8 @@ Blocos Latch (SR, D) e Flip-flop (D, JK, T; bordas; PRE/CLR) na paleta Logic do 
 
 **Próximos blocos de controle (proposta):** [plano C1–C4](docs/FASTSIM-CONTROL-BLOCKS-PLAN.md), na ordem Timer lógico sem buffer, Triggered Sample and Hold, ampliação do latch para flip-flops com clock e Lookup Table 2D no mesmo componente LUT, reutilizando interp2. Preservar modelos existentes e validar eventos dentro do passo; cada grupo em PR separada. Nenhuma funcionalidade nova é declarada pronta por este plano.
 
+**Diretriz geral da biblioteca de controle:** [domínios, taxas e execução](docs/FAST-SIM.md#diretriz-geral-da-biblioteca-de-controle-domínios-taxas-e-execução-evolução-planejada). Preferir herança automática para álgebra pura, opção contínuo/discreto com taxa definida ou herdada quando pertinente e fronteiras temporais explícitas. Evoluir a compilação/agenda para evitar avaliações redundantes quando a equivalência for comprovada, com validação e benchmarks em PRs próprias.
+
 FastSim é o motor rápido de simulação de sistemas do EEVL. Seu escopo inclui sinais e
 controle e também domínios físicos, inclusive **sistemas elétricos**, eletrônica de
 potência em nível de sistema, máquinas elétricas, mecânica e térmica. Os modelos de
