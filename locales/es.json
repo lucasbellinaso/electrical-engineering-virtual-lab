@@ -393,6 +393,8 @@
   "desktopAppsText": "FastSim, EEVL Scripts, SisoApp, MRAC Design y Lecture se abren desde el disco, sin internet. Las demás aplicaciones se abren en línea desde el mismo Launcher.",
   "desktopRequirementsTitle": "Requisitos",
   "desktopRequirementsText": "Windows 10 u 11 (x64), Windows 11 en ARM64, o Linux x64 o ARM64; unos 300 MB de disco. La instalación en Windows requiere administrador, y el instalador necesita la clave pública de la institución (abajo).",
+  "desktopMacTitle": "En Mac",
+  "desktopMacText": "Todavía no hay versión para macOS. En Mac, use el sitio instalado como app (PWA): en Safari, Archivo → Añadir al Dock; en Chrome o Edge, el botón de instalar en la barra de direcciones. En cada aplicación, el botón \"Guardar para uso sin conexión\" guarda lo que necesita para funcionar sin internet.",
   "desktopItTitle": "Para TI y los laboratorios",
   "desktopItText": "Después de la verificación de arriba, TI copia una vez la clave pública de la institución a la computadora e instala en modo silencioso; sin la clave, no se instala nada, y el instalador vuelve a verificar cada archivo con ella. Las actualizaciones se pueden desactivar o fijar en una versión (policy.json).",
   "desktopGuide": "Guía completa para TI",

@@ -79,3 +79,16 @@ test('download links: none before a Desktop release is named, pinned to its tag 
   assert.ok(Object.values(links.files).every(url => url.startsWith(`${repository}/releases/download/desktop-v0.1.0-1798836453/`)), 'every file from the same release');
   assert.match(desktopLinks(repository, {tag: 'desktop-v1.2.3+abc'}).files.SHA256SUMS, /desktop-v1\.2\.3%2Babc\/SHA256SUMS$/);
 });
+
+test('there is no macOS build: the page sends Mac users to the site installed as an app (PWA), before and after a release', async () => {
+  const html = await read('desktop.html');
+  const mac = html.indexOf('id="desktop-mac"');
+  assert.ok(mac > html.indexOf('<div class="info-grid">'), 'outside the downloads, so it shows while they are hidden');
+  assert.ok(!DESKTOP_FILES.some(file => /darwin|mac/i.test(file)), 'no macOS file is linked');
+  for (const lang of ['en', 'pt-BR', 'es']) {
+    const locale = JSON.parse(await read(`locales/${lang}.json`));
+    assert.match(locale.desktopMacText, /macOS/, lang);
+    assert.match(locale.desktopMacText, /\(PWA\)/, lang);
+    assert.ok(locale.desktopMacText.includes(`"${locale.offlineDownload}"`), `${lang}: names the offline button as the applications show it`);
+  }
+});
