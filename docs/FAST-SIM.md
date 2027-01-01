@@ -1035,7 +1035,7 @@ Regras (`assets/js/fastsim/inherit-ts.js`, resolvidas por `inheritSampleTimes` e
 alguns blocos depende de `Ts`):
 
 - O bloco toma `{Ts, offset}` do sinal que entra nele. A taxa de um sinal vem do bloco que o produz: bloco amostrado (`Ts > 0`, inclusive o `zoh`, cuja saída
-  só muda nos seus instantes) dá a sua; `constant` não conta; bloco puro (ganho, soma, mux…) passa adiante a taxa das entradas; outro bloco que herda passa
+  só muda nos seus instantes) dá a sua; `constant` não conta; bloco puro ou algébrico sem estado (ganho, soma, mux…, e as transformadas de Clarke e Park `abc2ab`, `ab2abc`, `abc2dq`, `dq2abc`, `ab2dq`, `dq2ab`, marcadas `algebraic` no código) passa adiante a taxa das entradas; outro bloco que herda passa
   adiante o `Ts` que herdou. O `offset` herdado substitui o do bloco.
 - Com várias entradas discretas de períodos diferentes, vale o **menor** `Ts` (o mais rápido).
 - Num laço de realimentação (um atraso que herda, cuja entrada depende da própria saída), a entrada que volta pelo laço é ignorada e valem as demais.
