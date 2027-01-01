@@ -91,7 +91,9 @@ try {
     if (found.state === 'pinned') { console.log(`Pinned to ${found.pin}: ${found.version} is online and is not installed`); process.exit(0); }
     console.log(`Update ${installed} -> ${found.version}: ${found.packages.join(', ')} (${(found.bytes / 1048576).toFixed(1)} MiB)${found.runtimeChanged ? '; the runtime also changed: install the complete installer of this version to update it' : ''}`);
     if (rest.includes('--check')) process.exit(0);
-    const placed = await applyUpdate({fetcher: nodeFetcher(fetch), policy, trust, target, found, allowLocal});
+    // The policy file is read again under the installation's lock, just before installing (an unreadable file stops it).
+    const currentPolicy = async () => readPolicy(await readFile(system.policy, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; }));
+    const placed = await applyUpdate({fetcher: nodeFetcher(fetch), policy, currentPolicy, trust, target, found, allowLocal});
     console.log(`Updated: ${placed.join(', ')} (restart EEVL Desktop to use it; rollback returns to ${installed}; old versions stay until prune)`);
   } else fail('commands: verify, install, uninstall, rollback, list, update, prune');
 } catch (error) {
