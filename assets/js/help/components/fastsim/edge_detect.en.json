@@ -44,7 +44,7 @@
       "The first observation only registers the reference; a signal that starts at zero has no crossing until it takes a sign.",
       "To locate the crossing of an arbitrary real signal inside the step, compare it with zero (`compare`) and use the logic kind: the comparator of a traceable source is located.",
       "Continuous pulses last one accepted step; the counter and the logic blocks see them at that instant.",
-      "A located edge ends its pulse at the next cut; when two edges fall inside one dt each is a separate event for whoever consumes the signal, and the recorded grid only shows what falls on a grid point. A ramp or sine fed directly to the zero kind is not located (grid only, with a compiler warning)."
+      "A located edge ends its pulse at the next cut, so two edges of the same type inside one dt are separate events for a consumer that reacts to edges (counter, flip-flop). With `edge` = both, consecutive events keep the bool output high, so an edge-triggered consumer sees them as ONE. The int output (+1 / −1) alternates: a flip-flop (level from 0.5 up) sees each event, but the counter (nonzero is true) still sees a steady level. For exact counting of both kinds use one rising and one falling detector, or connect the signal directly to the counter. The recorded grid only shows what falls on a grid point. A ramp or sine fed directly to the zero kind is not located (grid only, with a compiler warning)."
     ]
   },
   "examples": [
