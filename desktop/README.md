@@ -11,7 +11,7 @@ npm start                                           # abre o FastSim instalado
 xvfb-run -a node scripts/check-d1.mjs --smoke       # checador (Linux sem tela); --full roda todos os exemplos
 ```
 
-Se o `npm ci` terminar sem a pasta `node_modules/electron/dist`, rode `node node_modules/electron/install.js` para baixar o runtime.
+O pacote `electron` não baixa mais o runtime sozinho: o `postinstall` desta pasta roda `node node_modules/electron/install.js`, que baixa o Electron fixado e confere o checksum publicado.
 
 - `src/main.mjs`: processo principal (janelas, origem `eevl://local/`, bloqueio de rede, permissões, IPC).
 - `src/preload.cjs`: API mínima e somente leitura exposta à página (`window.eevlDesktop`).
