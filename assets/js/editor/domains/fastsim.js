@@ -1361,7 +1361,13 @@ const DIVIDE_PARAMS = {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num
 // Wrap / unwrap angle: `mode` unwrap (default) = continuous angle from a wrapped one (a PLL's phase detector); wrap = a continuous angle brought to [-period/2, period/2).
 // `period` 2π (360 for degrees). The type keeps the name `unwrap` (saved files).
 block('unwrap', ['u'], ['y'], {prefix: 'UW', cat: 'math', params: {mode: {...MODE(['unwrap', 'wrap'], 'unwrap'), since: true}, period: txt('2*pi')}});
-block('lut', ['u'], ['y'], {prefix: 'LUT', cat: 'math', params: {xtab: txt('[0 1]'), ytab: txt('[0 1]'), method: MODE(['linear', 'nearest', 'previous'], 'linear'), extrapolation: MODE(['clamp', 'linear', 'error'], 'clamp')}});
+// lut (C4): dimension 1 (u -> y, legacy) or 2 (u = X, v = Y -> y = Z); xtab / ytab are the axes in 2-D and ztab has ny rows by nx columns. Continuous (pure, legacy) or discrete (Ts or -1 = inherit).
+dynBlock('lut', (p) => ({ins: String(p.dimension) === '2' ? ['u', 'v'] : ['u'], outs: ['y']}), {prefix: 'LUT', cat: 'math', params: {
+  dimension: {...MODE(['1', '2'], '1'), segmented: true, since: true},
+  xtab: txt('[0 1]'), ytab: txt('[0 1]'), ztab: {...txt('[0 0; 0 0]'), when: {dimension: ['2']}, since: true},
+  method: MODE(['linear', 'nearest', 'previous'], 'linear'), extrapolation: MODE(['clamp', 'linear', 'error'], 'clamp'),
+  domain: {...MODE(['continuous', 'discrete'], 'continuous'), segmented: true, since: true},
+  Ts: {...num('1e-4', 's'), when: {domain: ['discrete']}, since: true}, offset: {...OFFSET, when: {domain: ['discrete']}}}});
 // Signal switch: criterion >= / > / ~=0 compares `ctrl` with a threshold (two data inputs u1, u3: the old block); criterion `index` is a switch of n positions (2 to 16) whose
 // integer command (0, 1, 2, ... or 1, 2, ... with `base`) picks the input u1..un. Icons (`symbolStyle`): `blade` (default: the small drawn switch, 2 or 3 inputs, all on the left,
 // `ctrl` below) and `box` (rectangle, up to 16 inputs, `ctrl` below). With more than 3 inputs only the rectangle exists. The values of the first versions (`blade-lb`, `blade-tlb`,
@@ -1688,14 +1694,14 @@ const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'tra
 /** Measurement blocks with a sampling period (0 = continuous). */
 export const MEASURE_TYPES = Object.freeze(['rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']);
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
-export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (['nlss', 'timer', 'sample_hold', 'latch'].includes(c.type) && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator' || c.type === 'pid') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
+export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (['nlss', 'timer', 'sample_hold', 'latch', 'lut'].includes(c.type) && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator' || c.type === 'pid') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
 /** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
 export function rateReadoutLines(component) {
   if (!hasPeriod(component)) return [];
   const r = rateReadout(component.params?.Ts);
   return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
 }
-const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', 'pid', 'timer', 'sample_hold', 'latch', ...MEASURE_TYPES]);
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', 'pid', 'timer', 'sample_hold', 'latch', 'lut', ...MEASURE_TYPES]);
 const periodHint = (name, raw, params) => {
   if (name !== 'Ts') return null;
   const r = rateReadout(raw);
