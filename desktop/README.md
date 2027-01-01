@@ -2,11 +2,11 @@
 
 Host Electron do EEVL: abre os aplicativos a partir de pacotes instalados no disco, sem rede e sem depender do cache do navegador. O código dos aplicativos é o mesmo da web e da PWA.
 
-Estado: etapas D1 (FastSim instalado), D2 (Launcher) D3 (pacotes assinados e instalador offline) e parte da D4 (arquivos pelo sistema e Modo Apresentador). Detalhes, testes e decisões em [D1](../docs/EEVL-DESKTOP-D1.md), [D2](../docs/EEVL-DESKTOP-D2.md), [D3](../docs/EEVL-DESKTOP-D3.md) e [D4](../docs/EEVL-DESKTOP-D4.md).
+Estado: etapas D1 (FastSim instalado), D2 (Launcher) D3 (pacotes assinados e instalador offline) parte da D4 (arquivos pelo sistema e Modo Apresentador) e D5 (Scripts, SisoApp, MRAC e Lecture). Detalhes, testes e decisões em [D1](../docs/EEVL-DESKTOP-D1.md), [D2](../docs/EEVL-DESKTOP-D2.md), [D3](../docs/EEVL-DESKTOP-D3.md), [D4](../docs/EEVL-DESKTOP-D4.md) e [D5](../docs/EEVL-DESKTOP-D5.md).
 
 ```sh
 npm ci                                              # Electron fixado no package-lock.json
-node scripts/build-package.mjs fast-sim             # instalação local em ../artifacts/desktop/packages/local
+node scripts/build-package.mjs fast-sim script-studio siso-design mrac-design lecture   # instalação local em ../artifacts/desktop/packages/local
 npm start                                           # abre o Launcher (portal do site com o estado de cada app)
 npm start -- --eevl-app=fast-sim                    # abre direto um app instalado (atalho)
 npm start -- /caminho/modelo.evlm                   # abre um arquivo no app do formato (associação)
@@ -27,5 +27,5 @@ O pacote `electron` não baixa mais o runtime sozinho: o `postinstall` desta pas
 - `scripts/build-package.mjs`: gera a instalação local a partir de `data/offline-manifest.json`.
 - `scripts/build-release.mjs`: release com `common`, um pacote por app e o runtime, índice assinado com Ed25519.
 - `scripts/eevl-install.mjs`: instalador offline (`install`, `uninstall`, `list`).
-- `scripts/check-d1.mjs`, `scripts/check-d2.mjs`, `scripts/check-d3.mjs`, `scripts/check-d4.mjs`: verificações no Electron real (`scripts/lib/harness.mjs` em comum).
+- `scripts/check-d1.mjs`, `scripts/check-d2.mjs`, `scripts/check-d3.mjs`, `scripts/check-d4.mjs`, `scripts/check-d5.mjs`: verificações no Electron real (`scripts/lib/harness.mjs` em comum).
 - O Launcher é o próprio portal (`index.html`) com `assets/js/desktop-catalog.js`, que só carrega no desktop.

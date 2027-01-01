@@ -78,10 +78,10 @@ try {
   pass('online application opens the site apart', `${onlineId} at ${onlineEvents[0].url}; no desktop API, no local files${summary.network === 'unreachable' ? ' (no network here, so the page itself does not load)' : ''}`);
 
   // The privileged channel: only the top frame of the Launcher, only installed or catalogued ids.
-  assert.equal(await ev("eevlDesktop.openApp('siso-design').then(()=>'opened',()=>'refused')"), installed.includes('siso-design') ? 'opened' : 'refused');
+  assert.equal(await ev(`eevlDesktop.openApp(${JSON.stringify(onlineId)}).then(()=>'opened',()=>'refused')`), 'refused', 'an application that is not installed');
   for (const id of ['../x', 'fast-sim/../../etc', '', 'x'.repeat(200)]) assert.equal(await ev(`eevlDesktop.openApp(${JSON.stringify(id)}).then(()=>'opened',()=>'refused')`), 'refused', id);
   assert.equal(await ev("eevlDesktop.openOnline('not-in-the-catalogue').then(()=>'opened',()=>'refused')"), 'refused');
-  assert.equal(await fast.ev("eevlDesktop.openOnline('siso-design').then(()=>'opened',()=>'refused')"), 'refused', 'an application window cannot open windows');
+  assert.equal(await fast.ev(`eevlDesktop.openOnline(${JSON.stringify(onlineId)}).then(()=>'opened',()=>'refused')`), 'refused', 'an application window cannot open windows');
   // A frame with an opaque origin (how imported content must be shown) cannot reach the Launcher's API.
   assert.equal(await ev("(async()=>{const f=document.createElement('iframe');f.sandbox='allow-scripts';f.srcdoc='<script>try{parent.eevlDesktop.openApp(\"fast-sim\");parent.postMessage(\"reached\",\"*\")}catch(e){parent.postMessage(\"blocked\",\"*\")}<\\/script>';const r=new Promise(ok=>addEventListener('message',e=>ok(e.data),{once:true}));document.body.append(f);const v=await r;f.remove();return v})()"), 'blocked');
   // A frame of the same origin shares the page (the web platform allows it); recorded, see docs/EEVL-DESKTOP-D2.md.

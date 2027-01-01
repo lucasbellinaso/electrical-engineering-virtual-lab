@@ -114,7 +114,23 @@ app.on('web-contents-created', (_event, contents) => {
     return {action: 'deny'};
   });
   contents.on('did-create-window', child => kinds.set(child.webContents, kind()));
+  // Unsaved changes: a page that asks before it leaves (beforeunload) gets the system's question, in the language of the
+  // system, as a browser would show it. Electron alone would keep the page silently, and the window would not close.
+  contents.on('will-prevent-unload', event => {
+    const answer = process.env.EEVL_DESKTOP_UNLOAD;   // checks only: 'leave' or 'stay', no dialog
+    const leave = answer ? answer === 'leave' : dialog.showMessageBoxSync(BrowserWindow.fromWebContents(contents) ?? undefined, unloadQuestion()) === 0;
+    report('unload-question', {leave});
+    if (leave) event.preventDefault();
+  });
 });
+
+function unloadQuestion() {
+  const lang = app.getLocale().toLowerCase();
+  const text = lang.startsWith('pt') ? {message: 'Há alterações que não foram salvas.', detail: 'Sair mesmo assim? As alterações serão perdidas.', buttons: ['Sair', 'Ficar']}
+    : lang.startsWith('es') ? {message: 'Hay cambios sin guardar.', detail: '¿Salir de todos modos? Se perderán los cambios.', buttons: ['Salir', 'Quedarse']}
+      : {message: 'There are unsaved changes.', detail: 'Leave anyway? The changes will be lost.', buttons: ['Leave', 'Stay']};
+  return {type: 'question', ...text, defaultId: 1, cancelId: 1, noLink: true};
+}
 
 function setupSessions() {
   const networkUrls = {urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']};

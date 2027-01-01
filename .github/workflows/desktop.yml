@@ -3,17 +3,20 @@ name: EEVL Desktop
 # (unshare -n), a fresh profile and Chromium's sandbox on: D1 (installed FastSim, desktop/scripts/check-d1.mjs) and
 # D2 (Launcher and hybrid catalogue, desktop/scripts/check-d2.mjs) and D3 (signed release with the runtime, installed by
 # its own offline installer and opened from the store, desktop/scripts/check-d3.mjs) and D4 (files given by the system,
-# presenter projection and permissions, desktop/scripts/check-d4.mjs).
+# presenter projection and permissions, desktop/scripts/check-d4.mjs) and D5 (Scripts, SisoApp, MRAC Design and Lecture
+# installed with FastSim, desktop/scripts/check-d5.mjs).
 # The web checks (checks.yml) never install Electron; this job runs only when the desktop host or what its package holds changes.
 on:
   pull_request:
-    paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'assets/js/fastsim/**', 'assets/js/evlm/**',
+    paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'experiments/scripts/**', 'experiments/lecture-l2/**',
+      'simulators/control-systems/siso/**', 'simulators/control-systems/mrac-design/**', 'assets/js/script/**', 'assets/js/lecture/**', 'assets/js/fastsim/**', 'assets/js/evlm/**',
       'assets/js/c-compiler/**', 'assets/vendor/wcc/**', 'assets/js/offline.js', 'assets/js/presenter/**', 'assets/presenter/**', 'assets/js/common.js', 'assets/js/app.js', 'assets/js/desktop-catalog.js', 'index.html',
       'data/simulators.json', 'scripts/build-offline-manifest.mjs', 'locales/**',
       'tests/desktop-*', '.github/workflows/desktop.yml']
   push:
     branches: [main]
-    paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'assets/js/fastsim/**', 'assets/js/evlm/**',
+    paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'experiments/scripts/**', 'experiments/lecture-l2/**',
+      'simulators/control-systems/siso/**', 'simulators/control-systems/mrac-design/**', 'assets/js/script/**', 'assets/js/lecture/**', 'assets/js/fastsim/**', 'assets/js/evlm/**',
       'assets/js/c-compiler/**', 'assets/vendor/wcc/**', 'assets/js/offline.js', 'assets/js/presenter/**', 'assets/presenter/**', 'assets/js/common.js', 'assets/js/app.js', 'assets/js/desktop-catalog.js', 'index.html',
       'data/simulators.json', 'scripts/build-offline-manifest.mjs', 'locales/**',
       'tests/desktop-*', '.github/workflows/desktop.yml']
@@ -25,7 +28,7 @@ permissions:
   contents: read
 jobs:
   d1:
-    name: D1 to D4 in Electron, offline (Linux x64)
+    name: D1 to D5 in Electron, offline (Linux x64)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -42,8 +45,8 @@ jobs:
       # (D3) has no setuid helper, so the limit is lifted for this job instead.
       - name: Chromium sandbox (user namespaces)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Local package (FastSim) from the offline inventory
-        run: node desktop/scripts/build-package.mjs fast-sim
+      - name: Local package (the priority applications) from the offline inventory
+        run: node desktop/scripts/build-package.mjs fast-sim script-studio siso-design mrac-design lecture
       - name: Check D1 with the network removed
         run: |
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
@@ -60,6 +63,10 @@ jobs:
         run: |
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
             xvfb-run -a node desktop/scripts/check-d4.mjs --expect-no-network
+      - name: Check D5 (the other priority applications) with the network removed
+        run: |
+          sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            xvfb-run -a node desktop/scripts/check-d5.mjs --expect-no-network
       - if: always()
         uses: actions/upload-artifact@v4
         with:
