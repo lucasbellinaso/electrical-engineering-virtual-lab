@@ -386,6 +386,7 @@
   "desktopOtherTitle": "Otros archivos",
   "desktopZip": "Carpeta de Windows con install.cmd (para TI, sin el .exe)",
   "desktopLinux": "Linux x64 (carpeta con install.sh)",
+  "desktopOtherVerify": "Estos se verifican de la misma forma, antes de descomprimirlos y antes de ejecutar install.cmd o install.sh: SHA256SUMS y SHA256SUMS.sig de esta misma versión, la firma con la clave de su institución y luego la línea del archivo que descargó (solo una de las dos líneas grep aplica). Si un comando falla, no lo descomprima.",
   "desktopAppsTitle": "Qué viene instalado",
   "desktopAppsText": "FastSim, EEVL Scripts, SisoApp, MRAC Design y Lecture se abren desde el disco, sin internet. Las demás aplicaciones se abren en línea desde el mismo Launcher.",
   "desktopRequirementsTitle": "Requisitos",
