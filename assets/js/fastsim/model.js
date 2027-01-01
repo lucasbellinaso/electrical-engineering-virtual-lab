@@ -19,7 +19,7 @@ import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctio
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { widgetSignalNames } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
-import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig, DOMAIN_TS, LATCH_MODES, autoDomain } from './blocks.js';
+import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig, DOMAIN_TS, LATCH_MODES, autoDomain, wrapOnly } from './blocks.js';
 import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
 import {traceTimerCuts} from './timer.js';
 import { createNetwork } from './network.js';
@@ -1093,7 +1093,7 @@ export function validateModel(model, library, options) {
  * Expressões não literais de parâmetros numéricos: [{key:'<id>.<param>', id, param, expr}] e dos `states`.
  * O runner as avalia no workspace do init e devolve `resolved`.
  */
-const inactiveTimerParam = (c, k) => DOMAIN_TS.has(c.type) && c.type !== 'nlss' && ['continuous', 'auto'].includes(c.params.domain ?? 'continuous') && (k === 'Ts' || k === 'offset');   // auto: Ts and offset come from the inputs (inheritSampleTimes), whatever is stored
+const inactiveTimerParam = (c, k) => (wrapOnly(c.type, c.params) && (k === 'domain' || k === 'Ts' || k === 'offset')) || DOMAIN_TS.has(c.type) && c.type !== 'nlss' && ['continuous', 'auto'].includes(c.params.domain ?? 'continuous') && (k === 'Ts' || k === 'offset');   // auto: Ts and offset come from the inputs (inheritSampleTimes), whatever is stored
 export function pendingExpressions(flat) {
   const out = [];
   for (const c of flat.components) {

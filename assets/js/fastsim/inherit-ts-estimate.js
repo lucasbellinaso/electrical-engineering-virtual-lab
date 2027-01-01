@@ -2,7 +2,7 @@
 // apenas números, pi, + - * / ^ e as constantes/parâmetros numéricos do modelo (como min-ts.js, estimateMinTs). Um Ts que depende de scripts fica
 // desconhecido ("definido ao simular"); o motor dá o valor exato. Sem DOM.
 import { flattenModel, portSpecs } from './model.js';
-import { BLOCKS, inheritsTs, sampleRate, autoDomain, DOMAIN_TS } from './blocks.js';
+import { BLOCKS, inheritsTs, sampleRate, autoDomain, DOMAIN_TS, wrapOnly } from './blocks.js';
 import { evalConstant } from './sample-rate.js';
 import { resolveInheritedTs, isInheritTs } from './inherit-ts.js';
 
@@ -52,7 +52,7 @@ export function estimateInheritedTs(model, library) {
     else if (c.type === 'constant') kind = 'const';
     else if (BLOCKS[c.type] || c.type === 'expression') {
       const type = c.type === 'expression' ? 'script' : c.type;
-      const raw = DOMAIN_TS.has(c.type) && c.type !== 'nlss' && p.domain !== 'discrete' ? undefined : p.Ts;
+      const raw = wrapOnly(c.type, p) || (DOMAIN_TS.has(c.type) && c.type !== 'nlss' && p.domain !== 'discrete') ? undefined : p.Ts;
       const Ts = raw === undefined || raw === '' ? 0 : ev(raw);
       if (Ts === null || Ts === undefined || !Number.isFinite(Ts)) kind = BLOCKS[type]?.sampleTime ? 'unknown' : BLOCKS[type]?.pure && ins.length ? 'pure' : 'continuous';
       else {
