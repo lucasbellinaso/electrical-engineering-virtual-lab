@@ -43,7 +43,12 @@ const run = (...args) => {
 
 test('a signed stable release goes to an empty or older channel; an older serial, or another index with the same serial, does not', async () => {
   const r10 = await release(10), r20 = await release(20), other20 = await release(20, {content: 'another a'});
-  assert.equal(run('--new', r10).out, 'publish', 'empty channel');
+  assert.equal(run('--new', r10, '--bootstrap').out, 'publish', 'a channel that never had an index, by hand');
+  // A channel whose index could not be downloaded is not an empty channel: nothing is published, even an older release.
+  const failedDownload = await mkdtemp(join(tmpdir(), 'eevl-channel-old-'));
+  assert.match(run('--new', r10, '--old', failedDownload).error, /the channel's index could not be read/);
+  assert.match(run('--new', r10).error, /--old .* or --bootstrap is required/);
+  assert.match(run('--new', r10, '--old', r20, '--bootstrap').error, /not with --old/);
   assert.equal(run('--new', r20, '--old', r10).out, 'publish', 'newer');
   assert.match(run('--new', r10, '--old', r20).error, /already has serial 20; this release has 10/);
   assert.match(run('--new', other20, '--old', r20).error, /another index with serial 20/);
@@ -75,7 +80,7 @@ test('what is copied is checked: the signed list, the exact line of each file, t
   const missing = await release(35);
   await rm(join(missing, 'a.eevlpkg'));
   assert.match(run('--new', missing).error, /a\.eevlpkg is missing/);
-  assert.equal(run('--new', good).out, 'publish');
+  assert.equal(run('--new', good, '--bootstrap').out, 'publish');
 });
 
 test('the published channel is read back: another index or a missing or different archive fails', async () => {

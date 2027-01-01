@@ -544,7 +544,7 @@ ipcMain.handle('eevl-chat:state', async event => {
     secure: secureNow || !!testAiKey, hasKey: Object.fromEntries(Object.keys(PROVIDERS).map(id => [id, !!testAiKey || (!!keys[id] && secureNow)])),
     app: appOf(panel.win), lang: await lang(panel.win), tools: (await catalogTools()).length > 1, history: panel.conversation.length,
     destination: destinationOf(chatSettings(), testAiBase), host: destinationHost(destinationOf(chatSettings(), testAiBase)),
-    historyHost: panel.conversation.length ? destinationHost(panel.destination) : null, busy: !!panel.controller};
+    historyHost: panel.conversation.length ? destinationHost(panel.destination) : null, historyDestination: panel.conversation.length ? panel.destination : null, busy: !!panel.controller};
 });
 ipcMain.handle('eevl-chat:settings', async (event, value) => {
   chatOf(event);
