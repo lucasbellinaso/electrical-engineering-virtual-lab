@@ -1045,7 +1045,9 @@ function blockBody(ctx, spec, component) {
   }
   if (sym === 'latch') {
     // the EEVL Spice SR latch (rectangle with S, R, Q and Q̄), same pin rows
-    const {elements} = sequentialSymbol({left: [{label: 'S'}, {label: 'R'}], right: [{label: 'Q'}, {label: Q_BAR}]});
+    const ck = {label: 'CK', clock: true, bubble: ctx.p.edge === 'falling'};
+    const left = {latch: [{label: 'S'}, {label: 'R'}], srff: [{label: 'S'}, {label: 'R'}, ck], dff: [{label: 'D'}, ck], jkff: [{label: 'J'}, {label: 'K'}, ck]}[ctx.p.mode] ?? [{label: 'S'}, {label: 'R'}];
+    const {elements} = sequentialSymbol({left, right: [{label: 'Q'}, {label: Q_BAR}]});
     spiceBlock(ctx, {elements: elements.map((e) => (e.text === Q_BAR ? {...e, tex: '\\bar{Q}'} : e))}, 0, H / 2);
     return;
   }

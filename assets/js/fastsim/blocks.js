@@ -115,10 +115,10 @@ export function dspOffset(p) {
  * todo bloco que pode ser discreto, menos o amostrador (`sampler`), que define a taxa, e o `from_file`, cujo Ts é o do arquivo.
  * O `nlss` só herda no domínio discreto.
  */
-export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'pid', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
+export const INHERITS_TS = Object.freeze(new Set(['latch', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'pid', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
   'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold']));
 /** Tipos cujo Ts só existe no domínio discreto (`domain`): no contínuo o Ts é ignorado. */
-export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold']));
+export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 export function inheritsTs(type, p) {
   if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts)) return false;
@@ -562,26 +562,89 @@ BLOCKS.relay = {
  * Entradas >= 0,5 são verdadeiras. `q0` é o estado inicial. Com eventos de comutação, o motor aplica S e R nos instantes exatos.
  */
 export const latchNext = (q, s, r, setWins) => (s && r ? (setWins ? 1 : 0) : s ? 1 : r ? 0 : q);
+/**
+ * Latch / flip-flop sequencial (plano C3). `mode`: `latch` (SR por nível, padrão e legado: portas s,r), `srff` (s,r,clk), `dff` (d,clk), `jkff` (j,k,clk).
+ * Saídas q e qn = !q. Nos modos com clock (`edge` rising|falling) q muda só na borda de `clk` (nível inicial apenas observado, sem borda espúria); `srff` segue
+ * `priority` quando S = R = 1, `jkff` faz 00 mantém, 01 zera, 10 seta, 11 inverte. Domínio: contínuo (padrão; o SR por nível comuta nos instantes exatos com
+ * eventos) ou discreto (Ts número/expressão ou -1 = herdar): só nos ticks o bloco lê clk (compara amostras sucessivas) e avalia as entradas.
+ * Modos com clock: uma entrada de dados (s, r, d, j, k) que depende da saída de um registrador (flip-flop ou Sample and Hold, por caminho de passagem direta:
+ * D = qn, cadeia, anel) lê o valor do passo anterior (pré-borda, semântica de registrador, sem corrida nem laço algébrico); qualquer outra (fonte externa,
+ * lógica combinacional) é lida no instante da borda. q é publicado no mesmo passo/tick em que a borda é vista.
+ * `output` não altera estado; o estado só avança em `update` (nem em passo seco nem em estágio de integração).
+ */
+export const LATCH_MODES = Object.freeze({latch: ['s', 'r'], srff: ['s', 'r', 'clk'], dff: ['d', 'clk'], jkff: ['j', 'k', 'clk']});
+export const latchMode = (p) => String(p?.mode ?? 'latch');
+/** Próximo q de um JK: 00 mantém, 01 zera, 10 seta, 11 inverte. */
+export const jkNext = (q, j, k) => (j ? (k ? 1 - q : 1) : k ? 0 : q);
+const hi = (v) => (v >= 0.5 ? 1 : 0);   // mesmo limiar do SR por nível: entradas >= 0,5 são verdadeiras
+const latchIns = (p) => LATCH_MODES[latchMode(p)] ?? LATCH_MODES.latch;
 BLOCKS.latch = {
-  feedthrough: () => true, sampleTime: () => 0,
-  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w, w]; },
+  feedthrough: () => true,
+  // modos com clock: dados que dependem da saída de um registrador (`regIn`, model.js) saem da passagem direta e leem o passo anterior
+  dataInputs: (p) => (latchMode(p) === 'latch' ? 0 : latchIns(p).length - 1),
+  feedIns: (p) => (latchMode(p) === 'latch' ? undefined : [latchIns(p).length - 1, ...latchIns(p).slice(0, -1).map((_, n) => n).filter((n) => !p.regIn?.[n])]),
+  sampleTime: (p) => (String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
+  widths: (p, inW, c) => {
+    if (!LATCH_MODES[latchMode(p)]) throw new Error(`fastsim: ${c.id}.mode deve ser latch, srff, dff ou jkff (recebido '${p.mode}')`);
+    const w = bwidth(inW, latchIns(p).length, c.id); return w === null ? null : [w, w];
+  },
   defaultWidth: 1,
   types: () => ['bool', 'bool'],
   init: (p, c) => {
-    const w = c.outW[0], priority = p.priority ?? 'reset', q0 = String(p.q0 ?? '0');
+    const w = c.outW[0], priority = p.priority ?? 'reset', q0 = String(p.q0 ?? '0'), mode = latchMode(p);
+    const domain = String(p.domain ?? 'continuous').toLowerCase();
+    if (!LATCH_MODES[mode]) throw new Error(`fastsim: ${c.id}.mode deve ser latch, srff, dff ou jkff (recebido '${p.mode}')`);
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}.domain deve ser continuous ou discrete`);
+    if (domain === 'discrete') requireDiscreteTs(p, c.id);
     if (priority !== 'reset' && priority !== 'set') throw new Error(`fastsim: ${c.id}.priority deve ser reset ou set`);
     if (q0 !== '0' && q0 !== '1') throw new Error(`fastsim: ${c.id}.q0 deve ser 0 ou 1`);
-    return { setWins: priority === 'set', st: new Uint8Array(w).fill(+q0), nx: new Uint8Array(w) };
+    const ins = latchIns(p);
+    const s = { mode, clocked: mode !== 'latch', discrete: domain === 'discrete', setWins: priority === 'set', st: new Uint8Array(w).fill(+q0), nx: new Uint8Array(w), nin: ins.length,
+      ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {}) };
+    if (s.clocked) {
+      s.edge = edgeKind(p.edge, c.id);
+      s.prev = new Int8Array(w).fill(NO_LEVEL);
+      s.reg = ins.slice(0, -1).map((_, n) => !!p.regIn?.[n]);
+      s.data = ins.slice(0, -1).map(() => new Uint8Array(w));   // passo anterior das entradas de dados lidas como registrador
+    }
+    return s;
   },
-  output: (s, ins, outs) => {
-    const set = ins[0], res = ins[1], q = outs[0], qn = outs[1];
+  output: (s, ins, outs, c) => {
+    const q = outs[0], qn = outs[1], w = q.length;
+    if (s.clocked) {
+      if (c.stage) return;   // integration stages: q/qn stay at the value already published in this step (the edge, if any, is seen once, not at each stage)
+      const live = !s.discrete || hit(s, c.k);
+      for (let i = 0; i < w; i++) {
+        const v = live ? latchClockedNext(s, ins, i) : s.st[i];
+        q[i] = v; qn[i] = 1 - v;
+      }
+      return;
+    }
+    const set = ins[0], res = ins[1], live = !s.discrete || (!c.stage && hit(s, c.k));
     for (let i = 0; i < q.length; i++) {
-      const v = latchNext(s.st[i], set[set.length === 1 ? 0 : i] >= 0.5, res[res.length === 1 ? 0 : i] >= 0.5, s.setWins);
+      const v = live ? latchNext(s.st[i], set[set.length === 1 ? 0 : i] >= 0.5, res[res.length === 1 ? 0 : i] >= 0.5, s.setWins) : s.st[i];
       s.nx[i] = v; q[i] = v; qn[i] = 1 - v;
     }
   },
-  update: (s) => { s.st.set(s.nx); },
+  update: (s, ins, c) => {
+    if (!s.clocked) { if (!(s.discrete && !hit(s, c.k))) s.st.set(s.nx); return; }
+    if (c?.dry || c?.stage) return;
+    const w = s.st.length;
+    if (!s.discrete || hit(s, c.k)) {
+      const clk = ins[s.nin - 1];
+      for (let i = 0; i < w; i++) { s.nx[i] = latchClockedNext(s, ins, i); s.prev[i] = hi(clk[clk.length === 1 ? 0 : i]); }
+      s.st.set(s.nx);
+    }
+    for (let n = 0; n < s.nin - 1; n++) if (s.reg[n]) { const a = ins[n]; for (let i = 0; i < w; i++) s.data[n][i] = hi(a[a.length === 1 ? 0 : i]); }
+  },
 };
+/** q seguinte do elemento i de um latch com clock (sem alterar estado): borda de clk contra o nível anterior; dados: vivos (instante da borda) ou do passo anterior (registrador). */
+function latchClockedNext(s, ins, i) {
+  const clk = ins[s.nin - 1], q = s.st[i];
+  if (!isEdge(s.prev[i], hi(clk[clk.length === 1 ? 0 : i]), s.edge)) return q;
+  const d = (n) => (s.reg[n] ? s.data[n][i] : hi(ins[n][ins[n].length === 1 ? 0 : i]));
+  return s.mode === 'dff' ? d(0) : s.mode === 'srff' ? latchNext(q, d(0), d(1), s.setWins) : jkNext(q, d(0), d(1));
+}
 /** Timer C1: discrete clock or accepted continuous control step. Substep
  * edge localisation is a separate engine integration; do not promise it here. */
 export function timerBlockConfig(p, id) {

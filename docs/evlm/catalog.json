@@ -9518,8 +9518,25 @@
      "kind": "out"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "mode"
+   ],
    "params": {
+    "mode": {
+     "kind": "choice",
+     "default": "latch",
+     "choices": [
+      "latch",
+      "srff",
+      "dff",
+      "jkff"
+     ],
+     "label": {
+      "pt-BR": "Tipo",
+      "en": "Type",
+      "es": "Tipo"
+     }
+    },
     "priority": {
      "kind": "choice",
      "default": "reset",
@@ -9527,10 +9544,36 @@
       "reset",
       "set"
      ],
+     "when": {
+      "mode": [
+       "latch",
+       "srff"
+      ]
+     },
      "label": {
       "pt-BR": "S = R = 1",
       "en": "S = R = 1",
       "es": "S = R = 1"
+     }
+    },
+    "edge": {
+     "kind": "choice",
+     "default": "rising",
+     "choices": [
+      "rising",
+      "falling"
+     ],
+     "when": {
+      "mode": [
+       "srff",
+       "dff",
+       "jkff"
+      ]
+     },
+     "label": {
+      "pt-BR": "Borda do clock",
+      "en": "Clock edge",
+      "es": "Flanco del reloj"
      }
     },
     "q0": {
@@ -9545,6 +9588,40 @@
       "en": "Initial state of Q",
       "es": "Estado inicial de Q"
      }
+    },
+    "domain": {
+     "kind": "choice",
+     "default": "continuous",
+     "choices": [
+      "continuous",
+      "discrete"
+     ],
+     "label": {
+      "pt-BR": "Domínio",
+      "en": "Domain",
+      "es": "Dominio"
+     }
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     }
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     },
+     "hidden": true
     }
    }
   },

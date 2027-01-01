@@ -19,7 +19,7 @@ import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctio
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { widgetSignalNames } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
-import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig, carriesRate } from './blocks.js';
+import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig, DOMAIN_TS, LATCH_MODES, carriesRate } from './blocks.js';
 import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
 import {traceTimerCuts} from './timer.js';
 import { createNetwork } from './network.js';
@@ -105,6 +105,7 @@ function portSpecsOf(type, params = {}) {
     case 'filter': case 'dfilter': return [I('u'), ...(String(params.kind ?? 'lpf') === 'lpf' && (params.hold === true || params.hold === 'true') ? [I('h')] : []), O('y')];   // h: pausa (hold) externa, opcional (hold=true), só no passa-baixas
     case 'pid': { const meas = params.derivOn === 'measurement' && params.entry !== 'tf', on = (v) => v === true || v === 'true'; return [...(meas ? [I('r'), I('m')] : [I('e')]), ...(on(params.awin) ? [I('aw')] : []), ...(on(params.hold) ? [I('h')] : []), O('y')]; }   // e (ou r e m: derivativo sobre a medida), aw: anti-windup externo, h: hold
     case 'tf': case 'ss': case 'dtf': case 'dss': case 'zpk': case 'rpk': return [I('u'), O('y')];   // resizable boxes (cols x rows): the pins do not change
+    case 'latch': return [...(LATCH_MODES[params.mode ?? 'latch'] ?? LATCH_MODES.latch).map(I), O('q'), O('qn')];
     case 'mathfn': return [I('u'), ...(params.fn === 'atan2' || params.fn === 'mod' ? [I('v')] : []), O('y')];
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
     case 'expression': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
@@ -727,7 +728,7 @@ export function transformerBank(c) {
 }
 /** Shaft pins that may be left open: the far side of an inertia; either side of a bearing; the second side of a damper (`friction`) or of an old torque source (then grounded). */
 /** Command inputs that may stay unconnected: an open one reads 0 (compileModel feeds a constant 0), so the block simply does not receive that command. */
-const COMMAND_PINS = { integrator: ['r', 'h'], dintegrator: ['r', 'h'], filter: ['h'], dfilter: ['h'], pid: ['aw', 'h'], latch: ['s', 'r'], deadtime: ['u'] };
+const COMMAND_PINS = { integrator: ['r', 'h'], dintegrator: ['r', 'h'], filter: ['h'], dfilter: ['h'], pid: ['aw', 'h'], latch: ['s', 'r', 'd', 'j', 'k', 'clk'], deadtime: ['u'] };
 const OPTIONAL_SHAFT = { inertia: ['p2'], speed_meter: ['p2'], shaft_torque: ['p', 'p2'], bearing: ['p', 'n'], friction: ['n'], torque_source: ['n'] };
 /**
  * A rigid shaft that carries two or more inertias through its own links (the far side of a wheel, a torque meter, a gear pair) or in parallel is singular for the network
@@ -1092,7 +1093,7 @@ export function validateModel(model, library, options) {
  * Expressões não literais de parâmetros numéricos: [{key:'<id>.<param>', id, param, expr}] e dos `states`.
  * O runner as avalia no workspace do init e devolve `resolved`.
  */
-const inactiveTimerParam = (c, k) => (c.type === 'timer' || c.type === 'sample_hold') && (c.params.domain ?? 'continuous') === 'continuous' && (k === 'Ts' || k === 'offset');
+const inactiveTimerParam = (c, k) => DOMAIN_TS.has(c.type) && c.type !== 'nlss' && (c.params.domain ?? 'continuous') === 'continuous' && (k === 'Ts' || k === 'offset');
 export function pendingExpressions(flat) {
   const out = [];
   for (const c of flat.components) {
@@ -1599,6 +1600,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
   for (const b of sorted) if (b.type === 'sample_hold' && b.params.domain !== 'discrete') {
     warnings.push(`${b.id}: Sample and Hold contínuo captura na grade/cortes aceitos; a borda de trigger subpasso não é localizada (use o domínio discreto para um instante de amostragem definido)`);
+  }
+  for (const b of sorted) if (b.type === 'latch' && b.params.mode && b.params.mode !== 'latch' && b.params.domain !== 'discrete') {
+    warnings.push(`${b.id}: flip-flop contínuo vê as bordas de clk na grade/cortes aceitos; bordas subpasso não são localizadas (use o domínio discreto para um instante de amostragem definido)`);
   }
   const timerTrace = sim.switchingEvents ? traceTimerCuts(sorted).timers : new Set();
   for (const b of sorted) if (b.type === 'timer' && b.params.domain !== 'discrete' && !timerTrace.has(b.id)) {
