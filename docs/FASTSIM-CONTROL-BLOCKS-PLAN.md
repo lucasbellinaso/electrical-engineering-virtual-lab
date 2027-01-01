@@ -1,8 +1,8 @@
 # FastSim — ampliação dos blocos de controle (plano)
 
-**Estado:** proposta documental, 31/12/2026. Base inspecionada: `71a63cbe`. Nenhum dos novos recursos está entregue nesta PR.
+**Estado:** proposta documental inicial de 31/12/2026, complementada em 01/01/2027 (C5–C7). Base original: `71a63cbe`. Esta PR documenta o planejamento; as implementações são entregues em PRs próprias. A LUT 2D (C4a, #1070) já foi mesclada na main; C4b (#1072) trata de CSV e prévia 3D. Não reimplementar a LUT 2D.
 
-**Decisões do autor:** priorizar funcionalidades ausentes, em quatro PRs pequenas: Timer (sem buffer de atraso, com modos contínuo e discreto), Triggered Sample and Hold, ampliar o latch para flip-flops com clock e ampliar o LUT existente para 2D. Oferecer os domínios contínuo e discreto a todos os quatro grupos (inclusive LUT 1D e 2D), com Ts definido ou herdado no discreto. Não duplicar blocos nem mudar o comportamento dos modelos atuais. Melhorias de Real Pole/filtros, integradores, lead-lag e outros blocos já representáveis ficam para outra etapa.
+**Decisões do autor:** priorizar funcionalidades ausentes, em quatro PRs pequenas: Timer (sem buffer de atraso, com modos contínuo e discreto), Triggered Sample and Hold, ampliar o latch para flip-flops com clock e ampliar o LUT existente para 2D. Oferecer os domínios contínuo e discreto a todos os quatro grupos (inclusive LUT 1D e 2D), com Ts definido ou herdado no discreto. Não duplicar blocos nem mudar o comportamento dos modelos atuais. Melhorias de Real Pole/filtros, integradores, lead-lag e outros blocos já representáveis ficam para outra etapa. Complemento de alta prioridade aprovado pelo autor: C5 (detector de borda/passagem por zero), C6 (contador) e C7 (sequenciador), descritos na seção 7.
 
 ## 1. Inventário e contratos que devem ser preservados
 
@@ -105,9 +105,12 @@ Reaproveitar `interp2` em `core/numeric.js`, que hoje valida malhas a cada chama
 | C1 | Timer TON/TOF/TP contínuo por vencimentos e discreto por contador O(1), Ts definido ou herdado | Motor/eventos e agenda de relógios existentes |
 | C2 | Triggered Sample and Hold contínuo ou discreto, Ts definido/herdado | Eventos e contrato de captura no corte, reutilizar C1 se houver mecanismo compartilhado pertinente |
 | C3 | Modos clocked no latch SR existente, contínuo ou discreto | Preservar eventos do SR; reutilizar detector de borda de C2 quando aplicável |
-| C4 | LUT 1D/2D contínua ou discreta (motor/editor, CSV e prévia de superfície; C4a/b se necessário) | Núcleo interp2 atual |
+| C4 | LUT 1D/2D contínua ou discreta (C4a já mesclada: #1070; C4b: CSV e prévia de superfície, #1072) | Núcleo interp2 atual |
+| C5 | Detector de bordas e passagem por zero | Detector de borda compartilhado de C2/C3 e agenda de eventos |
+| C6 | Contador crescente/decrescente com reset, limites e modo circular | C5, infraestrutura de relógios e estados discretos |
+| C7 | Sequenciador/máquina de estados com transições condicionais e temporizadas | C1, C5, C6 e agenda de eventos; reaproveitar sem duplicar mecanismos |
 
-**Diretriz geral:** C1–C4 são a primeira aplicação da [diretriz de domínios, taxas e execução da biblioteca de controle](FAST-SIM.md#diretriz-geral-da-biblioteca-de-controle-domínios-taxas-e-execução-evolução-planejada). Os blocos algébricos puros devem preferir a herança automática de taxa sem exigir Ts individual; a revisão dos demais e as otimizações da agenda/motor serão incrementais, em PRs próprias, com prova de equivalência e benchmark. Não ampliar indevidamente o escopo das quatro entregas.
+**Diretriz geral:** C1–C4 são a primeira aplicação da [diretriz de domínios, taxas e execução da biblioteca de controle](FAST-SIM.md#diretriz-geral-da-biblioteca-de-controle-domínios-taxas-e-execução-evolução-planejada). Os blocos algébricos puros devem preferir a herança automática de taxa sem exigir Ts individual; a revisão dos demais e as otimizações da agenda/motor serão incrementais, em PRs próprias, com prova de equivalência e benchmark. Manter C1–C4 com os escopos originais; C5–C7 são entregas incrementais próprias, com os mesmos critérios transversais de domínios, taxas, compatibilidade e validação.
 
 **Contrato transversal de tempo discreto (C1–C4):** usar os seletores e a infraestrutura já existentes de domínio e herança, não adicionar tipos duplicados. No domínio contínuo não há Ts próprio; no discreto exigir `Ts > 0` finito (número/expressão) ou `Ts = -1` para herdar via `inheritSampleTimes`. Reusar a caixa Herdar e estimativa no inspetor, mostrando a taxa efetiva e a origem, e respeitar offset, múltiplas taxas e erros do contrato existente. Para blocos com múltiplas entradas, constantes não contam; usar a menor taxa resolvida entre entradas discretas conforme a política do FastSim (inclusive offset conforme o resolvedor), rejeitando configuração de herança inválida em vez de assumir dt ou a taxa de uma entrada arbitrária; com Ts explícito podem receber entradas contínuas e amostrá-las nos ticks. A saída dos modos discretos tem a taxa do bloco e permanece retida entre amostras. Respeitar agenda com eventos e restrições da grade sem eventos. Não adicionar atraso extra de Ts onde a avaliação do mesmo tick é requerida, nem atualizar estado duas vezes em um tick. Preservar modelos antigos sem parâmetros novos, com domínio contínuo/legado. A regra de arredondamento de duração T é exclusiva do Timer (os demais não têm duração T a quantizar).
 
@@ -116,5 +119,43 @@ Para cada etapa, trabalhar a partir da main atualizada e verificar mudanças con
 Cobrir modelos textuais e gráficos, salvar/reabrir, integração Scripts/runner e Worker, execução sem rede, determinismo, condições iniciais, tipos/portas, comportamento com/sem eventos, limites, mensagens de erro, múltiplas taxas, regressão e desempenho. Verificar se os blocos são suportados no caminho RMS; caso contrário recusar de forma descritiva, sem anunciar equivalência/compatibilidade não testada. Para lógica temporal testar também comandos de chave física quando aplicável, não só valores gravados na grade. Usar casos analíticos e comparar dados nos instantes conhecidos; reportar erros de tempo e de amplitude, passo e tolerâncias.
 
 Executar `npm test`, testes específicos e checadores de navegador afetados, reusar os casos existentes quando pertinente, registrar resultados reais antes de atualizar o estado implementado. Este plano não modifica código, catálogo, manifestos, modelos, nem declara validação realizada. Questões de nomenclatura, localização de borda, valores iniciais e modos/parametrização marcados como propostas devem ser confirmadas na implementação; não alterar silenciosamente contratos existentes.
+
+## 7. Complemento de alta prioridade — C5 a C7 (01/01/2027)
+
+A comparação com a biblioteca de controle do PSCAD mostrou três lacunas relevantes para o FastSim. Implementar em PRs próprias e pequenas, seguindo a main atualizada e sem duplicar componentes existentes. LUT 2D já está contemplada por C4/#1070.
+
+### C5 — Detector de bordas e passagem por zero
+
+Um componente na categoria Lógica, com modos selecionados por ícones (proposta: borda lógica ou cruzamento por zero de sinal real; subida, descida ou ambas). Seletor de domínio contínuo/discreto, Ts explícito ou herdado quando discreto. Reutilizar a detecção compartilhada de C2/C3 e a agenda de eventos existente, sem criar um segundo localizador.
+
+- Entrada escalar e saída de evento/pulso; prever saída booleana ou direção assinada (+1 na subida, −1 na descida, 0 sem evento), explicitando os tipos. No modo contínuo, o evento deve ser consumível pelos blocos lógicos no corte localizado; a representação do pulso na grade e seu término devem ser definidos separadamente para não perder eventos subpasso nem gerar uma borda falsa. No discreto, pulso de um tick.
+- No cruzamento por zero, definir comportamento em amostras exatamente nulas, intervalos de zero, tangência, múltiplos cruzamentos e sinal inicial zero; não inventar passagem em t=0 nem contar duas vezes o mesmo cruzamento. Recusar sinal complexo; tratar NaN explicitamente, sem fabricar eventos.
+- No contínuo, localizar por interpolação/origem rastreável quando possível; propagar o instante à agenda e aos consumidores. Sem rastreabilidade ou sem eventos, usar a grade aceita e avisar sobre a precisão, sem prometer rollback universal. No discreto, detectar apenas entre amostras sucessivas do Ts/offset efetivo; não observar pulsos que não atingem ticks.
+- Testes: rampa e senoide com instantes analíticos, cruzamentos em ambas as direções, patamar em zero, tangência, cruzamento exato no tick, realimentação, eventos coincidentes/múltiplos, grade não rastreável, pulso curto, reinicialização e consumo pelo contador/lógica/chave. Estado não avança em avaliação provisória.
+
+Referência funcional: [PSCAD Zero Crossing Detector](https://www.pscad.com/webhelp-pscad-v5.1.0-ol/Master_Library_Models/CSMF/Interpolation_Compatibility/zx_det.htm).
+
+### C6 — Contador com limites e reset
+
+Um componente, modos por ícones: crescente, decrescente ou bidirecional (proposta). Entradas de incremento/decremento por borda ou clock mais direção, conforme modo, e pino de reset; saída inteira. Estado inicial, passo inteiro positivo (padrão 1), limites inteiro inferior/superior, comportamento saturado ou circular; opcionalmente sinal de atingimento dos limites, se necessário. Validar limites, valor inicial e inteiros representáveis com segurança.
+
+- Não incrementar por nível alto mantido nem por avaliações intermediárias; exatamente uma atualização por evento/tick válido. Reset prevalece; no modo com eventos de incremento e decremento independentes, simultaneidade cancela ambos (proposta, documentar). Modo circular aplica aritmética modular no intervalo inclusivo, sem erro de uma unidade.
+- Contínuo/eventos e discreto com Ts explícito/herdado e offset; reaproveitar detector e agenda de C5. Estado O(1), sem histórico ou buffer; não usar integrador de ponto flutuante como substituto.
+- Testes: incremento/decremento, nível mantido, wrap e saturação, reset simultâneo, limite mínimo=máximo, passo maior que um, muitas voltas, múltiplas bordas subpasso, relógios diferentes, iniciação/reinício, tipos, memória e round-trip.
+
+Referência funcional: [PSCAD Counter](https://www.pscad.com/webhelp-pscad-v5.1.0-ol/Master_Library_Models/CSMF/counter.htm).
+
+### C7 — Sequenciador de eventos / máquina de estados finitos
+
+Proposta de um componente configurável, não uma coleção de sequenciadores rígidos. Editor de estados e transições tabular inicialmente: estado inicial, condições por sinais de controle, prioridades explícitas, tempo mínimo de permanência/timeout quando necessário e saídas por estado (incluindo identificador inteiro opcional). Considerar reset/start/enable e sinal de finalização segundo casos de uso. Não exigir script para a lógica usual; não executar texto arbitrário de condições como JavaScript.
+
+- Implementar inicialmente semântica Moore (saídas por estado); transições determinísticas, com prioridade explícita para guardas simultâneas. Na primeira etapa, permitir no máximo uma mudança por instância por instante lógico, com regras e avisos claros para cadeias/ciclos imediatos; não criar laços de tempo zero. Validar estados/ids, destinos, prioridades, tempos e condições iniciais.
+- Contínuo: usar agenda compartilhada de C1 e C5 para condições rastreáveis e vencimentos absolutos; documentar fallback em grade. Discreto: Ts definido/herdado, avaliação nos ticks, temporização por contagem de ticks (documentar tempo efetivo/arredondamento quando pertinente). Sem criar relógio paralelo, fila de histórico ou duplicar implementação de Timer. Retenção das saídas, causalidade e atualização de estado apenas em instantes aceitos.
+- Exemplos de validação: pré-carga → energização → operação → falha → reconexão; prioridade de falha sobre partida, intertravamento, múltiplas guardas simultâneas, estado sem transição, timeout e cancelamento, reset, ciclos imediatos, múltiplos relógios e eventos coincidentes. Testar também controle de chaves físicas e modelo .evlm/JSON.
+- Se o editor de diagrama de estados exigir infraestrutura nova, entregar motor/contrato e editor tabular em uma primeira PR e visualização gráfica em outra; não bloquear a função essencial pela UI avançada.
+
+Referência funcional: [PSCAD Sequencer](https://www.pscad.com/webhelp/Master_Library_Models/Sequencer/Sequencer_Overview.htm).
+
+C5–C7 devem seguir as traduções PT/EN/ES, ajuda por componente, catálogo, exemplos, offline, validação temporal analítica, testes de regressão e compatibilidade RMS conforme seção 6. Os parâmetros e convenções propostas acima serão confirmados na implementação. Nenhuma mudança de código é feita por este adendo.
 
 Referências: [FAST-SIM](FAST-SIM.md), [SHARED-COMPONENTS](SHARED-COMPONENTS.md), [VISUAL-EDITOR](VISUAL-EDITOR.md), [VALIDATION](VALIDATION.md), [ROADMAP](../ROADMAP.md), [CONTRIBUTING](../CONTRIBUTING.md).
