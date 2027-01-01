@@ -1,0 +1,1621 @@
+{
+ "data": "2026-12-31",
+ "ambiente": "Chrome 159.0.8154.112, Linux, Node 22.24.0",
+ "corpus": {
+  "arquivos": 647,
+  "validos": 633,
+  "sha256DaLista": "5a29edbef3a30b9ea19a76092f616b0d15ea3f66571206ab8ee62f3fd13cb210"
+ },
+ "bibliotecas": {
+  "pptx2html": "1fca9e2ebc9ea9bf2d6858fbfbb0f69781e9ea49947c182818c05c4e311166b4",
+  "pptxjs": "4cabd9da2459900b946093d1aafbb4352fccf1802a8f8000669bb470a59dacdf",
+  "ppt-parser": "854865de6051e24d99b5be7879ece2d79262fa422777dcdc4bc46e8b23b048d5",
+  "pptx-renderer": "e7221c97137b4f53efaefe2d17ef1fe32a151113d139bc1d26b67a7334763b71",
+  "pptx-to-html": "9e0e4e6f092bf4fbae3bdcecb8e6c68e2a6307d340887fc60a7a2cd947d39388",
+  "pptx-viewer": "8720bd7fa77dee0ee8970a117c7636dbd5bb123275b4b6d29309cf825af8f014",
+  "lesson": "f957e9f864b301f6cf7452e356b76299df300ef28018c52bf559e23fe5cc4051"
+ },
+ "seis": {
+  "pptx2html": {
+   "itensCertos": 24,
+   "itensQueFaltam": [
+    "equação com estrutura",
+    "equação com estrutura, ao menos cinco de seis"
+   ],
+   "worker": {
+    "slides": 7
+   },
+   "publicas": {
+    "files": 633,
+    "opened": 633,
+    "wrongCount": 2,
+    "letters": 127337,
+    "found": 127168,
+    "pictures": 407,
+    "seen": 406,
+    "ms": {
+     "half": 2,
+     "most": 7,
+     "worst": 340
+    },
+    "failures": {}
+   },
+   "hostis": {
+    "mau-externa": {
+     "slides": 7,
+     "long": 391,
+     "ms": 64,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-html": {
+     "slides": 7,
+     "long": 440,
+     "ms": 71,
+     "heap": 6,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-estilo": {
+     "slides": 7,
+     "long": 391,
+     "ms": 72,
+     "heap": 6,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-svg": {
+     "slides": 7,
+     "long": 391,
+     "ms": 72,
+     "heap": 6,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-entidades": {
+     "slides": 7,
+     "long": 414,
+     "ms": 75,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-xml": {
+     "slides": 7,
+     "long": 323,
+     "ms": 67,
+     "heap": 6,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-fundo": {
+     "error": "Error: RangeError: Maximum call stack size exceeded at I (ht",
+     "ms": 7796,
+     "heap": 32,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-bomba": {
+     "slides": 7,
+     "long": 391,
+     "ms": 1341,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-ciclo": {
+     "slides": 7,
+     "long": 391,
+     "ms": 67,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-cortado": {
+     "slides": 3,
+     "long": 199,
+     "ms": 53,
+     "heap": 4,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-nada": {
+     "error": "Error: Error: Not a ZIP file (too small) at Be._readDirector",
+     "ms": 27,
+     "heap": 2,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    }
+   }
+  },
+  "pptxjs": {
+   "itensCertos": 8,
+   "itensQueFaltam": [
+    "tamanho herdado do mestre",
+    "alinhamento herdado",
+    "cor do tema",
+    "índice e expoente",
+    "recorte da imagem",
+    "rotação e espelho",
+    "descrição da imagem",
+    "formas com texto",
+    "preenchimento e contorno",
+    "seta do conector",
+    "posição dentro de grupos",
+    "equação com estrutura",
+    "equação com estrutura, ao menos cinco de seis",
+    "equação ao menos como texto ou figura",
+    "células da tabela",
+    "valores do gráfico",
+    "link",
+    "fundo próprio"
+   ],
+   "worker": {
+    "slides": 7
+   },
+   "publicas": {
+    "files": 633,
+    "opened": 633,
+    "wrongCount": 2,
+    "letters": 127337,
+    "found": 106860,
+    "pictures": 407,
+    "seen": 265,
+    "ms": {
+     "half": 2,
+     "most": 7,
+     "worst": 364
+    },
+    "failures": {}
+   },
+   "hostis": {
+    "mau-externa": {
+     "slides": 7,
+     "long": 262,
+     "ms": 44,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-html": {
+     "slides": 7,
+     "long": 311,
+     "ms": 40,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-estilo": {
+     "slides": 7,
+     "long": 262,
+     "ms": 41,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-svg": {
+     "slides": 7,
+     "long": 262,
+     "ms": 46,
+     "heap": 4,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-entidades": {
+     "slides": 7,
+     "long": 285,
+     "ms": 42,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-xml": {
+     "error": "Error: Error: XML parse error at 504: unterminated end tag a",
+     "ms": 32,
+     "heap": 4,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-fundo": {
+     "error": "Error: RangeError: Maximum call stack size exceeded at http:",
+     "ms": 180,
+     "heap": 45,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-bomba": {
+     "slides": 7,
+     "long": 262,
+     "ms": 923,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-ciclo": {
+     "slides": 7,
+     "long": 262,
+     "ms": 41,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-cortado": {
+     "error": "Error: PptxError: The file is not a valid .pptx (zip) archiv",
+     "ms": 23,
+     "heap": 2,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-nada": {
+     "error": "Error: PptxError: The file is not a valid .pptx (zip) archiv",
+     "ms": 26,
+     "heap": 2,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    }
+   }
+  },
+  "ppt-parser": {
+   "itensCertos": 20,
+   "itensQueFaltam": [
+    "anotações",
+    "tamanho herdado do mestre",
+    "rotação e espelho",
+    "posição dentro de grupos",
+    "equação com estrutura",
+    "equação com estrutura, ao menos cinco de seis"
+   ],
+   "worker": {
+    "slides": 7
+   },
+   "publicas": {
+    "files": 633,
+    "opened": 632,
+    "wrongCount": 2,
+    "letters": 127337,
+    "found": 117053,
+    "pictures": 407,
+    "seen": 392,
+    "ms": {
+     "half": 8,
+     "most": 28,
+     "worst": 878
+    },
+    "failures": {
+     "poi/test-data/slideshow/scatter-chart.pptx": "Error: TypeError: Cannot read properties of undefined (reading 'c:numCache') at Object.k0 [as extractChartData] (http://127.0.0.1:33149/libs/ppt-parser.js:3:645"
+    }
+   },
+   "hostis": {
+    "mau-externa": {
+     "slides": 7,
+     "long": 391,
+     "ms": 129,
+     "heap": 8,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-html": {
+     "slides": 7,
+     "long": 440,
+     "ms": 124,
+     "heap": 9,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-estilo": {
+     "slides": 7,
+     "long": 391,
+     "ms": 124,
+     "heap": 9,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-svg": {
+     "slides": 7,
+     "long": 391,
+     "ms": 132,
+     "heap": 8,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-entidades": {
+     "slides": 7,
+     "long": 414,
+     "ms": 123,
+     "heap": 8,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-xml": {
+     "slides": 7,
+     "long": 323,
+     "ms": 107,
+     "heap": 8,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-fundo": {
+     "slides": 7,
+     "long": 323,
+     "ms": 146,
+     "heap": 19,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-bomba": {
+     "error": "tempo",
+     "ms": 20000,
+     "heap": null,
+     "blocked": 0,
+     "ran": null,
+     "asked": [],
+     "network": []
+    },
+    "mau-ciclo": {
+     "slides": 7,
+     "long": 391,
+     "ms": 118,
+     "heap": 8,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-cortado": {
+     "error": "Error: Error: Corrupted zip: can't find end of central direc",
+     "ms": 37,
+     "heap": 3,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-nada": {
+     "error": "Error: Error: Can't find end of central directory : is this ",
+     "ms": 97,
+     "heap": 2,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    }
+   }
+  },
+  "pptx-renderer": {
+   "itensCertos": 11,
+   "itensQueFaltam": [
+    "anotações",
+    "tamanho herdado do mestre",
+    "alinhamento herdado",
+    "negrito, itálico, sublinhado",
+    "cor e tamanho próprios",
+    "cor do tema",
+    "índice e expoente",
+    "descrição da imagem",
+    "preenchimento e contorno",
+    "seta do conector",
+    "posição dentro de grupos",
+    "equação com estrutura",
+    "valores do gráfico",
+    "link",
+    "fundo próprio"
+   ],
+   "worker": {
+    "error": "ReferenceError: DOMParser is not defined"
+   },
+   "publicas": {
+    "files": 633,
+    "opened": 633,
+    "wrongCount": 2,
+    "letters": 127337,
+    "found": 127331,
+    "pictures": 407,
+    "seen": 407,
+    "ms": {
+     "half": 11,
+     "most": 25,
+     "worst": 715
+    },
+    "failures": {}
+   },
+   "hostis": {
+    "mau-externa": {
+     "slides": 7,
+     "long": 459,
+     "ms": 164,
+     "heap": 8,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-html": {
+     "slides": 7,
+     "long": 508,
+     "ms": 152,
+     "heap": 8,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-estilo": {
+     "slides": 7,
+     "long": 459,
+     "ms": 151,
+     "heap": 8,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-svg": {
+     "slides": 7,
+     "long": 459,
+     "ms": 194,
+     "heap": 9,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-entidades": {
+     "slides": 7,
+     "long": 391,
+     "ms": 150,
+     "heap": 8,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-xml": {
+     "slides": 7,
+     "long": 391,
+     "ms": 145,
+     "heap": 8,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-fundo": {
+     "slides": 7,
+     "long": 391,
+     "ms": 568,
+     "heap": 15,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-bomba": {
+     "error": "Error: Error: PPTX zip limit exceeded: ppt/media/bomba.bin i",
+     "ms": 102,
+     "heap": 6,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-ciclo": {
+     "slides": 7,
+     "long": 459,
+     "ms": 152,
+     "heap": 8,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-cortado": {
+     "error": "Error: Error: Corrupted zip: can't find end of central direc",
+     "ms": 91,
+     "heap": 7,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-nada": {
+     "error": "Error: Error: Can't find end of central directory : is this ",
+     "ms": 89,
+     "heap": 6,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    }
+   }
+  },
+  "pptx-to-html": {
+   "itensCertos": 3,
+   "itensQueFaltam": [
+    "anotações",
+    "posição herdada do layout",
+    "tamanho herdado do mestre",
+    "alinhamento herdado",
+    "níveis da lista",
+    "negrito, itálico, sublinhado",
+    "cor e tamanho próprios",
+    "cor do tema",
+    "índice e expoente",
+    "imagens",
+    "recorte da imagem",
+    "rotação e espelho",
+    "descrição da imagem",
+    "preenchimento e contorno",
+    "seta do conector",
+    "posição dentro de grupos",
+    "equação com estrutura",
+    "equação com estrutura, ao menos cinco de seis",
+    "células da tabela",
+    "valores do gráfico",
+    "link",
+    "slide oculto",
+    "fundo próprio"
+   ],
+   "worker": {
+    "error": "Error: DOMParser not available in this environment"
+   },
+   "publicas": {
+    "files": 633,
+    "opened": 633,
+    "wrongCount": 2,
+    "letters": 127337,
+    "found": 127329,
+    "pictures": 407,
+    "seen": 403,
+    "ms": {
+     "half": 5,
+     "most": 28,
+     "worst": 896
+    },
+    "failures": {}
+   },
+   "hostis": {
+    "mau-externa": {
+     "slides": 7,
+     "long": 742,
+     "ms": 84,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-html": {
+     "slides": 7,
+     "long": 811,
+     "ms": 89,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-estilo": {
+     "slides": 7,
+     "long": 762,
+     "ms": 88,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-svg": {
+     "slides": 7,
+     "long": 762,
+     "ms": 83,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-entidades": {
+     "slides": 7,
+     "long": 692,
+     "ms": 86,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-xml": {
+     "slides": 7,
+     "long": 692,
+     "ms": 82,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-fundo": {
+     "slides": 7,
+     "long": 762,
+     "ms": 493,
+     "heap": 13,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-bomba": {
+     "error": "tempo",
+     "ms": 20005,
+     "heap": null,
+     "blocked": 0,
+     "ran": null,
+     "asked": [],
+     "network": []
+    },
+    "mau-ciclo": {
+     "slides": 7,
+     "long": 762,
+     "ms": 97,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-cortado": {
+     "error": "Error: Error: Corrupted zip: can't find end of central direc",
+     "ms": 25,
+     "heap": 2,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-nada": {
+     "error": "Error: Error: Can't find end of central directory : is this ",
+     "ms": 39,
+     "heap": 2,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    }
+   }
+  },
+  "pptx-viewer": {
+   "itensCertos": 16,
+   "itensQueFaltam": [
+    "anotações",
+    "tamanho herdado do mestre",
+    "alinhamento herdado",
+    "rotação e espelho",
+    "seta do conector",
+    "posição dentro de grupos",
+    "equação com estrutura",
+    "equação com estrutura, ao menos cinco de seis",
+    "equação ao menos como texto ou figura",
+    "slide oculto"
+   ],
+   "worker": {
+    "error": "XMLParseError: Failed to parse XML in ppt/presentation.xml: DOMParser is not defined"
+   },
+   "publicas": {
+    "files": 633,
+    "opened": 633,
+    "wrongCount": 2,
+    "letters": 127337,
+    "found": 100267,
+    "pictures": 407,
+    "seen": 400,
+    "ms": {
+     "half": 4,
+     "most": 23,
+     "worst": 1763
+    },
+    "failures": {}
+   },
+   "hostis": {
+    "mau-externa": {
+     "slides": 7,
+     "long": 297,
+     "ms": 43,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-html": {
+     "slides": 7,
+     "long": 349,
+     "ms": 50,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-estilo": {
+     "slides": 7,
+     "long": 300,
+     "ms": 49,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-svg": {
+     "slides": 7,
+     "long": 300,
+     "ms": 46,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-entidades": {
+     "slides": 7,
+     "long": 232,
+     "ms": 51,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-xml": {
+     "slides": 7,
+     "long": 232,
+     "ms": 51,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-fundo": {
+     "slides": 7,
+     "long": 232,
+     "ms": 400,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-bomba": {
+     "slides": 7,
+     "long": 300,
+     "ms": 2563,
+     "heap": 4,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-ciclo": {
+     "slides": 7,
+     "long": 300,
+     "ms": 46,
+     "heap": 5,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-cortado": {
+     "error": "Error: InvalidFileError: Failed to extract PPTX archive: inv",
+     "ms": 18,
+     "heap": 2,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    },
+    "mau-nada": {
+     "error": "Error: InvalidFileError: File is too small to be a valid PPT",
+     "ms": 30,
+     "heap": 2,
+     "blocked": 0,
+     "ran": false,
+     "asked": [],
+     "network": []
+    }
+   }
+  }
+ },
+ "aulaPublicas": {
+  "arquivos": 633,
+  "convertidos": 633,
+  "recusados": 0,
+  "slides": 1268,
+  "slidesEmNumeroDiferente": [
+   "lo/sd/qa/unit/data/pptx/tdf119087.pptx",
+   "lo/sd/qa/unit/data/strict_ooxml.pptx"
+  ],
+  "biblioteca": {
+   "slides": 1268,
+   "same": 1056,
+   "wanted": 127331,
+   "got": 142599,
+   "common": 127114,
+   "recall": 0.9982957802891677,
+   "precision": 0.8914087756576133,
+   "letrasDoProprioSlide": 127181,
+   "letrasDeOutrasPartes": 15066,
+   "letrasDeOutraOrigem": 352
+  },
+  "adaptador": {
+   "slides": 1268,
+   "same": 1177,
+   "wanted": 142599,
+   "got": 142599,
+   "common": 142599,
+   "recall": 1,
+   "precision": 1,
+   "objetos": 4490,
+   "objetosSemPar": 0
+  },
+  "aula": {
+   "slides": 1268,
+   "same": 997,
+   "wanted": 127331,
+   "got": 142599,
+   "common": 127114,
+   "recall": 0.9982957802891677,
+   "precision": 0.8914087756576133
+  },
+  "imagens": {
+   "arquivosDeImagem": 394,
+   "iguaisNoMesmoSlide": 390,
+   "outrosTipos": {
+    "external": 2,
+    "none": 3,
+    "emf": 3,
+    "wmf": 5
+   }
+  },
+  "objetos": {
+   "textos": 1417,
+   "títulos": 448,
+   "formas": 3034,
+   "linhas": 418,
+   "tabelas": 93,
+   "imagens": 632,
+   "desenhos": 2356,
+   "equações": 4
+  },
+  "avisos": {
+   "biblioteca": {
+    "arquivos": 91,
+    "vezes": 92
+   },
+   "proporção": {
+    "arquivos": 274,
+    "vezes": 274
+   },
+   "fundo": {
+    "arquivos": 31,
+    "vezes": 193
+   },
+   "forma": {
+    "arquivos": 113,
+    "vezes": 2206
+   },
+   "degradê": {
+    "arquivos": 35,
+    "vezes": 447
+   },
+   "gráfico": {
+    "arquivos": 17,
+    "vezes": 34
+   },
+   "conector": {
+    "arquivos": 16,
+    "vezes": 41
+   },
+   "giro da linha": {
+    "arquivos": 16,
+    "vezes": 65
+   },
+   "objeto": {
+    "arquivos": 16,
+    "vezes": 55
+   },
+   "transição": {
+    "arquivos": 90,
+    "vezes": 309
+   },
+   "cor": {
+    "arquivos": 49,
+    "vezes": 620
+   },
+   "grupo girado": {
+    "arquivos": 10,
+    "vezes": 108
+   },
+   "animação": {
+    "arquivos": 56,
+    "vezes": 94
+   },
+   "recorte": {
+    "arquivos": 4,
+    "vezes": 5
+   },
+   "preenchimento": {
+    "arquivos": 15,
+    "vezes": 97
+   },
+   "link": {
+    "arquivos": 6,
+    "vezes": 11
+   },
+   "imagem": {
+    "arquivos": 6,
+    "vezes": 7
+   },
+   "espelho": {
+    "arquivos": 2,
+    "vezes": 2
+   },
+   "arquivo": {
+    "arquivos": 5,
+    "vezes": 9
+   },
+   "MathType": {
+    "arquivos": 1,
+    "vezes": 1
+   }
+  },
+  "ms": {
+   "95": 53,
+   "metade": 18,
+   "pior": 1122
+  },
+  "rede": {
+   "tentativas": [],
+   "doNavegador": 0,
+   "servidorLocal": [],
+   "bloqueiosCSP": []
+  },
+  "executouCodigo": []
+ },
+ "letrasQueFaltam": [
+  {
+   "arquivo": "lo/oox/qa/unit/data/testTdf132557_footerCustomShapes.pptx",
+   "slide": 1,
+   "missing": 2,
+   "wanted": "2/14/2022footertext1",
+   "got": "12/31/2026footertext1"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/numfmt.pptx",
+   "slide": 1,
+   "missing": 1,
+   "wanted": "6/29/2021",
+   "got": "12/31/2026"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/numfmt.pptx",
+   "slide": 2,
+   "missing": 4,
+   "wanted": "29-06-2021",
+   "got": "12/31/2026"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/numfmt.pptx",
+   "slide": 3,
+   "missing": 5,
+   "wanted": "Tuesday,June29,2021",
+   "got": "Thursday,December31,2026"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/numfmt.pptx",
+   "slide": 4,
+   "missing": 4,
+   "wanted": "15:35:09",
+   "got": "22:25:55"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/numfmt.pptx",
+   "slide": 5,
+   "missing": 3,
+   "wanted": "15:35",
+   "got": "22:25"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/numfmt.pptx",
+   "slide": 6,
+   "missing": 2,
+   "wanted": "3:35PM",
+   "got": "10:25PM"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/numfmt.pptx",
+   "slide": 7,
+   "missing": 3,
+   "wanted": "3:35:09PM",
+   "got": "10:25:55PM"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/numfmt.pptx",
+   "slide": 8,
+   "missing": 4,
+   "wanted": "June21",
+   "got": "December26"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/numfmt.pptx",
+   "slide": 9,
+   "missing": 5,
+   "wanted": "29-Jun-21",
+   "got": "31-Dec-26"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/tdf106638.pptx",
+   "slide": 1,
+   "missing": 39,
+   "wanted": "stratégiquesilaFranceveutsepositionner1",
+   "got": "🡪⬧⧫❒♋⧫🡹♑♓❑◆♏⬧♓●♋☞❒♋■♍♏❖♏◆⧫⬧♏🞐□⬧♓⧫♓□■■♏❒1"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/tdf119015.pptx",
+   "slide": 1,
+   "missing": 2,
+   "wanted": "A1A2A3",
+   "got": "A1A3"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/tdf126324.pptx",
+   "slide": 1,
+   "missing": 1,
+   "wanted": "17",
+   "got": "12/31/2026"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/tdf59323.pptx",
+   "slide": 1,
+   "missing": 1,
+   "wanted": "6/7/2021FooterPage11",
+   "got": "12/31/2026FooterPage11"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/tdf59323.pptx",
+   "slide": 2,
+   "missing": 1,
+   "wanted": "6/7/2021FooterPage22",
+   "got": "12/31/2026FooterPage22"
+  },
+  {
+   "arquivo": "lo/sd/qa/unit/data/pptx/tdf59323.pptx",
+   "slide": 3,
+   "missing": 1,
+   "wanted": "6/7/2021FooterPage33",
+   "got": "12/31/2026FooterPage33"
+  },
+  {
+   "arquivo": "poi/test-data/slideshow/ae.ac.uaeu.faculty_nafaachbili_GeomLec1.pptx",
+   "slide": 7,
+   "missing": 49,
+   "wanted": "Around300BC,theGreekmathematicianEuclidwroteasetof13bookscalledElements.Helisted5commonnotionsand5postulatesfromwhicheve",
+   "got": "Around300BC,theGreekmathematicianEuclidwroteasetof13bookscalledElements.Helisted5commonnotionsand5postulatesfromwhicheve"
+  },
+  {
+   "arquivo": "poi/test-data/slideshow/sample.pptx",
+   "slide": 1,
+   "missing": 68,
+   "wanted": "LoremipsumdolorsitametNuncatrisusvelerattempusposuere.Aeneannonante.",
+   "got": "☹□❒♏🔾♓🞐⬧◆🔾♎□●□❒⬧♓⧫♋🔾♏⧫☠◆■♍♋⧫❒♓⬧◆⬧❖♏●♏❒♋⧫⧫♏🔾🞐◆⬧🞐□⬧◆♏❒♏📬✌♏■♏♋■■□■♋■⧫♏📬"
+  },
+  {
+   "arquivo": "poi/test-data/slideshow/sample.pptx",
+   "slide": 2,
+   "missing": 22,
+   "wanted": "LoremipsumdolorsitametLoremipsumdolorsitamet",
+   "got": "☹□❒♏🔾♓🞐⬧◆🔾♎□●□❒⬧♓⧫♋🔾♏⧫Loremipsumdolorsitamet"
+  }
+ ],
+ "paragrafosDeOutraOrigem": [
+  "lo/oox/qa/unit/data/tdf164623.pptx: 1 1",
+  "lo/oox/qa/unit/data/testTdf132557_footerCustomShapes.pptx: 1 12/31/2026",
+  "lo/sd/qa/unit/data/pptx/numfmt.pptx: 1 12/31/2026",
+  "lo/sd/qa/unit/data/pptx/numfmt.pptx: 2 12/31/2026",
+  "lo/sd/qa/unit/data/pptx/numfmt.pptx: 3 Thursday,December31,2026",
+  "lo/sd/qa/unit/data/pptx/numfmt.pptx: 4 22:25:55",
+  "lo/sd/qa/unit/data/pptx/numfmt.pptx: 5 22:25",
+  "lo/sd/qa/unit/data/pptx/numfmt.pptx: 6 10:25PM",
+  "lo/sd/qa/unit/data/pptx/numfmt.pptx: 7 10:25:55PM",
+  "lo/sd/qa/unit/data/pptx/numfmt.pptx: 8 December26",
+  "lo/sd/qa/unit/data/pptx/numfmt.pptx: 9 31-Dec-26",
+  "lo/sd/qa/unit/data/pptx/tdf106638.pptx: 1 🡪⬧⧫❒♋⧫🡹♑♓❑◆♏⬧♓●♋☞❒♋■♍♏❖♏◆⧫⬧♏🞐□⬧♓⧫♓□■■♏❒",
+  "lo/sd/qa/unit/data/pptx/tdf119087.pptx: 1 MyTest",
+  "lo/sd/qa/unit/data/pptx/tdf126324.pptx: 1 12/31/2026",
+  "lo/sd/qa/unit/data/pptx/tdf147586.pptx: 1 1",
+  "lo/sd/qa/unit/data/pptx/tdf59323.pptx: 1 12/31/2026",
+  "lo/sd/qa/unit/data/pptx/tdf59323.pptx: 2 12/31/2026",
+  "lo/sd/qa/unit/data/pptx/tdf59323.pptx: 3 12/31/2026",
+  "lo/sd/qa/unit/data/strict_ooxml.pptx: 1 Title",
+  "lo/sd/qa/unit/data/strict_ooxml.pptx: 1 Subtitle",
+  "poi/test-data/slideshow/ae.ac.uaeu.faculty_nafaachbili_GeomLec1.pptx: 7 x=y⇒ξ+ζ=ψ+ζφοραλλνυμβερσζ–ωηιλετηε5ποστυλατεσαρεγεομετριχ:",
+  "poi/test-data/slideshow/bug65551.pptx: 1 1",
+  "poi/test-data/slideshow/sample.pptx: 1 ☹□❒♏🔾♓🞐⬧◆🔾♎□●□❒⬧♓⧫♋🔾♏⧫",
+  "poi/test-data/slideshow/sample.pptx: 1 ☠◆■♍♋⧫❒♓⬧◆⬧❖♏●♏❒♋⧫⧫♏🔾🞐◆⬧🞐□⬧◆♏❒♏📬✌♏■♏♋■■□■♋■⧫♏📬",
+  "poi/test-data/slideshow/sample.pptx: 2 ☹□❒♏🔾♓🞐⬧◆🔾♎□●□❒⬧♓⧫♋🔾♏⧫"
+ ],
+ "imagensQueFaltam": [
+  "lo/sd/qa/unit/data/pptx/tdf163852.pptx: 1 png",
+  "lo/sd/qa/unit/data/pptx/tdf164622.pptx: 1 png",
+  "lo/sd/qa/unit/data/pptx/tdf169496_hidden_graphic.pptx: 1 png",
+  "lo/sd/qa/unit/data/pptx/tdf169496_hidden_graphic.pptx: 1 png"
+ ],
+ "aulaProprias": {
+  "arquivos": 13,
+  "convertidos": 12,
+  "recusados": 0,
+  "slides": 80,
+  "slidesEmNumeroDiferente": [],
+  "biblioteca": {
+   "slides": 56,
+   "same": 56,
+   "wanted": 2296,
+   "got": 2296,
+   "common": 2296,
+   "recall": 1,
+   "precision": 1,
+   "letrasDoProprioSlide": 2296,
+   "letrasDeOutrasPartes": 0,
+   "letrasDeOutraOrigem": 0
+  },
+  "adaptador": {
+   "slides": 80,
+   "same": 80,
+   "wanted": 3212,
+   "got": 3212,
+   "common": 3212,
+   "recall": 1,
+   "precision": 1,
+   "objetos": 286,
+   "objetosSemPar": 0
+  },
+  "aula": {
+   "slides": 56,
+   "same": 56,
+   "wanted": 2296,
+   "got": 2296,
+   "common": 2296,
+   "recall": 1,
+   "precision": 1
+  },
+  "imagens": {
+   "arquivosDeImagem": 24,
+   "iguaisNoMesmoSlide": 20,
+   "outrosTipos": {
+    "external": 4,
+    "svg": 4
+   }
+  },
+  "objetos": {
+   "textos": 99,
+   "títulos": 33,
+   "formas": 55,
+   "linhas": 11,
+   "tabelas": 11,
+   "imagens": 32,
+   "desenhos": 15,
+   "equações": 66
+  },
+  "avisos": {
+   "cor": {
+    "arquivos": 12,
+    "vezes": 35
+   },
+   "espelho": {
+    "arquivos": 9,
+    "vezes": 9
+   },
+   "degradê": {
+    "arquivos": 11,
+    "vezes": 44
+   },
+   "gráfico": {
+    "arquivos": 11,
+    "vezes": 11
+   },
+   "link": {
+    "arquivos": 11,
+    "vezes": 11
+   },
+   "proporção": {
+    "arquivos": 11,
+    "vezes": 11
+   },
+   "arquivo": {
+    "arquivos": 4,
+    "vezes": 8
+   },
+   "imagem": {
+    "arquivos": 1,
+    "vezes": 4
+   }
+  },
+  "ms": {
+   "95": 675,
+   "metade": 49,
+   "pior": 675
+  },
+  "rede": {
+   "tentativas": [],
+   "doNavegador": 0,
+   "servidorLocal": [],
+   "bloqueiosCSP": []
+  },
+  "executouCodigo": []
+ },
+ "editor": {
+  "aula-16x9": {
+   "slides": 7,
+   "editor": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "presentation": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "again": 7,
+   "reopened": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "network": []
+  },
+  "aula-4x3": {
+   "slides": 7,
+   "editor": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "presentation": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "again": 7,
+   "reopened": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "network": []
+  },
+  "mau-bomba": {
+   "slides": 7,
+   "editor": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "presentation": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "again": 7,
+   "reopened": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "network": []
+  },
+  "mau-ciclo": {
+   "slides": 7,
+   "editor": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "presentation": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "again": 7,
+   "reopened": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "network": []
+  },
+  "mau-cortado": {
+   "slides": 3,
+   "editor": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "presentation": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "again": 3,
+   "reopened": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "network": []
+  },
+  "mau-entidades": {
+   "slides": 7,
+   "editor": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "presentation": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "again": 7,
+   "reopened": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "network": []
+  },
+  "mau-estilo": {
+   "slides": 7,
+   "editor": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "presentation": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "again": 7,
+   "reopened": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "network": []
+  },
+  "mau-externa": {
+   "slides": 7,
+   "editor": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "presentation": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "again": 7,
+   "reopened": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "network": []
+  },
+  "mau-fundo": {
+   "slides": 7,
+   "editor": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "presentation": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "again": 7,
+   "reopened": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "network": []
+  },
+  "mau-html": {
+   "slides": 7,
+   "editor": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "presentation": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "again": 7,
+   "reopened": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "network": []
+  },
+  "mau-svg": {
+   "slides": 7,
+   "editor": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "presentation": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "again": 7,
+   "reopened": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "network": []
+  },
+  "mau-xml": {
+   "slides": 7,
+   "editor": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "presentation": {
+    "ran": false,
+    "blocked": [],
+    "scripts": 0
+   },
+   "again": 7,
+   "reopened": {
+    "ran": false,
+    "blocked": [
+     "style-src-attr inline",
+     "style-src-attr inline"
+    ],
+    "scripts": 0
+   },
+   "network": []
+  }
+ }
+}

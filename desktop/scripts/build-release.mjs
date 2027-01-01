@@ -8,18 +8,20 @@
 //   runtime-<os>-<arch>  (with --runtime) the Electron runtime of this machine's platform with the desktop host in
 //                   resources/app: the complete offline installer is this release with its runtime (desktop/scripts/eevl-install.mjs)
 // Usage: node desktop/scripts/build-release.mjs <id> [<id> ...] [--runtime] [--out <folder>] [--key <private.pem> --key-id <name>]
-//        [--channel <name>] [--root <repository>]   (default folder: artifacts/desktop/release)
+//        [--channel <name>] [--root <repository>] [--runtime-from <folder>]   (default folder: artifacts/desktop/release)
+// With a key, SHA256SUMS lists every file of the folder and SHA256SUMS.sig signs it (raw Ed25519, checkable with OpenSSL).
 import {execFileSync} from 'node:child_process';
 import {createPrivateKey, sign} from 'node:crypto';
 import {copyFile, mkdir, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {PACKAGE_FORMAT, PACKAGE_MANIFEST, isSafeRelativePath, packageHashOf, sha256} from '../src/package-store.mjs';
-import {RELEASE_INDEX, RELEASE_SIGNATURE} from '../src/store.mjs';
+import {RELEASE_INDEX, RELEASE_SIGNATURE, SUMS, SUMS_SIGNATURE} from '../src/store.mjs';
+import {prepareOutput} from './lib/output.mjs';
 
 const desktop = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const args = process.argv.slice(2);
-const valued = new Set(['--out', '--key', '--key-id', '--channel', '--root']);
+const valued = new Set(['--out', '--key', '--key-id', '--channel', '--root', '--runtime-from']);
 const option = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const ids = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
 const repo = resolve(option('--root') ?? resolve(desktop, '..'));
@@ -40,7 +42,7 @@ const commit = git('rev-parse', 'HEAD');
 if (!commit) { console.error('the release must be built from a git checkout'); process.exit(1); }
 const version = `${JSON.parse(await readFile(resolve(desktop, 'package.json'), 'utf8')).version}+${commit.slice(0, 12)}`;
 
-await rm(out, {recursive: true, force: true});
+await prepareOutput(out, {repo, marker: RELEASE_INDEX});
 // `sources` maps each path of the package to the file it is copied from (the repository by default).
 async function writePackage(id, kind, entry, paths, dependsOn, sources = new Map()) {
   const dir = join(out, 'packages', id), files = [];
@@ -54,8 +56,10 @@ async function writePackage(id, kind, entry, paths, dependsOn, sources = new Map
   }
   const manifest = {format: PACKAGE_FORMAT, id, kind, app: id, entry, apps: kind === 'app' ? [{id, entry}] : undefined, dependsOn,
     commit, version, worktreeClean: kind === 'runtime' ? undefined : !git('status', '--porcelain', '--', ...paths), files, packageHash: packageHashOf(files)};
-  await writeFile(join(dir, PACKAGE_MANIFEST), JSON.stringify(manifest, null, 1) + '\n');
-  return {id, kind, packageHash: manifest.packageHash, bytes: files.reduce((s, f) => s + f.size, 0), fileCount: files.length, dependsOn};
+  const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 1) + '\n');
+  await writeFile(join(dir, PACKAGE_MANIFEST), manifestBytes);
+  // The index signs the manifest's exact bytes too: its metadata (entry, identity, dependencies) cannot change unnoticed.
+  return {id, kind, packageHash: manifest.packageHash, manifestHash: sha256(manifestBytes), bytes: files.reduce((s, f) => s + f.size, 0), fileCount: files.length, dependsOn};
 }
 const packages = [await writePackage('common', 'common', 'index.html', common, [])];
 for (const id of ids) {
@@ -66,7 +70,8 @@ for (const id of ids) {
 if (args.includes('--runtime')) {
   // The runtime of this platform: Electron as the pinned package installed it, and the host (desktop/src, the installer
   // and a package.json) in resources/app, where Electron loads an application from.
-  const dist = resolve(desktop, 'node_modules/electron/dist');
+  // --runtime-from <folder>: another runtime folder (the tests use a small stand-in instead of Electron).
+  const dist = resolve(option('--runtime-from') ?? resolve(desktop, 'node_modules/electron/dist'));
   const sources = new Map();
   const walk = async (dir, prefix) => {
     for (const e of await readdir(dir, {withFileTypes: true})) {
@@ -93,18 +98,35 @@ if (args.includes('--runtime')) {
   // The complete offline installer: this folder, with a script that runs the installer on the Node inside the runtime.
   const script = `packages/${runtimeId}/resources/app/scripts/eevl-install.mjs`;
   if (process.platform === 'win32') {
-    await writeFile(join(out, 'install.cmd'), `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"%~dp0packages\\${runtimeId}\\eevl-desktop.exe" "%~dp0${script.replaceAll('/', '\\')}" install --from "%~dp0." %*\r\n`);
+    await writeFile(join(out, 'install.cmd'), `@echo off\r\nrem Check this folder first (SHA256SUMS and SHA256SUMS.sig, docs/EEVL-DESKTOP-D3.md) or install it with an EEVL Desktop already installed.\r\nset ELECTRON_RUN_AS_NODE=1\r\n"%~dp0packages\\${runtimeId}\\eevl-desktop.exe" "%~dp0${script.replaceAll('/', '\\')}" install --from "%~dp0." %*\r\n`);
   } else {
-    await writeFile(join(out, 'install.sh'), `#!/bin/sh\n# Installs this release without network (desktop/scripts/eevl-install.mjs): ./install.sh --to <folder> --trust <folder of trusted keys>\ndir=$(cd "$(dirname "$0")" && pwd)\nELECTRON_RUN_AS_NODE=1 exec "$dir/packages/${runtimeId}/eevl-desktop" "$dir/${script}" install --from "$dir" "$@"\n`, {mode: 0o755});
+    await writeFile(join(out, 'install.sh'), `#!/bin/sh\n# Installs this release without network (desktop/scripts/eevl-install.mjs): ./install.sh --to <folder> --trust <folder of trusted keys>\n# This script and the runtime it starts come from this folder: check the folder first (SHA256SUMS and SHA256SUMS.sig, see\n# docs/EEVL-DESKTOP-D3.md) or install it with an EEVL Desktop already installed, which checks every file before using it.\ndir=$(cd "$(dirname "$0")" && pwd)\nELECTRON_RUN_AS_NODE=1 exec "$dir/packages/${runtimeId}/eevl-desktop" "$dir/${script}" install --from "$dir" "$@"\n`, {mode: 0o755});
   }
 }
-const index = {format: 1, channel: option('--channel') ?? 'development', version, commit, created: new Date().toISOString(), packages};
+const index = {format: 2, channel: option('--channel') ?? 'development', version, commit, created: new Date().toISOString(), packages};
 const indexBytes = Buffer.from(JSON.stringify(index, null, 1) + '\n');
 await writeFile(join(out, RELEASE_INDEX), indexBytes);
 if (option('--key')) {
   const key = createPrivateKey(await readFile(resolve(option('--key')), 'utf8'));
   if (key.asymmetricKeyType !== 'ed25519') { console.error('the signing key must be Ed25519'); process.exit(1); }
   await writeFile(join(out, RELEASE_SIGNATURE), JSON.stringify({keyId: option('--key-id'), signature: sign(null, indexBytes, key).toString('base64')}) + '\n');
+}
+// The list of every file of the folder (scripts and runtime included), signed with the same key: the whole installer can
+// be checked before anything in it runs, with OpenSSL (docs/EEVL-DESKTOP-D3.md) or with an EEVL already installed.
+if (option('--key')) {
+  const key = createPrivateKey(await readFile(resolve(option('--key')), 'utf8'));
+  const lines = [];
+  const walkAll = async (dir, prefix) => {
+    for (const e of (await readdir(dir, {withFileTypes: true})).sort((a, b) => a.name.localeCompare(b.name))) {
+      const path = prefix ? `${prefix}/${e.name}` : e.name;
+      if (e.isDirectory()) await walkAll(join(dir, e.name), path);
+      else if (![SUMS, SUMS_SIGNATURE].includes(path)) lines.push(`${sha256(await readFile(join(dir, e.name)))}  ${path}`);
+    }
+  };
+  await walkAll(out, '');
+  const sums = Buffer.from(lines.join('\n') + '\n');
+  await writeFile(join(out, SUMS), sums);
+  await writeFile(join(out, SUMS_SIGNATURE), sign(null, sums, key));
 }
 const total = packages.reduce((s, p) => s + p.bytes, 0);
 console.log(`Release ${version} (${index.channel}${option('--key') ? `, signed by ${option('--key-id')}` : ', NOT signed: development only'}): ${packages.map(p => `${p.id} ${p.fileCount} files`).join(', ')}; ${(total / 1048576).toFixed(1)} MiB`);

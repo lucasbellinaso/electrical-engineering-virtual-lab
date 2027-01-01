@@ -150,3 +150,18 @@ test('L11d avisa o que convém olhar em uma questão válida', () => {
   assert.deepEqual(notices(question('truefalse', [], { 'data-answer': 'true' })), ['bare']);
   assert.deepEqual(notices(question('truefalse', [part('feedback', [p('x')], { 'data-when': 'incorrect' })], { 'data-answer': 'true' })), []);
 });
+
+test('the criteria of an essay: there and back, and what is missing', () => {
+  const rubric = part('rubric', [node('li', [p('Cita o ', node('strong', ['aliasing'])), node('ul', [node('li', ['um']), node('li', ['dois'])])], { 'data-points': '2.5' }), node('li', [p('Clareza')], { 'data-points': '1' })], {}, 'ul');
+  const form = back(question('essay', [rubric, part('solution', [p('Resposta.')])]));
+  assert.deepEqual(form.rubric.map(({ points }) => points), ['2,5', '1'], 'As the teacher writes them in Portuguese.');
+  const base = { ...emptyLectureForm('essay'), statement: 'Explique.', solution: 'x' };
+  const wrong = rows => { const { field, code } = lectureQuestionOf({ ...base, rubric: rows }); return [field, code]; };
+  assert.deepEqual(wrong([{ text: 'a', points: '' }]), ['rubric.0.points', 'criterion-points']);
+  assert.deepEqual(wrong([{ text: '', points: '' }, { text: '', points: '2' }]), ['rubric.1.text', 'criterion']);
+  for (const points of ['0', '-1', '101', '1,234', 'x']) assert.deepEqual(wrong([{ text: 'a', points }]), ['rubric.0.points', 'criterion-points'], points);
+  assert.deepEqual(wrong(Array.from({ length: 21 }, () => ({ text: 'a', points: '1' }))), ['rubric.20.text', 'criteria']);
+  const { content } = lectureQuestionOf({ ...base, rubric: [{ text: '', points: '' }, { text: 'a', points: '1,50' }] });
+  assert.deepEqual(content.children[1].children.map(({ attrs }) => attrs), [{ 'data-points': '1.5' }]);
+  assert.equal(lectureQuestionOf({ ...base, rubric: [{ text: '', points: '' }] }).content.children.length, 2, 'Empty lines are not a rubric.');
+});

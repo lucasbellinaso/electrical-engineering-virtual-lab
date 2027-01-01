@@ -15,7 +15,7 @@ export function createMoodleXmlDialog({ label }) {
     if (dialog.open) dialog.close();
     resolve?.(value);
   };
-  const text = (key, values = {}) => Object.entries(values).reduce((all, [name, value]) => all.replaceAll(`{${name}}`, value), label(key));
+  const text = (key, values = {}) => Object.entries(values).reduce((all, [name, value]) => all.replaceAll(`{${name}}`, typeof value === 'number' ? value.toLocaleString(document.documentElement.lang) : value), label(key));
   const chosen = () => entries.filter((_, index) => report.querySelector(`input[data-question="${index}"]`)?.checked);
   const count = () => {
     const { length } = chosen();

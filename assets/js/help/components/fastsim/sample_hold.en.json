@@ -1,0 +1,68 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sample_hold",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Triggered sample and hold",
+  "summary": "Captures the input u on the selected edge of the scalar command trigger and holds the value until the next edge. A constant level does not recapture; the initial trigger level is only observed (no edge at t=0) and x0 is held until the first capture.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "u",
+      "unit": "1",
+      "text": "Data to capture: real, int, bool or complex; scalar or vector.",
+      "example": "u=sig"
+    },
+    {
+      "id": "trigger",
+      "kind": "signal (input)",
+      "var": "trigger",
+      "unit": "1",
+      "text": "Scalar logic command (nonzero is true; NaN is false).",
+      "example": "trigger=clk"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "y",
+      "unit": "1",
+      "text": "Held value, same width and type as u.",
+      "example": "y=held"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "edge": "rising or falling edge of trigger that captures u.",
+      "domain": "Continuous: the edge is seen on the engine grid (accepted steps), with a warning; sub-step edges are not localized. Discrete: trigger and u are observed only at the ticks of Ts; a trigger pulse entirely between ticks is not seen.",
+      "x0": "Initial held value: scalar (broadcast) or vector of the width of u; real, with zero imaginary part if u is complex.",
+      "Ts": "Positive sampling period, or -1 to inherit it from the inputs (the lowest resolved rate).",
+      "offset": "First sample time in seconds; inherited together with Ts."
+    },
+    "equations": [
+      {
+        "tex": "y[k]=u[k_e]",
+        "text": "y[k]=u[k_e], where k_e is the last tick at which an edge of trigger was observed; y=x_0 before the first capture."
+      }
+    ],
+    "notes": [
+      "The data captured is u of the same tick (or step) in which the edge is seen. The block does not change zoh or sampler and is not a transparent latch.",
+      "Data input: if u comes from the captured value of another Sample and Hold (feedback, chain, ring, mutual swap), even through stateless blocks, the block reads the value of the previous step (pre-edge, like a register): no algebraic loop, no race and no dependence on declaration order. Any other u (external source, combinational logic) is read at the instant of the edge. trigger must be real, int or bool (complex is refused). In the discrete domain Ts must be finite and > 0 after inheritance; Ts = 0 or negative is an error, not the dt grid."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Example: capture on the rising edge",
+      "text": "The data captured is u of the same tick (or step) in which the edge is seen. The block does not change zoh or sampler and is not a transparent latch.",
+      "code": "SH1 = sample_hold(u=ramp, trigger=clk, y=held, edge='rising', domain='discrete', Ts=10e-6)"
+    }
+  ],
+  "seeAlso": [
+    "sampler",
+    "zoh",
+    "latch"
+  ],
+  "todo": []
+}

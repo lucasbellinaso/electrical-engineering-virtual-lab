@@ -378,7 +378,13 @@ export function createQuestionDialog({ label, math, scripts, language, lessonLan
     }
     if (isScripted()) return scriptRows();
     if (type === 'cloze') { showGaps(true); return [section(label('question-gaps'), gapPlace)]; }
-    return [section('', field(label('question-lines'), 'lines', { short: true }))];
+    const criterion = path => {
+      const line = makeElement('div', 'question-line is-criterion');
+      line.append(field(label('question-criterion'), `${path}.text`, { text: true, hidden: true, hint: label('question-criterion-text') }), field(label('question-criterion-points'), `${path}.points`, { short: true }));
+      return [line];
+    };
+    return [section('', field(label('question-lines'), 'lines', { short: true })),
+      section(label('question-rubric'), ...list('rubric', criterion, { add: 'question-add-criterion', item: 'question-criterion', least: 0 }), makeElement('p', 'hint', label('question-rubric-hint')))];
   }
 
   const fit = () => { for (const input of fields.querySelectorAll('textarea')) grow(input); };

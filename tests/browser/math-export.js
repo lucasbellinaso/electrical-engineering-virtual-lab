@@ -14,6 +14,13 @@ await test('Greek, indices, fractions, roots, integrals and matrices export as o
   const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;assert(pixels.some((v,i)=>i%4===3&&v>100),'blank raster');
  }
 });
+// KaTeX gives the size of this drawing in a style attribute, which the policy of this page blocks, as the one of the Lecture.
+await test('The arrow of a vector keeps its size without inline styles',async()=>{
+ const letter=await renderLatexSvg('F',{fontSize:100}),r=await renderLatexSvg('\\vec{F}',{fontSize:100});
+ const arrow=new DOMParser().parseFromString(r.svg,'image/svg+xml').querySelector('svg > svg'),[width,height]=['width','height'].map(name=>Number(arrow?.getAttribute(name)));
+ assert(width>letter.width*.3&&width<letter.width*1.5&&height>0,'arrow '+[width,height]+' over a letter of '+letter.width);
+ assert(arrow.querySelector('path[d]'),'arrow without a path');assert(!new DOMParser().parseFromString(r.svg,'image/svg+xml').querySelector('[style]'),'style in the exported SVG');
+});
 await test('Position, rotate, and compose independent annotations',async()=>{
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width','300');svg.setAttribute('height','160');svg.setAttribute('viewBox','0 0 300 160');
  const a=await appendLatexSvg(svg,'\\frac{V_o}{V_i}',{x:150,y:80,anchor:'middle',rotation:-20,color:'#123456'});
