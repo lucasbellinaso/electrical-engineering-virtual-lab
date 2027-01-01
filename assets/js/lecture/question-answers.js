@@ -200,9 +200,29 @@ export function createLectureAnswers() {
       hints: named('hint').map(hint => hint.children), feedback: Object.fromEntries(named('feedback').map(node => [node.attrs['data-when'], node.children])),
       solution: part(question, 'solution')?.children ?? null, ...readAnswers(question, type),
       ...(type === 'truefalse' ? { answer: attrs['data-answer'] === 'true' } : {}),
-      ...(type === 'essay' ? { lines: Number(attrs['data-lines'] ?? 5) } : {}),
+      ...(type === 'essay' ? { lines: Number(attrs['data-lines'] ?? 5), rubric: part(question, 'rubric')?.children.map(item => ({ content: item.children, points: Number(item.attrs['data-points']) })) ?? null } : {}),
       ...(type === 'cloze' ? { gaps: named('gap').map(gap => ({ name: gap.attrs['data-name'], type: gap.attrs['data-gap-type'], weight: Number(gap.attrs['data-weight'] ?? 1), ...readAnswers(gap, gap.attrs['data-gap-type']) })) } : {}),
     };
+  }
+
+  /** Points have up to two decimal places. One that has them is equal to its rounded value, and 1.005 or 0.004 is not. */
+  const isHundredths = value => Math.round(value * 100) / 100 === value;
+  /** In hundredths, as 0.1 + 0.2 is not 0.3. */
+  const sum = list => list.reduce((total, points) => total + Math.round(points * 100), 0) / 100;
+  /**
+   * The points that someone gave to each criterion of an essay, as they were written: { total, given, pending, problems }. A criterion without points is
+   * pending, and not worth zero. One that cannot be read, or is out of its limits, is pending too, and its place in `problems` says why: 'points', 'over' or
+   * 'places'. Nothing is rounded: the sum is of what the student wrote.
+   */
+  function rate(rubric, marks) {
+    const read = rubric.map(({ points }, index) => {
+      const { value, problem } = readNumber(marks?.[index]);
+      if (problem) return { problem: problem === 'empty' ? null : 'points' };
+      if (value < 0 || value > points) return { problem: 'over' };
+      return isHundredths(value) ? { value } : { problem: 'places' };
+    });
+    const given = read.filter(({ value }) => value !== undefined);
+    return { total: sum(rubric.map(({ points }) => points)), given: sum(given.map(({ value }) => value)), pending: read.length - given.length, problems: read.map(({ problem }) => problem ?? null) };
   }
 
   /** Three parts of 33.33333 are not 100. */
@@ -266,7 +286,7 @@ export function createLectureAnswers() {
     return result(question.gaps.reduce((sum, { name, weight }) => sum + weight * gaps[name].grade, 0) / total, { gaps });
   }
 
-  return { read, check, random, range, variant, solve, shorter, readNumber, acceptsNumber, acceptsText };
+  return { read, check, rate, random, range, variant, solve, shorter, readNumber, isHundredths, acceptsNumber, acceptsText };
 }
 
 export const lectureAnswers = createLectureAnswers();

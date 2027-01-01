@@ -1,0 +1,13 @@
+{
+  "name": "lecture-pptx-trial",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aiden0z/pptx-renderer": "1.4.0",
+    "@fefeding/ppt-parser": "1.0.39",
+    "@jvmr/pptx-to-html": "1.1.3",
+    "@meshesha/pptxjs": "2.0.0",
+    "esbuild": "0.25.12",
+    "fflate": "0.8.4"
+  }
+}

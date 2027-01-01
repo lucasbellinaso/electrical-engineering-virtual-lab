@@ -30,6 +30,9 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       testing: 'Testando a sua função…', code: 'Sua função', keys: 'Tab recua. Esc e depois Tab sai do campo.', none: 'Escreva a função antes de conferir.', passed: 'Casos testados: {n}.', line: 'Linha {n}: ',
       inputs: 'A função resposta precisa ter estas entradas: {n}.', outputs: 'A função resposta precisa ter estas saídas: {n}.', case: 'Caso que falhou: ', gave: '{name}: a sua função deu {given}; o esperado é {wanted}.',
       size: '{name}: a sua saída é {given}; a esperada é {wanted} (linhas × colunas).', turned: 'Confira se falta uma transposta.', type: '{name}: a sua saída não é de números.', stopped: 'A sua função parou com erro. ', slow: 'A sua função demorou demais e foi interrompida.',
+      rubric: 'Critérios de avaliação', self: 'Autoavaliação', points: ['{n} ponto', '{n} pontos'], mine: 'Meus pontos', of: 'de {n}', remark: 'Comentário', criterion: 'Critério {n}', teacher: 'Professor:', sum: 'Total do professor:',
+      rated: 'Autoavaliação: {given} de {total}.', pending: 'Critérios sem pontos: {n}.', start: 'Dê os seus pontos em cada critério. Um critério sem pontos fica pendente, e não vale zero.', ungraded: 'A autoavaliação é sua, e não entra na nota.',
+      notPoints: 'Escreva um número, como 1,5.', beyond: 'Use de 0 a {n}.', places: 'Use até duas casas decimais.',
       lost: 'As respostas não ficam guardadas: elas duram só enquanto esta página estiver aberta.',
     },
     en: {
@@ -44,6 +47,9 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       testing: 'Testing your function…', code: 'Your function', keys: 'Tab indents. Esc and then Tab leaves the field.', none: 'Write the function before checking.', passed: 'Cases tested: {n}.', line: 'Line {n}: ',
       inputs: 'The function resposta needs these inputs: {n}.', outputs: 'The function resposta needs these outputs: {n}.', case: 'Case that failed: ', gave: '{name}: your function gave {given}; the expected value is {wanted}.',
       size: '{name}: your output is {given}; the expected one is {wanted} (rows × columns).', turned: 'Check whether a transpose is missing.', type: '{name}: your output is not of numbers.', stopped: 'Your function stopped with an error. ', slow: 'Your function took too long and was stopped.',
+      rubric: 'Evaluation criteria', self: 'Self-evaluation', points: ['{n} point', '{n} points'], mine: 'My points', of: 'of {n}', remark: 'Comment', criterion: 'Criterion {n}', teacher: 'Teacher:', sum: 'Total by the teacher:',
+      rated: 'Self-evaluation: {given} of {total}.', pending: 'Criteria without points: {n}.', start: 'Give your points in each criterion. One without points is pending, and not worth zero.', ungraded: 'The self-evaluation is yours, and does not go into the grade.',
+      notPoints: 'Write a number, such as 1.5.', beyond: 'Use from 0 to {n}.', places: 'Use up to two decimal places.',
       lost: 'The answers are not kept: they last only while this page is open.',
     },
     es: {
@@ -58,6 +64,9 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       testing: 'Probando tu función…', code: 'Tu función', keys: 'Tab aplica sangría. Esc y luego Tab sale del campo.', none: 'Escribe la función antes de comprobar.', passed: 'Casos probados: {n}.', line: 'Línea {n}: ',
       inputs: 'La función resposta necesita estas entradas: {n}.', outputs: 'La función resposta necesita estas salidas: {n}.', case: 'Caso que falló: ', gave: '{name}: tu función dio {given}; el valor esperado es {wanted}.',
       size: '{name}: tu salida es {given}; la esperada es {wanted} (filas × columnas).', turned: 'Comprueba si falta una transpuesta.', type: '{name}: tu salida no es de números.', stopped: 'Tu función se detuvo con un error. ', slow: 'Tu función tardó demasiado y se interrumpió.',
+      rubric: 'Criterios de evaluación', self: 'Autoevaluación', points: ['{n} punto', '{n} puntos'], mine: 'Mis puntos', of: 'de {n}', remark: 'Comentario', criterion: 'Criterio {n}', teacher: 'Profesor:', sum: 'Total del profesor:',
+      rated: 'Autoevaluación: {given} de {total}.', pending: 'Criterios sin puntos: {n}.', start: 'Da tus puntos en cada criterio. Un criterio sin puntos queda pendiente, y no vale cero.', ungraded: 'La autoevaluación es tuya, y no entra en la nota.',
+      notPoints: 'Escribe un número, como 1,5.', beyond: 'Usa de 0 a {n}.', places: 'Usa hasta dos decimales.',
       lost: 'Las respuestas no se guardan: duran solo mientras esta página esté abierta.',
     },
   };
@@ -133,7 +142,9 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     const reference = Object.hasOwn(node.attrs, 'data-ref');
     const attrs = Object.entries(node.attrs).filter(([key]) => key !== 'hidden' && key !== 'data-number' && key !== 'data-question-number' && !(reference && key !== 'data-ref')
       && !(root && /^(?:id$|data-(?:layout-|area|column|group|show|appear|font|size|color|title|weight$|penalty$))/.test(key))).sort(([a], [b]) => (a < b ? -1 : 1));
-    return [node.tag, attrs, reference ? [] : node.children.map(child => versionOf(child, false))];
+    // The criteria are not what is asked: with other ones, only the points of the student are of the old ones.
+    const children = root ? node.children.filter(child => child.attrs?.['data-part'] !== 'rubric') : node.children;
+    return [node.tag, attrs, reference ? [] : children.map(child => versionOf(child, false))];
   }
   function digest(text) {
     let [a, b] = [0xdeadbeef, 0x41c6ce57];
@@ -379,6 +390,58 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     return { elements: [area, copy], arrange() {}, get: () => area.value, set(answer) { area.value = typeof answer === 'string' ? answer : ''; mirror(); }, lock() {}, mark() {}, reveal() {}, key: () => [] };
   }
 
+  /**
+   * The criteria of an essay, as [{ content, points }]: before the answer, what it is evaluated by; after it, where the student gives points to it.
+   * `change` hears each writing. On paper, the teacher has where to write the points too.
+   */
+  function createRubric(rubric, change) {
+    const points = value => texts.points[value === 1 ? 0 : 1].replace('{n}', () => number(value));
+    const { total } = rules.rate(rubric, []);
+    const title = make('strong', 'question-title');
+    const told = make('p', 'question-rated');
+    told.setAttribute('role', 'status');
+    const rows = rubric.map(({ content, points: most }, index) => {
+      const name = say('criterion', index + 1);
+      const given = make('input');
+      given.type = 'text';
+      given.inputMode = 'decimal';
+      given.autocomplete = 'off';
+      given.setAttribute('aria-label', `${name}: ${texts.mine}, ${say('of', number(most))}`);
+      const remark = make('textarea');
+      remark.rows = 1;
+      remark.placeholder = texts.remark;
+      remark.setAttribute('aria-label', `${name}: ${texts.remark}`);
+      const copy = make('span', 'question-said');
+      const mirror = () => { copy.textContent = remark.value; };
+      const problem = make('span', 'question-beyond');
+      given.addEventListener('input', () => change());
+      remark.addEventListener('input', () => { mirror(); change(); });
+      const marks = make('div', 'question-marks', make('label', '', make('span', '', `${texts.mine}: `), given, make('span', '', ` ${say('of', number(most))}`)), problem, remark, copy);
+      const line = make('li', '', make('div', 'question-body', ...elementsOf(content)), make('span', 'question-worth', points(most)), marks, make('span', 'question-teacher', `${texts.teacher} ______ ${say('of', number(most))}`));
+      return { line, given, remark, problem, marks, mirror, most };
+    });
+    const list = make('ul', 'question-criteria', ...rows.map(({ line }) => line));
+    return {
+      element: make('div', 'question-rubric', title, list, told, make('p', 'question-teacher', `${texts.sum} ______ ${say('of', number(total))}`)),
+      get: () => rows.map(({ given, remark }) => [given.value, remark.value]),
+      set(marks) { rows.forEach(({ given, remark, mirror }, index) => { const [value, text] = Array.isArray(marks?.[index]) ? marks[index] : []; given.value = typeof value === 'string' ? value : ''; remark.value = typeof text === 'string' ? text : ''; mirror(); }); },
+      /** `open`: the sample answer is there, and the student evaluates. */
+      show(open) {
+        const { given, pending, problems } = rules.rate(rubric, rows.map(row => row.given.value));
+        title.textContent = `${open ? texts.self : texts.rubric} · ${points(total)}`;
+        rows.forEach(({ given: input, marks, problem, most }, index) => {
+          marks.hidden = !open;
+          problem.textContent = problems[index] ? { points: texts.notPoints, over: say('beyond', number(most)), places: texts.places }[problems[index]] : '';
+          if (problems[index]) input.setAttribute('aria-invalid', 'true');
+          else input.removeAttribute('aria-invalid');
+        });
+        told.hidden = !open;
+        const words = pending === rows.length ? texts.start : [texts.rated.replace('{given}', () => number(given)).replace('{total}', () => points(total)), ...(pending ? [say('pending', pending)] : []), texts.ungraded].join(' ');
+        if (told.textContent !== words) told.textContent = words;
+      },
+    };
+  }
+
   /** The gaps are in the statement, and their comments come below it. */
   function gapsControl({ gaps }, element, group, change) {
     const comments = make('div', 'question-comments');
@@ -573,6 +636,9 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     const feedback = [...element.querySelectorAll(':scope > [data-part="feedback"]')];
     const solution = element.querySelector(':scope > [data-part="solution"]');
     const fresh = () => ({ seed: Math.floor(Math.random() * 4294967296), tries: 0, answer: null, seen: null, checked: false, done: false });
+    // The points of the student are of these criteria: with other ones, they are not there.
+    const criteria = data.rubric && digest(JSON.stringify(data.rubric));
+    const rubric = data.rubric && createRubric(data.rubric, () => { state.marks = { of: criteria, list: rubric.get() }; save(); render(); });
     let state = fresh();
     let problem = null;
     // The key of a question with a script: `ready` for the values of now, `busy` while it is calculated, and `stop` for the ones that are gone.
@@ -637,7 +703,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       own = [make('div', 'question-field', ...control.elements), comments];
     }
     // What is left of the file are lists that the controls have emptied.
-    for (const part of element.querySelectorAll(':scope > :is([data-part="options"], [data-part="answers"], [data-part="pairs"], [data-part="gap"], [data-part="parameters"], [data-part="script"], [data-part="starter"])')) part.remove();
+    for (const part of element.querySelectorAll(':scope > :is([data-part="options"], [data-part="answers"], [data-part="pairs"], [data-part="gap"], [data-part="parameters"], [data-part="script"], [data-part="starter"], [data-part="rubric"])')) part.remove();
     element.append(...own, make('div', 'question-tools', check, solve, again, message), details, lost, ...feedback, ...hints, answer);
     // No id of a lesson has a point.
     statement.id ||= `${id}.statement`;
@@ -648,6 +714,7 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
     function arrange() {
       control.arrange(state.seed);
       control.set(state.answer);
+      rubric?.set(state.marks?.list);
       showValues();
     }
     /** Every writing of this question goes through here: the notice is there while the last one was refused, also when it was only to start again. */
@@ -714,6 +781,10 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       control.mark(result);
       notes(result);
       control.reveal(shown);
+      // What it is evaluated by comes before the answer, and the evaluation after the sample one.
+      const place = shown ? answer : statement;
+      if (rubric && place.nextSibling !== rubric.element) place.after(rubric.element);
+      rubric?.show(shown);
       const found = algorithmic && (result || problem === 'code') ? verdictTexts(data, verdict) : [];
       const words = found.length ? [found[0]] : problem ? [texts[problem]] : type === 'essay' && state.done ? [texts.open] : result ? [texts[result.state]] : state.done ? [varied ? texts.used : texts.shown] : [];
       if (!problem && !right && Number.isFinite(data.attempts) && state.tries) {
@@ -780,14 +851,14 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
       warn(varied || gradeOf(id, version)?.tried ? put(id, version, state) : store(all => { delete all[id]; }));
       render();
       refresh();
-      if (focus) (element.querySelector('input, select, textarea') ?? message).focus({ preventScroll: true });
+      if (focus) ([...element.querySelectorAll('input, select, textarea')].find(field => !field.closest('.question-rubric')) ?? message).focus({ preventScroll: true });
       if (type === 'calculated-choice') calculate();
     }
 
     check.addEventListener('click', verify);
     solve.addEventListener('click', () => { problem = null; asked = false; state.done = true; save(score && type !== 'essay' ? score.close(gradeOf(id, version)) : undefined); if (score) graded(gradesNow()); render(); if (!ready && !algorithmic) calculate(); });
     // What the student wrote at length.
-    const typed = () => (type === 'essay' ? !!state.answer?.trim() : algorithmic && state.answer !== null && state.answer !== data.starter);
+    const typed = () => (type === 'essay' ? !!state.answer?.trim() || !!state.marks : algorithmic && state.answer !== null && state.answer !== data.starter);
     sure(again, typed, () => restart(true));
     for (const field of control.fields ?? [control.enter].filter(Boolean)) field.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.isComposing) return;
@@ -797,7 +868,8 @@ export function createLectureQuestions(document, rules, lang, { id: lessonId = n
 
     const saved = stored(id);
     if (saved && saved.hash === version && Number.isInteger(saved.seed) && Number.isInteger(saved.tries) && saved.tries >= 0) {
-      state = { seed: saved.seed, tries: saved.tries, answer: saved.answer ?? null, seen: saved.seen ?? (saved.checked === true ? digest(JSON.stringify(saved.answer ?? null)) : null), checked: saved.checked === true, done: saved.done === true };
+      state = { seed: saved.seed, tries: saved.tries, answer: saved.answer ?? null, seen: saved.seen ?? (saved.checked === true ? digest(JSON.stringify(saved.answer ?? null)) : null), checked: saved.checked === true, done: saved.done === true,
+        ...(rubric && saved.marks?.of === criteria && Array.isArray(saved.marks.list) ? { marks: saved.marks } : {}) };
     }
     else keepSeed();
     arrange();
@@ -913,12 +985,26 @@ export const LECTURE_QUESTION_STYLE = `.object-content [data-role="question"] { 
 .object-content .question-title { display: block; color: var(--lecture-heading); }
 .object-content [data-role="question"] > :is([data-part="hint"], .question-solution) { background: var(--lecture-surface); border: 1px solid var(--lecture-line); border-radius: 6px; padding: .4em .7em; }
 .object-content .question-paper { display: none; }
+main [data-part="rubric"] > li::after { content: " (" attr(data-points) ")"; color: var(--lecture-muted); }
+.object-content [data-role="question"] .question-rubric { background: var(--lecture-surface); border: 1px solid var(--lecture-line); border-radius: 6px; padding: .4em .7em; }
+.object-content [data-role="question"] .question-criteria { display: grid; gap: .35em; margin: .3em 0 0; padding: 0; list-style: none; }
+.object-content .question-criteria > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2em .8em; align-items: baseline; }
+.object-content .question-worth { color: var(--lecture-muted); white-space: nowrap; }
+.object-content .question-marks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: .25em .7em; }
+.object-content [data-role="question"] .question-marks input { width: 4em; text-align: end; }
+.object-content [data-role="question"] .question-marks input[aria-invalid] { border-color: #d32f2f; }
+.object-content [data-role="question"] .question-marks textarea { flex: 1 1 12em; width: auto; }
+.object-content .question-beyond { color: #d32f2f; }
+.object-content :is(.question-beyond, .question-said):empty, .object-content :is(.question-said, .question-teacher) { display: none; }
+.object-content .question-rated { margin-top: .4em; font-size: .9em; }
 @media (max-width: 640px) { .object-content [data-role="question"] .question-pairs { grid-template-columns: minmax(0, 1fr); } }
 @media print {
 .object-content .question-tools > button, .object-content .question-lost { display: none; }
 .object-content [data-role="question"] textarea { display: none; }
 .object-content .question-paper { display: block; min-height: 5em; white-space: pre-wrap; border: 1px solid var(--lecture-line); padding: .3em .5em; }
-.object-content .question-options > li { break-inside: avoid; }
+.object-content :is(.question-options, .question-criteria) > li { break-inside: avoid; }
+.object-content .question-said:not(:empty) { display: block; flex: 1 1 100%; white-space: pre-wrap; }
+.object-content .question-teacher { display: block; grid-column: 1 / -1; }
 .object-content .question-code { max-height: none; }
 .object-content .question-keys { display: none; }
 }`;

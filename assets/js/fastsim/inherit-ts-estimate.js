@@ -51,7 +51,7 @@ export function estimateInheritedTs(model, library) {
     else if (c.type === 'constant') kind = 'const';
     else if (BLOCKS[c.type] || c.type === 'expression') {
       const type = c.type === 'expression' ? 'script' : c.type;
-      const raw = c.type === 'timer' && p.domain !== 'discrete' ? undefined : p.Ts;
+      const raw = ['timer', 'sample_hold', 'latch'].includes(c.type) && p.domain !== 'discrete' ? undefined : p.Ts;
       const Ts = raw === undefined || raw === '' ? 0 : ev(raw);
       if (Ts === null || Ts === undefined || !Number.isFinite(Ts)) kind = BLOCKS[type]?.sampleTime ? 'unknown' : BLOCKS[type]?.pure && ins.length ? 'pure' : 'continuous';
       else {

@@ -18,7 +18,7 @@
 | **Recomeçar** e **Novos valores** | O aluno pode treinar à vontade. Os erros continuam contando, e a nota encerrada não muda mais |
 | A mesma resposta conferida de novo | Não é outra tentativa, nem outro erro: vale para o clique repetido e para quem muda a resposta e volta ao que tinha conferido por último. Precisa ser o mesmo texto: `1,5` e `1,50` são duas. Depois de **Recomeçar**, conta |
 | `data-weight="0"` | Só para praticar: aparece no resultado, e não entra na nota |
-| Dissertativa | Fica como não corrigida, e não entra na nota até existir a rubrica (L11m) |
+| Dissertativa | Fica como não corrigida, e não entra na nota. Com [critérios](EEVL-LECTURE-QUESTIONS.md#critérios-de-avaliação), o aluno se avalia, e isso também não entra: não é uma nota do professor |
 
 - **Total:** a média das questões com peso, de 0 a 100, com duas casas. Questão sem resposta conta zero, e o resultado diz que ela não foi respondida: `state` é `unanswered`, `grade` é `null` e ela não entra em `answered`. Uma errada tem `grade` 0. **Um `score` 0 com `answered` 0 não é uma avaliação:** quem o envia a outro lugar não deve registrar nota. Sem nenhuma questão com peso, a nota é `null`, e não zero.
 - **Terminada** é a aula com todas as questões de peso encerradas.
