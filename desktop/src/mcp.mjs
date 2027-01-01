@@ -72,6 +72,7 @@ const INSTRUCTIONS = 'EEVL Desktop runs the tools of EEVL\'s AI Connection (EEVL
  */
 export function createServer({send, settings, run, apps, tools, version, log = () => {}}) {
   const calls = new Map();   // request id -> {controller, tool}
+  const waiting = new Map();   // request id -> {controller, tool}: a call waiting for a cancelled run to stop
   let initialized = false;
   const reply = (id, result) => send({jsonrpc: '2.0', id, result});
   const error = (id, code, message) => send({jsonrpc: '2.0', id, error: {code, message}});
@@ -93,12 +94,26 @@ export function createServer({send, settings, run, apps, tools, version, log = (
     if (extra.length) return reply(id, denied(`Fields not accepted by ${tool.name}: ${extra.slice(0, 8).join(', ')}${extra.includes('folder') ? ' (no folder of the computer is read over MCP: send the files in input.files)' : ''}.`));
     if (tool.id === 'eevl.apps') return reply(id, {content: [{type: 'text', text: JSON.stringify(apps())}], structuredContent: apps()});
     // A run that was cancelled keeps its slot until the tools page has stopped it (its answer is dropped); a call that
-    // comes meanwhile waits for that instead of being refused.
+    // comes meanwhile waits for that instead of being refused. While it waits it is registered like a run (cancellable,
+    // stopped by enforce, its id taken), only one call waits at a time, and the permissions are read again before it runs.
+    const controller = new AbortController();
     const busy = [...calls.values()];
-    if (busy.length >= MAX_RUNNING && busy.every(c => c.controller.signal.aborted)) await Promise.race([Promise.all(busy.map(c => c.done)), new Promise(done => setTimeout(done, STOP_WAIT_MS))]);
+    if (busy.length >= MAX_RUNNING && busy.every(c => c.controller.signal.aborted)) {
+      if (waiting.size) return reply(id, denied('Another EEVL run is under way: wait for it or cancel it (notifications/cancelled).'));
+      waiting.set(id, {controller, tool: tool.id});
+      let stopWaiting;
+      const stopped = new Promise(done => { stopWaiting = done; controller.signal.addEventListener('abort', done, {once: true}); });
+      const timer = setTimeout(stopWaiting, STOP_WAIT_MS);
+      try { await Promise.race([Promise.all(busy.map(c => c.done)), stopped]); }
+      finally { clearTimeout(timer); waiting.delete(id); }
+      if (controller.signal.reason?.cancelled) return;   // cancelled by the client while waiting: no answer
+      if (controller.signal.aborted) return reply(id, denied(String(controller.signal.reason?.message ?? 'The run was stopped.')));
+      const now = settings();
+      if (!now.enabled) return reply(id, denied(disabledText()));
+      if (!READ_TOOLS.has(tool.id) && !now.run) return reply(id, denied('Running scripts and simulations is not allowed: the person can allow it in the EEVL Desktop Launcher (AI agents, MCP). Reading tools remain available.'));
+    }
     if (calls.size >= MAX_RUNNING) return reply(id, denied('Another EEVL run is under way: wait for it or cancel it (notifications/cancelled).'));
     if (calls.has(id)) return error(id, -32600, 'Duplicate request id');
-    const controller = new AbortController();
     let settled;
     calls.set(id, {controller, tool: tool.id, done: new Promise(done => { settled = done; })});
     const timer = setTimeout(() => controller.abort(Error('EEVL Desktop stopped the run after 120 s')), CALL_TIMEOUT_MS);
@@ -129,7 +144,7 @@ export function createServer({send, settings, run, apps, tools, version, log = (
     if (!isRequest) {
       if (method === 'notifications/initialized') initialized = true;
       else if (method === 'notifications/cancelled') {
-        const running = calls.get(params?.requestId);
+        const running = calls.get(params?.requestId) ?? waiting.get(params?.requestId);
         // The page stops the run (its Worker ends) and the answer is dropped; the slot is free once it has stopped.
         if (running) running.controller.abort(Object.assign(Error('cancelled'), {cancelled: true}));
       }
@@ -146,7 +161,7 @@ export function createServer({send, settings, run, apps, tools, version, log = (
       const list = allowed().map(({name, title, description, inputSchema, annotations}) => ({name, title, description, inputSchema, annotations}));
       return reply(id, {tools: list});
     }
-    if (method === 'tools/call') { if (calls.has(id)) return error(id, -32600, 'Duplicate request id'); call(id, params); return undefined; }
+    if (method === 'tools/call') { if (calls.has(id) || waiting.has(id)) return error(id, -32600, 'Duplicate request id'); call(id, params); return undefined; }
     return error(id, -32601, `Method not found: ${method.slice(0, 80)}`);
   }
 
@@ -164,7 +179,7 @@ export function createServer({send, settings, run, apps, tools, version, log = (
     /** The settings changed (the Launcher): every run they no longer allow stops now, with this reason. */
     enforce(reason) {
       const s = settings();
-      for (const {controller, tool} of calls.values()) if (!s.enabled || (!READ_TOOLS.has(tool) && !s.run)) controller.abort(Error(reason));
+      for (const {controller, tool} of [...calls.values(), ...waiting.values()]) if (!s.enabled || (!READ_TOOLS.has(tool) && !s.run)) controller.abort(Error(reason));
     },
   };
 }
