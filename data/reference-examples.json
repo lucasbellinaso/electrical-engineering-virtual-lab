@@ -234,6 +234,26 @@
     }
    ]
   },
+  "sequenciador-reconexao": {
+   "version": 1,
+   "sha256": "a5c9ef4069bd013aab43de708ed275e55117f9187deaab67b2c82742c3493f94",
+   "tolerance": 0.000001,
+   "points": 2001,
+   "signals": {
+    "fault": { "min": 0, "max": 1, "mean": 0.2498750625, "rms": 0.4998750469, "last": 0, "windows": [ 0, 0, 1, 1, 0, 0, 0, 0 ] },
+    "k_main": { "min": 0, "max": 1, "mean": 0.5502248876, "rms": 0.7417714524, "last": 1, "windows": [ 0.2, 1, 0, 0, 0.2, 1, 1, 1 ] },
+    "k_pre": { "min": 0, "max": 1, "mean": 0.2008995502, "rms": 0.4482181949, "last": 0, "windows": [ 0.804, 0, 0, 0, 0.804, 0, 0, 0 ] },
+    "state": { "min": 0, "max": 3, "mean": 1.849075462, "rms": 2.108738156, "last": 2, "windows": [ 0.396, 2, 3, 3, 0.396, 2, 2, 2 ] }
+   },
+   "history": [
+    {
+     "version": 1,
+     "date": "2027-01-01",
+     "sha256": "a5c9ef4069bd013aab43de708ed275e55117f9187deaab67b2c82742c3493f94",
+     "reason": "exemplo novo: sequenciador de pré-carga, energização, operação, falha e reconexão (C7)"
+    }
+   ]
+  },
   "filtros-medicao": {
    "version": 3,
    "sha256": "e6bd00546ad2f0123a8d73b0ad61a37d8517cd0f67032ed818e19da0b22e3613",
