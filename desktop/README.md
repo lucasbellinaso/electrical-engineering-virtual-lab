@@ -25,7 +25,12 @@ O pacote `electron` não baixa mais o runtime sozinho: o `postinstall` desta pas
 - `src/store.mjs`: releases assinadas, loja instalada, instalar e desinstalar (testado em `tests/desktop-store.test.mjs`).
 - `src/package-store.mjs`: leitura, verificação e resolução de arquivos do pacote (Node puro, testado em `tests/desktop-package-store.test.mjs`).
 - `scripts/build-package.mjs`: gera a instalação local a partir de `data/offline-manifest.json`.
-- `scripts/build-release.mjs`: release com `common`, um pacote por app e o runtime, índice assinado com Ed25519.
-- `scripts/eevl-install.mjs`: instalador offline (`install`, `uninstall`, `list`).
-- `scripts/check-d1.mjs`, `scripts/check-d2.mjs`, `scripts/check-d3.mjs`, `scripts/check-d4.mjs`, `scripts/check-d5.mjs`: verificações no Electron real (`scripts/lib/harness.mjs` em comum).
+- `src/online.mjs`: atualização online (D6), pedida no Launcher ou pela TI (testado em `tests/desktop-online.test.mjs`).
+- `scripts/build-release.mjs`: release com `common`, um pacote por app e os runtimes, índice assinado com Ed25519.
+- `scripts/fetch-runtime.mjs`: runtime do Electron de outra plataforma, conferido com o SHA-256 fixado no pacote `electron`.
+- `scripts/split-release.mjs`: pasta de instalador de uma plataforma, com o próprio `SHA256SUMS` assinado.
+- `scripts/build-installer.mjs` e `installer/eevl-desktop.nsi`: instalador `.exe` do Windows (NSIS).
+- `scripts/eevl-install.mjs`: instalador offline e manutenção (`verify`, `install`, `uninstall`, `rollback`, `list`, `prune`, `update`).
+- `keys/`: chaves públicas das releases oficiais (docs/EEVL-DESKTOP-D6-RELEASE.md).
+- `scripts/check-d1.mjs` a `scripts/check-d6.mjs` e `scripts/check-d6-installer.mjs`: verificações no Electron real (`scripts/lib/harness.mjs` em comum).
 - O Launcher é o próprio portal (`index.html`) com `assets/js/desktop-catalog.js`, que só carrega no desktop.

@@ -1,6 +1,6 @@
 # EEVL Desktop — D6: atualização online e distribuição para a TI
 
-**Estado:** primeira parte da etapa D6 do plano do EEVL Desktop (`docs/EEVL-DESKTOP-PLAN.md`, seção 9; na [PR #1050](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/1050)), sobre a [D5](EEVL-DESKTOP-D5.md). O instalador `.exe` e o teste piloto no laboratório ficam para a próxima parte (fim deste documento).
+**Estado:** primeira parte da etapa D6 do plano do EEVL Desktop (`docs/EEVL-DESKTOP-PLAN.md`, seção 9; na [PR #1050](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/1050)), sobre a [D5](EEVL-DESKTOP-D5.md). O instalador `.exe` e o workflow de release estão na [segunda parte](EEVL-DESKTOP-D6-RELEASE.md); o teste piloto no laboratório fica com você.
 
 ## O que entrega
 
@@ -75,8 +75,7 @@ Linux x64 na nuvem, Xvfb, rede da máquina removida com `unshare -n` e só a int
 
 ## Limites e o que fica para a próxima parte
 
-- **Instalador `.exe` (decisão 2 da D3):** empacotar a mesma pasta com electron-builder (NSIS, instalação silenciosa por máquina, atalhos e desinstalação do sistema, associação de `.evlm`/`.evlib`), depois de auditar as dependências dele, com build no runner Windows do GitHub Actions. Isso também resolve a primeira instalação sem conferência manual com OpenSSL quando o `.exe` for assinado.
-- **Workflow de release:** publicar o conteúdo de `online/` e o instalador completo numa GitHub Release a partir de uma tag, assinando com a chave institucional guardada num ambiente protegido com aprovação manual. Nada disso roda em PR, e nenhuma chave entra no repositório.
+- **Instalador `.exe` e workflow de release:** feitos na [segunda parte](EEVL-DESKTOP-D6-RELEASE.md) (NSIS direto, sem electron-builder; release em rascunho, assinada num ambiente protegido).
 - **Atualização do runtime online:** fica pelo instalador completo; trocar o Electron em uso pede um passo fora do processo (no próximo início), a avaliar depois do piloto.
 - **Piloto no laboratório:** duas contas sem privilégio, perfis descartáveis, rede desligada, instalação pelo pendrive e pela rede interna, versão fixada. Só você consegue fazer.
 - Medir o tráfego real (instalação individual versus uma cópia do instalador completo distribuída internamente), como o plano pede, depois da primeira release publicada.

@@ -11,7 +11,8 @@
 //                   archive per package (<id>.eevlpkg, named with size and SHA-256 in the signed index), the flat set of
 //                   files a GitHub Release publishes
 // Usage: node desktop/scripts/build-release.mjs <id> [<id> ...] [--runtime] [--online] [--out <folder>] [--key <private.pem> --key-id <name>]
-//        [--channel <name>] [--serial <n>] [--root <repository>] [--runtime-from <folder>]   (default folder: artifacts/desktop/release)
+//        [--channel <name>] [--serial <n>] [--root <repository>] [--runtime-from <folder>] [--runtime-dist <os>-<arch>=<folder>]...
+//        (default folder: artifacts/desktop/release)
 // The serial grows with every release (by default the commit's time in seconds): an update online never goes to a lower one.
 // With a key, SHA256SUMS lists every file of the folder and SHA256SUMS.sig signs it (raw Ed25519, checkable with OpenSSL).
 import {execFileSync} from 'node:child_process';
@@ -20,13 +21,14 @@ import {copyFile, mkdir, readFile, readdir, rm, stat, writeFile} from 'node:fs/p
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {PACKAGE_FORMAT, PACKAGE_MANIFEST, isSafeRelativePath, packageHashOf, sha256} from '../src/package-store.mjs';
-import {RELEASE_INDEX, RELEASE_SIGNATURE, SUMS, SUMS_SIGNATURE} from '../src/store.mjs';
+import {RELEASE_INDEX, RELEASE_SIGNATURE} from '../src/store.mjs';
 import {packArchive} from '../src/online.mjs';
 import {prepareOutput} from './lib/output.mjs';
+import {writeSums} from './lib/sums.mjs';
 
 const desktop = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const args = process.argv.slice(2);
-const valued = new Set(['--out', '--key', '--key-id', '--channel', '--root', '--runtime-from', '--serial']);
+const valued = new Set(['--out', '--key', '--key-id', '--channel', '--root', '--runtime-from', '--runtime-dist', '--serial']);
 const option = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const ids = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
 const repo = resolve(option('--root') ?? resolve(desktop, '..'));
@@ -77,11 +79,22 @@ for (const id of ids) {
   if (!entry) { console.error(`${id} is not in data/offline-manifest.json`); process.exit(1); }
   packages.push(await writePackage(id, 'app', entry.path, entry.files.filter(f => !common.has(f)), ['common']));
 }
-if (args.includes('--runtime')) {
-  // The runtime of this platform: Electron as the pinned package installed it, and the host (desktop/src, the installer
-  // and a package.json) in resources/app, where Electron loads an application from.
-  // --runtime-from <folder>: another runtime folder (the tests use a small stand-in instead of Electron).
-  const dist = resolve(option('--runtime-from') ?? resolve(desktop, 'node_modules/electron/dist'));
+// Runtimes: --runtime (this machine's, from the pinned electron package), --runtime-from <folder> (this machine's id, a
+// stand-in in the tests) and --runtime-dist <os>-<arch>=<folder> (another platform's, from fetch-runtime.mjs; repeatable).
+// One index lists every runtime, so an installation of any platform learns from the same online index that its runtime
+// changed; a folder for one platform (split-release.mjs) keeps only its own runtime.
+const runtimes = new Map();
+if (args.includes('--runtime') || option('--runtime-from')) runtimes.set(`${process.platform}-${process.arch}`, resolve(option('--runtime-from') ?? resolve(desktop, 'node_modules/electron/dist')));
+for (const spec of args.flatMap((a, i) => a === '--runtime-dist' ? [args[i + 1]] : [])) {
+  const m = /^((?:win32|linux)-(?:x64|arm64))=(.+)$/.exec(spec ?? '');
+  if (!m) { console.error('--runtime-dist <win32|linux>-<x64|arm64>=<folder> (macOS comes in D9)'); process.exit(2); }
+  if (runtimes.has(m[1])) { console.error(`two runtimes for ${m[1]}`); process.exit(2); }
+  runtimes.set(m[1], resolve(m[2]));
+}
+for (const [platform, dist] of runtimes) {
+  // The runtime of a platform: Electron as the pinned package brings it, and the host (desktop/src, the installer and a
+  // package.json) in resources/app, where Electron loads an application from.
+  const os = platform.split('-')[0];
   const sources = new Map();
   const walk = async (dir, prefix) => {
     for (const e of await readdir(dir, {withFileTypes: true})) {
@@ -101,17 +114,22 @@ if (args.includes('--runtime')) {
   await writeFile(hostPackage, JSON.stringify({name: host.name, version: host.version, private: true, type: 'module', main: 'src/main.mjs', license: host.license}, null, 2) + '\n');
   sources.set('resources/app/package.json', hostPackage);
   // The executable is renamed (the rest of the runtime finds its files relative to it).
-  const executable = process.platform === 'win32' ? 'eevl-desktop.exe' : 'eevl-desktop';
-  const runtimeId = `runtime-${process.platform}-${process.arch}`;
+  const executable = os === 'win32' ? 'eevl-desktop.exe' : 'eevl-desktop';
+  if (!sources.has(executable)) throw Error(`${dist} is not an Electron runtime for ${platform} (no ${os === 'win32' ? 'electron.exe' : 'electron'})`);
+  const runtimeId = `runtime-${platform}`;
   packages.push(await writePackage(runtimeId, 'runtime', executable, [...sources.keys()], [], sources));
   await rm(hostPackage);
   // The complete offline installer: this folder, with a script that runs the installer on the Node inside the runtime.
   const script = `packages/${runtimeId}/resources/app/scripts/eevl-install.mjs`;
-  if (process.platform === 'win32') {
+  if (os === 'win32') {
     await writeFile(join(out, 'install.cmd'), `@echo off\r\nrem Check this folder first (SHA256SUMS and SHA256SUMS.sig, docs/EEVL-DESKTOP-D3.md) or install it with an EEVL Desktop already installed.\r\nset ELECTRON_RUN_AS_NODE=1\r\n"%~dp0packages\\${runtimeId}\\eevl-desktop.exe" "%~dp0${script.replaceAll('/', '\\')}" install --from "%~dp0." %*\r\n`);
-  } else {
-    await writeFile(join(out, 'install.sh'), `#!/bin/sh\n# Installs this release without network (desktop/scripts/eevl-install.mjs): ./install.sh --to <folder> --trust <folder of trusted keys>\n# This script and the runtime it starts come from this folder: check the folder first (SHA256SUMS and SHA256SUMS.sig, see\n# docs/EEVL-DESKTOP-D3.md) or install it with an EEVL Desktop already installed, which checks every file before using it.\ndir=$(cd "$(dirname "$0")" && pwd)\nELECTRON_RUN_AS_NODE=1 exec "$dir/packages/${runtimeId}/eevl-desktop" "$dir/${script}" install --from "$dir" "$@"\n`, {mode: 0o755});
   }
+}
+// One install.sh for the Unix runtimes of the folder: it picks the one of the machine it runs on.
+const unix = [...runtimes.keys()].filter(p => !p.startsWith('win32-'));
+if (unix.length) {
+  const cases = unix.map(p => `  ${{'linux-x64': 'Linux-x86_64', 'linux-arm64': 'Linux-aarch64', 'darwin-x64': 'Darwin-x86_64', 'darwin-arm64': 'Darwin-arm64'}[p]}) rt=runtime-${p} ;;`).join('\n');
+  await writeFile(join(out, 'install.sh'), `#!/bin/sh\n# Installs this release without network (desktop/scripts/eevl-install.mjs): ./install.sh --to <folder> --trust <folder of trusted keys>\n# This script and the runtime it starts come from this folder: check the folder first (SHA256SUMS and SHA256SUMS.sig, see\n# docs/EEVL-DESKTOP-D3.md) or install it with an EEVL Desktop already installed, which checks every file before using it.\ndir=$(cd "$(dirname "$0")" && pwd)\ncase "$(uname -s)-$(uname -m)" in\n${cases}\n  *) echo "install.sh: this folder has no runtime for $(uname -s) $(uname -m)" >&2; exit 1 ;;\nesac\nELECTRON_RUN_AS_NODE=1 exec "$dir/packages/$rt/eevl-desktop" "$dir/packages/$rt/resources/app/scripts/eevl-install.mjs" install --from "$dir" "$@"\n`, {mode: 0o755});
 }
 if (args.includes('--online')) {
   await mkdir(join(out, 'online'), {recursive: true});
@@ -136,21 +154,7 @@ if (args.includes('--online')) {
 }
 // The list of every file of the folder (scripts and runtime included), signed with the same key: the whole installer can
 // be checked before anything in it runs, with OpenSSL (docs/EEVL-DESKTOP-D3.md) or with an EEVL already installed.
-if (option('--key')) {
-  const key = createPrivateKey(await readFile(resolve(option('--key')), 'utf8'));
-  const lines = [];
-  const walkAll = async (dir, prefix) => {
-    for (const e of (await readdir(dir, {withFileTypes: true})).sort((a, b) => a.name.localeCompare(b.name))) {
-      const path = prefix ? `${prefix}/${e.name}` : e.name;
-      if (e.isDirectory()) await walkAll(join(dir, e.name), path);
-      else if (![SUMS, SUMS_SIGNATURE].includes(path)) lines.push(`${sha256(await readFile(join(dir, e.name)))}  ${path}`);
-    }
-  };
-  await walkAll(out, '');
-  const sums = Buffer.from(lines.join('\n') + '\n');
-  await writeFile(join(out, SUMS), sums);
-  await writeFile(join(out, SUMS_SIGNATURE), sign(null, sums, key));
-}
+if (option('--key')) await writeSums(out, createPrivateKey(await readFile(resolve(option('--key')), 'utf8')));
 const total = packages.reduce((s, p) => s + p.bytes, 0);
 console.log(`Release ${version} (${index.channel}${option('--key') ? `, signed by ${option('--key-id')}` : ', NOT signed: development only'}): ${packages.map(p => `${p.id} ${p.fileCount} files`).join(', ')}; ${(total / 1048576).toFixed(1)} MiB`);
 console.log(`  ${out}`);

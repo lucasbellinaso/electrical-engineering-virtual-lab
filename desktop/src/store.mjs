@@ -239,7 +239,9 @@ async function installUnlocked({release, target, apps, runtime = false, copy = d
   const active = await readJson(join(store, 'active.json'), emptyActive());
   if (guard) guard(active);   // a caller's last check against what is installed now, under the lock (desktop/src/online.mjs)
   let entries = plan(active, release.index, apps);
-  const runtimeEntry = runtime ? release.index.packages.find(p => p.kind === 'runtime' && p.id === `runtime-${process.platform}-${process.arch}`) ?? null : null;
+  let runtimeEntry = runtime ? release.index.packages.find(p => p.kind === 'runtime' && p.id === `runtime-${process.platform}-${process.arch}`) ?? null : null;
+  // The installer folder of another platform (split-release.mjs) lists this platform's runtime in its index, not in its files.
+  if (runtimeEntry && !await exists(join(release.root, 'packages', runtimeEntry.id))) runtimeEntry = null;
   const staging = join(store, 'staging', randomUUID());
   const indexHash = sha256(release.indexBytes);
   const dirs = new Map(Object.keys(active.packages).map(id => [id, join(store, 'packages', id, active.packages[id].manifestHash)]));
