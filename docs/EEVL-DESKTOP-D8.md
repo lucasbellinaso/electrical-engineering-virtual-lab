@@ -1,6 +1,6 @@
 # EEVL Desktop — D8: chat de IA dentro do EEVL (primeira parte)
 
-**Estado:** primeira parte da etapa D8 do plano do EEVL Desktop (`docs/EEVL-DESKTOP-PLAN.md`, seção 7; na [PR #1050](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/1050)), sobre a [D7](EEVL-DESKTOP-D7.md). A edição do modelo aberto na tela (aplicar mudanças no Canvas, no Script e no Lecture, com desfazer) é a próxima parte.
+**Estado:** primeira e segunda partes da etapa D8 do plano do EEVL Desktop (`docs/EEVL-DESKTOP-PLAN.md`, seção 7; na [PR #1050](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/1050)), sobre a [D7](EEVL-DESKTOP-D7.md). A segunda parte (no fim deste documento) deixa a IA ler e alterar o modelo aberto no FastSim, com aprovação e desfazer.
 
 ## O que entrega
 
@@ -40,9 +40,21 @@ Linux x64 na nuvem, Xvfb, rede da máquina removida com `unshare -n` e só a int
 - Um provedor de verdade com a sua chave (Anthropic ou OpenAI) no Windows ou no Linux com chaveiro, e um modelo local (Ollama) sem rede.
 - A chave guardada e lida de volta depois de reiniciar (armazenamento seguro real: este contêiner não tem chaveiro).
 
+## Segunda parte: o modelo aberto no FastSim
+
+O exemplo de aceite do plano: pedir no painel ao lado do FastSim uma mudança no modelo, conferir e aplicar na vista aberta, e depois simular.
+
+- **API do FastSim, só no desktop:** `window.eevlFastSim` (versão 1) tem `getModelText()`, que devolve o `.evlm` do modelo aberto, e `applyModelText(text)`. Este último aplica o texto pelo mesmo caminho do botão "Aplicar" da aba Texto (`applyText`, agora com resultado `{ok, message}`). As regras do desenho e a conferência do modelo valem igual, e a mudança é um passo do desfazer (Ctrl+Z). Um texto recusado não muda nada, nem a aba Texto, e um modelo protegido ou um submodelo aberto também recusam. A página web não publica essa API.
+- **Duas ferramentas a mais no painel, só quando ele está ao lado do FastSim:**
+  - `fastsim_model_read`: ler o modelo aberto. Pede aprovação ("Enviar o modelo"), porque o texto vai para o provedor.
+  - `fastsim_model_apply`: trocar o modelo pelo texto proposto. O cartão mostra o resumo e as diferenças linha a linha com o que está na tela (`- tStop=0.1,` / `+ tStop=0.25,`), e a mudança só acontece com "Aplicar".
+
+  As outras ferramentas (conferir e simular o `.evlm`) continuam disponíveis, então o modelo de IA pode validar o texto antes de propor e simular depois.
+- **Testado** (`check-d8.mjs`, mesmo ambiente): nada é lido antes da aprovação; o texto aprovado vai ao provedor; as diferenças aparecem no cartão; nada muda na tela antes de "Aplicar"; depois de aplicar, o FastSim tem `tStop=0.25`. `tests/desktop-ai.test.mjs` cobre as diferenças. Os 1583 testes de Node do FastSim continuam passando.
+
 ## Limites e o que fica para a próxima parte
 
-- **Edição do que está aberto:** aplicar no Canvas do FastSim, no Script ou no Lecture o que o modelo propõe, com validação, histórico e desfazer da própria interface. Ler a seleção do FastSim e o código aberto no Scripts. O plano pede isso por aplicativo, só quando testado.
+- **Outros aplicativos:** o mesmo para o código aberto no Scripts, os slides do Lecture e o projeto do SisoApp (que já tem `window.siso`), e a seleção do FastSim como contexto. O plano pede isso por aplicativo, só quando testado.
 - **Pasta autorizada:** o modelo lê e escreve só dentro de uma pasta que a pessoa escolher.
 - **Histórico guardado:** hoje a conversa só fica na memória, como o plano pede ("guardar somente o necessário").
 - Sem streaming: a resposta aparece inteira.

@@ -94,3 +94,16 @@ test('tool results to the model are cut when very long', () => {
   assert.ok(long.length < MAX_TOOL_RESULT_CHARS + 80);
   assert.match(long, /\[cut: \d+ characters in all\]$/);
 });
+
+test('the differences shown before a change of the open model; the FastSim tools of the panel', async () => {
+  const {lineDiff, FASTSIM_TOOLS} = await import('../desktop/src/ai.mjs');
+  const before = 'evlm 1\nmodel m\n  simulation = transient(\n    tStop=0.1,\n    dt=1e-6,\n  )\nend\n';
+  const diff = lineDiff(before, before.replace('tStop=0.1', 'tStop=0.25'));
+  assert.deepEqual([diff.added, diff.removed], [1, 1]);
+  assert.match(diff.text, /^- {5}tStop=0\.1,\n\+ {5}tStop=0\.25,$/m);
+  assert.match(diff.text, /^…$/m, 'far lines are left out');
+  assert.equal(lineDiff(before, before).text.includes('+ '), false);
+  assert.equal(lineDiff('x\n'.repeat(3000), 'y'), null, 'long texts are not compared');
+  assert.deepEqual(FASTSIM_TOOLS.map(t => t.name), ['fastsim_model_read', 'fastsim_model_apply']);
+  for (const tool of FASTSIM_TOOLS) assert.match(tool.name, /^[a-zA-Z0-9_-]{1,64}$/);
+});

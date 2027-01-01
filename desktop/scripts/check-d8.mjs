@@ -27,7 +27,8 @@ const server = createServer(async (req, res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
   received.push({path: req.url, headers: req.headers, body: JSON.parse(body || '{}')});
-  const next = script.shift() ?? {text: 'ok'};
+  let next = script.shift() ?? {text: 'ok'};
+  if (typeof next === 'function') next = next(JSON.parse(body || '{}'));
   if (delay) await sleep(delay);
   res.setHeader('content-type', 'application/json');
   if (req.url.endsWith('/v1/messages')) {
@@ -132,7 +133,38 @@ try {
     if (!state?.app) await sleep(100);
   }
   assert.equal(state.app.id, 'fast-sim');
-  pass('beside an application', `the header button of FastSim opens a panel of its own that knows the application (${state.app.name})`);
+  // The open model: read with the person's approval, changed after they saw the differences, one step of FastSim's undo.
+  const evF = async expression => (await app.cdp.send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true}, sessionId)).result?.value;
+  const waitF = async (expression, what) => { for (let i = 0; i < 300; i++) { if (await evF(expression)) return; await sleep(100); } throw Error(`${what}: timed out`); };
+  await waitF("document.body.dataset.ready === '1'", 'FastSim chat ready');
+  await fast.wait("document.documentElement.dataset.ready === '1' && typeof window.eevlFastSim === 'object'", 'FastSim ready with its model API', 60000);
+  const modelBefore = await fast.ev('window.eevlFastSim.getModelText().text');
+  assert.match(modelBefore, /tStop=0\.1,/);
+  script = [
+    {call: {name: 'fastsim_model_read', input: {}}},
+    body => {
+      const read = JSON.parse(body.messages.at(-1).content);
+      return {text: 'Vou mudar o tempo de simulação.', call: {name: 'fastsim_model_apply', input: {text: read.text.replace('tStop=0.1,', 'tStop=0.25,'), summary: 'tStop de 0,1 s para 0,25 s'}}};
+    },
+    {text: 'Pronto: tStop = 0,25 s.'},
+  ];
+  const sentBefore = received.length;
+  await evF("document.querySelector('#text').value = 'Aumente o tempo de simulação para 0,25 s.'; document.querySelector('#send').click(); true");
+  await waitF("!!document.querySelector('.card .approve')", 'read approval');
+  assert.equal(received.length, sentBefore + 1, 'the model is not read before the person approves');
+  assert.match(await evF("document.querySelector('.card p').textContent"), /FastSim/);
+  await evF("document.querySelector('.card .approve').click(); true");
+  await waitF("document.querySelectorAll('.card').length === 2 && !!document.querySelectorAll('.card')[1].querySelector('.approve')", 'apply approval');
+  assert.match(JSON.parse(received[sentBefore + 1].body.messages.at(-1).content).text, /tStop=0\.1,/, 'the approved read sent the model');
+  const diff = await evF("document.querySelectorAll('.card')[1].querySelector('pre').textContent");
+  assert.match(diff, /^- +tStop=0\.1,$/m);
+  assert.match(diff, /^\+ +tStop=0\.25,$/m);
+  assert.equal(await fast.ev('window.eevlFastSim.getModelText().text'), modelBefore, 'nothing changes before the person approves');
+  await evF("document.querySelectorAll('.card')[1].querySelector('.approve').click(); true");
+  await waitF("[...document.querySelectorAll('#messages .msg.assistant')].some(m => m.textContent.startsWith('Pronto'))", 'answer after the change');
+  assert.match(await fast.ev('window.eevlFastSim.getModelText().text'), /tStop=0\.25,/, 'the model on the screen changed');
+  assert.match(received.at(-1).body.messages.at(-1).content, /"ok":true/);
+  pass('beside an application', `the header button of FastSim opens a panel of its own that knows the application (${state.app.name}); the open model is read only after the person approves, the change is shown as its differences (- tStop=0.1, + tStop=0.25) and applied to the screen only after approval`);
 
   // --- no secure storage here: the key is refused and written nowhere
   await chat.ev("document.querySelector('#settings').hidden = false; document.querySelector('#provider-select').value = 'anthropic'; document.querySelector('#provider-select').dispatchEvent(new Event('change')); true");

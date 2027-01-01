@@ -21,7 +21,7 @@ import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, t
 import {loadTrust, openStore, takeLease} from './store.mjs';
 import {applyUpdate, baseUrl, checkUpdate, readPolicy, systemPaths} from './online.mjs';
 import {READ_TOOLS, clientConfig, createServer, lineReader, readSettings, toolsFromCatalog, writeSettings} from './mcp.mjs';
-import {MAX_ATTACHMENT_BYTES, MAX_RESPONSE_BYTES, MAX_TOOL_ROUNDS, PROVIDERS, REQUEST_TIMEOUT_MS, checkChatSettings, endpoint, parseResponse, readChatSettings, requestBody, requestHeaders, toolResultText} from './ai.mjs';
+import {FASTSIM_TOOLS, MAX_ATTACHMENT_BYTES, MAX_RESPONSE_BYTES, MAX_TOOL_ROUNDS, PROVIDERS, REQUEST_TIMEOUT_MS, checkChatSettings, endpoint, lineDiff, parseResponse, readChatSettings, requestBody, requestHeaders, toolResultText} from './ai.mjs';
 import {MAX_LAUNCH_BYTES, allowFileSystemCheck, allowPermission, documentApp, launchFiles, readLaunchFile, rescueBounds} from './host-rules.mjs';
 
 const started = performance.now();
@@ -596,7 +596,10 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
     files: (Array.isArray(files) ? files : []).slice(0, 4).filter(f => typeof f?.name === 'string' && typeof f?.text === 'string' && f.text.length <= MAX_ATTACHMENT_BYTES)};
   const controller = panel.controller = new AbortController();
   panel.conversation.push({role: 'user', text, context});
-  const tools = await catalogTools();
+  // The tools of AI Connection, and those of the window the panel is beside when its application offers them (FastSim).
+  const inFastSim = appOf(panel.win).id === 'fast-sim' && await panel.win.webContents.executeJavaScript("typeof window.eevlFastSim === 'object'").catch(() => false);
+  const tools = [...await catalogTools(), ...(inFastSim ? FASTSIM_TOOLS : [])];
+  const page = code => panel.win.webContents.executeJavaScript(code);
   const url = endpoint(settings, testAiBase);
   try {
     for (let round = 0; ; round++) {
@@ -627,7 +630,13 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
           let approved = READ_TOOLS.has(tool.id);
           if (!approved) {
             const id = randomUUID();
-            emit(panel, {type: 'approval', id, tool: tool.name, title: tool.title, input: call.input});
+            // A change of the open model is shown as its differences with what is on the screen now.
+            let diff = null;
+            if (tool.id === 'fastsim.model.apply') {
+              const now = await page('window.eevlFastSim.getModelText()').catch(() => null);
+              diff = now?.ok ? lineDiff(now.text, String(call.input.text ?? '')) : null;
+            }
+            emit(panel, {type: 'approval', id, tool: tool.name, title: tool.title, input: call.input, kind: tool.id.startsWith('fastsim.model.') ? tool.id : 'run', diff});
             report('chat-approval', {tool: tool.id});
             approved = await new Promise(decide => {
               panel.approvals.set(id, decide);
@@ -639,7 +648,10 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
           if (!approved) result = {text: 'The person did not approve this run.', isError: true};
           else {
             emit(panel, {type: 'running', tool: tool.name});
-            const envelope = tool.id === 'eevl.apps' ? installedApps() : await runTool(tool.id, call.input, controller.signal);
+            const envelope = tool.id === 'eevl.apps' ? installedApps()
+              : tool.id === 'fastsim.model.read' ? await page('window.eevlFastSim.getModelText()')
+                : tool.id === 'fastsim.model.apply' ? await page(`window.eevlFastSim.applyModelText(${JSON.stringify(String(call.input.text ?? ''))})`)
+                  : await runTool(tool.id, call.input, controller.signal);
             result = {text: toolResultText(envelope), isError: envelope?.ok === false};
             emit(panel, {type: 'tool', tool: tool.name, ok: envelope?.ok !== false, result: JSON.stringify(envelope).slice(0, 20000)});
             report('chat-tool', {tool: tool.id, ok: envelope?.ok !== false});

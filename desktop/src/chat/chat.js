@@ -11,7 +11,7 @@ const TEXT = {
     dataNote: 'Only what you write, what you choose to add below and the results of the EEVL tools go to the provider. Nothing is sent by itself; the conversation is not saved.',
     attach: 'Attach a file', send: 'Send', stop: 'Stop', includeApp: 'Say which application is open ({name})', sends: 'Sent to {host}: your message{extra}.', sendsApp: ', the application\'s name', sendsFiles: ', {count} file(s) ({size})',
     configure: 'Choose a provider and a model in the settings (⚙) to start.', needKey: 'Keep an API key for {provider} in the settings (⚙).',
-    approve: 'Run', reject: 'Do not run', approval: 'The assistant asks to run {tool}. The result goes to {host}.', approved: 'Approved: {tool}', rejected: 'Not run: {tool}',
+    approve: 'Run', reject: 'Do not run', approval: 'The assistant asks to run {tool}. The result goes to {host}.', approveRead: 'Send the model', approvalRead: 'The assistant asks to read the model open in FastSim. Its text goes to {host}.', approveApply: 'Apply', approvalApply: 'The assistant proposes to change the model open in FastSim: {summary} (+{added} −{removed} lines). Ctrl+Z in FastSim takes it back.', diffNone: 'The differences could not be computed: the whole text is below.', approved: 'Approved: {tool}', rejected: 'Not run: {tool}',
     running: 'Running {tool}…', toolOk: '{tool}: result', toolError: '{tool}: error', waiting: 'Waiting for the answer…', cancelled: 'Stopped.', rounds: 'Too many tool calls for one message: stopped.',
     fileError: 'The file could not be attached ({reason}).', cleared: 'Conversation cleared.', error: 'Error: {message}'},
   'pt-BR': {title: 'Chat de IA', localShort: 'Modelo local', settings: 'Configurações', clear: 'Limpar a conversa', close: 'Fechar', provider: 'Provedor', none: 'Nenhum', local: 'Modelo deste computador (compatível com OpenAI, ex.: Ollama)',
@@ -22,7 +22,7 @@ const TEXT = {
     dataNote: 'Só vai ao provedor o que você escreve, o que você escolhe adicionar abaixo e os resultados das ferramentas do EEVL. Nada é enviado sozinho; a conversa não é salva.',
     attach: 'Anexar arquivo', send: 'Enviar', stop: 'Parar', includeApp: 'Dizer qual aplicativo está aberto ({name})', sends: 'Vai para {host}: sua mensagem{extra}.', sendsApp: ', o nome do aplicativo', sendsFiles: ', {count} arquivo(s) ({size})',
     configure: 'Escolha um provedor e um modelo nas configurações (⚙) para começar.', needKey: 'Guarde uma chave da API do {provider} nas configurações (⚙).',
-    approve: 'Executar', reject: 'Não executar', approval: 'O assistente pede para executar {tool}. O resultado vai para {host}.', approved: 'Aprovado: {tool}', rejected: 'Não executado: {tool}',
+    approve: 'Executar', reject: 'Não executar', approval: 'O assistente pede para executar {tool}. O resultado vai para {host}.', approveRead: 'Enviar o modelo', approvalRead: 'O assistente pede para ler o modelo aberto no FastSim. O texto dele vai para {host}.', approveApply: 'Aplicar', approvalApply: 'O assistente propõe mudar o modelo aberto no FastSim: {summary} (+{added} −{removed} linhas). Ctrl+Z no FastSim desfaz.', diffNone: 'Não foi possível comparar: o texto completo está abaixo.', approved: 'Aprovado: {tool}', rejected: 'Não executado: {tool}',
     running: 'Executando {tool}…', toolOk: '{tool}: resultado', toolError: '{tool}: erro', waiting: 'Aguardando a resposta…', cancelled: 'Interrompido.', rounds: 'Chamadas de ferramenta demais para uma mensagem: interrompido.',
     fileError: 'Não foi possível anexar o arquivo ({reason}).', cleared: 'Conversa limpa.', error: 'Erro: {message}'},
   es: {title: 'Chat de IA', localShort: 'Modelo local', settings: 'Configuración', clear: 'Borrar la conversación', close: 'Cerrar', provider: 'Proveedor', none: 'Ninguno', local: 'Modelo de esta computadora (compatible con OpenAI, p. ej. Ollama)',
@@ -33,7 +33,7 @@ const TEXT = {
     dataNote: 'Solo va al proveedor lo que usted escribe, lo que elige agregar abajo y los resultados de las herramientas del EEVL. Nada se envía solo; la conversación no se guarda.',
     attach: 'Adjuntar archivo', send: 'Enviar', stop: 'Detener', includeApp: 'Decir qué aplicación está abierta ({name})', sends: 'Va a {host}: su mensaje{extra}.', sendsApp: ', el nombre de la aplicación', sendsFiles: ', {count} archivo(s) ({size})',
     configure: 'Elija un proveedor y un modelo en la configuración (⚙) para empezar.', needKey: 'Guarde una clave de la API de {provider} en la configuración (⚙).',
-    approve: 'Ejecutar', reject: 'No ejecutar', approval: 'El asistente pide ejecutar {tool}. El resultado va a {host}.', approved: 'Aprobado: {tool}', rejected: 'No ejecutado: {tool}',
+    approve: 'Ejecutar', reject: 'No ejecutar', approval: 'El asistente pide ejecutar {tool}. El resultado va a {host}.', approveRead: 'Enviar el modelo', approvalRead: 'El asistente pide leer el modelo abierto en FastSim. Su texto va a {host}.', approveApply: 'Aplicar', approvalApply: 'El asistente propone cambiar el modelo abierto en FastSim: {summary} (+{added} −{removed} líneas). Ctrl+Z en FastSim lo deshace.', diffNone: 'No se pudieron comparar: el texto completo está abajo.', approved: 'Aprobado: {tool}', rejected: 'No ejecutado: {tool}',
     running: 'Ejecutando {tool}…', toolOk: '{tool}: resultado', toolError: '{tool}: error', waiting: 'Esperando la respuesta…', cancelled: 'Detenido.', rounds: 'Demasiadas llamadas a herramientas para un mensaje: detenido.',
     fileError: 'No se pudo adjuntar el archivo ({reason}).', cleared: 'Conversación borrada.', error: 'Error: {message}'},
 };
@@ -113,14 +113,19 @@ chat.onEvent(message => {
     card.className = 'card';
     card.dataset.tool = message.tool;
     const p = document.createElement('p');
-    p.textContent = tx('approval', {tool: message.title ?? message.tool, host: state.host});
+    const apply = message.kind === 'fastsim.model.apply', read = message.kind === 'fastsim.model.read';
+    p.textContent = apply ? tx('approvalApply', {summary: String(message.input.summary ?? '').slice(0, 300), added: message.diff?.added ?? '?', removed: message.diff?.removed ?? '?'})
+      : read ? tx('approvalRead', {host: state.host}) : tx('approval', {tool: message.title ?? message.tool, host: state.host});
     const pre = document.createElement('pre');
-    pre.textContent = JSON.stringify(message.input, null, 2).slice(0, 4000);
+    pre.className = apply ? 'diff' : '';
+    pre.textContent = apply ? (message.diff ? message.diff.text : `${tx('diffNone')}\n\n${message.input.text}`).slice(0, 20000)
+      : read ? '' : JSON.stringify(message.input, null, 2).slice(0, 4000);
+    if (read) pre.hidden = true;
     const actions = document.createElement('div');
     actions.className = 'actions';
     const yes = document.createElement('button'), no = document.createElement('button');
     yes.type = no.type = 'button'; yes.className = 'primary approve'; no.className = 'reject';
-    yes.textContent = tx('approve'); no.textContent = tx('reject');
+    yes.textContent = tx(apply ? 'approveApply' : read ? 'approveRead' : 'approve'); no.textContent = tx('reject');
     const decide = answer => { chat.approve(message.id, answer); actions.remove(); p.textContent = tx(answer ? 'approved' : 'rejected', {tool: message.title ?? message.tool}); };
     yes.addEventListener('click', () => decide(true));
     no.addEventListener('click', () => decide(false));

@@ -1875,12 +1875,12 @@ function generateText() {
   if (text === null) return;
   textEditor.setText(text); textDirty = false; showViewProblems(evlmDoc.view); textConfirm = null; say(tr('text.generated'));
 }
-/** The text becomes the document's new revision (one step of its undo) and the diagram is drawn again from it. */
+/** The text becomes the document's new revision (one step of its undo) and the diagram is drawn again from it. Returns {ok, message}. */
 function applyText() {
-  if (refuseLocked()) return;
-  if (path.length) { say(tr('text.inSubmodel')); return; }
+  if (refuseLocked()) return {ok: false, message: tr('lock.refusedLong')};
+  if (path.length) { say(tr('text.inSubmodel')); return {ok: false, message: tr('text.inSubmodel')}; }
   const text = textEditor.getText();
-  if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) { say(tr('text.oldForm')); return; }
+  if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) { say(tr('text.oldForm')); return {ok: false, message: tr('text.oldForm')}; }
   // a text whose drawing would break a hard rule does not replace the drawing on the screen: document, netlist and drawing stay, and the text waits in its tab
   const drawn = doc.state.components.length > 0, keep = (v) => drawn && !!v.layout?.refused;
   const d = evlmDoc ?? createLayoutDocument(text, {lang}), v = d.setText(text, {accept: (next) => !keep(next)});
@@ -1888,18 +1888,19 @@ function applyText() {
   if (keep(v)) {
     undrawn = {text, view: v}; textDirty = true;
     reportLayout(v); say(tr('layout.kept')); log(tr('layout.kept'), 'error');
-    return;
+    return {ok: false, message: tr('layout.kept')};
   }
   evlmDoc = d; evlmGenerated = false;   // text written by a person: from now on its changes go into their own lines
-  if (v.stale || !v.model) { say(v.problems.syntax[0] ? tr('text.item', v.problems.syntax[0]) : tr('text.staleDiagram')); return; }
+  if (v.stale || !v.model) { const message = v.problems.syntax[0] ? tr('text.item', v.problems.syntax[0]) : tr('text.staleDiagram'); say(message); return {ok: false, message}; }
   const r = checkModel(v.model);
-  if (!r.ok) { say(tr('run.invalid', {message: r.message})); return; }
-  try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return; }
+  if (!r.ok) { say(tr('run.invalid', {message: r.message})); return {ok: false, message: tr('run.invalid', {message: r.message})}; }
+  try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return {ok: false, message: String(e?.message ?? e)}; }
   startScenarios();
   if (d.view === v) try { writeDrawnWires(d, {lang}); } catch (e) { if (!(e instanceof EvlmEditError)) throw e; log(tr('text.notWritten', {message: e.message}), 'warn'); }   // the wires drawn again for the new positions
   textEditor.setText(d.text); textDirty = false;
   const msg = v.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: v.layout?.placed ?? 0, nets: v.layout?.netsRouted ?? 0});
   say(msg); log(msg); reportLayout(v);
+  return {ok: true, message: msg};
 }
 /** What the automatic layout could not keep (docs/VISUAL-EDITOR.md, "Diagnósticos"), in the output and in the interface language. */
 function reportLayout(v) {
@@ -3771,6 +3772,26 @@ async function boot() {
   if (new URLSearchParams(location.search).get('test') === '1') {
     window.__fastSimTest = {get scopes() { return scopes; }, get scopeData() { return scopeData; }, get recorded() { return recorded; }, scnResults, clearSimulationResults, get commandsOn() { return commandsOn(); }, get liveOn() { return !!liveRun; }, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, reportLayout, get evlmDoc() { return evlmDoc; }};
   }
+  // EEVL Desktop's AI chat (D8, desktop/src/chat): the open model as .evlm text, read, and replaced as one step of the
+  // undo (Ctrl+Z takes it back), only when the person approved it in the panel. Only in the desktop; the web page has none.
+  if (globalThis.eevlDesktop?.host === 'electron') window.eevlFastSim = Object.freeze({
+    version: 1,
+    getModelText() {
+      if (path.length) return {ok: false, message: tr('text.inSubmodel')};
+      const text = modelEvlmText({withDraft: false});
+      return text === null ? {ok: false, message: tr('text.staleDiagram')} : {ok: true, text};
+    },
+    applyModelText(text) {
+      if (typeof text !== 'string' || !text.trim() || text.length > 524288) return {ok: false, message: 'invalid text'};
+      if (lock) return {ok: false, message: tr('lock.refusedLong')};
+      if (path.length) return {ok: false, message: tr('text.inSubmodel')};
+      const before = textEditor.getText(), dirty = textDirty;
+      textEditor.setText(text);
+      const result = applyText() ?? {ok: false};
+      if (!result.ok) { textEditor.setText(before); textDirty = dirty; }   // nothing changed on the screen: the Text tab keeps what it had
+      return result;
+    },
+  });
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
   document.documentElement.dataset.loadingPhase = 'model';

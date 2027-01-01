@@ -131,3 +131,36 @@ export function toolResultText(envelope) {
   const text = JSON.stringify(envelope);
   return text.length > MAX_TOOL_RESULT_CHARS ? `${text.slice(0, MAX_TOOL_RESULT_CHARS)}… [cut: ${text.length} characters in all]` : text;
 }
+
+/**
+ * The differences between two texts, line by line, for the person to review before a change is applied: '- ' removed,
+ * '+ ' added, '  ' kept (two lines around each change), '…' for what is left out. Long texts are not compared.
+ */
+export function lineDiff(before, after, {context = 2, limit = 2000} = {}) {
+  const a = String(before).split('\n'), b = String(after).split('\n');
+  if (a.length > limit || b.length > limit) return null;
+  const n = a.length, m = b.length, lcs = Array.from({length: n + 1}, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+  const ops = [];
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { ops.push(['  ', a[i]]); i++; j++; }
+    else if (i < n && (j >= m || lcs[i + 1][j] >= lcs[i][j + 1])) { ops.push(['- ', a[i]]); i++; }
+    else { ops.push(['+ ', b[j]]); j++; }
+  }
+  const keep = ops.map((op, k) => op[0] !== '  ' || ops.slice(Math.max(0, k - context), k + context + 1).some(o => o[0] !== '  '));
+  const out = [];
+  ops.forEach((op, k) => { if (keep[k]) out.push(op.join('')); else if (out.at(-1) !== '…') out.push('…'); });
+  return {text: out.join('\n'), added: ops.filter(o => o[0] === '+ ').length, removed: ops.filter(o => o[0] === '- ').length};
+}
+
+/** Tools of the window the chat is beside (D8): the model open in FastSim, read or replaced with the person's approval. */
+export const FASTSIM_TOOLS = [
+  {id: 'fastsim.model.read', name: 'fastsim_model_read', title: 'FastSim: the open model', fields: [],
+    description: 'Read the model open in FastSim on the screen, as .evlm text. The person approves each read, since the text goes to the provider. No input.',
+    inputSchema: {type: 'object', properties: {}, additionalProperties: false}},
+  {id: 'fastsim.model.apply', name: 'fastsim_model_apply', title: 'FastSim: change the open model', fields: ['text', 'summary'],
+    description: 'Replace the model open in FastSim with a complete .evlm text: read it first with fastsim_model_read, change only what is needed and keep the rest; check it with evlm_validate first. The person sees the differences and approves; the change is one step of FastSim\'s undo (Ctrl+Z).',
+    inputSchema: {type: 'object', properties: {text: {type: 'string', description: 'the complete .evlm text, max 524288 characters'},
+      summary: {type: 'string', description: 'one line for the person: what changes and why'}}, required: ['text', 'summary'], additionalProperties: false}},
+];
