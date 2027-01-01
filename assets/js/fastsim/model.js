@@ -105,6 +105,7 @@ function portSpecsOf(type, params = {}) {
     case 'filter': case 'dfilter': return [I('u'), ...(String(params.kind ?? 'lpf') === 'lpf' && (params.hold === true || params.hold === 'true') ? [I('h')] : []), O('y')];   // h: pausa (hold) externa, opcional (hold=true), só no passa-baixas
     case 'pid': { const meas = params.derivOn === 'measurement' && params.entry !== 'tf', on = (v) => v === true || v === 'true'; return [...(meas ? [I('r'), I('m')] : [I('e')]), ...(on(params.awin) ? [I('aw')] : []), ...(on(params.hold) ? [I('h')] : []), O('y')]; }   // e (ou r e m: derivativo sobre a medida), aw: anti-windup externo, h: hold
     case 'tf': case 'ss': case 'dtf': case 'dss': case 'zpk': case 'rpk': return [I('u'), O('y')];   // resizable boxes (cols x rows): the pins do not change
+    case 'lut': return [I('u'), ...(String(params.dimension ?? 1) === '2' ? [I('v')] : []), O('y')];
     case 'latch': return [...(LATCH_MODES[params.mode ?? 'latch'] ?? LATCH_MODES.latch).map(I), O('q'), O('qn')];
     case 'mathfn': return [I('u'), ...(params.fn === 'atan2' || params.fn === 'mod' ? [I('v')] : []), O('y')];
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];

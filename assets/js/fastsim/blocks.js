@@ -40,7 +40,7 @@ import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, e
 import { tf2ss, c2d } from '../core/control.js';
 import { widgetChannels } from '../editor/widgets/contract.js?v=1.1.183';
 import { FASTSIM_SINK_TYPES, FASTSIM_SOURCE_TYPES, initialCommandValue, widgetConfigProblem } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
-import { interp1 } from '../core/numeric.js';
+import { interp1, prepareGrid2, interp2Grid, MAX_GRID2_CELLS } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
 import { measurementWindow, harmonicSpectrum, windowMeasures, thdTotalPercent, tddPercent } from '../core/spectrum.js';
@@ -114,10 +114,10 @@ export function dspOffset(p) {
  * todo bloco que pode ser discreto, menos o amostrador (`sampler`), que define a taxa, e o `from_file`, cujo Ts é o do arquivo.
  * O `nlss` só herda no domínio discreto.
  */
-export const INHERITS_TS = Object.freeze(new Set(['latch', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'pid', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
+export const INHERITS_TS = Object.freeze(new Set(['lut', 'latch', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'pid', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
   'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold', 'unwrap', 'rate_limiter', 'relay', 'backlash']));
 /** Tipos cujo Ts só existe no domínio discreto (`domain`): no contínuo o Ts é ignorado. */
-export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch', 'unwrap', 'rate_limiter', 'relay', 'backlash']));
+export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch', 'lut', 'unwrap', 'rate_limiter', 'relay', 'backlash']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 /** Blocks whose `domain` accepts 'auto': discrete, with the rate of the inputs, when all of them share one discrete rate; continuous otherwise (resolved at compile time, `inheritSampleTimes`). */
 export const AUTO_DOMAIN = Object.freeze(new Set(['sample_hold', 'latch', 'unwrap', 'rate_limiter', 'relay', 'backlash']));
@@ -2505,23 +2505,74 @@ function lutAt(s, q, c, i) {
   if (q === x1) return y1;
   return y0 + (q - x0) * (y1 - y0) / (x1 - x0);
 }
+const lutDimension = (p, id) => {
+  const d = Number(p.dimension ?? 1);
+  if (d !== 1 && d !== 2) throw new Error(`fastsim: ${id}: dimension deve ser 1 ou 2 (recebido '${p.dimension}')`);
+  return d;
+};
+/** Matriz de `ztab`: linhas (number[][]) ou vetor achatado por linhas com ny·nx elementos; devolve linhas. */
+function tableRows(v, nx, ny, id) {
+  if (Array.isArray(v) && v.length && Array.isArray(v[0])) return v.map((r) => Array.from(r));
+  const a = toVec(v);
+  if (a.length !== nx * ny) throw new Error(`fastsim: ${id}: ztab deve ter ${ny} linha(s) por ${nx} coluna(s) (nx = ${nx} em xtab, ny = ${ny} em ytab), recebido ${a.length} elemento(s)`);
+  return Array.from({ length: ny }, (_, j) => Array.from(a.subarray(j * nx, (j + 1) * nx)));
+}
+/** Valor da tabela 2-D em (qx, qy); `error` fora de qualquer eixo: erro com id, coordenadas, elemento e instante (0 no passo seco). */
+function lut2At(s, qx, qy, c, i) {
+  const g = s.grid;
+  if (s.ext === 'error' && !(Number.isNaN(qx) || Number.isNaN(qy))) {
+    if (qx < g.x[0] || qx > g.x[g.nx - 1] || qy < g.y[0] || qy > g.y[g.ny - 1]) {
+      if (c.dry) return 0;
+      throw new Error(`fastsim: ${s.id}: (u, v) = (${qx}, ${qy}) fora da tabela [${g.x[0]}, ${g.x[g.nx - 1]}] × [${g.y[0]}, ${g.y[g.ny - 1]}] no elemento ${i + 1} em t = ${c.t} s (extrapolation = 'error')`);
+    }
+  }
+  return interp2Grid(g, qx, qy, s.method, s.ext === 'linear' ? 'linear' : 'clamp');
+}
+/**
+ * lut (plano C4): `dimension` 1 (padrão/legado, entrada `u`) ou 2 (entradas `u` = X e `v` = Y, saída `y` = Z). 2-D: `xtab` (nx ≥ 2) e `ytab` (ny ≥ 2) são os eixos, estritamente
+ * crescentes e finitos, e `ztab` tem ny linhas por nx colunas, ztab[j][i] = f(xtab[i], ytab[j]) (como `interp2` do núcleo); `method` linear (bilinear) ou nearest (empate → coordenada
+ * maior); `previous` é só 1-D; `extrapolation` clamp / linear (prolonga a célula extrema, bilinear) / error. Tabela validada e achatada uma vez (`prepareGrid2`); busca binária
+ * nos dois eixos por consulta, sem alocação. Domínio: contínuo (padrão/legado, bloco puro sem taxa) ou discreto (`Ts` número, expressão ou -1 para herdar; `offset`): consulta e
+ * avaliação uma única vez por tick e saída real retida entre ticks, sem atraso de amostra (feedthrough). No discreto, uma excursão fora da tabela entre ticks não é consulta.
+ */
 BLOCKS.lut = {
-  feedthrough: () => true, sampleTime: () => 0, pure: true,
-  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  feedthrough: () => true,
+  sampleTime: (p) => (String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0), pure: true,
+  widths: (p, inW, c) => {
+    if (lutDimension(p, c.id) === 1) return inW[0] === undefined ? null : [inW[0]];
+    const w = bwidth(inW, 2, c.id); return w === null ? null : [w];
+  },
   init: (p, c) => {
-    const x = tableVec(p.xtab ?? '[0 1]', 'xtab', c.id), y = tableVec(p.ytab ?? '[0 1]', 'ytab', c.id);
-    if (x.length < 2) throw new Error(`fastsim: ${c.id}: a tabela exige pelo menos 2 pontos (xtab tem ${x.length})`);
-    if (y.length !== x.length) throw new Error(`fastsim: ${c.id}: xtab e ytab devem ter o mesmo número de pontos (${x.length} e ${y.length})`);
-    try { interp1(x, y, x[0]); } catch (e) { throw new Error(`fastsim: ${c.id}: tabela inválida: ${e.message}`); }
+    const dim = lutDimension(p, c.id), domain = String(p.domain ?? 'continuous').toLowerCase();
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous ou discrete`);
+    if (domain === 'discrete') requireDiscreteTs(p, c.id);
     const method = String(p.method ?? 'linear'), ext = String(p.extrapolation ?? 'clamp');
     if (!LUT_METHODS.includes(method)) throw new Error(`fastsim: ${c.id}: method inválido '${p.method}' (linear, nearest, previous)`);
     if (!LUT_EXT.includes(ext)) throw new Error(`fastsim: ${c.id}: extrapolation inválida '${p.extrapolation}' (clamp, linear, error)`);
-    return { id: c.id, x, y, method, ext, sc: c.inW[0] === 1 };
+    const x = tableVec(p.xtab ?? '[0 1]', 'xtab', c.id), y = tableVec(p.ytab ?? '[0 1]', 'ytab', c.id);
+    const st = { id: c.id, method, ext, dim, discrete: domain === 'discrete', ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {}) };
+    if (dim === 2) {
+      if (method === 'previous') throw new Error(`fastsim: ${c.id}: method 'previous' só existe na tabela 1-D (use linear ou nearest com dimension = 2)`);
+      if (x.length * y.length > MAX_GRID2_CELLS) throw new Error(`fastsim: ${c.id}: tabela 2-D grande demais (${x.length} × ${y.length} células; limite ${MAX_GRID2_CELLS})`);   // before building the rows
+      try { st.grid = prepareGrid2(x, y, tableRows(p.ztab ?? '[0 0; 0 0]', x.length, y.length, c.id)); } catch (e) { throw new Error(e.message.startsWith('fastsim:') ? e.message : `fastsim: ${c.id}: tabela 2-D inválida: ${e.message}`); }
+      st.sc = [c.inW[0] === 1, c.inW[1] === 1];
+    } else {
+      if (x.length < 2) throw new Error(`fastsim: ${c.id}: a tabela exige pelo menos 2 pontos (xtab tem ${x.length})`);
+      if (y.length !== x.length) throw new Error(`fastsim: ${c.id}: xtab e ytab devem ter o mesmo número de pontos (${x.length} e ${y.length})`);
+      try { interp1(x, y, x[0]); } catch (e) { throw new Error(`fastsim: ${c.id}: tabela inválida: ${e.message}`); }
+      Object.assign(st, { x, y, sc: c.inW[0] === 1 });
+    }
+    if (st.discrete) { st.hold = new Float64Array(c.outW[0]); st.nx = new Float64Array(c.outW[0]); }
+    return st;
   },
   output: (s, ins, outs, c) => {
-    const u = ins[0], y = outs[0];
-    for (let i = 0; i < y.length; i++) y[i] = lutAt(s, u[s.sc ? 0 : i], c, i);
+    const y = outs[0];
+    if (s.discrete && (c.stage || !hit(s, c.k))) { y.set(s.hold); return; }
+    if (s.dim === 1) { const u = ins[0]; for (let i = 0; i < y.length; i++) y[i] = lutAt(s, u[s.sc ? 0 : i], c, i); }
+    else { const u = ins[0], v = ins[1]; for (let i = 0; i < y.length; i++) y[i] = lut2At(s, u[s.sc[0] ? 0 : i], v[s.sc[1] ? 0 : i], c, i); }
+    if (s.discrete) s.nx.set(y);
   },
+  update: (s, ins, c) => { if (s.discrete && !c?.dry && !c?.stage && hit(s, c.k)) s.hold.set(s.nx); },
 };
 
 /**

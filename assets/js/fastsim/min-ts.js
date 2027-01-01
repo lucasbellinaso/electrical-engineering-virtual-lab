@@ -20,7 +20,7 @@ export function periodOf(type, params = {}, ev = Number) {
     return T ? { Ts: T, kind: 'pwm' } : null;
   }
   if (type === 'unwrap' && String(params.mode ?? 'unwrap').toLowerCase() === 'wrap') return null;   // wrap has no state: domain, Ts and offset are ignored
-  if (['timer', 'sample_hold', 'latch', 'unwrap', 'rate_limiter', 'relay', 'backlash'].includes(type) && params.domain !== 'discrete') return null;
+  if (['timer', 'sample_hold', 'latch', 'lut', 'unwrap', 'rate_limiter', 'relay', 'backlash'].includes(type) && params.domain !== 'discrete') return null;
   if (type === 'sampler' || params.Ts !== undefined) { const Ts = positive(num(params.Ts)); return Ts ? { Ts, kind: 'sampled' } : null; }
   return null;
 }
