@@ -10,14 +10,13 @@
 // preload and without any privileged channel; it is the only place that reaches the network.
 import {app, BrowserWindow, dialog, ipcMain, protocol, screen, session, shell} from 'electron';
 import {appendFileSync} from 'node:fs';
-import {readFile, stat} from 'node:fs/promises';
 import {basename} from 'node:path';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store.mjs';
 import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, testSiteScope} from './catalog.mjs';
 import {loadTrust, openStore} from './store.mjs';
-import {MAX_LAUNCH_BYTES, allowPermission, launchFiles, rescueBounds} from './host-rules.mjs';
+import {MAX_LAUNCH_BYTES, allowFileSystemCheck, allowPermission, documentApp, launchFiles, readLaunchFile, rescueBounds} from './host-rules.mjs';
 
 const started = performance.now();
 const SCHEME = 'eevl', HOST = 'local', ORIGIN = `${SCHEME}://${HOST}`;
@@ -137,13 +136,31 @@ function setupSessions() {
     report('blocked', {url: details.url, resourceType: details.resourceType});
     callback({cancel: true});
   });
+  // Who asks is the frame that made the request (requestingUrl), never the window's address: without it, nothing is granted.
+  // The files and the screens go only to an installed application's own document in the top frame of its own window.
+  const facts = (contents, requesting, details) => {
+    const app = requesting ? documentApp(requesting, pkg.apps) : null;
+    return {kind: contents ? kinds.get(contents) ?? null : null, local: !!requesting && isLocal(requesting), mainFrame: details?.isMainFrame === true,
+      trusted: !!app && !!contents && documentApp(contents.getURL(), pkg.apps) === app};
+  };
   local.setPermissionRequestHandler((contents, permission, callback, details) => {
-    const ok = allowPermission({kind: kinds.get(contents) ?? 'local', permission, local: isLocal(details.requestingUrl || contents.getURL()), details});
-    report(ok ? 'permission' : 'refused', {what: 'permission', permission, ...(permission === 'fileSystem' ? {access: details.fileAccessType, directory: details.isDirectory} : {})});
+    const f = facts(contents, details.requestingUrl, details);
+    const ok = allowPermission({...f, permission, details});
+    report(ok ? 'permission' : 'refused', {what: 'permission', permission, url: details.requestingUrl ?? null, mainFrame: f.mainFrame, trusted: f.trusted,
+      ...(permission === 'fileSystem' ? {access: details.fileAccessType, directory: details.isDirectory} : {})});
     callback(ok);
   });
-  local.setPermissionCheckHandler((contents, permission, origin, details) => permission !== 'fileSystem'
-    && allowPermission({kind: contents ? kinds.get(contents) ?? 'local' : 'local', permission, local: isLocal(origin), details}));
+  // Chromium asks this for the files picked in the system dialog (reading, then writing) without saying which window or
+  // frame asks (desktop/src/host-rules.mjs, allowFileSystemCheck).
+  local.setPermissionCheckHandler((contents, permission, origin, details) => {
+    if (permission === 'fileSystem') {
+      const ok = allowFileSystemCheck({hasWindow: !!contents, kind: contents ? kinds.get(contents) ?? null : null, local: isLocal(`${origin}/`),
+        windowApp: contents ? documentApp(contents.getURL(), pkg.apps) : null, details});
+      if (!ok) report('refused', {what: 'file-check', url: contents?.getURL() ?? null, access: details?.fileAccessType});
+      return ok;
+    }
+    return allowPermission({...facts(contents, details?.requestingUrl, details), permission, details});
+  });
   // Folders the system protects (the system's own, the profile's root) stay closed, as in Chrome.
   local.on('file-system-access-restricted', (_event, details, callback) => { report('refused', {what: 'restricted-folder'}); callback('deny'); });
   local.setDevicePermissionHandler(() => false);
@@ -184,7 +201,7 @@ function sender(event, {launcher = false} = {}) {
 }
 ipcMain.handle('eevl:info', event => {
   sender(event);
-  return {...pkg.info, runtime: {electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, arch: process.arch}};
+  return {...pkg.info, launchLimit: MAX_LAUNCH_BYTES, runtime: {electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, arch: process.arch}};
 });
 ipcMain.handle('eevl:catalog', event => {
   sender(event, {launcher: true});
@@ -208,29 +225,35 @@ ipcMain.handle('eevl:open-online', (event, id) => {
   return true;
 });
 
-// Files given by the system (a file association or a shortcut): each one opens in a window of the application of its
-// format, which takes it once with launchFiles(). The path comes from the command line, never from a page.
-const pendingFiles = new Map();   // webContents id -> [{path}]
+// Files given by the system (a file association, a shortcut, a terminal): each one opens in a new window of the
+// application of its format, and only that application's own document in that window takes it, once, with
+// launchFiles(). The file is dropped if the window closes or goes to another document first. The path comes from the
+// command line, never from a page.
+const pendingFiles = new Map();   // webContents id -> {app, files: [{path}]}
 function openFiles(files) {
   for (const f of files) {
     const target = pkg.apps.find(a => a.id === f.app);
     if (!target) { report('refused', {what: 'launch-file', app: f.app}); continue; }
     const win = openLocal(target.entry);
-    pendingFiles.set(win.webContents.id, [f]);
+    const contents = win.webContents, id = contents.id;
+    pendingFiles.set(id, {app: target.id, files: [f]});
+    const drop = reason => { if (pendingFiles.delete(id)) report('launch-file-dropped', {app: target.id, reason}); };
+    contents.once('destroyed', () => drop('closed'));
+    contents.on('did-navigate', (_e, url) => { if (documentApp(url, pkg.apps) !== target.id) drop('navigated'); });
     report('launch-file', {app: f.app, name: basename(f.path)});
   }
 }
 ipcMain.handle('eevl:launch-files', async event => {
   sender(event);
-  const files = pendingFiles.get(event.sender.id) ?? [];
+  const pending = pendingFiles.get(event.sender.id);
+  if (!pending) return [];
+  if (documentApp(event.senderFrame.url, pkg.apps) !== pending.app) {
+    report('refused', {what: 'launch-files', url: event.senderFrame.url});
+    return [];
+  }
   pendingFiles.delete(event.sender.id);
   const out = [];
-  for (const f of files) {
-    const info = await stat(f.path).catch(() => null);
-    if (!info?.isFile()) { out.push({name: basename(f.path), error: 'missing'}); continue; }
-    if (info.size > MAX_LAUNCH_BYTES) { out.push({name: basename(f.path), size: info.size, error: 'too-big'}); continue; }
-    out.push({name: basename(f.path), size: info.size, text: await readFile(f.path, 'utf8')});
-  }
+  for (const f of pending.files) out.push(await readLaunchFile(f.path));
   return out;
 });
 
@@ -239,16 +262,24 @@ async function readJson(path) {
   return file ? JSON.parse((await readVerified(file)).toString('utf8')) : null;
 }
 
+// A second start hands its files to this runtime. Relative paths are resolved against the folder it was started in; a
+// start that arrives while this runtime is still opening waits in a queue instead of being lost.
+let ready = false;
+const queuedStarts = [];
+const handleStart = files => { files.length ? openFiles(files) : openLauncher(); };
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', (_event, argv) => {
-    if (!pkg) return;
-    const files = launchFiles(argv);
-    files.length ? openFiles(files) : openLauncher();
+  app.on('second-instance', (_event, argv, workingDirectory) => {
+    const files = launchFiles(argv, workingDirectory);
+    report('second-instance', {files: files.length, queued: !ready});
+    if (ready) handleStart(files); else queuedStarts.push(files);
   });
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(async () => {
     try {
+      // The checks hold the start a little to deliver a second start while this runtime is still opening (check-d4.mjs).
+      const hold = reportFile ? Math.min(Number(process.env.EEVL_DESKTOP_TEST_HOLD_MS) || 0, 10000) : 0;
+      if (hold > 0) await new Promise(r => setTimeout(r, hold));
       const t0 = performance.now();
       // An installed runtime also checks the signatures at every start when the administrators installed the trust store
       // (a folder the users cannot write); otherwise the check is of integrity only (docs/EEVL-DESKTOP-D3.md).
@@ -270,9 +301,11 @@ else {
     setupSessions();
     const direct = directApp && pkg.apps.find(a => a.id === directApp);
     if (directApp && !direct) report('refused', {what: 'open-app', id: directApp});
-    const files = launchFiles(process.argv.slice(1));
+    const files = launchFiles(process.argv.slice(1), process.cwd());
     if (files.length) openFiles(files);
     else direct ? openLocal(direct.entry) : openLauncher();
+    ready = true;
+    for (const queued of queuedStarts.splice(0)) handleStart(queued);
     // A screen removed during a class (projector unplugged): windows left outside every screen come back to the main one.
     screen.on('display-removed', () => {
       const displays = screen.getAllDisplays(), primary = screen.getPrimaryDisplay();

@@ -24,12 +24,12 @@ export function networkReachable() {
 
 // `bin`: another runtime (an installed one, D3); `appDir: null` runs it as a packaged application (resources/app).
 // `pkg: null` leaves the package to the runtime (the store next to an installed runtime). `files`: paths to open, after the application.
-// `env`: more variables for the runtime (EEVL_DESKTOP_TEST_SITE in the redirect check).
-export function launch({pkg = defaultPackage, profile, reportFile, extra = [], bin = electronBin, appDir = desktop, files = [], env: more = {}}) {
+// `env`: more variables for the runtime (EEVL_DESKTOP_TEST_SITE in the redirect check). `cwd`: folder the runtime starts in.
+export function launch({pkg = defaultPackage, profile, reportFile, extra = [], bin = electronBin, appDir = desktop, files = [], env: more = {}, cwd}) {
   const env = {...process.env, NODE_OPTIONS: '', EEVL_DESKTOP_REPORT: reportFile, EEVL_DESKTOP_HIDDEN: '1', EEVL_DESKTOP_NO_EXTERNAL: '1', ...more};
   for (const k of ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'NO_PROXY', 'no_proxy']) delete env[k];
   const child = spawn(bin, [`--user-data-dir=${profile}`, ...(pkg ? [`--eevl-package=${pkg}`] : []), ...extra, '--remote-debugging-pipe', ...(appDir ? [appDir] : []), ...files],
-    {stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'], env});
+    {stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'], env, ...(cwd ? {cwd} : {})});
   let log = '';
   child.stdout.on('data', d => { log += d; });
   child.stderr.on('data', d => { log += d; });
