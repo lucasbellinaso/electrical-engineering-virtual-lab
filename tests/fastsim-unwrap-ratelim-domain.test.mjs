@@ -95,6 +95,8 @@ test('relay e backlash: auto com entrada contínua e sem domain são contínuos 
     const base = await run([...rampSrc(), mk({})]), c = await run([...rampSrc(), mk({domain: 'continuous'})]), a = await run([...rampSrc(), mk({domain: 'auto'})]);
     assert.deepEqual(series(base, 'o'), series(c, 'o')); assert.deepEqual(series(a, 'o'), series(c, 'o')); assert.equal(a.rates.o ?? null, null);
   }
+});
+
 // ---- review of #1081: wrap ignores domain, Ts and offset whatever is stored ----
 test('unwrap wrap com domain/Ts/offset obsoletos (expressão inválida, offset, Ts minúsculo) é igual ao wrap sem eles e não tem taxa própria', async () => {
   const base = await run([...angle(), uw({mode: 'wrap'})]);
