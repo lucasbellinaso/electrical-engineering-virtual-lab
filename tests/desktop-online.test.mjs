@@ -1,0 +1,190 @@
+// EEVL Desktop D6: online updates (desktop/src/online.mjs) from a server of this machine: archives covered by the signed
+// index, only what changed downloaded, no downgrade, the version the administrators pinned, updates off by policy, and
+// a changed, cut or oversized download that leaves the installation as it was. The Launcher side is checked by check-d6.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync, spawn} from 'node:child_process';
+import {generateKeyPairSync} from 'node:crypto';
+import {createServer} from 'node:http';
+import {cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {gzipSync, gunzipSync} from 'node:zlib';
+import {readVerified, resolveRequest, sha256} from '../desktop/src/package-store.mjs';
+import {applyUpdate, baseUrl, checkUpdate, packArchive, readPolicy, unpackArchive} from '../desktop/src/online.mjs';
+import {install, loadTrust, openRelease, openStore} from '../desktop/src/store.mjs';
+
+const repo = fileURLToPath(new URL('../', import.meta.url));
+const work = await mkdtemp(join(tmpdir(), 'eevl-desktop-online-'));
+const source = join(work, 'repo');
+const put = async (root, files) => { for (const [path, text] of Object.entries(files)) { await mkdir(join(root, path, '..'), {recursive: true}); await writeFile(join(root, path), text); } };
+await put(source, {
+  'index.html': 'portal', 'assets/js/app.js': 'export{}', 'apps/a/index.html': 'A v1', 'apps/b/index.html': 'B v1',
+  'data/simulators.json': '[]',
+  'data/offline-manifest.json': JSON.stringify({version: 1, integrations: {}, simulators: {
+    a: {path: 'apps/a/index.html', files: ['index.html', 'assets/js/app.js', 'apps/a/index.html']},
+    b: {path: 'apps/b/index.html', files: ['index.html', 'assets/js/app.js', 'apps/b/index.html']},
+  }}),
+});
+const git = (...a) => execFileSync('git', ['-c', 'user.email=t@example.invalid', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], {cwd: source, stdio: 'ignore'});
+git('init', '-q'); git('add', '.'); git('commit', '-qm', 'v1');
+const keys = join(work, 'keys');
+await mkdir(join(keys, 'trust'), {recursive: true});
+const {privateKey, publicKey} = generateKeyPairSync('ed25519');
+await writeFile(join(keys, 'private.pem'), privateKey.export({type: 'pkcs8', format: 'pem'}));
+await writeFile(join(keys, 'trust', 'lab.pem'), publicKey.export({type: 'spki', format: 'pem'}));
+const trust = await loadTrust([join(keys, 'trust')]);
+let count = 0;
+const build = (serial, extra = []) => {
+  const out = join(work, `release-${count++}`);
+  execFileSync(process.execPath, [join(repo, 'desktop/scripts/build-release.mjs'), 'a', 'b', '--root', source, '--out', out, '--online', '--serial', String(serial),
+    '--key', join(keys, 'private.pem'), '--key-id', 'lab', '--channel', 'stable', ...extra], {stdio: 'ignore'});
+  return out;
+};
+
+// A server of this machine that serves one folder (the assets of a release), and records what was asked.
+let served = null, requests = [], tamper = null;
+const server = createServer(async (req, res) => {
+  const name = decodeURIComponent(new URL(req.url, 'http://x').pathname.split('/').pop());
+  requests.push(name);
+  const bytes = await readFile(join(served, name)).catch(() => null);
+  if (!bytes) { res.writeHead(404).end(); return; }
+  if (tamper) { tamper(name, bytes, res); if (res.writableEnded || res.headersSent) return; }
+  res.writeHead(200, {'content-length': bytes.length}).end(bytes);
+});
+await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+const url = `http://127.0.0.1:${server.address().port}/releases/latest`;
+test.after(async () => { server.close(); await rm(work, {recursive: true, force: true}); });
+const policy = readPolicy(null);
+policy.url = url;
+const options = {fetcher: fetch, policy, trust, allowLocal: true};
+const activeOf = async target => JSON.parse(await readFile(join(target, 'store', 'active.json'), 'utf8'));
+
+const v1 = build(100);
+await writeFile(join(source, 'apps/a/index.html'), 'A v2'); git('commit', '-qam', 'v2');
+const v2 = build(200);
+
+test('archives: the signed manifest and every file, nothing else; oversized, cut or extra data refused', async () => {
+  const release = await openRelease(v1, {trust});
+  const entry = release.index.packages.find(p => p.id === 'a');
+  const archive = await readFile(join(v1, 'online', entry.archive.name));
+  assert.equal(archive.length, entry.archive.size);
+  assert.equal(sha256(archive), entry.archive.sha256);
+  assert.deepEqual(await packArchive(join(v1, 'packages', 'a')), archive, 'the same package gives the same archive');
+  const to = join(work, `unpack-${count++}`);
+  await unpackArchive(archive, entry, to);
+  assert.equal(await readFile(join(to, 'apps/a/index.html'), 'utf8'), 'A v1');
+  const raw = gunzipSync(archive);
+  const attempt = async (bytes, message, e = entry) => assert.rejects(unpackArchive(bytes, e, join(work, `unpack-${count++}`)), message);
+  await attempt(gzipSync(Buffer.concat([raw, Buffer.from('x')])), /unexpected data/);
+  await attempt(gzipSync(raw.subarray(0, raw.length - 2)), /cut short/);
+  const changed = Buffer.from(raw); changed[changed.length - 1] ^= 1;
+  await attempt(gzipSync(changed), /was changed/);
+  await attempt(archive, /not the signed one/, {...entry, manifestHash: '0'.repeat(64)});
+  await attempt(gzipSync(Buffer.concat([raw, Buffer.alloc(4 * 1048576)])), /larger than announced/);
+  await attempt(Buffer.from('not gzip'), /damaged/);
+});
+
+test('policy and address: https only (this machine only for the checks), updates off, channel and pinned version', () => {
+  assert.equal(readPolicy(null).updates, 'manual');
+  assert.match(readPolicy(null).url, /^https:\/\/github\.com\/lucasbellinaso\/electrical-engineering-virtual-lab\/releases\/latest\/download$/);
+  assert.deepEqual(readPolicy(JSON.stringify({updates: 'off', url: 'https://mirror.example.edu/eevl/', channel: 'stable', pin: '0.1.0+abc'})),
+    {updates: 'off', url: 'https://mirror.example.edu/eevl', channel: 'stable', pin: '0.1.0+abc'});
+  assert.throws(() => readPolicy(JSON.stringify({url: 'http://mirror.example.edu/'})), /https/);
+  assert.throws(() => readPolicy(JSON.stringify({updates: 'auto'})), /manual/);
+  assert.throws(() => baseUrl('http://127.0.0.1:8/x'), /https/);
+  assert.equal(baseUrl('http://127.0.0.1:8/x/', {allowLocal: true}), 'http://127.0.0.1:8/x');
+  assert.throws(() => baseUrl('https://user:pw@example.edu/x'), /invalid/);
+});
+
+test('update: only the changed package is downloaded, installed as one transaction, used at the next start', async () => {
+  const target = join(work, `install-${count++}`);
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  served = join(v1, 'online'); requests = [];
+  assert.equal((await checkUpdate({...options, active: await activeOf(target)})).state, 'current');
+  served = join(v2, 'online'); requests = [];
+  const found = await checkUpdate({...options, active: await activeOf(target)});
+  assert.equal(found.state, 'available');
+  assert.deepEqual(found.packages, ['a'], 'common and b did not change');
+  assert.equal(found.runtimeChanged, false);
+  const progress = [];
+  assert.deepEqual((await applyUpdate({...options, target, found, progress: (d, t) => progress.push([d, t])})).sort(), ['a', 'b', 'common']);
+  assert.deepEqual(requests.sort(), ['a.eevlpkg', 'eevl-release.json', 'eevl-release.sig'].sort());
+  assert.equal(progress.at(-1)[0], found.bytes);
+  const store = await openStore(join(target, 'store'), {trust});
+  assert.equal((await activeOf(target)).release.serial, 200);
+  assert.equal(resolveRequest(store, '/apps/a/index.html').file.size, 4);
+  assert.equal((await readVerified(resolveRequest(store, '/apps/a/index.html').file)).toString(), 'A v2');
+  assert.deepEqual(await readdir(join(target, 'store', 'packages', 'a')).then(v => v.length), 2, 'the previous version stays for rollback');
+  // No downgrade online: the older release is not offered again.
+  served = join(v1, 'online');
+  assert.equal((await checkUpdate({...options, active: await activeOf(target)})).state, 'current');
+});
+
+test('pinned version, updates off, no trust store, another channel, unsigned or untrusted index', async () => {
+  const target = join(work, `install-${count++}`);
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a']});
+  const active = await activeOf(target);
+  served = join(v2, 'online');
+  assert.equal((await checkUpdate({...options, active, policy: {...policy, pin: '9.9.9'}})).state, 'pinned');
+  const v2version = JSON.parse(await readFile(join(v2, 'eevl-release.json'), 'utf8')).version;
+  assert.equal((await checkUpdate({...options, active, policy: {...policy, pin: v2version}})).state, 'available');
+  assert.deepEqual(await checkUpdate({...options, active, policy: {...policy, updates: 'off'}}), {state: 'disabled', reason: 'policy'});
+  assert.deepEqual(await checkUpdate({...options, active, trust: new Map()}), {state: 'disabled', reason: 'no-trust'});
+  await assert.rejects(checkUpdate({...options, active, policy: {...policy, channel: 'beta'}}), /channel stable, not beta/);
+  const other = generateKeyPairSync('ed25519');
+  await assert.rejects(checkUpdate({...options, active, trust: new Map([['lab', other.publicKey]])}), /does not verify/);
+  const unsigned = join(work, `unsigned-${count++}`);
+  await cp(join(v2, 'online'), unsigned, {recursive: true});
+  await rm(join(unsigned, 'eevl-release.sig'));
+  served = unsigned;
+  await assert.rejects(checkUpdate({...options, active}), /404/);
+  assert.equal(await readFile(join(target, 'store', 'active.json'), 'utf8'), JSON.stringify(active, null, 1) + '\n', 'nothing changed');
+});
+
+test('a changed, cut or oversized download leaves the installation as it was', async () => {
+  const target = join(work, `install-${count++}`);
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  const before = await readFile(join(target, 'store', 'active.json'), 'utf8');
+  served = join(v2, 'online');
+  const attempt = async (how, message) => {
+    tamper = null;
+    const found = await checkUpdate({...options, active: await activeOf(target)});
+    tamper = how;
+    await assert.rejects(applyUpdate({...options, target, found}), message);
+    tamper = null;
+    assert.equal(await readFile(join(target, 'store', 'active.json'), 'utf8'), before);
+    assert.deepEqual(await readdir(join(target, 'store', 'downloads')).catch(() => []), []);
+    await openStore(join(target, 'store'), {trust});
+  };
+  await attempt((name, bytes, res) => { if (name.endsWith('.eevlpkg')) { const b = Buffer.from(bytes); b[b.length - 5] ^= 1; res.writeHead(200, {'content-length': b.length}).end(b); } }, /was changed/);
+  await attempt((name, bytes, res) => { if (name.endsWith('.eevlpkg')) { res.writeHead(200); res.write(bytes.subarray(0, 10)); res.destroy(); } }, /interrupted|terminated|fetch failed|other side closed/i);
+  await attempt((name, bytes, res) => { if (name.endsWith('.eevlpkg')) res.writeHead(200).end(Buffer.concat([bytes, Buffer.alloc(100)])); }, /larger than allowed/);
+  await attempt((name, bytes, res) => { if (name.endsWith('.eevlpkg')) res.writeHead(500).end(); }, /download failed \(500\)/);
+  // The index changed on the server after the check: the archive no longer matches what was checked.
+  await attempt((name, bytes, res) => { if (name.endsWith('.eevlpkg')) { const other = gzipSync(Buffer.from('EEVLPKG1\n')); res.writeHead(200, {'content-length': other.length}).end(other); } }, /instead of|was changed/);
+});
+
+test('the installer updates in a maintenance window: --check says what would change, then installs it', async () => {
+  const target = join(work, `install-${count++}`);
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  served = join(v2, 'online');
+  const run = (...args) => new Promise(ok => {
+    const child = spawn(process.execPath, [join(repo, 'desktop/scripts/eevl-install.mjs'), ...args], {env: {...process.env, EEVL_DESKTOP_ALLOW_LOCAL_UPDATES: '1'}});
+    let out = '', err = '';
+    child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { err += d; });
+    child.on('close', status => ok({status, out, err}));
+  });
+  const trustArgs = ['--trust', join(keys, 'trust'), '--url', url];
+  const check = await run('update', '--to', target, ...trustArgs, '--check');
+  assert.equal(check.status, 0, check.err);
+  assert.match(check.out, /Update .+ -> .+: a \(/);
+  assert.equal((await activeOf(target)).release.serial, 100, '--check changes nothing');
+  const done = await run('update', '--to', target, ...trustArgs);
+  assert.equal(done.status, 0, done.err);
+  assert.match(done.out, /Updated: .*a/);
+  assert.equal((await activeOf(target)).release.serial, 200);
+  assert.match((await run('update', '--to', target, ...trustArgs)).out, /Up to date/);
+  assert.match((await run('update', '--to', target, '--trust', join(keys, 'trust'), '--url', 'http://example.invalid/x')).err, /https/);
+});

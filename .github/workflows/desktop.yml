@@ -4,7 +4,8 @@ name: EEVL Desktop
 # D2 (Launcher and hybrid catalogue, desktop/scripts/check-d2.mjs) and D3 (signed release with the runtime, installed by
 # its own offline installer and opened from the store, desktop/scripts/check-d3.mjs) and D4 (files given by the system,
 # real save and open dialogs, presenter projection and permissions, desktop/scripts/check-d4.mjs) and D5 (Scripts,
-# SisoApp, MRAC Design and Lecture installed with FastSim, desktop/scripts/check-d5.mjs).
+# SisoApp, MRAC Design and Lecture installed with FastSim, desktop/scripts/check-d5.mjs) and D6 (online update asked in
+# the Launcher, from a server of this machine, desktop/scripts/check-d6.mjs).
 # The web checks (checks.yml) never install Electron; this job runs only when the desktop host or what its package holds changes.
 on:
   pull_request:
@@ -69,6 +70,10 @@ jobs:
         run: |
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
             xvfb-run -a node desktop/scripts/check-d5.mjs --expect-no-network
+      # Online update from a server of this machine: only the loopback interface is brought up, as for D2.
+      - name: Check D6 (online update) with the network removed
+        run: |
+          sudo unshare -n -- sh -c 'ip link set lo up && exec sudo -u "$1" env "PATH=$2" "HOME=$3" xvfb-run -a node desktop/scripts/check-d6.mjs --expect-no-network' sh "$USER" "$PATH" "$HOME"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

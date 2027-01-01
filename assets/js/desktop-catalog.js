@@ -41,5 +41,52 @@ export async function attachDesktopCatalog({host = globalThis.eevlDesktop, catal
   for (const target of root.querySelectorAll('#simulators')) new MutationObserver(annotate).observe(target, {childList: true});
   root.addEventListener('languagechange', annotate);
   annotate();
-  return {apps, annotate, count: formatNumber(Object.values(apps).filter(a => a.state === 'local').length)};
+  const updates = host.updates ? attachDesktopUpdates({host, root}) : null;
+  return {apps, annotate, updates, count: formatNumber(Object.values(apps).filter(a => a.state === 'local').length)};
+}
+
+/**
+ * Updates (D6): one line at the end of the Launcher. Nothing is looked up until the person presses the button; the host
+ * checks the signed release, downloads only what changed and installs it for the next start (desktop/src/online.mjs).
+ */
+export function attachDesktopUpdates({host = globalThis.eevlDesktop, root = document} = {}) {
+  const line = root.createElement('p');
+  line.className = 'desktop-updates';
+  line.id = 'desktop-updates';
+  const status = root.createElement('span');
+  status.setAttribute('role', 'status');
+  const button = root.createElement('button');
+  button.type = 'button';
+  button.className = 'text-button';
+  line.append(button, ' ', status);
+  (root.querySelector('main') ?? root.body).append(line);
+  let step = 'check', last = null;
+  const show = (text, next, label) => { status.textContent = text; step = next; button.hidden = !next; if (label) button.textContent = t(label); line.dataset.state = next ?? 'idle'; };
+  const describe = found => {
+    line.dataset.found = found.state;
+    if (found.state === 'current') return show(t('desktopUpdatesCurrent', {version: found.version}), 'check', 'desktopUpdatesCheck');
+    if (found.state === 'pinned') return show(t('desktopUpdatesPinned', {pin: found.pin}), 'check', 'desktopUpdatesCheck');
+    if (found.state === 'disabled') return show(t({policy: 'desktopUpdatesOff', 'no-trust': 'desktopUpdatesNoTrust', development: 'desktopUpdatesDevelopment'}[found.reason] ?? 'desktopUpdatesOff'), null);
+    if (found.state === 'error') return show(t('desktopUpdatesError', {message: found.message}), 'check', 'desktopUpdatesCheck');
+    const extra = found.runtimeChanged ? ` ${t('desktopUpdatesRuntime')}` : '';
+    if (!found.writable) return show(t('desktopUpdatesManaged', {version: found.version}) + extra, 'check', 'desktopUpdatesCheck');
+    return show(t('desktopUpdatesAvailable', {version: found.version, size: sizeText(found.bytes)}) + extra, 'apply', 'desktopUpdatesApply');
+  };
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      if (step === 'check') { show(t('desktopUpdatesChecking'), step); last = await host.updates.check(); describe(last); }
+      else if (step === 'apply') {
+        show(t('desktopUpdatesApplying'), step);
+        const done = await host.updates.apply();
+        line.dataset.found = done.ok ? 'installed' : 'error';
+        if (done.ok) show(t('desktopUpdatesDone', {version: done.version}), 'restart', 'desktopUpdatesRestart');
+        else show(t('desktopUpdatesError', {message: done.message}), 'check', 'desktopUpdatesCheck');
+      } else if (step === 'restart') await host.updates.restart();
+    } catch (error) { show(t('desktopUpdatesError', {message: error.message}), 'check', 'desktopUpdatesCheck'); }
+    finally { button.disabled = false; }
+  });
+  root.addEventListener('languagechange', () => { if (last && step !== 'restart') describe(last); else if (step === 'check' && !last) button.textContent = t('desktopUpdatesCheck'); });
+  show('', 'check', 'desktopUpdatesCheck');
+  return {line, button, status};
 }

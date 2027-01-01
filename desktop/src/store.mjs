@@ -3,8 +3,10 @@
 //
 // A release is a folder (the complete offline installer) with modular packages, a signed index and a signed list of
 // every file of the folder:
-//   eevl-release.json   {format: 2, channel, version, commit, created,
-//                        packages: [{id, kind, packageHash, manifestHash, bytes, fileCount, dependsOn}]}
+//   eevl-release.json   {format: 2, channel, version, serial, commit, created,
+//                        packages: [{id, kind, packageHash, manifestHash, bytes, fileCount, dependsOn, archive?}]}
+//                       serial: an integer that grows with every release (no downgrade online, desktop/src/online.mjs);
+//                       archive: {name, size, sha256} of the package for online updates (build-release.mjs --online)
 //   eevl-release.sig    {keyId, signature}: Ed25519 (base64) of the exact bytes of eevl-release.json
 //   SHA256SUMS          "<sha256>  <path>" for every other file of the folder (install scripts and runtime included)
 //   SHA256SUMS.sig      raw Ed25519 signature of SHA256SUMS, with the same key (checkable with OpenSSL before anything of
@@ -59,6 +61,7 @@ export function indexProblems(index) {
   if (!index || index.format !== 2) return ['unsupported release format'];
   if (typeof index.version !== 'string' || !index.version) problems.push('no version');
   if (typeof index.commit !== 'string' || !/^[0-9a-f]{7,64}$/.test(index.commit)) problems.push('invalid commit');
+  if (!Number.isSafeInteger(index.serial) || index.serial < 0) problems.push('invalid serial');
   if (!Array.isArray(index.packages) || !index.packages.length) return [...problems, 'no packages'];
   const ids = new Set(index.packages.map(p => p?.id));
   for (const p of index.packages) {
@@ -268,9 +271,10 @@ export async function install({release, target, apps, runtime = false, copy = de
     }
     await writeJsonAtomic(join(store, 'active.prev.json'), active);
     await fail('active');
-    await writeJsonAtomic(join(store, 'active.json'), {format: 2, release: {version: release.index.version, commit: release.index.commit, keyId: release.keyId, signed: release.signed, index: indexHash},
+    await writeJsonAtomic(join(store, 'active.json'), {format: 2, release: {version: release.index.version, serial: release.index.serial, commit: release.index.commit, keyId: release.keyId, signed: release.signed, index: indexHash},
       runtime: runtimeEntry ? runtimeEntry.manifestHash : active.runtime ?? null, packages: candidate});
     await rm(join(target, 'transaction.json'), {force: true});
+    await prune(store).catch(() => {});
     return entries.map(e => e.id).concat(runtimeEntry ? [runtimeEntry.id] : []);
   } catch (error) {
     await recover(target);
@@ -278,6 +282,21 @@ export async function install({release, target, apps, runtime = false, copy = de
   } finally {
     await rm(staging, {recursive: true, force: true});
   }
+}
+
+/**
+ * Remove installed package versions that neither the active set nor the previous one (rollback) uses. A runtime that
+ * is still running keeps its files while it uses the previous set; restart after an update.
+ */
+export async function prune(store) {
+  const active = await readJson(join(store, 'active.json'), emptyActive());
+  const previous = await readJson(join(store, 'active.prev.json'), emptyActive());
+  const keep = new Set([...Object.entries(active.packages), ...Object.entries(previous.packages)].map(([id, p]) => `${id}/${p.manifestHash}`));
+  for (const id of await readdir(join(store, 'packages')).catch(() => [])) {
+    for (const version of await readdir(join(store, 'packages', id)).catch(() => []))
+      if (!keep.has(`${id}/${version}`)) await rm(join(store, 'packages', id, version), {recursive: true, force: true});
+  }
+  await rm(join(store, 'downloads'), {recursive: true, force: true}).catch(() => {});
 }
 
 /** Undo an installation or a rollback that stopped half way (journal present): the version before it comes back. */

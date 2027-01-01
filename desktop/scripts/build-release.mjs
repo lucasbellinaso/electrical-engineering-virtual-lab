@@ -7,8 +7,12 @@
 // no installer accepts unless told to (--allow-unsigned), and that no update ever accepts.
 //   runtime-<os>-<arch>  (with --runtime) the Electron runtime of this machine's platform with the desktop host in
 //                   resources/app: the complete offline installer is this release with its runtime (desktop/scripts/eevl-install.mjs)
-// Usage: node desktop/scripts/build-release.mjs <id> [<id> ...] [--runtime] [--out <folder>] [--key <private.pem> --key-id <name>]
-//        [--channel <name>] [--root <repository>] [--runtime-from <folder>]   (default folder: artifacts/desktop/release)
+//   --online        also the online update (D6, desktop/src/online.mjs): online/ holds the index, its signature and one
+//                   archive per package (<id>.eevlpkg, named with size and SHA-256 in the signed index), the flat set of
+//                   files a GitHub Release publishes
+// Usage: node desktop/scripts/build-release.mjs <id> [<id> ...] [--runtime] [--online] [--out <folder>] [--key <private.pem> --key-id <name>]
+//        [--channel <name>] [--serial <n>] [--root <repository>] [--runtime-from <folder>]   (default folder: artifacts/desktop/release)
+// The serial grows with every release (by default the commit's time in seconds): an update online never goes to a lower one.
 // With a key, SHA256SUMS lists every file of the folder and SHA256SUMS.sig signs it (raw Ed25519, checkable with OpenSSL).
 import {execFileSync} from 'node:child_process';
 import {createPrivateKey, sign} from 'node:crypto';
@@ -17,11 +21,12 @@ import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {PACKAGE_FORMAT, PACKAGE_MANIFEST, isSafeRelativePath, packageHashOf, sha256} from '../src/package-store.mjs';
 import {RELEASE_INDEX, RELEASE_SIGNATURE, SUMS, SUMS_SIGNATURE} from '../src/store.mjs';
+import {packArchive} from '../src/online.mjs';
 import {prepareOutput} from './lib/output.mjs';
 
 const desktop = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const args = process.argv.slice(2);
-const valued = new Set(['--out', '--key', '--key-id', '--channel', '--root', '--runtime-from']);
+const valued = new Set(['--out', '--key', '--key-id', '--channel', '--root', '--runtime-from', '--serial']);
 const option = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const ids = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
 const repo = resolve(option('--root') ?? resolve(desktop, '..'));
@@ -41,6 +46,8 @@ const git = (...a) => { try { return execFileSync('git', a, {cwd: repo, encoding
 const commit = git('rev-parse', 'HEAD');
 if (!commit) { console.error('the release must be built from a git checkout'); process.exit(1); }
 const version = `${JSON.parse(await readFile(resolve(desktop, 'package.json'), 'utf8')).version}+${commit.slice(0, 12)}`;
+const serial = option('--serial') !== null ? Number(option('--serial')) : Number(git('log', '-1', '--format=%ct'));
+if (!Number.isSafeInteger(serial) || serial < 0) { console.error('--serial must be a whole number'); process.exit(2); }
 
 await prepareOutput(out, {repo, marker: RELEASE_INDEX});
 // `sources` maps each path of the package to the file it is copied from (the repository by default).
@@ -54,8 +61,11 @@ async function writePackage(id, kind, entry, paths, dependsOn, sources = new Map
     await copyFile(source, join(dir, path));
     files.push({path, size: bytes.length, sha256: sha256(bytes)});
   }
+  // The manifest depends only on the package's own files (the commit where they last changed, not the release's): a
+  // package that did not change is byte for byte the same in the next release, and an update does not download it again.
+  const own = kind === 'runtime' ? ['desktop/src', 'desktop/scripts/eevl-install.mjs', 'desktop/package.json', 'desktop/package-lock.json'] : [...paths];
   const manifest = {format: PACKAGE_FORMAT, id, kind, app: id, entry, apps: kind === 'app' ? [{id, entry}] : undefined, dependsOn,
-    commit, version, worktreeClean: kind === 'runtime' ? undefined : !git('status', '--porcelain', '--', ...paths), files, packageHash: packageHashOf(files)};
+    commit: git('log', '-1', '--format=%H', '--', ...own) || commit, worktreeClean: !git('status', '--porcelain', '--', ...own), files, packageHash: packageHashOf(files)};
   const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 1) + '\n');
   await writeFile(join(dir, PACKAGE_MANIFEST), manifestBytes);
   // The index signs the manifest's exact bytes too: its metadata (entry, identity, dependencies) cannot change unnoticed.
@@ -103,13 +113,26 @@ if (args.includes('--runtime')) {
     await writeFile(join(out, 'install.sh'), `#!/bin/sh\n# Installs this release without network (desktop/scripts/eevl-install.mjs): ./install.sh --to <folder> --trust <folder of trusted keys>\n# This script and the runtime it starts come from this folder: check the folder first (SHA256SUMS and SHA256SUMS.sig, see\n# docs/EEVL-DESKTOP-D3.md) or install it with an EEVL Desktop already installed, which checks every file before using it.\ndir=$(cd "$(dirname "$0")" && pwd)\nELECTRON_RUN_AS_NODE=1 exec "$dir/packages/${runtimeId}/eevl-desktop" "$dir/${script}" install --from "$dir" "$@"\n`, {mode: 0o755});
   }
 }
-const index = {format: 2, channel: option('--channel') ?? 'development', version, commit, created: new Date().toISOString(), packages};
+if (args.includes('--online')) {
+  await mkdir(join(out, 'online'), {recursive: true});
+  for (const p of packages.filter(p => p.kind !== 'runtime')) {
+    const bytes = await packArchive(join(out, 'packages', p.id));
+    const name = `${p.id}.eevlpkg`;
+    await writeFile(join(out, 'online', name), bytes);
+    p.archive = {name, size: bytes.length, sha256: sha256(bytes)};
+  }
+}
+const index = {format: 2, channel: option('--channel') ?? 'development', version, serial, commit, created: new Date().toISOString(), packages};
 const indexBytes = Buffer.from(JSON.stringify(index, null, 1) + '\n');
 await writeFile(join(out, RELEASE_INDEX), indexBytes);
 if (option('--key')) {
   const key = createPrivateKey(await readFile(resolve(option('--key')), 'utf8'));
   if (key.asymmetricKeyType !== 'ed25519') { console.error('the signing key must be Ed25519'); process.exit(1); }
   await writeFile(join(out, RELEASE_SIGNATURE), JSON.stringify({keyId: option('--key-id'), signature: sign(null, indexBytes, key).toString('base64')}) + '\n');
+}
+if (args.includes('--online')) {
+  await copyFile(join(out, RELEASE_INDEX), join(out, 'online', RELEASE_INDEX));
+  if (option('--key')) await copyFile(join(out, RELEASE_SIGNATURE), join(out, 'online', RELEASE_SIGNATURE));
 }
 // The list of every file of the folder (scripts and runtime included), signed with the same key: the whole installer can
 // be checked before anything in it runs, with OpenSSL (docs/EEVL-DESKTOP-D3.md) or with an EEVL already installed.

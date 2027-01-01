@@ -10,12 +10,14 @@
 // preload and without any privileged channel; it is the only place that reaches the network.
 import {app, BrowserWindow, dialog, ipcMain, protocol, screen, session, shell} from 'electron';
 import {appendFileSync} from 'node:fs';
+import {access, constants as fsConstants, readFile} from 'node:fs/promises';
 import {basename} from 'node:path';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store.mjs';
 import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, testSiteScope} from './catalog.mjs';
 import {loadTrust, openStore} from './store.mjs';
+import {applyUpdate, baseUrl, checkUpdate, readPolicy, systemPaths} from './online.mjs';
 import {MAX_LAUNCH_BYTES, allowFileSystemCheck, allowPermission, documentApp, launchFiles, readLaunchFile, rescueBounds} from './host-rules.mjs';
 
 const started = performance.now();
@@ -57,6 +59,8 @@ const directApp = app.commandLine.getSwitchValue('eevl-app');
 const isLocal = url => { try { const u = new URL(url); return u.protocol === `${SCHEME}:` && u.host === HOST; } catch { return false; } };
 
 let pkg = null, catalog = [], site = null;
+// Online updates (D6, desktop/src/online.mjs): the trust store and the policy of the computer, and the last update found.
+let trust = null, policy = null, allowLocalUpdates = false, foundUpdate = null;
 // What each page is: 'local' (package) or 'online' (the site). Decided by the runtime when it creates the window, never by the page.
 const kinds = new WeakMap();
 
@@ -224,6 +228,51 @@ ipcMain.handle('eevl:catalog', event => {
   return {apps: catalogStates(catalog, pkg.apps), site};
 });
 const validId = id => typeof id === 'string' && /^[a-z0-9-]{1,64}$/.test(id);
+
+// Online updates, only when the person asks in the Launcher (nothing is looked up by itself). The download runs in this
+// process, in a session of its own that no page uses; what is installed is checked by the same transaction as the offline
+// installer, and the new version is used at the next start (the running windows keep the files they opened).
+const updateFetch = (url, init) => session.fromPartition('eevl-update').fetch(url, init);
+const installation = () => storeDir ? resolve(storeDir, '..') : null;
+ipcMain.handle('eevl:update-check', async event => {
+  sender(event, {launcher: true});
+  foundUpdate = null;
+  if (!storeDir) return {state: 'disabled', reason: 'development'};
+  try {
+    const active = JSON.parse(await readFile(resolve(storeDir, 'active.json'), 'utf8'));
+    const found = await checkUpdate({fetcher: updateFetch, policy, trust, active, allowLocal: allowLocalUpdates});
+    const writable = await access(storeDir, fsConstants.W_OK).then(() => true, () => false);
+    if (found.state === 'available') foundUpdate = found;
+    report('update-check', {state: found.state, version: found.version ?? null, packages: found.packages ?? null, writable});
+    const {indexBytes, signatureBytes, ...answer} = found;
+    return {...answer, writable};
+  } catch (error) {
+    report('update-check', {state: 'error', message: error.message});
+    return {state: 'error', message: error.message};
+  }
+});
+ipcMain.handle('eevl:update-apply', async event => {
+  sender(event, {launcher: true});
+  // Only what this process found and checked is installed; the page cannot name a release.
+  const found = foundUpdate;
+  foundUpdate = null;
+  if (!found) return {ok: false, message: 'no update to install'};
+  try {
+    const placed = await applyUpdate({fetcher: updateFetch, policy, trust, target: installation(), found, allowLocal: allowLocalUpdates});
+    report('update-applied', {version: found.version, packages: placed});
+    return {ok: true, version: found.version};
+  } catch (error) {
+    report('update-failed', {message: error.message});
+    return {ok: false, message: error.message};
+  }
+});
+ipcMain.handle('eevl:restart', event => {
+  sender(event, {launcher: true});
+  report('restart');
+  app.relaunch();
+  app.quit();   // each window may still ask about unsaved work (will-prevent-unload)
+  return true;
+});
 ipcMain.handle('eevl:open-app', (event, id) => {
   sender(event, {launcher: true});
   const installed = validId(id) && pkg.apps.find(a => a.id === id);
@@ -299,9 +348,15 @@ else {
       const t0 = performance.now();
       // An installed runtime also checks the signatures at every start when the administrators installed the trust store
       // (a folder the users cannot write); otherwise the check is of integrity only (docs/EEVL-DESKTOP-D3.md).
-      const trustDirs = [process.platform === 'win32' ? resolve(process.env.ProgramData ?? 'C:\\ProgramData', 'EEVL', 'trust') : '/etc/eevl/trust'];
+      const system = systemPaths();
+      const trustDirs = [system.trust];
       if (reportFile && process.env.EEVL_DESKTOP_TRUST) trustDirs.push(resolve(process.env.EEVL_DESKTOP_TRUST));   // checks only
-      const trust = storeDir ? await loadTrust(trustDirs) : null;
+      trust = storeDir ? await loadTrust(trustDirs) : null;
+      // The checks give their own policy file and a server of this machine (desktop/scripts/check-d6.mjs).
+      const policyFile = reportFile && process.env.EEVL_DESKTOP_POLICY ? resolve(process.env.EEVL_DESKTOP_POLICY) : system.policy;
+      try { policy = readPolicy(await readFile(policyFile, 'utf8').catch(() => null)); }
+      catch (error) { policy = {...readPolicy(null), updates: 'off'}; report('policy-error', {message: error.message}); }
+      if (reportFile && process.env.EEVL_DESKTOP_TEST_UPDATE_URL) { policy.url = baseUrl(process.env.EEVL_DESKTOP_TEST_UPDATE_URL, {allowLocal: true}); allowLocalUpdates = true; }
       pkg = storeDir ? await openStore(storeDir, {trust: trust?.size ? trust : null}) : await openPackage(packageDir);
       catalog = (await readJson('data/simulators.json')) ?? [];
       site = siteScope((await readJson('data/citation.json'))?.platform?.siteUrl);
