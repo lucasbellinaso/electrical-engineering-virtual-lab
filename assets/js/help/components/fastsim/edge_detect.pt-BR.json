@@ -43,7 +43,8 @@
     "notes": [
       "A primeira observação só registra a referência; um sinal que começa em zero não tem passagem até assumir um sinal.",
       "Para localizar dentro do passo a passagem de um sinal real qualquer, compare-o com zero (`compare`) e use o tipo lógico: o comparador de uma fonte rastreável é localizado.",
-      "Os pulsos contínuos duram um passo aceito; o contador e os blocos lógicos os veem nesse instante."
+      "Os pulsos contínuos duram um passo aceito; o contador e os blocos lógicos os veem nesse instante.",
+      "A borda localizada termina o pulso no corte seguinte; quando duas bordas caem num mesmo dt, cada uma é um evento separado para quem consome o sinal, e a grade gravada só mostra o que cai num ponto dela. Rampa ou senoide ligada direto ao tipo zero não é localizada (só na grade, com aviso do compilador)."
     ]
   },
   "examples": [

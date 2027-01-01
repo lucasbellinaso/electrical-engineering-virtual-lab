@@ -52,7 +52,7 @@ test('contínuo: o sinal gravado na grade é o mesmo com ou sem localização; c
   assert.deepEqual(vals(b), [0, 1, 0, 0, 0]);
   assert.ok(a.stats.timerCuts >= 1 && !(b.stats.timerCuts > 0));
 });
-test('contínuo: um SR por nível ligado à saída conta o evento uma vez e uma chave física fecha pelo tempo esperado', async () => {
+test('contínuo: um SR por nível ligado à saída conta o evento uma vez (armado no instante da borda, não na grade)', async () => {
   const t0 = 21e-6, period = 1e-4;
   const r = await run([C('U', 'step', {y: 'u'}, {t0, before: 0, after: 1}), det({kind: 'logic', edge: 'rising', domain: 'continuous'}), C('K0', 'constant', {y: 'r'}, {value: 0}),
     C('L', 'latch', {s: 'y', r: 'r', q: 'q', qn: 'qn'}, {}), C('P2', 'probe', {u: 'q'}, {name: 'q'})], {tStop: 4e-4, dt: 1e-4, switchingEvents: true});
@@ -70,4 +70,26 @@ test('auto herda a taxa do sampler; com entrada contínua é contínuo; complexo
 test('o domínio discreto mantém a saída entre ticks e não vê pulso entre ticks', async () => {
   const r = await run([C('U', 'pulse', {y: 'u'}, {timing: 'times', v1: 0, v2: 1, per: 1e-3, pw: 2e-5, td: 3e-5}), det({kind: 'logic', edge: 'both', domain: 'discrete', Ts: 1e-4})], {tStop: 5e-4, dt: 1e-5});
   assert.deepEqual(vals(r), [0, 0, 0, 0, 0, 0]);                                         // a 20 µs pulse entirely between two ticks is not seen
+});
+
+test('contínuo: duas subidas dentro de um mesmo dt são dois eventos para um JK (T) e não se repetem nos outros cortes', async () => {
+  // per 20 µs, pw 10 µs, td 10 µs: rising at 10, 35, 60, 85 µs, dt = 100 µs: four rising edges inside one dt.
+  const mk = (ev) => run([C('U', 'pulse', {y: 'u'}, {timing: 'times', v1: 0, v2: 1, per: 2.5e-5, pw: 1e-5, td: 1e-5}), det({kind: 'logic', edge: 'rising', domain: 'continuous'}),
+    C('K1', 'constant', {y: 'one'}, {value: 1}), C('FF', 'latch', {j: 'one', k: 'one', clk: 'y', q: 'q', qn: 'qn'}, {mode: 'jkff', domain: 'continuous'}), C('P2', 'probe', {u: 'q'}, {name: 'q'})],
+    {tStop: 1e-4, dt: 1e-4, switchingEvents: ev});
+  const a = await mk(true);
+  assert.equal(vals(a, 'q').at(-1), 0);                        // four toggles: q is back to 0 (a fused pulse would toggle it once)
+  assert.ok(a.stats.timerCuts >= 4);
+});
+
+test('contínuo: zero de rampa/senoide direta não é localizado e o compilador avisa; com eventos desligados também', async () => {
+  const warn = async (comps, sim) => {
+    const logs = [];
+    await runModel({format: 'eevl-fastsim-model', version: 1, name: 'w', netlist: {components: [...comps, C('P', 'probe', {u: 'y'}, {name: 'y'})]}, simulation: {tStop: 1e-4, dt: 1e-4, decimation: 1, ...sim}}, {}, {loader, onLog: (x) => logs.push(x)});
+    return logs.filter((x) => x.includes('detector de bordas contínuo'));
+  };
+  const step = [C('U', 'step', {y: 'u'}, {t0: 3e-5, before: 0, after: 1}), det({kind: 'logic', domain: 'continuous'})];
+  assert.equal((await warn([C('R', 'ramp', {y: 'u'}, {slope: 1000}), det({kind: 'zero', domain: 'continuous'})], {switchingEvents: true})).length, 1);
+  assert.equal((await warn(step, {switchingEvents: true})).length, 0);
+  assert.match((await warn(step, {switchingEvents: false}))[0], /eventos desligados/);
 });
