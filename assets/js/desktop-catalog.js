@@ -12,6 +12,8 @@ const sizeText = bytes => `${new Intl.NumberFormat(language, {maximumFractionDig
  */
 export async function attachDesktopCatalog({host = globalThis.eevlDesktop, catalog, siteRoot, root = document} = {}) {
   if (host?.host !== 'electron' || typeof host.catalog !== 'function') return null;
+  // Inside EEVL Desktop the page to download it has no use (and is not in the installed package).
+  for (const link of root.querySelectorAll('a[data-desktop-download]')) link.hidden = true;
   const {apps} = await host.catalog();
   const idOf = new Map();
   for (const s of catalog) if (apps[s.id]) idOf.set(new URL(s.path, siteRoot).href, s.id);
