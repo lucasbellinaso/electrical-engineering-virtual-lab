@@ -4,10 +4,11 @@
 // artifacts/desktop/packages/<id>/ and listed with size and SHA-256 in eevl-package.json, together with the commit.
 // Usage: node desktop/scripts/build-package.mjs fast-sim [--out <folder>] [--root <repository>]
 import {execFileSync} from 'node:child_process';
-import {copyFile, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {PACKAGE_FORMAT, PACKAGE_MANIFEST, isSafeRelativePath, packageHashOf, sha256} from '../src/package-store.mjs';
+import {prepareOutput} from './lib/output.mjs';
 
 const desktop = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const args = process.argv.slice(2);
@@ -27,7 +28,7 @@ if (!commit) { console.error('the package must be built from a git checkout (its
 const dirty = git('status', '--porcelain', '--', ...entry.files);
 const version = JSON.parse(await readFile(resolve(desktop, 'package.json'), 'utf8')).version;
 
-await rm(out, {recursive: true, force: true});
+await prepareOutput(out, {repo, marker: PACKAGE_MANIFEST});
 const files = [];
 for (const path of [...entry.files].sort()) {
   if (!isSafeRelativePath(path)) throw Error(`unsafe path in the inventory: ${path}`);

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdtemp, mkdir, rm, symlink, writeFile} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -120,4 +120,26 @@ test('the builder copies what the offline inventory lists, with commit and hashe
   execFileSync(process.execPath, [join(repo, 'desktop/scripts/build-package.mjs'), 'demo', '--root', source, '--out', out], {stdio: 'ignore'});
   assert.equal((await openPackage(out)).manifest.worktreeClean, false);
   assert.throws(() => execFileSync(process.execPath, [join(repo, 'desktop/scripts/build-package.mjs'), 'missing', '--root', source, '--out', join(work, 'none')], {stdio: 'ignore'}));
+});
+
+test('the builders only empty a dedicated folder: never the repository, an ancestor, a source folder or other content', async () => {
+  const {prepareOutput} = await import('../desktop/scripts/lib/output.mjs');
+  // A repository of its own in a temporary folder: nothing real is ever at stake.
+  const root = join(work, 'guard', 'repo');
+  for (const dir of ['assets', 'artifacts/desktop/old']) await mkdir(join(root, dir), {recursive: true});
+  await writeFile(join(root, 'assets', 'keep.js'), 'x');
+  await writeFile(join(root, 'artifacts/desktop/old', PACKAGE_MANIFEST), '{}');
+  const marker = PACKAGE_MANIFEST;
+  await assert.rejects(prepareOutput(root, {repo: root, marker}), /is the repository or holds it/);
+  await assert.rejects(prepareOutput(join(root, '..'), {repo: root, marker}), /is the repository or holds it/);
+  await assert.rejects(prepareOutput(join(root, 'assets'), {repo: root, marker}), /only artifacts\//);
+  const busy = join(work, 'guard', 'busy');
+  await mkdir(busy, {recursive: true});
+  await writeFile(join(busy, 'notes.txt'), 'mine');
+  await assert.rejects(prepareOutput(busy, {repo: root, marker}), /other content/);
+  assert.equal(await readFile(join(busy, 'notes.txt'), 'utf8'), 'mine', 'nothing removed');
+  assert.equal(await readFile(join(root, 'assets', 'keep.js'), 'utf8'), 'x', 'nothing removed');
+  // Accepted: a previous output of the builder, a new folder.
+  await prepareOutput(join(root, 'artifacts/desktop/old'), {repo: root, marker});
+  await prepareOutput(join(work, 'guard', 'new'), {repo: root, marker});
 });
