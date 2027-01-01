@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // The checks of the update channel desktop-stable (.github/workflows/desktop-channel.yml), in one place that the tests
 // run too (tests/desktop-channel.test.mjs). Node's own modules and desktop/src only; the keys come from the repository.
-//   --new <dir> [--old <dir>] --keys <dir>
+//   --new <dir> (--old <dir> | --bootstrap) --keys <dir>
 //       <dir>: the online files of a published desktop-v release (eevl-release.json, eevl-release.sig, the .eevlpkg files)
 //       with its SHA256SUMS and SHA256SUMS.sig. Checks the signed list with the key named in the index's signature, the
-//       exact line of every online file in it, the index's own signature and its channel (stable). --old: the index the
-//       channel has now, if any. Prints "publish" (channel empty or older), "resume" (the same release, byte for byte: a
-//       publication that stopped half way is finished again) or fails (an older serial, or another index with the same one).
+//       exact line of every online file in it, the index's own signature and its channel (stable). --old: the folder with
+//       the index the channel has now; a folder without it fails (a download that failed is never an empty channel).
+//       --bootstrap: the channel has no index (its first publication, asked for by hand). Prints "publish" (older or
+//       bootstrap), "resume" (the same release, byte for byte: a publication that stopped half way is finished again) or
+//       fails (an older serial, or another index with the same one).
 //   --published <dir> --expect <new dir> --keys <dir>
 //       The files downloaded back from desktop-stable after publishing: the index is the expected one, its signature
 //       verifies, and every archive it names is there with its size and SHA-256. Prints "ok" or fails.
@@ -57,9 +59,13 @@ if (option('--new')) {
   }
   for (const a of archivesOf(index)) if ((await readFile(join(dir, a.name))).length !== a.size) fail(`${a.name} is not the size the index names`);
   if (index.channel !== 'stable') fail(`channel ${index.channel}: only stable goes to desktop-stable`);
-  const oldDir = option('--old') ? resolve(option('--old')) : null;
-  const oldBytes = oldDir ? await readFile(join(oldDir, RELEASE_INDEX)).catch(() => null) : null;
-  if (!oldBytes) { console.log('publish'); process.exit(0); }
+  if (args.includes('--bootstrap')) {
+    if (option('--old')) fail('--bootstrap is for a channel without an index: not with --old');
+    console.log('publish'); process.exit(0);
+  }
+  const oldDir = option('--old') ? resolve(option('--old')) : fail('--old <folder with the channel\'s index> or --bootstrap is required');
+  const oldBytes = await readFile(join(oldDir, RELEASE_INDEX)).catch(() => null);
+  if (!oldBytes) fail(`no ${RELEASE_INDEX} of desktop-stable in ${oldDir}: the channel's index could not be read, so nothing is compared. Run again; only a channel that has never had an index is published with bootstrap`);
   let oldSerial;
   try { oldSerial = JSON.parse(oldBytes.toString('utf8')).serial; } catch { oldSerial = null; }
   if (!Number.isSafeInteger(oldSerial)) fail('the index desktop-stable has now cannot be read: fix the channel by hand');
@@ -77,4 +83,4 @@ if (option('--new')) {
     if (data.length !== a.size || sha256(data) !== a.sha256) fail(`${a.name} on desktop-stable does not match the index`);
   }
   console.log('ok');
-} else fail('usage: --new <dir> [--old <dir>] --keys <dir> | --published <dir> --expect <dir> --keys <dir>');
+} else fail('usage: --new <dir> (--old <dir> | --bootstrap) --keys <dir> | --published <dir> --expect <dir> --keys <dir>');

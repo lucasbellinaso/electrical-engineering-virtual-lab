@@ -10,7 +10,9 @@ name: EEVL Desktop update channel
 # a computer that looks in the middle finds a package that does not match its index, or an index that does not match
 # its signature, refuses it and tries again later, never installing anything unchecked. At the end everything is
 # downloaded back and checked; if that or an upload fails, the job fails and running it again with the same tag resumes.
-# Also runs when asked (Actions > EEVL Desktop update channel > Run workflow, with the tag of a published release).
+# Also runs when asked (Actions > EEVL Desktop update channel > Run workflow, with the tag of a published release). The
+# channel's first publication is asked for this way, with "bootstrap": a published release never starts a channel by
+# itself, and a channel whose index cannot be read is never taken for an empty one.
 on:
   release:
     types: [published]
@@ -19,6 +21,10 @@ on:
       tag:
         description: Tag of a published desktop-v* release to put in the channel
         required: true
+      bootstrap:
+        description: First publication of a channel that has never had an index (desktop-stable without eevl-release.json)
+        type: boolean
+        default: false
 concurrency:
   group: desktop-channel
   cancel-in-progress: false
@@ -48,10 +54,22 @@ jobs:
           mkdir -p "$RUNNER_TEMP/new" "$RUNNER_TEMP/old"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/new" \
             --pattern SHA256SUMS --pattern SHA256SUMS.sig --pattern eevl-release.json --pattern eevl-release.sig --pattern '*.eevlpkg'
-          if gh release view desktop-stable --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release download desktop-stable --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/old" --pattern eevl-release.json 2>/dev/null || true
+          # What the channel has now. Only an answer "not found" means there is no release desktop-stable; any other error
+          # stops here. An index that is listed must download; one that is not listed is published only with bootstrap,
+          # asked for by hand, so a failed or partial read is never taken for an empty channel.
+          if ASSETS=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/desktop-stable" --jq '.assets[].name' 2>"$RUNNER_TEMP/channel.err"); then :
+          elif grep -q 'HTTP 404' "$RUNNER_TEMP/channel.err"; then ASSETS=""
+          else cat "$RUNNER_TEMP/channel.err"; exit 1; fi
+          if printf '%s\n' "$ASSETS" | grep -qx eevl-release.json; then
+            test "${{ inputs.bootstrap || false }}" != true || { echo "desktop-stable has an index: bootstrap is only for a channel without one"; exit 1; }
+            gh release download desktop-stable --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/old" --pattern eevl-release.json
+            OLD=(--old "$RUNNER_TEMP/old")
+          elif test "${{ inputs.bootstrap || false }}" = true; then
+            OLD=(--bootstrap)
+          else
+            echo "desktop-stable has no index. If this is the channel's first publication, run this workflow by hand with bootstrap; if it had one, restore it first (docs/EEVL-DESKTOP-D6-RELEASE.md)."; exit 1
           fi
-          DECISION=$(node desktop/scripts/channel-check.mjs --new "$RUNNER_TEMP/new" --old "$RUNNER_TEMP/old" --keys desktop/keys)
+          DECISION=$(node desktop/scripts/channel-check.mjs --new "$RUNNER_TEMP/new" "${OLD[@]}" --keys desktop/keys)
           echo "DECISION=$DECISION" >> "$GITHUB_ENV"
           echo "SERIAL=$(jq -r .serial "$RUNNER_TEMP/new/eevl-release.json")" >> "$GITHUB_ENV"
           echo "VERSION=$(jq -r .version "$RUNNER_TEMP/new/eevl-release.json")" >> "$GITHUB_ENV"
