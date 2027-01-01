@@ -134,7 +134,11 @@ chat.onEvent(message => {
     scroll();
   } else if (message.type === 'running') line('info', tx('running', {tool: message.tool}));
   else if (message.type === 'too-large') line('error', tx('tooLarge', {tool: message.tool, size: size(message.bytes)}));
-  else if (message.type === 'settings-changed') refresh().then(() => line('info', state.settings.provider ? tx('settingsChanged', {host: state.host}) : tx('configure')));
+  else if (message.type === 'settings-changed') refresh().then(() => {
+    // A history card shown for the old destination no longer holds: it goes, and its message returns to the box.
+    for (const card of document.querySelectorAll('.card.history')) if (card.dataset.destination !== (state.destination ?? '')) { card.restore?.(); card.remove(); }
+    line('info', state.settings.provider ? tx('settingsChanged', {host: state.host}) : tx('configure'));
+  });
   else if (message.type === 'tool') {
     const details = document.createElement('details');
     details.className = 'tool';
@@ -173,7 +177,9 @@ $('attach').addEventListener('click', async () => {
 });
 $('stop').addEventListener('click', () => chat.cancel());
 const reason = error => String(error.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-async function send({transfer = false, text: again = null, files: againFiles = null} = {}) {
+// A destination as the person reads it: the model and the address it goes to (the same host can serve other models).
+const where = destination => { try { const [provider, model, url] = JSON.parse(destination); return `${model || provider} (${new URL(url).host})`; } catch { return '?'; } };
+async function send({transfer = false, text: again = null, files: againFiles = null, destination = null} = {}) {
   const text = again ?? $('text').value.trim();
   if (!text || busy) return;
   const sent = againFiles ?? files;
@@ -181,7 +187,7 @@ async function send({transfer = false, text: again = null, files: againFiles = n
   const echo = line('user', text + (sent.length ? `\n📎 ${sent.map(f => f.name).join(', ')}` : ''));
   line('info waiting', tx('waiting'));
   // The destination this panel shows goes with the message: the host refuses to send it anywhere else.
-  const message = {text, includeApp: $('include-app').checked, files: sent.map(({name, text: content}) => ({name, text: content})), destination: state.destination, transfer};
+  const message = {text, includeApp: $('include-app').checked, files: sent.map(({name, text: content}) => ({name, text: content})), destination: destination ?? state.destination, transfer};
   $('text').value = ''; files = []; files_();
   try { await chat.send(message); }
   catch (error) {
@@ -200,18 +206,23 @@ async function send({transfer = false, text: again = null, files: againFiles = n
   finally { busy = false; document.querySelector('.msg.waiting')?.remove(); ready(); $('text').focus(); }
 }
 // The conversation so far was with another destination: nothing goes until the person chooses.
+// The card is bound to the destination it shows: choosing "send all of it" sends to that one only (the host refuses any
+// other), and a change of the settings takes the card away, with the message back in the box.
 function historyCard(text, sent) {
+  const shown = state.destination;
   const card = document.createElement('div');
   card.className = 'card history';
+  card.dataset.destination = shown ?? '';
+  card.restore = () => { if (!$('text').value) $('text').value = text; if (!files.length) { files = sent; files_(); } };
   const p = document.createElement('p');
-  p.textContent = tx('historyCard', {count: state.history, old: state.historyHost ?? '?', host: state.host});
+  p.textContent = tx('historyCard', {count: state.history, old: state.historyDestination ? where(state.historyDestination) : state.historyHost ?? '?', host: where(shown)});
   const actions = document.createElement('div');
   actions.className = 'actions';
   const fresh = document.createElement('button'), move = document.createElement('button');
   fresh.type = move.type = 'button'; fresh.className = 'primary new'; move.className = 'transfer';
-  fresh.textContent = tx('historyNew'); move.textContent = tx('historyTransfer', {host: state.host});
-  fresh.addEventListener('click', async () => { card.remove(); await chat.clear(); $('messages').replaceChildren(); line('info', tx('cleared')); await refresh(); send({text, files: sent}); });
-  move.addEventListener('click', () => { card.remove(); send({text, files: sent, transfer: true}); });
+  fresh.textContent = tx('historyNew'); move.textContent = tx('historyTransfer', {host: where(shown)});
+  fresh.addEventListener('click', async () => { card.remove(); await chat.clear(); $('messages').replaceChildren(); line('info', tx('cleared')); await refresh(); send({text, files: sent, destination: shown}); });
+  move.addEventListener('click', () => { card.remove(); send({text, files: sent, transfer: true, destination: shown}); });
   actions.append(move, fresh);
   card.append(p, actions);
   $('messages').append(card);

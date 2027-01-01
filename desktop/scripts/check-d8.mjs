@@ -153,7 +153,21 @@ try {
   await sendText(chat, 'Continue com o novo modelo.');
   await chat.wait("!!document.querySelector('.card.history .transfer')", 'the choice about the conversation so far');
   assert.equal(received.length, count0, 'nothing sent before the person chooses');
-  assert.match(await chat.ev("document.querySelector('.card.history p').textContent"), /127\.0\.0\.1/);
+  assert.match(await chat.ev("document.querySelector('.card.history p').textContent"), /check-model-2 \(127\.0\.0\.1/, 'the card names the model, not only the host');
+  // While the card for B is open, the other panel changes to C (another model on the same host): the card goes, the
+  // message comes back to the box, nothing reaches C, and a transfer bound to B is refused.
+  const destinationB = (await chat.ev('eevlChat.state()')).destination;
+  await inFast(`eevlChat.saveSettings({provider: 'local', model: 'check-model-3', url: ${JSON.stringify(`${base}/v1`)}}).then(() => true)`);
+  await chat.wait("!document.querySelector('.card.history') && document.querySelector('#provider').textContent.includes('check-model-3')", 'the card of B taken away');
+  assert.equal(await chat.ev("document.querySelector('#text').value"), 'Continue com o novo modelo.', 'the message is back in the box');
+  const toB = await chat.ev(`eevlChat.send({text: 'x', includeApp: false, transfer: true, destination: ${JSON.stringify(destinationB)}}).then(() => 'sent', e => e.message)`);
+  assert.match(toB, /destination-changed/, 'a transfer agreed for B is not sent to C');
+  assert.equal(received.length, count0, 'nothing reached C');
+  await inFast(`eevlChat.saveSettings({provider: 'local', model: 'check-model-2', url: ${JSON.stringify(`${base}/v1`)}}).then(() => true)`);
+  await chat.wait("document.querySelector('#provider').textContent.includes('check-model-2')", 'back to B');
+  await chat.ev("document.querySelector('#send').click(); true");
+  await chat.wait("!!document.querySelector('.card.history .transfer')", 'the choice about the conversation so far, for B again');
+  assert.equal(received.length, count0, 'still nothing sent before the person chooses');
   await chat.ev("document.querySelector('.card.history .transfer').click(); true");
   await chat.wait("[...document.querySelectorAll('#messages .msg.assistant')].some(m => m.textContent === 'Com todo o histórico.')", 'the answer with the whole conversation');
   await idle(chat);
@@ -172,7 +186,7 @@ try {
   assert.equal(fresh.length, 1, 'a new conversation: only this message');
   assert.match(fresh[0].content, /Só esta pergunta/);
   assert.ok((await readReport(reportFile)).some(e => e.type === 'chat-transfer'));
-  pass('destination and history', 'a change made in one panel reached the other; a message with the destination shown before it was refused; a conversation went to the new model only after the person chose to send it all, or started anew');
+  pass('destination and history', 'a change made in one panel reached the other; a message with the destination shown before it was refused; a card to send the conversation to B went away when the settings changed to C (another model on the same host), and nothing reached C; a conversation went to the new model only after the person chose to send it all, or started anew');
 
   // --- what the person approves is all of it; a run too large to review is not offered; an answer too large is cut off
   const longCode = Array.from({length: 300}, (_, i) => `% line ${i} of a long script to review in full`).join('\n') + '\ndisp(1)';
