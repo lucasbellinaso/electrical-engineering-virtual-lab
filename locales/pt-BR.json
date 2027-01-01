@@ -391,5 +391,16 @@
   "desktopItText": "O instalador confere cada arquivo com a chave pública da instituição, que a TI copia uma vez para o computador; sem ela, nada é instalado. Também instala em modo silencioso. As atualizações podem ser desligadas ou fixadas numa versão (policy.json).",
   "desktopCheckText": "Para conferir os arquivos antes de usar, com OpenSSL:",
   "desktopGuide": "Guia completo para a TI",
-  "desktopPrivacyText": "O EEVL Desktop procura atualizações só quando você pede no Launcher e não envia nada sobre você ou seus projetos. Os projetos ficam nos seus arquivos e as preferências no seu perfil de usuário."
+  "desktopPrivacyText": "O EEVL Desktop procura atualizações só quando você pede no Launcher e não envia nada sobre você ou seus projetos. Os projetos ficam nos seus arquivos e as preferências no seu perfil de usuário.",
+  "desktopAgentsTitle": "Agentes de IA (MCP)",
+  "desktopAgentsText": "Agentes deste computador (Claude Code, Codex e outros clientes MCP) podem usar os aplicativos instalados, sem rede: catálogos, ajuda e conferência de modelos e, se você permitir, scripts e simulações. Nenhuma pasta do computador é lida; o acesso pode ser desligado a qualquer momento.",
+  "desktopAgentsEnable": "Permitir que agentes de IA deste computador usem o EEVL",
+  "desktopAgentsRun": "Também executar scripts e simulações",
+  "desktopAgentsOff": "Desligado: nenhum agente pode usar o EEVL.",
+  "desktopAgentsOnRead": "Ligado para leitura: catálogos, ajuda e conferência de modelos.",
+  "desktopAgentsOnRun": "Ligado: leitura, scripts e simulações. Desligar interrompe uma execução em andamento.",
+  "desktopAgentsPolicyOff": "Desligado pelos administradores deste computador.",
+  "desktopAgentsHow": "Como conectar um agente",
+  "desktopAgentsHowText": "O próprio agente inicia o EEVL Desktop, com o comando abaixo. Claude Code: rode a primeira linha num terminal. Outros clientes: adicione o JSON à configuração MCP deles.",
+  "desktopAgentsError": "A configuração não pôde ser alterada: {message}"
 }

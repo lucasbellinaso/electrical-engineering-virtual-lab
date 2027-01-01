@@ -96,7 +96,9 @@ test('policy and address: https only (this machine only for the checks), updates
   assert.equal(readPolicy(null).updates, 'manual');
   assert.match(readPolicy(null).url, /^https:\/\/github\.com\/lucasbellinaso\/electrical-engineering-virtual-lab\/releases\/latest\/download$/);
   assert.deepEqual(readPolicy(JSON.stringify({updates: 'off', url: 'https://mirror.example.edu/eevl/', channel: 'stable', pin: '0.1.0+abc'})),
-    {updates: 'off', url: 'https://mirror.example.edu/eevl', channel: 'stable', pin: '0.1.0+abc'});
+    {updates: 'off', url: 'https://mirror.example.edu/eevl', channel: 'stable', pin: '0.1.0+abc', mcp: 'allowed'});
+  assert.equal(readPolicy(JSON.stringify({mcp: 'off'})).mcp, 'off');   // AI agents (D7)
+  assert.throws(() => readPolicy(JSON.stringify({mcp: 'yes'})), /mcp/);
   assert.throws(() => readPolicy(JSON.stringify({url: 'http://mirror.example.edu/'})), /https/);
   assert.throws(() => readPolicy(JSON.stringify({updates: 'auto'})), /manual/);
   assert.throws(() => baseUrl('http://127.0.0.1:8/x'), /https/);

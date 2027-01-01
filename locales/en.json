@@ -391,5 +391,16 @@
   "desktopItText": "The installer checks every file against the public key of the institution, which IT copies once to the computer; without it, nothing is installed. It also installs silently. Updates can be turned off or pinned to a version (policy.json).",
   "desktopCheckText": "To check the files before using them, with OpenSSL:",
   "desktopGuide": "Full guide for IT",
-  "desktopPrivacyText": "EEVL Desktop looks for updates only when you ask in the Launcher, and sends nothing about you or your projects. Projects stay in your files and your preferences in your user profile."
+  "desktopPrivacyText": "EEVL Desktop looks for updates only when you ask in the Launcher, and sends nothing about you or your projects. Projects stay in your files and your preferences in your user profile.",
+  "desktopAgentsTitle": "AI agents (MCP)",
+  "desktopAgentsText": "Agents of this computer (Claude Code, Codex and other MCP clients) can use the installed applications, without network: catalogues, help and checking models, and, if you allow it, scripts and simulations. No folder of the computer is read; access can be turned off at any time.",
+  "desktopAgentsEnable": "Allow AI agents of this computer to use EEVL",
+  "desktopAgentsRun": "Also run scripts and simulations",
+  "desktopAgentsOff": "Off: no agent can use EEVL.",
+  "desktopAgentsOnRead": "On for reading: catalogues, help and checking models.",
+  "desktopAgentsOnRun": "On: reading, scripts and simulations. Turning it off stops a run under way.",
+  "desktopAgentsPolicyOff": "Turned off by the administrators of this computer.",
+  "desktopAgentsHow": "How to connect an agent",
+  "desktopAgentsHowText": "The agent starts EEVL Desktop itself, with the command below. Claude Code: run the first line in a terminal. Other clients: add the JSON to their MCP configuration.",
+  "desktopAgentsError": "The setting could not be changed: {message}"
 }

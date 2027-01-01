@@ -21,7 +21,7 @@ on:
         options: [stable, beta]
       apps:
         description: Applications in the release (ids of data/offline-manifest.json)
-        default: fast-sim script-studio siso-design mrac-design lecture
+        default: fast-sim script-studio siso-design mrac-design lecture ai-connection
   push:
     tags: ['desktop-v*']
 concurrency:
@@ -39,7 +39,7 @@ jobs:
       contents: write   # the draft release and its tag
     env:
       CHANNEL: ${{ inputs.channel || 'stable' }}
-      APPS: ${{ inputs.apps || 'fast-sim script-studio siso-design mrac-design lecture' }}
+      APPS: ${{ inputs.apps || 'fast-sim script-studio siso-design mrac-design lecture ai-connection' }}
       KEY_ID: ${{ vars.EEVL_RELEASE_KEY_ID }}
     steps:
       - uses: actions/checkout@v4

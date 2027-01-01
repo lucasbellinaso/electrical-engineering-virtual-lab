@@ -1,0 +1,158 @@
+// EEVL Desktop D7: the local MCP server without Electron (desktop/src/mcp.mjs): the protocol, the tools offered from the
+// AI Connection catalogue, the person's permissions and the administrators' policy, cancellation, revocation and the
+// limits. The server in the real runtime, beside the Launcher and with a real client, is checked by check-d7.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {MAX_RESULT_BYTES, PROTOCOL_VERSIONS, clientConfig, createServer, lineReader, readSettings, toolsFromCatalog, writeSettings} from '../desktop/src/mcp.mjs';
+
+const catalog = JSON.parse(await readFile(new URL('../experiments/ai-connection/tools.json', import.meta.url), 'utf8'));
+const all = ['fast-sim', 'script-studio', 'mrac-design'];
+
+function harness({settings = {enabled: true, run: true}, run, installed = all} = {}) {
+  const sent = [];
+  let current = {policyOff: false, ...settings};
+  const calls = [];
+  const server = createServer({send: m => sent.push(m), settings: () => current, tools: toolsFromCatalog(catalog, installed), version: '0.1.0',
+    apps: () => ({apps: installed}), run: run ?? (async (id, input) => { calls.push({id, input}); return {protocol: 'eevl-tools/1', tool: id, ok: true, result: {echo: input}}; })});
+  let id = 0;
+  const send = (method, params) => { const rid = ++id; server.receive(JSON.stringify({jsonrpc: '2.0', id: rid, method, params})); return rid; };
+  const answer = async rid => { for (let i = 0; i < 200; i++) { const m = sent.find(x => x.id === rid); if (m) return m; await new Promise(r => setTimeout(r, 5)); } return null; };
+  const ask = async (method, params) => answer(send(method, params));
+  return {server, sent, calls, send, answer, ask, set: s => { current = {policyOff: false, ...s}; }};
+}
+const text = m => m.result.content.map(c => c.text).join('');
+
+test('settings: off unless the person turned it on; running is a second choice; the policy closes it', () => {
+  assert.deepEqual(readSettings(null), {enabled: false, run: false, policyOff: false});
+  assert.deepEqual(readSettings('not json'), {enabled: false, run: false, policyOff: false});
+  assert.deepEqual(readSettings('{"run": true}'), {enabled: false, run: false, policyOff: false});
+  assert.deepEqual(readSettings('{"enabled": true}'), {enabled: true, run: false, policyOff: false});
+  assert.deepEqual(readSettings('{"enabled": "yes", "run": true}'), {enabled: false, run: false, policyOff: false});
+  assert.deepEqual(readSettings('{"enabled": true, "run": true}', {mcp: 'off'}), {enabled: false, run: false, policyOff: true});
+  assert.deepEqual(JSON.parse(writeSettings({enabled: false, run: true})), {enabled: false, run: false});
+});
+
+test('tools: the catalogue tools tested in the desktop whose application is installed, with a schema and MCP names', () => {
+  const tools = toolsFromCatalog(catalog, all);
+  assert.deepEqual(tools.map(t => t.name), ['eevl_apps', 'script-studio_run', 'script-studio_help', 'mrac-design_simulate', 'evlm_catalog', 'evlm_validate', 'evlm_simulate', 'fastsim_sep_run']);
+  for (const tool of tools) assert.match(tool.name, /^[a-zA-Z0-9_-]{1,64}$/);
+  const run = tools.find(t => t.name === 'script-studio_run');
+  assert.deepEqual(run.inputSchema.required, ['code']);
+  assert.equal(run.inputSchema.additionalProperties, false);
+  assert.ok(!('folder' in run.inputSchema.properties), 'the folder of the web page is not offered');
+  assert.equal(run.annotations.readOnlyHint, false);
+  assert.equal(tools.find(t => t.name === 'evlm_catalog').annotations.readOnlyHint, true);
+  assert.deepEqual(tools.find(t => t.name === 'mrac-design_simulate').inputSchema.required, []);
+  assert.deepEqual(toolsFromCatalog(catalog, ['script-studio']).map(t => t.name), ['eevl_apps', 'script-studio_run', 'script-studio_help']);
+  assert.deepEqual(toolsFromCatalog(null, all).map(t => t.name), ['eevl_apps']);
+  const unknown = {tools: [{id: 'shell.exec', status: 'available', input: {}}, {id: 'evlm.draw', status: 'planned', input: {}}]};
+  assert.deepEqual(toolsFromCatalog(unknown, all).map(t => t.name), ['eevl_apps'], 'a tool not tested in the desktop stays out');
+});
+
+test('initialize and the protocol version; ping; unknown methods; malformed messages', async () => {
+  const h = harness();
+  const init = await h.ask('initialize', {protocolVersion: '2024-11-05', capabilities: {}, clientInfo: {name: 'x', version: '1'}});
+  assert.equal(init.result.protocolVersion, '2024-11-05');
+  assert.deepEqual(init.result.capabilities, {tools: {listChanged: false}});
+  assert.equal((await h.ask('initialize', {protocolVersion: '1999-01-01'})).result.protocolVersion, PROTOCOL_VERSIONS[0]);
+  assert.deepEqual((await h.ask('ping')).result, {});
+  assert.equal((await h.ask('resources/list')).error.code, -32601);
+  h.server.receive('{oops');
+  assert.equal(h.sent.at(-1).error.code, -32700);
+  h.server.receive('[{"jsonrpc":"2.0","id":9,"method":"ping"}]');
+  assert.equal(h.sent.at(-1).error.code, -32600, 'no batches');
+  h.server.receive(JSON.stringify({jsonrpc: '2.0', id: {x: 1}, method: 'ping'}));
+  assert.equal(h.sent.at(-1).error.code, -32600);
+  h.server.receive(null);
+  assert.match(h.sent.at(-1).error.message, /too large/);
+  const before = h.sent.length;
+  h.server.receive(JSON.stringify({jsonrpc: '2.0', method: 'notifications/initialized'}));
+  assert.equal(h.sent.length, before, 'notifications get no answer');
+  assert.equal(h.server.initialized(), true);
+});
+
+test('permissions: off lists nothing; reading only reads; running runs; the policy says who closed it', async () => {
+  const h = harness({settings: {enabled: false, run: false}});
+  assert.deepEqual((await h.ask('tools/list')).result.tools, []);
+  assert.match(text(await h.ask('tools/call', {name: 'evlm_catalog', arguments: {}})), /turns it on in the EEVL Desktop Launcher/);
+  h.set({enabled: true, run: false});
+  assert.deepEqual((await h.ask('tools/list')).result.tools.map(t => t.name).sort(), ['eevl_apps', 'evlm_catalog', 'evlm_validate', 'script-studio_help']);
+  const refused = await h.ask('tools/call', {name: 'script-studio_run', arguments: {code: 'disp(1)'}});
+  assert.equal(refused.result.isError, true);
+  assert.match(text(refused), /not allowed/);
+  assert.equal(h.calls.length, 0, 'nothing ran');
+  assert.equal(text(await h.ask('tools/call', {name: 'evlm_catalog', arguments: {}})).includes('"ok":true'), true);
+  h.set({enabled: true, run: true});
+  const ran = await h.ask('tools/call', {name: 'script-studio_run', arguments: {code: 'disp(1)'}});
+  assert.equal(ran.result.isError, false);
+  assert.deepEqual(h.calls.at(-1), {id: 'script-studio.run', input: {code: 'disp(1)'}});
+  h.set({enabled: false, run: false, policyOff: true});
+  assert.match(text(await h.ask('tools/call', {name: 'eevl_apps', arguments: {}})), /administrators/);
+});
+
+test('arguments: unknown tools and fields, the web page folder, not an object', async () => {
+  const h = harness();
+  assert.match(text(await h.ask('tools/call', {name: 'shell_exec', arguments: {}})), /Unknown tool/);
+  assert.match(text(await h.ask('tools/call', {name: 'script-studio_run', arguments: {code: 'x', folder: true}})), /no folder of the computer is read/);
+  assert.match(text(await h.ask('tools/call', {name: 'evlm_catalog', arguments: {extra: 1}})), /Fields not accepted by evlm_catalog: extra/);
+  assert.match(text(await h.ask('tools/call', {name: 'evlm_catalog', arguments: [1]})), /JSON object/);
+  assert.equal(h.calls.length, 0);
+  const apps = await h.ask('tools/call', {name: 'eevl_apps', arguments: {}});
+  assert.deepEqual(apps.result.structuredContent, {apps: all});
+});
+
+test('one run at a time; a cancelled run gets no answer and frees the slot; turning running off stops a run', async () => {
+  const pending = [];
+  const h = harness({run: (id, input, signal) => new Promise((ok, fail) => {
+    pending.push({id, signal});
+    signal.addEventListener('abort', () => fail(Error('Cancelled')));
+  })});
+  const first = h.send('tools/call', {name: 'script-studio_run', arguments: {code: 'long'}});
+  await new Promise(r => setTimeout(r, 10));
+  assert.match(text(await h.ask('tools/call', {name: 'evlm_simulate', arguments: {text: 'x'}})), /Another EEVL run/);
+  h.server.receive(JSON.stringify({jsonrpc: '2.0', method: 'notifications/cancelled', params: {requestId: first}}));
+  assert.equal(pending[0].signal.aborted, true);
+  assert.equal(h.server.running(), 0, 'the slot is free at once');
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(h.sent.find(m => m.id === first), undefined, 'no answer to a cancelled request');
+  const second = h.send('tools/call', {name: 'script-studio_run', arguments: {code: 'long'}});
+  await new Promise(r => setTimeout(r, 10));
+  h.set({enabled: true, run: false});
+  h.server.enforce('The person withdrew the access in the EEVL Desktop Launcher.');
+  const stopped = await h.answer(second);
+  assert.equal(stopped.result.isError, true);
+  assert.match(text(stopped), /withdrew the access/);
+});
+
+test('results: an error of the tool is an error result; a result too large is refused', async () => {
+  const bad = harness({run: async () => ({protocol: 'eevl-tools/1', tool: 'script-studio.run', ok: false, error: 'Undefined function foo'})});
+  const r = await bad.ask('tools/call', {name: 'script-studio_run', arguments: {code: 'foo'}});
+  assert.equal(r.result.isError, true);
+  assert.match(text(r), /Undefined function foo/);
+  const huge = harness({run: async () => ({ok: true, result: 'x'.repeat(MAX_RESULT_BYTES + 1)})});
+  assert.match(text(await huge.ask('tools/call', {name: 'script-studio_run', arguments: {code: 'x'}})), /exceeds 8 MiB/);
+  const thrown = harness({run: async () => { throw Error('the tools page did not load'); }});
+  assert.match(text(await thrown.ask('tools/call', {name: 'script-studio_run', arguments: {code: 'x'}})), /did not load/);
+});
+
+test('stdio framing: one message per line, CR LF accepted, an endless line refused once', () => {
+  const lines = [];
+  const feed = lineReader(l => lines.push(l), {limit: 16});
+  feed('{"a":1}\r\n{"b"'); feed(':2}\n');
+  assert.deepEqual(lines, ['{"a":1}', '{"b":2}']);
+  feed('x'.repeat(20)); feed('y'.repeat(20)); feed('\n{"c":3}\n');
+  assert.deepEqual(lines.slice(2), [null, '{"c":3}']);
+});
+
+test('client configuration: the installed runtime with --eevl-mcp; headless on Linux', () => {
+  const linux = clientConfig('/opt/eevl/runtime/eevl-desktop', {platform: 'linux'});
+  assert.deepEqual(linux.args, ['--eevl-mcp', '--ozone-platform=headless']);
+  assert.equal(linux.claudeCode, 'claude mcp add eevl -- /opt/eevl/runtime/eevl-desktop --eevl-mcp --ozone-platform=headless');
+  const windows = clientConfig('C:\\Program Files\\EEVL\\runtime\\eevl-desktop.exe', {platform: 'win32'});
+  assert.deepEqual(windows.args, ['--eevl-mcp']);
+  assert.equal(windows.claudeCode, 'claude mcp add eevl -- "C:\\Program Files\\EEVL\\runtime\\eevl-desktop.exe" --eevl-mcp');
+  assert.equal(clientConfig("/home/ana's/eevl/runtime/eevl-desktop", {platform: 'linux'}).claudeCode.split(' -- ')[1].split(' ')[0], "'/home/ana'\\''s/eevl/runtime/eevl-desktop'");
+  assert.deepEqual(JSON.parse(windows.json), {mcpServers: {eevl: {command: 'C:\\Program Files\\EEVL\\runtime\\eevl-desktop.exe', args: ['--eevl-mcp']}}});
+  assert.throws(() => clientConfig('eevl-desktop'), /absolute/);
+});

@@ -44,7 +44,8 @@ export async function attachDesktopCatalog({host = globalThis.eevlDesktop, catal
   root.addEventListener('languagechange', annotate);
   annotate();
   const updates = host.updates ? attachDesktopUpdates({host, root}) : null;
-  return {apps, annotate, updates, count: formatNumber(Object.values(apps).filter(a => a.state === 'local').length)};
+  const agents = host.agents ? attachDesktopAgents({host, root}) : null;
+  return {apps, annotate, updates, agents, count: formatNumber(Object.values(apps).filter(a => a.state === 'local').length)};
 }
 
 /**
@@ -91,4 +92,49 @@ export function attachDesktopUpdates({host = globalThis.eevlDesktop, root = docu
   root.addEventListener('languagechange', () => { if (last && step !== 'restart') describe(last); else if (step === 'check' && !last) button.textContent = t('desktopUpdatesCheck'); });
   show('', 'check', 'desktopUpdatesCheck');
   return {line, button, status};
+}
+
+/**
+ * AI agents (D7): whether agents of this computer (Claude Code, Codex and other MCP clients) may use the installed
+ * applications, and how an agent starts EEVL (desktop/src/mcp.mjs). Off until the person turns it on; running scripts and
+ * simulations is a second choice. The host keeps the choice in the person's profile; the administrators can turn it off.
+ */
+export function attachDesktopAgents({host = globalThis.eevlDesktop, root = document} = {}) {
+  const box = root.createElement('section');
+  box.className = 'desktop-agents';
+  box.id = 'desktop-agents';
+  box.innerHTML = '<h3></h3><p class="desktop-agents-text"></p><label><input type="checkbox" name="enabled"> <span></span></label><br>'
+    + '<label><input type="checkbox" name="run"> <span></span></label><p role="status"></p>'
+    + '<details><summary></summary><p class="desktop-agents-how"></p><pre class="desktop-agents-claude"></pre><pre class="desktop-agents-json"></pre></details>';
+  (root.querySelector('main') ?? root.body).append(box);
+  const [enabled, run] = ['enabled', 'run'].map(name => box.querySelector(`input[name=${name}]`));
+  const status = box.querySelector('[role=status]');
+  let state = null;
+  const render = () => {
+    box.querySelector('h3').textContent = t('desktopAgentsTitle');
+    box.querySelector('.desktop-agents-text').textContent = t('desktopAgentsText');
+    enabled.nextElementSibling.textContent = t('desktopAgentsEnable');
+    run.nextElementSibling.textContent = t('desktopAgentsRun');
+    box.querySelector('summary').textContent = t('desktopAgentsHow');
+    box.querySelector('.desktop-agents-how').textContent = t('desktopAgentsHowText');
+    if (!state) return;
+    enabled.checked = state.enabled; run.checked = state.run;
+    enabled.disabled = state.policyOff; run.disabled = state.policyOff || !state.enabled;
+    box.dataset.state = state.policyOff ? 'policy-off' : state.run ? 'run' : state.enabled ? 'read' : 'off';
+    status.textContent = t(state.policyOff ? 'desktopAgentsPolicyOff' : state.run ? 'desktopAgentsOnRun' : state.enabled ? 'desktopAgentsOnRead' : 'desktopAgentsOff');
+    box.querySelector('.desktop-agents-claude').textContent = state.config?.claudeCode ?? '';
+    box.querySelector('.desktop-agents-json').textContent = state.config?.json ?? '';
+  };
+  const save = async () => {
+    enabled.disabled = run.disabled = true;
+    try { state = {...state, ...await host.agents.set({enabled: enabled.checked, run: enabled.checked && run.checked})}; }
+    catch (error) { status.textContent = t('desktopAgentsError', {message: error.message}); }
+    render();
+  };
+  enabled.addEventListener('change', save);
+  run.addEventListener('change', save);
+  root.addEventListener('languagechange', render);
+  render();
+  host.agents.get().then(value => { state = value; render(); }).catch(error => { status.textContent = t('desktopAgentsError', {message: error.message}); });
+  return {box, enabled, run, status};
 }

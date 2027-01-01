@@ -100,10 +100,10 @@ function gunzipLimited(bytes, limit) {
 /**
  * Where updates come from and whether they are allowed, from the administrators' policy file (policy.json next to the
  * trust store: /etc/eevl/policy.json or %ProgramData%\EEVL\policy.json). Without a policy, updates are manual (the person
- * asks in the Launcher) from GitHub Releases. {updates: 'manual' | 'off', url, channel, pin: version}.
+ * asks in the Launcher) from GitHub Releases. {updates: 'manual' | 'off', url, channel, pin: version, mcp: 'allowed' | 'off'}.
  */
 export function readPolicy(text) {
-  const policy = {updates: 'manual', url: DEFAULT_UPDATE_URL, channel: null, pin: null};
+  const policy = {updates: 'manual', url: DEFAULT_UPDATE_URL, channel: null, pin: null, mcp: 'allowed'};
   if (text == null) return policy;
   const value = JSON.parse(text);
   if (value.updates !== undefined) {
@@ -112,6 +112,8 @@ export function readPolicy(text) {
   }
   if (value.url !== undefined) policy.url = baseUrl(value.url, {allowLocal: false});
   if (value.channel !== undefined) { if (typeof value.channel !== 'string' || !/^[a-z0-9-]{1,32}$/.test(value.channel)) throw Error('policy: invalid channel'); policy.channel = value.channel; }
+  // AI agents (D7, desktop/src/mcp.mjs): "off" keeps the local MCP server closed whatever the person chooses.
+  if (value.mcp !== undefined) { if (!['allowed', 'off'].includes(value.mcp)) throw Error('policy: mcp must be "allowed" or "off"'); policy.mcp = value.mcp; }
   if (value.pin !== undefined) { if (typeof value.pin !== 'string' || !value.pin || value.pin.length > 64) throw Error('policy: invalid pin'); policy.pin = value.pin; }
   return policy;
 }

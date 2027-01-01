@@ -68,5 +68,5 @@ O Wine não roda neste contêiner, então **o `.exe` não foi executado**: insta
 
 1. **Certificado Authenticode** para o `.exe`. Recomendo ficar sem por enquanto: custa dinheiro e exige conta com uma autoridade certificadora; para o laboratório, a TI instala em modo silencioso e confere com OpenSSL. Vale rever se o `.exe` for distribuído para alunos instalarem em casa.
 2. **Release em rascunho**, publicada à mão depois de testar no Windows. Recomendo assim, para nenhuma versão chegar aos computadores sem alguém instalar antes.
-3. **Aplicativos da release:** os cinco conferidos na D5 (FastSim, Scripts, SisoApp, MRAC Design e Lecture). Os outros entram quando forem conferidos no desktop; a lista é um campo do workflow.
+3. **Aplicativos da release:** os cinco conferidos na D5 (FastSim, Scripts, SisoApp, MRAC Design e Lecture), mais o AI Connection (as ferramentas do servidor MCP da [D7](EEVL-DESKTOP-D7.md)). Os outros entram quando forem conferidos no desktop; a lista é um campo do workflow.
 4. **Instalação por máquina** em `Program Files` (laboratório gerenciado pela TI, alunos sem permissão de gravar). Uma opção por usuário, para casa, pode vir depois.

@@ -7,18 +7,19 @@ name: EEVL Desktop
 # SisoApp, MRAC Design and Lecture installed with FastSim, desktop/scripts/check-d5.mjs) and D6 (online update asked in
 # the Launcher, from a server of this machine, desktop/scripts/check-d6.mjs) and the installers of D6 (one signed release
 # with the Linux and Windows runtimes, a folder per platform and the Windows .exe built with NSIS and unpacked,
-# desktop/scripts/check-d6-installer.mjs; it downloads the Windows runtime, so it runs with the network).
+# desktop/scripts/check-d6-installer.mjs; it downloads the Windows runtime, so it runs with the network) and D7 (the
+# local MCP server for AI agents, beside the Launcher, desktop/scripts/check-d7.mjs).
 # The web checks (checks.yml) never install Electron; this job runs only when the desktop host or what its package holds changes.
 on:
   pull_request:
-    paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'experiments/scripts/**', 'experiments/lecture-l2/**',
+    paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'experiments/scripts/**', 'experiments/ai-connection/**', 'experiments/lecture-l2/**',
       'simulators/control-systems/siso/**', 'simulators/control-systems/mrac-design/**', 'assets/js/script/**', 'assets/js/lecture/**', 'assets/js/fastsim/**', 'assets/js/evlm/**',
       'assets/js/c-compiler/**', 'assets/vendor/wcc/**', 'assets/js/offline.js', 'assets/js/presenter/**', 'assets/presenter/**', 'assets/js/common.js', 'assets/js/app.js', 'assets/js/desktop-catalog.js', 'index.html',
       'data/simulators.json', 'scripts/build-offline-manifest.mjs', 'locales/**',
       'tests/desktop-*', '.github/workflows/desktop.yml', '.github/workflows/desktop-release.yml']
   push:
     branches: [main]
-    paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'experiments/scripts/**', 'experiments/lecture-l2/**',
+    paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'experiments/scripts/**', 'experiments/ai-connection/**', 'experiments/lecture-l2/**',
       'simulators/control-systems/siso/**', 'simulators/control-systems/mrac-design/**', 'assets/js/script/**', 'assets/js/lecture/**', 'assets/js/fastsim/**', 'assets/js/evlm/**',
       'assets/js/c-compiler/**', 'assets/vendor/wcc/**', 'assets/js/offline.js', 'assets/js/presenter/**', 'assets/presenter/**', 'assets/js/common.js', 'assets/js/app.js', 'assets/js/desktop-catalog.js', 'index.html',
       'data/simulators.json', 'scripts/build-offline-manifest.mjs', 'locales/**',
@@ -49,7 +50,7 @@ jobs:
       - name: Chromium sandbox (user namespaces)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Local package (the priority applications) from the offline inventory
-        run: node desktop/scripts/build-package.mjs fast-sim script-studio siso-design mrac-design lecture
+        run: node desktop/scripts/build-package.mjs fast-sim script-studio siso-design mrac-design lecture ai-connection
       - name: Check D1 with the network removed
         run: |
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
@@ -76,6 +77,11 @@ jobs:
       - name: Check D6 (online update) with the network removed
         run: |
           sudo unshare -n -- sh -c 'ip link set lo up && exec sudo -u "$1" env "PATH=$2" "HOME=$3" xvfb-run -a node desktop/scripts/check-d6.mjs --expect-no-network' sh "$USER" "$PATH" "$HOME"
+      # The local MCP server for AI agents (D7), spoken to over stdio beside the Launcher, with the network removed.
+      - name: Check D7 (local MCP server) with the network removed
+        run: |
+          sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            xvfb-run -a node desktop/scripts/check-d7.mjs --expect-no-network
       # The Windows runtime is downloaded (checked against the SHA-256 pinned in the electron package); the .exe is only
       # built and unpacked here: running it is for a Windows machine.
       - name: Check the D6 installers (.exe with NSIS, folder per platform)

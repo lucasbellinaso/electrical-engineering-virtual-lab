@@ -391,5 +391,16 @@
   "desktopItText": "El instalador verifica cada archivo con la clave pública de la institución, que TI copia una vez a la computadora; sin ella, no se instala nada. También instala en modo silencioso. Las actualizaciones se pueden desactivar o fijar en una versión (policy.json).",
   "desktopCheckText": "Para verificar los archivos antes de usarlos, con OpenSSL:",
   "desktopGuide": "Guía completa para TI",
-  "desktopPrivacyText": "El EEVL Desktop busca actualizaciones solo cuando usted lo pide en el Launcher y no envía nada sobre usted ni sus proyectos. Los proyectos quedan en sus archivos y las preferencias en su perfil de usuario."
+  "desktopPrivacyText": "El EEVL Desktop busca actualizaciones solo cuando usted lo pide en el Launcher y no envía nada sobre usted ni sus proyectos. Los proyectos quedan en sus archivos y las preferencias en su perfil de usuario.",
+  "desktopAgentsTitle": "Agentes de IA (MCP)",
+  "desktopAgentsText": "Los agentes de esta computadora (Claude Code, Codex y otros clientes MCP) pueden usar las aplicaciones instaladas, sin red: catálogos, ayuda y verificación de modelos y, si usted lo permite, scripts y simulaciones. No se lee ninguna carpeta de la computadora; el acceso se puede desactivar en cualquier momento.",
+  "desktopAgentsEnable": "Permitir que los agentes de IA de esta computadora usen el EEVL",
+  "desktopAgentsRun": "También ejecutar scripts y simulaciones",
+  "desktopAgentsOff": "Desactivado: ningún agente puede usar el EEVL.",
+  "desktopAgentsOnRead": "Activado para lectura: catálogos, ayuda y verificación de modelos.",
+  "desktopAgentsOnRun": "Activado: lectura, scripts y simulaciones. Desactivarlo detiene una ejecución en curso.",
+  "desktopAgentsPolicyOff": "Desactivado por los administradores de esta computadora.",
+  "desktopAgentsHow": "Cómo conectar un agente",
+  "desktopAgentsHowText": "El propio agente inicia el EEVL Desktop, con el comando de abajo. Claude Code: ejecute la primera línea en una terminal. Otros clientes: agregue el JSON a su configuración MCP.",
+  "desktopAgentsError": "No se pudo cambiar la configuración: {message}"
 }

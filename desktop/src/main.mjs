@@ -9,9 +9,10 @@
 // Online windows: the site itself, in a session of its own (cookies and storage apart from the local ones), without
 // preload and without any privileged channel; it is the only place that reaches the network.
 import {app, BrowserWindow, dialog, ipcMain, net, protocol, screen, session, shell} from 'electron';
-import {appendFileSync} from 'node:fs';
+import {appendFileSync, readFileSync, unwatchFile, watchFile} from 'node:fs';
 import {Readable} from 'node:stream';
-import {access, constants as fsConstants, readFile} from 'node:fs/promises';
+import {access, constants as fsConstants, mkdir, readFile, rename, writeFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
 import {basename} from 'node:path';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -19,6 +20,7 @@ import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store
 import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, testSiteScope} from './catalog.mjs';
 import {loadTrust, openStore, takeLease} from './store.mjs';
 import {applyUpdate, baseUrl, checkUpdate, readPolicy, systemPaths} from './online.mjs';
+import {clientConfig, createServer, lineReader, readSettings, toolsFromCatalog, writeSettings} from './mcp.mjs';
 import {MAX_LAUNCH_BYTES, allowFileSystemCheck, allowPermission, documentApp, launchFiles, readLaunchFile, rescueBounds} from './host-rules.mjs';
 
 const started = performance.now();
@@ -38,6 +40,18 @@ const noExternal = process.env.EEVL_DESKTOP_NO_EXTERNAL === '1';
 // A clean profile for tests and for the laboratory (perfis descartáveis): --user-data-dir=<folder>.
 const userData = app.commandLine.getSwitchValue('user-data-dir');
 if (userData) { app.setPath('userData', resolve(userData)); app.setPath('sessionData', resolve(userData)); }
+// The person's profile: their settings (mcp.json) live here, whatever profile a mode below runs Chromium with.
+const profile = app.getPath('userData');
+// MCP server for AI agents of this computer (D7, desktop/src/mcp.mjs): --eevl-mcp, started by the agent, speaks MCP on
+// stdin/stdout and runs the tools in a hidden window. It runs beside an open Launcher, in a Chromium profile of its own
+// (the Launcher's stays locked by the Launcher), and opens no visible window.
+const mcpMode = app.commandLine.hasSwitch('eevl-mcp');
+if (mcpMode) {
+  app.setPath('userData', resolve(profile, 'mcp-session'));
+  app.setPath('sessionData', resolve(profile, 'mcp-session'));
+  app.disableHardwareAcceleration();
+}
+const mcpSettingsFile = resolve(profile, 'mcp.json');
 
 // standard + secure: a normal origin for modules, fetch, storage, Workers and WASM; no service worker (the installed package,
 // not the Cache Storage, is what is available offline, so an old worker can never shadow the installed files).
@@ -95,6 +109,7 @@ app.on('web-contents-created', (_event, contents) => {
   const allowed = (url, isMainFrame) => navigationAllowed({kind: kind(), url, isMainFrame, site, local: isLocal});
   const allowedTop = url => allowed(url, true);
   const toBrowser = url => {
+    if (kind() === 'mcp') { report('refused', {what: 'window', url, kind: 'mcp'}); return; }   // the hidden tools window opens nothing
     if (/^https:\/\//i.test(url)) { report('external', {url}); if (!noExternal) shell.openExternal(url).catch(() => {}); }
     else report('refused', {what: 'window', url});
   };
@@ -352,17 +367,88 @@ async function readJson(path) {
 
 // A second start hands its files to this runtime. Relative paths are resolved against the folder it was started in; a
 // start that arrives while this runtime is still opening waits in a queue instead of being lost.
+// The MCP server (D7). The tools run in a hidden window of the local session (network blocked) that loads the AI
+// Connection page of the installed package and calls its runner (experiments/ai-connection/runner.js), the same code as
+// the web page: no other engine. The request goes in as JSON; nothing of the page reaches this process but the answer.
+async function startMcp() {
+  const runnerPage = 'experiments/ai-connection/index.html', runnerModule = 'experiments/ai-connection/runner.js';
+  const hasRunner = pkg.files.has(runnerPage) && pkg.files.has(runnerModule);
+  const tools = toolsFromCatalog(hasRunner ? await readJson('experiments/ai-connection/tools.json') : null, hasRunner ? pkg.apps.map(a => a.id) : []);
+  let current = readSettings(null, policy);
+  const settings = () => {
+    let text = null;
+    try { text = readFileSync(mcpSettingsFile, 'utf8'); } catch {}
+    current = readSettings(text, policy);
+    return current;
+  };
+  let hostWindow = null;
+  const host = () => hostWindow ??= new Promise((ok, fail) => {
+    const win = new BrowserWindow({show: false, width: 1024, height: 768, webPreferences: {...secure, partition: LOCAL}});
+    kinds.set(win.webContents, 'mcp');
+    win.webContents.once('did-finish-load', () => { report('mcp-host', {url: win.webContents.getURL()}); ok(win); });
+    win.webContents.once('did-fail-load', (_e, code, description) => { hostWindow = null; fail(Error(`the tools page did not load (${description})`)); });
+    win.webContents.on('render-process-gone', () => { hostWindow = null; });
+    win.loadURL(`${ORIGIN}/${runnerPage}`);
+  });
+  const run = async (id, input, signal) => {
+    const win = await host();
+    const key = JSON.stringify(randomUUID());
+    const stop = () => { win.webContents.executeJavaScript(`globalThis.__eevlMcp?.get(${key})?.abort()`).catch(() => {}); };
+    signal.addEventListener('abort', stop, {once: true});
+    try {
+      const code = `(async () => { const m = await import('/${runnerModule}'); const calls = globalThis.__eevlMcp ??= new Map();
+        const c = new AbortController(); calls.set(${key}, c);
+        try { return JSON.stringify(await m.runRequest(${JSON.stringify({tool: id, input})}, {signal: c.signal})); } finally { calls.delete(${key}); } })()`;
+      return JSON.parse(await win.webContents.executeJavaScript(code));
+    } finally { signal.removeEventListener('abort', stop); }
+  };
+  const names = new Map(catalog.map(entry => [entry.id, typeof entry.title === 'string' ? entry.title : entry.title?.en ?? entry.id]));
+  const apps = () => ({release: pkg.info?.version ?? null, apps: pkg.apps.map(a => ({id: a.id, name: names.get(a.id) ?? a.id})),
+    tools: hasRunner ? 'installed' : 'the AI Connection package is not installed: only eevl_apps is available'});
+  const send = message => { try { process.stdout.write(JSON.stringify(message) + '\n'); } catch {} };
+  const server = createServer({send, settings, run, apps, tools, version: app.getVersion(), log: (type, data) => report(`mcp-${type}`, data)});
+  settings();
+  report('mcp', {tools: tools.map(t => t.name), enabled: current.enabled, run: current.run, policyOff: current.policyOff});
+  // Turning access off in the Launcher stops what it no longer allows, now.
+  watchFile(mcpSettingsFile, {interval: 500}, () => { settings(); server.enforce('The person withdrew the access in the EEVL Desktop Launcher.'); });
+  process.stdout.on('error', () => app.quit());
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', lineReader(line => server.receive(line)));
+  process.stdin.on('end', () => { unwatchFile(mcpSettingsFile); app.quit(); });
+}
+// The Launcher's switches for AI agents: the person's choice, in their profile (no page writes it).
+ipcMain.handle('eevl:mcp-get', event => {
+  sender(event, {launcher: true});
+  let text = null;
+  try { text = readFileSync(mcpSettingsFile, 'utf8'); } catch {}
+  const s = readSettings(text, policy ?? {});
+  return {...s, config: clientConfig(process.execPath, installed ? {} : {prefix: [resolve(app.getAppPath())]})};
+});
+ipcMain.handle('eevl:mcp-set', async (event, value) => {
+  sender(event, {launcher: true});
+  if (policy?.mcp === 'off') throw Error('turned off by the administrators');
+  const next = {enabled: value?.enabled === true, run: value?.enabled === true && value?.run === true};
+  await mkdir(profile, {recursive: true});
+  const tmp = `${mcpSettingsFile}.${process.pid}.tmp`;
+  await writeFile(tmp, writeSettings(next));
+  await rename(tmp, mcpSettingsFile);
+  report('mcp-settings', next);
+  return readSettings(writeSettings(next), policy ?? {});
+});
+
 let ready = false;
 const queuedStarts = [];
 const handleStart = files => { files.length ? openFiles(files) : openLauncher(); };
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!mcpMode && !app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', (_event, argv, workingDirectory) => {
-    const files = launchFiles(argv, workingDirectory);
-    report('second-instance', {files: files.length, queued: !ready});
-    if (ready) handleStart(files); else queuedStarts.push(files);
-  });
-  app.on('window-all-closed', () => app.quit());
+  if (!mcpMode) {
+    app.on('second-instance', (_event, argv, workingDirectory) => {
+      const files = launchFiles(argv, workingDirectory);
+      report('second-instance', {files: files.length, queued: !ready});
+      if (ready) handleStart(files); else queuedStarts.push(files);
+    });
+    app.on('window-all-closed', () => app.quit());
+  }
   app.whenReady().then(async () => {
     try {
       // The checks hold the start a little to deliver a second start while this runtime is still opening (check-d4.mjs).
@@ -378,7 +464,7 @@ else {
       // The checks give their own policy file and a server of this machine (desktop/scripts/check-d6.mjs).
       const policyFile = reportFile && process.env.EEVL_DESKTOP_POLICY ? resolve(process.env.EEVL_DESKTOP_POLICY) : system.policy;
       try { policy = readPolicy(await readFile(policyFile, 'utf8').catch(() => null)); }
-      catch (error) { policy = {...readPolicy(null), updates: 'off'}; report('policy-error', {message: error.message}); }
+      catch (error) { policy = {...readPolicy(null), updates: 'off', mcp: 'off'}; report('policy-error', {message: error.message}); }
       if (reportFile && process.env.EEVL_DESKTOP_TEST_UPDATE_URL) { policy.url = baseUrl(process.env.EEVL_DESKTOP_TEST_UPDATE_URL, {allowLocal: true}); allowLocalUpdates = true; }
       pkg = storeDir ? await openStore(storeDir, {trust: trust?.size ? trust : null}) : await openPackage(packageDir);
       catalog = (await readJson('data/simulators.json')) ?? [];
@@ -393,11 +479,13 @@ else {
       report('package', {...pkg.info, source: storeDir ? 'store' : 'package', installed, verifyMs: Math.round(performance.now() - t0), chromiumSandbox: !app.commandLine.hasSwitch('no-sandbox'), site});
     } catch (error) {
       report('package-error', {message: error.message});
-      if (!process.env.EEVL_DESKTOP_HIDDEN) dialog.showErrorBox('EEVL', `The installed application could not be opened.\n\n${error.message}`);
+      if (mcpMode) process.stderr.write(`eevl-desktop: the installed application could not be opened: ${error.message}\n`);
+      else if (!process.env.EEVL_DESKTOP_HIDDEN) dialog.showErrorBox('EEVL', `The installed application could not be opened.\n\n${error.message}`);
       app.exit(3);
       return;
     }
     setupSessions();
+    if (mcpMode) { await startMcp(); return; }
     const direct = directApp && pkg.apps.find(a => a.id === directApp);
     if (directApp && !direct) report('refused', {what: 'open-app', id: directApp});
     const files = launchFiles(process.argv.slice(1), process.cwd());
