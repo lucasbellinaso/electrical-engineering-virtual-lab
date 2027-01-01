@@ -11,7 +11,7 @@ import {hostname, tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {PACKAGE_MANIFEST, packageHashOf, resolveRequest, sha256} from '../desktop/src/package-store.mjs';
-import {closure, install, loadTrust, openRelease, openStore, plan, recover, rollback, uninstall} from '../desktop/src/store.mjs';
+import {closure, install, loadTrust, openRelease, openStore, plan, recover, rollback, uninstall, withLock} from '../desktop/src/store.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const work = await mkdtemp(join(tmpdir(), 'eevl-desktop-store-'));
@@ -330,4 +330,24 @@ test('with the trust store, dependencies come from the signed index, not from ac
   await writeFile(path, JSON.stringify(active));
   await openStore(join(target, 'store'));   // integrity only: active.json is self-consistent
   await assert.rejects(openStore(join(target, 'store'), {trust}), /dependencies of a are not the signed ones/);
+});
+
+test('two processes that find the same abandoned lock: exactly one takes it over, the other is refused, never both inside', async () => {
+  const target = newTarget();
+  await mkdir(target, {recursive: true});
+  const dead = Number(spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], {encoding: 'utf8'}).stdout.trim());
+  for (let round = 0; round < 5; round++) {
+    await writeFile(join(target, 'install.lock'), JSON.stringify({pid: dead, host: hostname()}));
+    // Both read the abandoned lock before either acts on it.
+    let arrived = 0, release;
+    const barrier = new Promise(ok => { release = ok; });
+    const afterRead = async () => { if (++arrived === 2) release(); await barrier; };
+    let inside = 0, most = 0;
+    const work = async () => { inside++; most = Math.max(most, inside); await new Promise(r => setTimeout(r, 50)); inside--; return 'done'; };
+    const results = await Promise.allSettled([withLock(target, work, {afterRead}), withLock(target, work, {afterRead})]);
+    assert.equal(results.filter(r => r.status === 'fulfilled').length, 1, `round ${round}: one takes over`);
+    assert.match(results.find(r => r.status === 'rejected').reason.message, /another (installation is running|process is taking over)/);
+    assert.equal(most, 1, 'never two inside');
+    assert.deepEqual((await readdir(target)).filter(n => n.startsWith('install.lock')), [], 'nothing left behind');
+  }
 });
