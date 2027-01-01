@@ -56,6 +56,7 @@ UninstPage instfiles
 
 Section "EEVL Desktop"
   SetShellVarContext all   ; $APPDATA is then %ProgramData%
+  SetRegView 64            ; the installer is a 32-bit program: without this, HKLM\Software goes to WOW6432Node
   ; The keys of the administrators: without them nothing can be checked, so nothing is installed.
   IfFileExists "$APPDATA\EEVL\trust\*.pem" +3 0
     MessageBox MB_ICONSTOP "No trusted key in $APPDATA\EEVL\trust. Install the public key of the institution there first (see docs/EEVL-DESKTOP-D6-RELEASE.md)." /SD IDOK
@@ -103,6 +104,7 @@ SectionEnd
 ; go only once every file is gone; otherwise the entry stays, for a second try.
 Section "Uninstall"
   SetShellVarContext all
+  SetRegView 64
   IfFileExists "$INSTDIR\runtime\eevl-desktop.exe" 0 removeFiles
   System::Call 'Kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", t "1")i'
   nsExec::ExecToLog '"$INSTDIR\runtime\eevl-desktop.exe" "$INSTDIR\runtime\resources\app\scripts\eevl-install.mjs" remove --to "$INSTDIR"'
