@@ -178,6 +178,56 @@ test('a cancelled run keeps its slot until the page has stopped it; a call meanw
   assert.equal(h.sent.find(m => m.id === first), undefined, 'still no answer to the cancelled call');
 });
 
+test('a call waiting for a cancelled run: revoked, cancelled or duplicated while it waits, it never runs', async () => {
+  const stopping = [], started = [];
+  const h = harness({run: (id, input, signal) => new Promise((ok, fail) => {
+    started.push(input.code);
+    if (input.code.startsWith('slow-stop')) signal.addEventListener('abort', () => { stopping.push(() => fail(Error('Cancelled'))); });
+    else ok({protocol: 'eevl-tools/1', ok: true, result: {console: input.code}});
+  })});
+  const tick = () => new Promise(r => setTimeout(r, 10));
+  const cancel = requestId => h.server.receive(JSON.stringify({jsonrpc: '2.0', method: 'notifications/cancelled', params: {requestId}}));
+  // Revoked while waiting: the policy closes access and the Launcher enforces it; the waiting call is refused, never run.
+  const first = h.send('tools/call', {name: 'script-studio_run', arguments: {code: 'slow-stop 1'}});
+  await tick(); cancel(first); await tick();
+  const second = h.send('tools/call', {name: 'script-studio_run', arguments: {code: 'second'}});
+  await tick();
+  assert.equal(h.sent.find(m => m.id === second), undefined, 'the second call waits');
+  // A second caller with the same id, and a third call, while one already waits.
+  h.server.receive(JSON.stringify({jsonrpc: '2.0', id: second, method: 'tools/call', params: {name: 'script-studio_run', arguments: {code: 'duplicate'}}}));
+  const third = await h.ask('tools/call', {name: 'script-studio_run', arguments: {code: 'third'}});
+  assert.match(h.sent.find(m => m.id === second && m.error)?.error.message ?? '', /Duplicate request id/);
+  assert.match(text(third), /Another EEVL run is under way/, 'only one call waits');
+  h.set({enabled: false, run: false, policyOff: true});
+  h.server.enforce('The administrators turned off EEVL Desktop\'s access for AI agents.');
+  let refused;
+  for (let i = 0; i < 200 && !refused; i++) { refused = h.sent.find(m => m.id === second && m.result); if (!refused) await tick(); }
+  assert.equal(refused.result.isError, true);
+  assert.match(text(refused), /administrators/);
+  stopping.shift()();
+  await tick();
+  assert.deepEqual(started, ['slow-stop 1'], 'the second call never ran');
+  // Cancelled while waiting: no answer, never run.
+  h.set({enabled: true, run: true});
+  const a = h.send('tools/call', {name: 'script-studio_run', arguments: {code: 'slow-stop 2'}});
+  await tick(); cancel(a); await tick();
+  const b = h.send('tools/call', {name: 'script-studio_run', arguments: {code: 'cancelled while waiting'}});
+  await tick(); cancel(b); await tick();
+  stopping.shift()();
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(h.sent.find(m => m.id === b), undefined, 'no answer to a call cancelled while it waited');
+  // Settings changed without enforce (read again before running): running turned off while waiting.
+  const c = h.send('tools/call', {name: 'script-studio_run', arguments: {code: 'slow-stop 3'}});
+  await tick(); cancel(c); await tick();
+  const d = h.send('tools/call', {name: 'script-studio_run', arguments: {code: 'run turned off'}});
+  await tick();
+  h.set({enabled: true, run: false});
+  stopping.shift()();
+  assert.match(text(await h.answer(d)), /not allowed/);
+  assert.deepEqual(started, ['slow-stop 1', 'slow-stop 2', 'slow-stop 3'], 'no waiting call ran');
+  assert.equal(h.server.running(), 0);
+});
+
 test('a run cancelled while the tools window is still opening never starts; a page that does not stop is closed', async () => {
   const {runAfterHost} = await import('../desktop/src/mcp.mjs');
   let openWindow;

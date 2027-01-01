@@ -189,6 +189,22 @@ try {
   await evF("[...document.querySelectorAll('.card')].at(-1).querySelector('.approve').click(); true");
   await waitF("[...document.querySelectorAll('#messages .msg.assistant')].some(m => m.textContent === 'Feito.')", 'answer after the second card');
   assert.match(await fast.ev('window.eevlFastSim.getModelText().text'), /tStop=0\.5,/);
+  // The same text is not the same model: changed and changed back while the card waits, the text on the screen is the
+  // one reviewed but its revision is not, so nothing is applied and the differences are shown again.
+  const now2 = await fast.ev('window.eevlFastSim.getModelText().text');
+  script = [{call: {name: 'fastsim_model_apply', input: {text: now2.replace('tStop=0.5,', 'tStop=0.7,'), summary: 'tStop 0,7 s'}}}, {text: 'Certo.'}];
+  const cardsBack = await evF("document.querySelectorAll('.card').length");
+  await evF("document.querySelector('#text').value = 'Mude para 0,7 s.'; document.querySelector('#send').click(); true");
+  await waitF(`document.querySelectorAll('.card').length === ${cardsBack + 1} && !![...document.querySelectorAll('.card')].at(-1).querySelector('.approve')`, 'apply card (same text later)');
+  assert.equal((await fast.ev(`window.eevlFastSim.applyModelText(${JSON.stringify(now2.replace('tStop=0.5,', 'tStop=0.52,'))})`)).ok, true);
+  assert.equal((await fast.ev(`window.eevlFastSim.applyModelText(${JSON.stringify(now2)})`)).ok, true);
+  assert.equal(await fast.ev('window.eevlFastSim.getModelText().text'), now2, 'the text on the screen is again the one reviewed');
+  await evF("[...document.querySelectorAll('.card')].at(-1).querySelector('.approve').click(); true");
+  await waitF(`document.querySelectorAll('.card').length === ${cardsBack + 2} && !![...document.querySelectorAll('.card')].at(-1).querySelector('.approve')`, 'a new card for another revision with the same text');
+  assert.equal(await fast.ev('window.eevlFastSim.getModelText().text'), now2, 'nothing applied onto another revision');
+  await evF("[...document.querySelectorAll('.card')].at(-1).querySelector('.approve').click(); true");
+  await waitF("[...document.querySelectorAll('#messages .msg.assistant')].some(m => m.textContent === 'Certo.')", 'answer after the card of the new revision');
+  assert.match(await fast.ev('window.eevlFastSim.getModelText().text'), /tStop=0\.7,/);
   // A text the model check refuses: approved, then refused by FastSim, and nothing changes.
   const good = await fast.ev('window.eevlFastSim.getModelText().text');
   const textTab = () => fast.ev("(h => (h.shadowRoot ?? h).querySelector('.cm-content, textarea')?.[h.shadowRoot ? 'textContent' : 'value'] ?? null)(document.querySelector('#text-host'))");
@@ -213,7 +229,7 @@ try {
   const drafted = (await textTab())?.includes('rascunho da pessoa') ? 'typed' : 'not typed';
   assert.equal(drafted, 'typed');
   {
-    const refusedDraft = await fast.ev(`window.eevlFastSim.applyModelText(${JSON.stringify(good.replace('tStop=0.5,', 'tStop=0.6,'))}, {base: ${JSON.stringify(good)}})`);
+    const refusedDraft = await fast.ev(`window.eevlFastSim.applyModelText(${JSON.stringify(good.replace('tStop=0.7,', 'tStop=0.6,'))}, {base: ${JSON.stringify(good)}})`);
     assert.equal(refusedDraft.code, 'draft', JSON.stringify(refusedDraft));
     assert.match(await textTab(), /rascunho da pessoa/);
   }
@@ -225,7 +241,7 @@ try {
   await waitF("[...document.querySelectorAll('#messages .msg.assistant')].some(m => m.textContent === 'Grande demais.')", 'answer after the large change');
   assert.equal(await evF("document.querySelectorAll('.card').length"), cardsHuge, 'no card for a change too large to show whole');
   assert.match(JSON.stringify(received.at(-1).body.messages.at(-1)), /too large to show the person in full/);
-  pass('change bound to what was reviewed', `the model changed on the screen while the card waited: nothing applied, a new card with the differences against it, applied after approval; a text FastSim refuses left the model and the Text tab as they were; a draft typed in the Text tab was not replaced; a change too large to show whole got no card`);
+  pass('change bound to what was reviewed', `the model changed on the screen while the card waited: nothing applied, a new card with the differences against it, applied after approval; changed and changed back to the same text: another revision, a new card; a text FastSim refuses left the model and the Text tab as they were; a draft typed in the Text tab was not replaced; a change too large to show whole got no card`);
 
   // --- where messages go: the destination shown, every panel told of a change, a conversation moved only by the person
   const inFast = async expression => (await app.cdp.send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true}, sessionId)).result?.value;

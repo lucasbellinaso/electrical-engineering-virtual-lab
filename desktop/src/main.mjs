@@ -642,8 +642,9 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
     return yes;
   };
   // A change of the open model: shown as its complete differences with the text on the screen now, and applied only
-  // onto that same text. If the model changed while the card waited (an edit, another model opened), the card is
-  // dropped and the differences are shown again for a new answer; too large to show whole, it is not offered.
+  // onto that same text and revision. If the model changed while the card waited (an edit, even one undone, another
+  // model opened, even with the same text), the card is dropped and the differences are shown again for a new answer;
+  // too large to show whole, it is not offered.
   const applyModel = async (tool, input) => {
     const proposed = String(input.text ?? '');
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -657,7 +658,7 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
       if (!diff.added && !diff.removed) return {result: {text: 'Nothing to apply: the text is the model on the screen.', isError: false}};
       if (!await ask(tool, {kind: tool.id, input: {summary: String(input.summary ?? '')}, diff, attempt})) return {result: {text: 'The person did not approve this change.', isError: true}};
       emit(panel, {type: 'running', tool: tool.name});
-      const applied = await page(`window.eevlFastSim.applyModelText(${JSON.stringify(proposed)}, {base: ${JSON.stringify(now.text)}})`)
+      const applied = await page(`window.eevlFastSim.applyModelText(${JSON.stringify(proposed)}, {base: ${JSON.stringify(now.text)}, revision: ${JSON.stringify(now.revision ?? null)}})`)
         .catch(error => ({ok: false, message: String(error?.message ?? error)}));
       if (applied?.code !== 'changed') return {envelope: applied};
       emit(panel, {type: 'changed', tool: tool.name});
@@ -709,7 +710,7 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
           } else {
             emit(panel, {type: 'running', tool: tool.name});
             const envelope = tool.id === 'eevl.apps' ? installedApps()
-              : tool.id === 'fastsim.model.read' ? await page('window.eevlFastSim.getModelText()')
+              : tool.id === 'fastsim.model.read' ? await page('(({revision, ...read}) => read)(window.eevlFastSim.getModelText())')
                 : await runTool(tool.id, call.input, controller.signal);
             result = {text: toolResultText(envelope), isError: envelope?.ok === false};
             emit(panel, {type: 'tool', tool: tool.name, ok: envelope?.ok !== false, result: JSON.stringify(envelope).slice(0, 20000)});

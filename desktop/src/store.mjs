@@ -427,8 +427,9 @@ async function pruneUnlocked(store, afterLeases) {
  * is opened (openStore with `active`), so the lease always covers what is read. A prune or a removal that was already
  * running when the lease was written may not have seen it, so after writing it the runtime waits while a prune runs
  * (its marker, with a live process) and then checks that every version of the snapshot is still on disk; if one is
- * gone, it drops the lease and starts again from a fresh snapshot. While the installation is being removed (its
- * marker), nothing is opened. A lease that cannot be written (a read-only installation) cannot take part in this: there,
+ * gone, it drops the lease and starts again from a fresh snapshot. A prune still running when the wait is over means
+ * the snapshot cannot be trusted: the lease is dropped and the opening refused, with no retry. While the installation
+ * is being removed (its marker), nothing is opened. A lease that cannot be written (a read-only installation) cannot take part in this: there,
  * maintenance that removes files (prune, uninstalling) must run with every EEVL closed (docs/EEVL-DESKTOP-D6.md).
  * Returns {opened, giveBack, leased}; `hooks` let the tests stop it between the steps.
  */
@@ -443,7 +444,11 @@ export async function openForRuntime(store, {trust = null, hooks = {}, wait = 60
     if (hooks.afterLease) await hooks.afterLease(attempt);
     if (giveBack.held) {
       if (await removing()) { await giveBack(); throw Error('EEVL Desktop is being uninstalled from this computer'); }
-      await whilePruning(store, wait);
+      if (!await whilePruning(store, wait)) {
+        // Still running after the wait: the prune may not have seen this lease, so nothing of the snapshot is used.
+        await giveBack();
+        throw Error(`maintenance of this installation is still running (${join(store, PRUNING)}): open EEVL again when it has finished. If no EEVL maintenance runs on any computer, an administrator can remove that file`);
+      }
       const present = await Promise.all(Object.entries(active.packages).map(([id, p]) => exists(join(store, 'packages', id, String(p.manifestHash)))));
       if (!present.every(Boolean)) { await giveBack(); continue; }
     }
@@ -452,12 +457,16 @@ export async function openForRuntime(store, {trust = null, hooks = {}, wait = 60
   }
   throw Error('the installation kept changing while it was being opened: open EEVL again');
 }
+// True once no prune runs; false if one still runs when the wait is over. A marker of this computer counts while its
+// process lives; a marker of another computer (a shared installation folder) always counts, whatever its age, because
+// nothing here can tell that the other process has stopped: it is removed by that prune, or by an administrator.
 async function whilePruning(store, wait) {
   const end = Date.now() + wait;
   for (;;) {
     const marker = await readJson(join(store, PRUNING), null);
-    const running = marker && (marker.host === hostname() ? Number.isSafeInteger(marker.pid) && alive(marker.pid) : Date.now() - Date.parse(marker.at) < 600000);
-    if (!running || Date.now() > end) return;
+    const running = marker && (marker.host !== hostname() || !Number.isSafeInteger(marker.pid) || alive(marker.pid));
+    if (!running) return true;
+    if (Date.now() > end) return false;
     await new Promise(done => setTimeout(done, 50));
   }
 }

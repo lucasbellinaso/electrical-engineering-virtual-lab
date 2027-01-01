@@ -211,6 +211,8 @@ const applyTheme = createThemeApplier(system);
 const registry = createFastSimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
+let modelLoads = 0;   // models loaded into the page (a file, a tab, an applied text): part of the revision of the AI chat
+const modelRevision = () => `${projectTabs.activeId}:${projectTabs.revision}:${modelLoads}`;
 /** Protected mode (protection.js): null in a free model. `loading`: the page itself is putting a model in the editor, which no lock stops. */
 let lock = null, loading = 0, lockBar = null;
 stack.setGuard((next) => {
@@ -1230,6 +1232,7 @@ function selectScript(key) {
 }
 /** Put a validated model in every part of the page (tables, scripts, settings, diagram) as one undoable diagram change. */
 function loadModel(m, undoLabel, {silent = false} = {}) {
+  modelLoads++;
   m = structuredClone(m);   // the page changes its model in place; the one given may be the view of the document, which stays what the text says
   clearSimulationResults({silent}); regionFlow?.clear();
   sigInfo = {};
@@ -1914,16 +1917,29 @@ function applyTextStrict(text) {
   const problem = v => drawn && v.layout?.refused ? tr('layout.kept')
     : v.stale || !v.model ? (v.problems.syntax[0] ? tr('text.item', v.problems.syntax[0]) : tr('text.staleDiagram'))
       : (r => r.ok ? null : tr('run.invalid', {message: r.message}))(checkModel(v.model));
+  // What loadModel would refuse (a diagram the editor cannot build with these submodels) is found here, on a registry
+  // put back at once, before the document or the page changes.
+  const loadable = m => {
+    const kept = registry.submodels;
+    try {
+      registry.setSubmodels(Object.fromEntries(Object.entries(m.submodels ?? {}).map(([k, sub]) => [k, normalizeSub(sub)])));
+      if (m.diagram) fromJSON(structuredClone(m.diagram), registry);
+      return null;
+    } catch (e) { return String(e?.message ?? e); } finally { registry.setSubmodels(kept); }
+  };
+  const refusal = v => problem(v) ?? loadable(checkModel(v.model).model);
   const previous = evlmDoc, wasGenerated = evlmGenerated;
   const d = evlmDoc ?? createLayoutDocument(text, {lang});
   let why = null;
-  const v = d.setText(text, {accept: next => !(why = problem(next))});
-  why ??= problem(v);   // the same text: nothing was drawn anew, check it as it is
+  const v = d.setText(text, {accept: next => !(why = refusal(next))});
+  why ??= refusal(v);   // the same text: nothing was drawn anew, check it as it is
   if (why) { say(why); return {ok: false, message: why}; }
   const r = checkModel(v.model);
   evlmDoc = d; evlmGenerated = false;
   try { loadModel(r.model, tr('file.openUndo')); }
   catch (e) {
+    // Not expected after the checks above (the same model, the same registry). If it happens, the text goes back with the
+    // document's undo; its redo list, emptied by the new text, is not brought back.
     if (d === previous && d.canUndo && d.text === text) d.undo();
     evlmDoc = previous; evlmGenerated = wasGenerated;
     say(String(e?.message ?? e)); return {ok: false, message: String(e?.message ?? e)};
@@ -3809,19 +3825,23 @@ async function boot() {
   // undo (Ctrl+Z takes it back), only when the person approved it in the panel. Only in the desktop; the web page has none.
   if (globalThis.eevlDesktop?.host === 'electron') window.eevlFastSim = Object.freeze({
     version: 1,
+    // `revision`: which model this is (its tab), how many changes it has had (every edit, undo, redo and setting counts)
+    // and how many models were loaded into the page; the same text after an edit and its undo, or another model with
+    // the same text, is another revision.
     getModelText() {
       if (path.length) return {ok: false, message: tr('text.inSubmodel')};
       const text = modelEvlmText({withDraft: false});
-      return text === null ? {ok: false, message: tr('text.staleDiagram')} : {ok: true, text};
+      return text === null ? {ok: false, message: tr('text.staleDiagram')} : {ok: true, text, revision: modelRevision()};
     },
-    // `base`: the text the person reviewed the differences against. If the model is not that text any more (an edit,
-    // another model opened), nothing changes ({code: 'changed'}). A draft not applied in the Text tab is never replaced.
-    applyModelText(text, {base = null} = {}) {
+    // `base` and `revision`: the text and the revision the person reviewed the differences against. If the model is not
+    // that one any more (an edit, even one undone, another model opened), nothing changes ({code: 'changed'}). A draft
+    // not applied in the Text tab is never replaced.
+    applyModelText(text, {base = null, revision = null} = {}) {
       if (typeof text !== 'string' || !text.trim() || text.length > 524288) return {ok: false, message: 'invalid text'};
       if (lock) return {ok: false, message: tr('lock.refusedLong')};
       if (path.length) return {ok: false, message: tr('text.inSubmodel')};
       if (textDirty) return {ok: false, code: 'draft', message: tr('text.draftPending')};
-      if (base !== null && modelEvlmText({withDraft: false}) !== base) return {ok: false, code: 'changed', message: tr('text.changedSinceReview')};
+      if ((revision !== null && revision !== modelRevision()) || (base !== null && modelEvlmText({withDraft: false}) !== base)) return {ok: false, code: 'changed', message: tr('text.changedSinceReview')};
       return applyTextStrict(text);
     },
   });
