@@ -108,7 +108,10 @@
         "y0": {
           "text": "Salida en el primer paso (sin limitación).",
           "example": "0"
-        }
+        },
+        "domain": "Continuo (valor por defecto): el límite es tasa·Δt en cada paso de la simulación. Discreto: el límite es tasa·Ts, calculado solo en los instantes de Ts, y la salida se mantiene entre ellos; la primera muestra da y0. Automático (`auto`, valor de los bloques nuevos insertados en el editor): discreto, con el Ts y el offset de la entrada, cuando esta es discreta; continuo en los demás casos.",
+        "Ts": "Período de muestreo positivo, o -1 para heredarlo de la entrada.",
+        "offset": "Instante de la primera muestra en segundos; se hereda junto con Ts."
       },
       "equations": [
         {
@@ -117,7 +120,8 @@
         }
       ],
       "notes": [
-        "Con paso directo y estado (la salida anterior)."
+        "Con paso directo y estado (la salida anterior).",
+        "En el dominio discreto el límite por muestra es $R\\,T_s$ (tasa × Ts), independiente del paso de la simulación."
       ]
     },
     "deadzone": {
