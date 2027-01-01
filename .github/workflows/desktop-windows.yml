@@ -1,0 +1,73 @@
+name: EEVL Desktop on Windows
+# The Windows installer on a real Windows machine (D6). A Linux job builds two small releases (serial 1 and 2) with the
+# Windows runtime, signs them with a key made for this run only (never the institution's) and makes the two .exe; a
+# windows-latest job then runs desktop/scripts/check-d6-windows.ps1: refused without a trusted key, silent install,
+# associations (another program's is kept), upgrade, uninstall refused while EEVL is open, uninstall. Runs on pull
+# requests that touch the installer, and before every release (.github/workflows/desktop-release.yml calls it).
+on:
+  pull_request:
+    paths: ['desktop/installer/**', 'desktop/scripts/**', 'desktop/src/store.mjs', 'desktop/package-lock.json', '.github/workflows/desktop-windows.yml']
+  workflow_dispatch:
+  workflow_call:
+concurrency:
+  group: desktop-windows-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  installers:
+    name: Two test installers (throwaway key)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-eevl
+      - run: npm ci
+        working-directory: desktop
+      - name: NSIS and 7-Zip
+        run: sudo apt-get update -q >/dev/null && sudo apt-get install -y -q nsis p7zip-full >/dev/null
+      - name: Windows runtime (checked against the SHA-256 pinned in the electron package)
+        run: node desktop/scripts/fetch-runtime.mjs win32-x64 --out "$RUNNER_TEMP/runtime-win32-x64"
+      - name: Build, sign with a throwaway key, make the .exe
+        run: |
+          set -e
+          umask 077
+          mkdir -p "$RUNNER_TEMP/trust" out
+          openssl genpkey -algorithm ed25519 -out "$RUNNER_TEMP/test.pem"
+          openssl pkey -in "$RUNNER_TEMP/test.pem" -pubout -out "$RUNNER_TEMP/trust/eevl-ci-test.pem"
+          for serial in 1 2; do
+            node desktop/scripts/build-release.mjs fast-sim lecture --runtime-dist "win32-x64=$RUNNER_TEMP/runtime-win32-x64" \
+              --serial "$serial" --channel stable --out "$RUNNER_TEMP/release-$serial"
+            node desktop/scripts/sign-release.mjs --from "$RUNNER_TEMP/release-$serial" --key "$RUNNER_TEMP/test.pem" --key-id eevl-ci-test --trust "$RUNNER_TEMP/trust"
+            node desktop/scripts/split-release.mjs --from "$RUNNER_TEMP/release-$serial" --platform win32-x64 --out "$RUNNER_TEMP/win-$serial" --key "$RUNNER_TEMP/test.pem"
+            node desktop/scripts/build-installer.mjs --from "$RUNNER_TEMP/win-$serial" --trust "$RUNNER_TEMP/trust" --out "out/setup-$serial.exe" --fast
+          done
+          cp "$RUNNER_TEMP/trust/eevl-ci-test.pem" out/
+          rm -f "$RUNNER_TEMP/test.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows-test
+          path: out/
+          retention-days: 3
+  windows:
+    name: Install, upgrade and uninstall on Windows
+    needs: installers
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: desktop/scripts/check-d6-windows.ps1
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-windows-test
+          path: ${{ runner.temp }}\test
+      - name: check-d6-windows.ps1
+        shell: pwsh
+        run: |
+          $t = Join-Path $env:RUNNER_TEMP 'test'
+          ./desktop/scripts/check-d6-windows.ps1 -Setup1 "$t\setup-1.exe" -Setup2 "$t\setup-2.exe" -Key "$t\eevl-ci-test.pem" -InstallDir (Join-Path $env:RUNNER_TEMP 'EEVL')

@@ -302,3 +302,29 @@ test('the policy is read again from its file under the lock: turned off, another
     assert.equal((await activeOf(target)).release.serial, 100, 'nothing changed');
   }
 });
+
+test('removing the whole installation (the Windows uninstaller) is refused while EEVL is open, then takes store and previous runtime', async () => {
+  const {removeInstallation} = await import('../desktop/src/store.mjs');
+  const {hostname} = await import('node:os');
+  const target = join(work, `install-${count++}`), store = join(target, 'store');
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  for (const name of ['runtime', 'runtime.prev']) await mkdir(join(target, name), {recursive: true});   // the fixture has no runtime
+  const runtime = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)']);   // an open EEVL of this computer
+  try {
+    await mkdir(join(store, 'leases'), {recursive: true});
+    const lease = join(store, 'leases', `${hostname()}-${runtime.pid}.json`);
+    await writeFile(lease, JSON.stringify({pid: runtime.pid, host: hostname(), at: new Date().toISOString(), packages: []}));
+    await assert.rejects(removeInstallation(target), /EEVL Desktop is open \(process \d+\)/);
+    assert.ok((await readdir(target)).includes('store'), 'nothing removed while it is open');
+    const other = join(store, 'leases', 'lab-pc-7-42.json');   // a lease of another computer on a shared installation
+    await writeFile(other, JSON.stringify({pid: 42, host: 'lab-pc-7', packages: []}));
+    runtime.kill();
+    await new Promise(done => runtime.once('exit', done));
+    await assert.rejects(removeInstallation(target), /computer lab-pc-7/);
+    await rm(other);
+    assert.deepEqual(await removeInstallation(target), ['store', 'runtime.prev'], 'the lease of an ended process does not stop it');
+    const left = await readdir(target);
+    assert.ok(!left.includes('store') && !left.includes('runtime.prev') && left.includes('runtime'), left.join(' '));
+    assert.deepEqual(await removeInstallation(target), [], 'a second try changes nothing');
+  } finally { runtime.kill(); }
+});

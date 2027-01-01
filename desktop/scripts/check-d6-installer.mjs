@@ -6,10 +6,10 @@
 // Needs makensis and 7z; downloads the Windows runtime unless --runtime-win <folder> gives one.
 // Usage: node desktop/scripts/check-d6-installer.mjs [--runtime-win <folder>] [--keep <folder>]
 import assert from 'node:assert/strict';
-import {execFileSync, spawnSync} from 'node:child_process';
+import {execFileSync, spawn, spawnSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {hostname, tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -65,5 +65,19 @@ const listed = execFileSync(join(target, 'runtime', 'eevl-desktop'), [join(targe
   {encoding: 'utf8', env: {...process.env, ELECTRON_RUN_AS_NODE: '1'}});
 assert.match(listed, /fast-sim/);
 step('the Linux folder installed by its install.sh; the installed runtime lists fast-sim');
+
+// What the uninstaller runs first (eevl-install remove, with the installed runtime): refused while EEVL is open.
+const installer = (args, env = {}) => execFileSync(join(target, 'runtime', 'eevl-desktop'),
+  [join(target, 'runtime', 'resources/app/scripts/eevl-install.mjs'), ...args],
+  {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: {...process.env, ELECTRON_RUN_AS_NODE: '1', ...env}});
+const open = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)']);
+await mkdir(join(target, 'store', 'leases'), {recursive: true});
+await writeFile(join(target, 'store', 'leases', `${hostname()}-${open.pid}.json`), JSON.stringify({pid: open.pid, host: hostname(), packages: []}));
+assert.throws(() => installer(['remove', '--to', target]), error => /EEVL Desktop is open/.test(String(error.stderr)));
+open.kill();
+await new Promise(done => open.once('exit', done));
+assert.match(installer(['remove', '--to', target]), /Removed store/);
+assert.ok(!(await readdir(target)).includes('store'));
+step('before uninstalling: refused while a runtime holds a lease, then the store is removed under the lock');
 if (!option('--keep')) await rm(work, {recursive: true, force: true});
 console.log('D6 installers: PASS');

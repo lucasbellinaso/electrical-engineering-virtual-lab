@@ -325,6 +325,38 @@ export async function takeLease(store, packages) {
   } catch { return Object.assign(async () => {}, {held: false}); }   // a read-only installation: prune is then for EEVL closed
   return Object.assign(async () => { await rm(path, {force: true}).catch(() => {}); }, {held: true});
 }
+/**
+ * Before the whole installation is removed (the Windows uninstaller, desktop/installer/eevl-desktop.nsi): under the
+ * installation's lock, refuse while a runtime of this computer holds a lease (EEVL is open) or a lease of another
+ * computer exists, then take the store and the previous runtime away. The runtime folder itself is left to the caller,
+ * which runs from it. Returns what was removed.
+ */
+export async function removeInstallation(target) {
+  return withLock(target, async () => {
+    const store = join(target, 'store');
+    await recoverUnlocked(target);
+    const open = [];
+    for (const name of await readdir(join(store, 'leases')).catch(() => [])) {
+      const lease = await readJson(join(store, 'leases', name), null);
+      if (!lease || (lease.host === hostname() && lease.pid === process.pid)) continue;
+      if (lease.host === hostname() && Number.isSafeInteger(lease.pid) && !alive(lease.pid)) continue;
+      open.push(lease.host === hostname() ? `process ${lease.pid}` : `computer ${String(lease.host).slice(0, 64)}`);
+    }
+    if (open.length) throw Error(`EEVL Desktop is open (${open.join(', ')}): close it and try again`);
+    // Renamed first, then removed: a failure leaves a folder no runtime opens, never half a store that one would.
+    const removed = [];
+    for (const name of ['store', 'runtime.prev']) {
+      const from = join(target, name);
+      if (!await exists(from)) continue;
+      const trash = join(target, `.removing-${name}-${randomUUID()}`);
+      await rename(from, trash);
+      await rm(trash, {recursive: true, force: true});
+      removed.push(name);
+    }
+    return removed;
+  });
+}
+
 /** The versions of the active set of a store as "id/manifestHash", to lease them before they are opened. */
 export async function activeVersions(store) {
   const active = await readJson(join(store, 'active.json'), emptyActive());

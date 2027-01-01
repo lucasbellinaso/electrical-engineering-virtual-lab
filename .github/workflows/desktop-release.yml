@@ -1,16 +1,22 @@
 name: EEVL Desktop release
-# Builds and signs a release of EEVL Desktop (docs/EEVL-DESKTOP-D6.md) and leaves it as a DRAFT GitHub Release: the
-# maintainer installs it on a Windows machine and publishes it by hand. Only once published does the online update of the
-# installed computers (releases/latest/download) see it.
-# Runs only when asked (Actions > EEVL Desktop release > Run workflow) or on a tag desktop-v*, never on a pull request,
-# and in the environment `desktop-release`, where the private key lives as the secret EEVL_RELEASE_KEY (Ed25519, PEM)
-# with its name as the variable EEVL_RELEASE_KEY_ID; the environment's required reviewers approve each run. Before the
-# key is used, its public half must equal the key kept in the repository (desktop/keys/<key id>.pem), so a key swapped
-# in the settings cannot sign a release the installed computers would refuse anyway, or one they should not trust.
+# Builds and signs a release of EEVL Desktop (docs/EEVL-DESKTOP-D6-RELEASE.md) and leaves it as a DRAFT GitHub Release:
+# the maintainer installs it on a Windows machine and publishes it by hand. Once published, .github/workflows/
+# desktop-channel.yml copies its online files to the release desktop-stable, where the installed computers look.
+# Runs only when asked on main (Actions > EEVL Desktop release > Run workflow) or on a tag desktop-v* whose commit is on
+# main, never on a pull request. Three jobs: `build` makes the release WITHOUT a key (it installs the dependencies and
+# runs the build); `windows` installs, upgrades and uninstalls test installers on windows-latest
+# (desktop-windows.yml, a throwaway key); only then `sign`, in the environment `desktop-release` (required reviewers;
+# allow only main and desktop-v* tags there), gets the private key as the secret EEVL_RELEASE_KEY (Ed25519, PEM) with
+# its name as the variable EEVL_RELEASE_KEY_ID. The signing job installs nothing from npm and runs no file of the build:
+# only scripts of this commit that use Node's own modules (sign-release, split-release, build-installer), makensis,
+# 7-Zip and OpenSSL. Before the key is used, its public half must equal the key kept in the repository
+# (desktop/keys/<key id>.pem), so a key swapped in the settings cannot sign a release the installed computers would
+# refuse anyway, or one they should not trust.
 # Assets: the online update (index, signature, one .eevlpkg per package), eevl-desktop-setup-win32-x64.exe, the folder of
 # each platform (eevl-desktop-win32-x64.zip, eevl-desktop-linux-x64.tar.gz) and SHA256SUMS of all of them with
-# SHA256SUMS.sig (OpenSSL). The names carry no version, so releases/latest/download/<name> always gives the last
-# published one (a download link on the site); the version is in the signed index and in the release's title.
+# SHA256SUMS.sig (OpenSSL). The names carry no version (the site links /releases/download/<tag>/<name>, with the tag
+# in data/desktop.json); the version is in the signed index and in the release's title. The release is never marked as
+# the repository's latest: that one is the web site's.
 on:
   workflow_dispatch:
     inputs:
@@ -30,32 +36,70 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  release:
-    name: Build, sign and draft the release
+  build:
+    name: Build the release (no key)
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/desktop-v')
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    environment: desktop-release
-    permissions:
-      contents: write   # the draft release and its tag
+    timeout-minutes: 45
     env:
       CHANNEL: ${{ inputs.channel || 'stable' }}
       APPS: ${{ inputs.apps || 'fast-sim script-studio siso-design mrac-design lecture' }}
-      KEY_ID: ${{ vars.EEVL_RELEASE_KEY_ID }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0          # each package's manifest names the commit where its own files last changed
           persist-credentials: false
+      - name: Only main, or a desktop-v tag whose commit is on main
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main) ;;
+            refs/tags/desktop-v*) git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "the tag $GITHUB_REF_NAME is not on main"; exit 1; } ;;
+            *) echo "a release is built only from main or a desktop-v* tag on main, not $GITHUB_REF"; exit 1 ;;
+          esac
+          echo "$APPS" | grep -Eq '^[a-z0-9-]+( [a-z0-9-]+)*$' || { echo "invalid list of applications"; exit 1; }
       - uses: ./.github/actions/setup-eevl
       - run: npm ci
         working-directory: desktop
-      - name: NSIS and 7-Zip
-        run: sudo apt-get update -q >/dev/null && sudo apt-get install -y -q nsis p7zip-full >/dev/null
       - name: Windows runtime (checked against the SHA-256 pinned in the electron package)
         run: node desktop/scripts/fetch-runtime.mjs win32-x64 --out "$RUNNER_TEMP/runtime-win32-x64"
-      - name: Applications and key name
+      - name: Release with the runtimes of Linux x64 and Windows x64, not signed
         run: |
-          echo "$APPS" | grep -Eq '^[a-z0-9-]+( [a-z0-9-]+)*$' || { echo "invalid list of applications"; exit 1; }
+          node desktop/scripts/build-release.mjs $APPS --runtime --runtime-dist "win32-x64=$RUNNER_TEMP/runtime-win32-x64" --online \
+            --channel "$CHANNEL" --out artifacts/desktop/release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-release-unsigned
+          path: artifacts/desktop/release/
+          retention-days: 3
+  windows:
+    name: Windows installer test
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/desktop-v')
+    uses: ./.github/workflows/desktop-windows.yml
+  sign:
+    name: Sign, make the installers and draft the release
+    needs: [build, windows]
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: desktop-release
+    permissions:
+      contents: write   # the draft release and its tag
+    env:
+      CHANNEL: ${{ inputs.channel || 'stable' }}
+      KEY_ID: ${{ vars.EEVL_RELEASE_KEY_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-eevl
+      - name: NSIS and 7-Zip
+        run: sudo apt-get update -q >/dev/null && sudo apt-get install -y -q nsis p7zip-full >/dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-release-unsigned
+          path: artifacts/desktop/release
+      - name: Key name
+        run: |
           echo "$KEY_ID" | grep -Eq '^[a-z0-9-]+$' || { echo "set the variable EEVL_RELEASE_KEY_ID of the environment desktop-release"; exit 1; }
           test -f "desktop/keys/$KEY_ID.pem" || { echo "desktop/keys/$KEY_ID.pem (the public key) is not in the repository"; exit 1; }
       - name: Key (only in this job's temporary folder)
@@ -69,10 +113,10 @@ jobs:
           cmp -s <(openssl pkey -pubin -in "$RUNNER_TEMP/public.pem" -outform DER) <(openssl pkey -pubin -in "desktop/keys/$KEY_ID.pem" -outform DER) \
             || { echo "the secret is not the private half of desktop/keys/$KEY_ID.pem"; exit 1; }
           mkdir -p "$RUNNER_TEMP/trust" && cp "desktop/keys/$KEY_ID.pem" "$RUNNER_TEMP/trust/"
-      - name: Release with the runtimes of Linux x64 and Windows x64
+      - name: Sign the release and split it by platform
         run: |
-          node desktop/scripts/build-release.mjs $APPS --runtime --runtime-dist "win32-x64=$RUNNER_TEMP/runtime-win32-x64" --online \
-            --key "$RUNNER_TEMP/release.pem" --key-id "$KEY_ID" --channel "$CHANNEL" --out artifacts/desktop/release
+          set -e
+          node desktop/scripts/sign-release.mjs --from artifacts/desktop/release --key "$RUNNER_TEMP/release.pem" --key-id "$KEY_ID" --trust "$RUNNER_TEMP/trust"
           for p in win32-x64 linux-x64; do
             node desktop/scripts/split-release.mjs --from artifacts/desktop/release --platform "$p" --out "artifacts/desktop/$p" --key "$RUNNER_TEMP/release.pem"
           done
@@ -94,7 +138,7 @@ jobs:
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/release.pem"
-      - name: Draft GitHub Release
+      - name: Draft GitHub Release (never the repository's latest)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -102,7 +146,7 @@ jobs:
           TAG=${GITHUB_REF_NAME}
           if [ "$GITHUB_REF_TYPE" != tag ]; then TAG="desktop-v${VERSION%%+*}-$SERIAL"; fi
           FP=$(openssl pkey -pubin -in "$RUNNER_TEMP/trust/$KEY_ID.pem" -outform DER | sha256sum | cut -c1-64)
-          printf 'EEVL Desktop %s (channel %s, serial %s), signed by %s (SHA-256 of the key %s).\n\nDraft: install it on a Windows machine before publishing. Check the files with OpenSSL as docs/EEVL-DESKTOP-D6.md shows.\n' \
+          printf 'EEVL Desktop %s (channel %s, serial %s), signed by %s (SHA-256 of the key %s).\n\nDraft: install it on a Windows machine before publishing, and publish it without "Set as the latest release". Check the files with OpenSSL as docs/EEVL-DESKTOP-D6-RELEASE.md shows.\n' \
             "$VERSION" "$CHANNEL" "$SERIAL" "$KEY_ID" "$FP" > "$RUNNER_TEMP/notes.md"
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "EEVL Desktop $VERSION" \
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --latest=false --title "EEVL Desktop $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" artifacts/desktop/assets/*
