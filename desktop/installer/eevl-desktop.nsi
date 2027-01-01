@@ -79,11 +79,9 @@ Section "EEVL Desktop"
   !endif
   SetRegView 64            ; the installer is a 32-bit program: without this, HKLM\Software goes to WOW6432Node
   ; One architecture per computer: changing between x64 and ARM64 is uninstalling one and installing the other. The
-  ; uninstall entry names the architecture; an installation made before it did is known by its runtime package.
+  ; uninstall entry names the architecture (every released installer writes it: none was released before D9).
   ReadRegStr $1 HKLM "${UNINSTALL_KEY}" "Architecture"
-  StrCmp $1 "${OTHER_ARCH}" otherArch 0
-  IfFileExists "$INSTDIR\store\packages\runtime-win32-${OTHER_ARCH}\*.*" otherArch archOk
-  otherArch:
+  StrCmp $1 "${OTHER_ARCH}" 0 archOk
     MessageBox MB_ICONSTOP "EEVL Desktop for ${OTHER_ARCH} is installed on this computer. Uninstall it first, then install this one (${ARCH})." /SD IDOK
     Abort "EEVL Desktop for another architecture is installed"
   archOk:

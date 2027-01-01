@@ -49,6 +49,8 @@ function RunNode([string[]]$Arguments) {
   } finally { Remove-Item Env:ELECTRON_RUN_AS_NODE; Remove-Item $out, $err -ErrorAction SilentlyContinue }
 }
 function Installed { RunNode @($script, 'list', '--to', $InstallDir) | ConvertFrom-Json }
+$archScript = Join-Path ([IO.Path]::GetTempPath()) 'eevl-arch.mjs'   # the architecture of the installed runtime
+[IO.File]::WriteAllText($archScript, "process.stdout.write(process.arch);")
 function Serial { (Get-Content -Raw (Join-Path $InstallDir 'store\active.json') | ConvertFrom-Json).release.serial }
 
 Check (-not (Test-Path $InstallDir)) "$InstallDir already exists"
@@ -81,7 +83,8 @@ if ($OtherSetup) {
     Check ((Get-ItemProperty $uninstallKey).Architecture -eq 'x64') 'the uninstall entry does not name x64'
     $refused = Run $Setup1 @('/S', "/D=$InstallDir")
     Check ($refused -ne 0) 'the ARM64 installer went over the x64 installation'
-    Check ((Get-ItemProperty $uninstallKey).Architecture -eq 'x64' -and (Test-Path (Join-Path $InstallDir 'store\packages\runtime-win32-x64'))) 'the x64 installation changed'
+    Check ((Get-ItemProperty $uninstallKey).Architecture -eq 'x64') 'the uninstall entry no longer names x64'
+    Check ((RunNode @($archScript)).Trim() -eq 'x64') 'the installed runtime is no longer the x64 one'
     $code = Run (Join-Path $InstallDir 'uninstall.exe') @('/S', "_?=$InstallDir")
     Check ($code -eq 0) "uninstalling the x64 installation failed (code $code)"
     Check (-not (Test-Path $uninstallKey) -and -not (Test-Path $runtime)) 'the x64 installation was not removed'
@@ -97,8 +100,6 @@ try {
   $info = Installed
   Check ($info.signed -and ($info.apps -contains 'fast-sim')) "installed: $($info | ConvertTo-Json -Compress)"
   Check ((Serial) -eq 1) "serial $(Serial), expected 1"
-  $archScript = Join-Path ([IO.Path]::GetTempPath()) 'eevl-arch.mjs'
-  [IO.File]::WriteAllText($archScript, "process.stdout.write(process.arch);")
   $runtimeArch = (RunNode @($archScript)).Trim()
   Check ($runtimeArch -eq $Arch) "the installed runtime is $runtimeArch, expected $Arch"
   Check ((Get-ItemProperty $uninstallKey).InstallLocation -eq $InstallDir) 'uninstall entry'

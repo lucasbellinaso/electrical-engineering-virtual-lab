@@ -155,5 +155,5 @@ test('the key signs only after the Windows (x64, ARM64) and Linux (x64, ARM64) c
   assert.match(windows, /-OtherSetup /, 'the other architecture\'s installer is tried on each Windows');
   const nsis = await readFile(join(repo, 'desktop/installer/eevl-desktop.nsi'), 'utf8');
   assert.match(nsis, /"Architecture" "\$\{ARCH\}"/, 'the uninstall entry names the architecture');
-  assert.match(nsis, /runtime-win32-\$\{OTHER_ARCH\}/, 'an installation of the other architecture is refused');
+  assert.match(nsis, /ReadRegStr \$1 HKLM "\$\{UNINSTALL_KEY\}" "Architecture"\n\s*StrCmp \$1 "\$\{OTHER_ARCH\}" 0 archOk/, 'an installation of the other architecture is refused');
 });
