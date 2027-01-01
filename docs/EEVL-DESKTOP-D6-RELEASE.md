@@ -8,7 +8,7 @@
 - **Uma pasta de instalador por plataforma** (`desktop/scripts/split-release.mjs`): o mesmo índice assinado e os mesmos pacotes, só o runtime daquela plataforma e o seu script (`install.cmd` ou `install.sh`), com um `SHA256SUMS` próprio assinado com a mesma chave. A pasta só é feita a partir de uma release que aquela chave assinou (conferida inteira antes). O `install.sh` escolhe o runtime pela máquina em que roda.
 - **Instalador `.exe` do Windows** (`desktop/scripts/build-installer.mjs`, script em `desktop/installer/eevl-desktop.nsi`), feito com NSIS diretamente, sem dependências novas de npm (o electron-builder usa o mesmo NSIS por baixo; escrever o script deixou o instalador fino e auditável). O `.exe`:
   - só é gerado a partir de uma pasta assinada por uma chave confiável e que tenha o runtime do Windows;
-  - instala por máquina (`C:\Program Files\EEVL` por padrão), pede administrador e aceita instalação silenciosa: `eevl-desktop-setup-<versão>.exe /S [/D=C:\EEVL]`;
+  - instala por máquina (`C:\Program Files\EEVL` por padrão), pede administrador e aceita instalação silenciosa: `eevl-desktop-setup-win32-x64.exe /S [/D=C:\EEVL]`;
   - não traz chave nenhuma: se `%ProgramData%\EEVL\trust` não tiver a chave pública, para com uma mensagem e não instala nada;
   - desempacota a pasta numa pasta temporária e roda o instalador da própria release (`eevl-install.mjs install`, no Node do runtime), que confere cada arquivo com as chaves do computador e instala em uma transação (D3). Se falhar, nada muda;
   - cria o atalho no menu Iniciar, associa `.evlm` e `.evlib` ao EEVL (abrem no FastSim, D4) e registra a desinstalação em "Aplicativos instalados". Desinstalar remove o programa e os pacotes, nunca os projetos e dados dos usuários (ficam no perfil de cada um), nem as chaves e a política da TI. Reinstalar um `.exe` mais novo por cima atualiza.
@@ -31,7 +31,7 @@
 ```bat
 mkdir "%ProgramData%\EEVL\trust"
 copy eevl-lab-2027.pem "%ProgramData%\EEVL\trust\"
-eevl-desktop-setup-<versão>.exe /S
+eevl-desktop-setup-win32-x64.exe /S
 ```
 
 Para conferir o `.exe` antes, com OpenSSL (o mesmo comando no Linux):
@@ -41,7 +41,7 @@ openssl pkeyutl -verify -pubin -inkey eevl-lab-2027.pem -rawin -in SHA256SUMS -s
 sha256sum -c --ignore-missing SHA256SUMS
 ```
 
-O zip `eevl-desktop-<versão>-win32-x64.zip` é a mesma pasta com `install.cmd`, para quem prefere instalar sem `.exe` (como na D3). O restante do guia (política, atualização, janela de manutenção) está na [primeira parte](EEVL-DESKTOP-D6.md).
+O zip `eevl-desktop-win32-x64.zip` é a mesma pasta com `install.cmd`, para quem prefere instalar sem `.exe` (como na D3). O restante do guia (política, atualização, janela de manutenção) está na [primeira parte](EEVL-DESKTOP-D6.md).
 
 ## O que foi testado (01/01/2027)
 

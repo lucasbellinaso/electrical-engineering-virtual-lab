@@ -7,8 +7,10 @@ name: EEVL Desktop release
 # with its name as the variable EEVL_RELEASE_KEY_ID; the environment's required reviewers approve each run. Before the
 # key is used, its public half must equal the key kept in the repository (desktop/keys/<key id>.pem), so a key swapped
 # in the settings cannot sign a release the installed computers would refuse anyway, or one they should not trust.
-# Assets: the online update (index, signature, one .eevlpkg per package), eevl-desktop-setup-<version>.exe, the folder of
-# each platform (zip for Windows, tar.gz for Linux) and SHA256SUMS of all of them with SHA256SUMS.sig (OpenSSL).
+# Assets: the online update (index, signature, one .eevlpkg per package), eevl-desktop-setup-win32-x64.exe, the folder of
+# each platform (eevl-desktop-win32-x64.zip, eevl-desktop-linux-x64.tar.gz) and SHA256SUMS of all of them with
+# SHA256SUMS.sig (OpenSSL). The names carry no version, so releases/latest/download/<name> always gives the last
+# published one (a download link on the site); the version is in the signed index and in the release's title.
 on:
   workflow_dispatch:
     inputs:
@@ -78,14 +80,14 @@ jobs:
         run: |
           VERSION=$(node -p "require('./artifacts/desktop/release/eevl-release.json').version")
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          node desktop/scripts/build-installer.mjs --from artifacts/desktop/win32-x64 --trust "$RUNNER_TEMP/trust" --out "artifacts/desktop/assets/eevl-desktop-setup-$VERSION.exe"
+          node desktop/scripts/build-installer.mjs --from artifacts/desktop/win32-x64 --trust "$RUNNER_TEMP/trust" --out "artifacts/desktop/assets/eevl-desktop-setup-win32-x64.exe"
       - name: Assets and their signed list
         run: |
           set -e
           out=artifacts/desktop/assets
           cp artifacts/desktop/release/online/* "$out/"
-          (cd artifacts/desktop && mv win32-x64 "eevl-desktop-$VERSION-win32-x64" && 7z a -tzip -mx=5 "assets/eevl-desktop-$VERSION-win32-x64.zip" "eevl-desktop-$VERSION-win32-x64" >/dev/null)
-          (cd artifacts/desktop && mv linux-x64 "eevl-desktop-$VERSION-linux-x64" && tar -czf "assets/eevl-desktop-$VERSION-linux-x64.tar.gz" "eevl-desktop-$VERSION-linux-x64")
+          (cd artifacts/desktop && mv win32-x64 eevl-desktop-win32-x64 && 7z a -tzip -mx=5 assets/eevl-desktop-win32-x64.zip eevl-desktop-win32-x64 >/dev/null)
+          (cd artifacts/desktop && mv linux-x64 eevl-desktop-linux-x64 && tar -czf assets/eevl-desktop-linux-x64.tar.gz eevl-desktop-linux-x64)
           (cd "$out" && sha256sum -- * > SHA256SUMS)
           openssl pkeyutl -sign -inkey "$RUNNER_TEMP/release.pem" -rawin -in "$out/SHA256SUMS" -out "$out/SHA256SUMS.sig"
           openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/trust/$KEY_ID.pem" -rawin -in "$out/SHA256SUMS" -sigfile "$out/SHA256SUMS.sig"
