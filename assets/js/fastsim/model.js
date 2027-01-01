@@ -1612,13 +1612,11 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   for (const b of sorted) if ((b.type === 'edge_detect' || b.type === 'counter') && b.params.domain !== 'discrete' && !cutTrace?.consumers.has(b.id)) {
     warnings.push(`${b.id}: ${b.type === 'counter' ? 'contador' : 'detector de bordas'} contínuo vê as bordas na grade/cortes aceitos; bordas subpasso não são localizadas (${why}; use o domínio discreto para um instante de amostragem definido)`);
   }
-<<<<<<< HEAD
   for (const b of sorted) if (b.type === 'fsm' && b.params.domain !== 'discrete' && /\bafter\s/.test(String(b.params.stateTrans ?? ''))) {
     warnings.push(`${b.id}: sequenciador contínuo avalia os tempos de permanência (after) no primeiro passo aceito que os vence; o passo não é cortado no vencimento (use o domínio discreto para um tempo efetivo definido pelo Ts)`);
-=======
+  }
   for (const b of sorted) if (cutTrace?.partial.has(b.id) && b.params.domain !== 'discrete') {
     warnings.push(`${b.id}: só parte dos pinos de evento tem origem rastreável; as bordas dos demais pinos são vistas na grade/cortes aceitos e podem ser perdidas entre passos (use o domínio discreto para um instante de amostragem definido)`);
->>>>>>> feat/fastsim-counter-c6
   }
   const timerTrace = cutTrace?.timers ?? new Set();
   for (const b of sorted) if (b.type === 'timer' && b.params.domain !== 'discrete' && !timerTrace.has(b.id)) {
