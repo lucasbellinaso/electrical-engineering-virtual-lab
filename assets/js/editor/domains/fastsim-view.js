@@ -633,6 +633,14 @@ const BLOCK = {
     path(`M${W / 2 - 22} 26h14l14-8M${W / 2 + 6} 26h16M${W / 2 + 22} 26v8M${W / 2 + 14} 34h16`);
     path(p.edge === 'falling' ? 'M8 36h8v10h8' : 'M8 46h8v-10h8');
   },
+  edge_detect: ({path, text, p, W}) => {
+    text(p.kind === 'zero' ? '0×' : '⇅', 'mid', 14, 13);
+    const x = W / 2 - 22, up = p.edge !== 'falling', down = p.edge !== 'rising';
+    // the signal (a square wave, or a line through zero) above the event marks: an up arrow for the rising edge, a down arrow for the falling one
+    path(p.kind === 'zero' ? `M${x} 40Q${x + 11} 28 ${x + 22} 40T${x + 44} 40` : `M${x} 40h10v-8h14v8h20`);
+    if (up) path(`M${W / 2 - 6} 52v-8m-3 3l3-3l3 3`);
+    if (down) path(`M${W / 2 + 8} 44v8m-3-3l3 3l3-3`);
+  },
   timer: ({path, text, p, W}) => {
     text(String(p.mode ?? 'ton').toUpperCase(), 'mid', 12, 10);
     const x = W / 2 - 24;

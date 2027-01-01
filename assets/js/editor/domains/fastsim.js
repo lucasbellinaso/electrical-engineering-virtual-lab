@@ -1220,6 +1220,14 @@ block('sample_hold', ['u', 'trigger'], ['y'], {prefix: 'SH', cat: 'discrete', W:
   x0: txt('0'),
   Ts: {...num('1e-4', 's'), when: {domain: ['discrete']}}, offset: {...OFFSET, when: {domain: ['discrete']}},
 }});
+// Edge / zero-crossing detector (C5): an event (pulse or signed direction) when a logic level changes or a real signal changes sign. Continuous (accepted step; the step is cut at a traceable edge) or discrete (Ts or -1 = inherit, auto).
+block('edge_detect', ['u'], ['y'], {prefix: 'EDG', cat: 'logic', W: 70, params: {
+  kind: {type: 'enum', options: ['logic', 'zero'], default: 'logic', segmented: true},
+  edge: {type: 'enum', options: ['rising', 'falling', 'both'], default: 'rising', segmented: true},
+  dtype: {type: 'enum', options: ['bool', 'int'], default: 'bool', segmented: true},
+  domain: {type: 'enum', options: ['continuous', 'discrete', 'auto'], default: 'continuous', segmented: true},
+  Ts: {...num('1e-4', 's'), when: {domain: ['discrete']}}, offset: {...OFFSET, when: {domain: ['discrete']}},
+}});
 block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's'), offset: SAMPLE_OFFSET}, val: ['Ts', 's']});
 // Sampler (amostrador): switch with an arrow and Tₛ above it. Ts (s) is the only editable rate (a number or an expression such as 1/fs or Ts/10); fs (Hz) and ωs (rad/s)
 // are shown small under Ts in the inspector (fieldHint), not on the canvas. Old files may still carry fs, ws and show: they are ignored. Pins at y = 30 so the label fits above the switch.
@@ -1694,14 +1702,14 @@ const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'tra
 /** Measurement blocks with a sampling period (0 = continuous). */
 export const MEASURE_TYPES = Object.freeze(['rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']);
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
-export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (['nlss', 'timer', 'sample_hold', 'latch', 'lut'].includes(c.type) && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator' || c.type === 'pid') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
+export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (['nlss', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect'].includes(c.type) && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator' || c.type === 'pid') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
 /** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
 export function rateReadoutLines(component) {
   if (!hasPeriod(component)) return [];
   const r = rateReadout(component.params?.Ts);
   return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
 }
-const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', 'pid', 'timer', 'sample_hold', 'latch', 'lut', ...MEASURE_TYPES]);
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', 'pid', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect', ...MEASURE_TYPES]);
 const periodHint = (name, raw, params) => {
   if (name !== 'Ts') return null;
   const r = rateReadout(raw);

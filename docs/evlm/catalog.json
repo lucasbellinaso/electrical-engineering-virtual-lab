@@ -5813,6 +5813,104 @@
    "portsFrom": [],
    "params": {}
   },
+  "edge_detect": {
+   "category": "logic",
+   "palette": true,
+   "prefix": "EDG",
+   "name": {
+    "pt-BR": "Detector de bordas / passagem por zero",
+    "en": "Edge / zero-crossing detector",
+    "es": "Detector de flancos / cruce por cero"
+   },
+   "ports": [
+    {
+     "id": "u",
+     "kind": "in"
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "kind": {
+     "kind": "choice",
+     "default": "logic",
+     "choices": [
+      "logic",
+      "zero"
+     ],
+     "label": {
+      "pt-BR": "Tipo",
+      "en": "Type",
+      "es": "Tipo"
+     }
+    },
+    "edge": {
+     "kind": "choice",
+     "default": "rising",
+     "choices": [
+      "rising",
+      "falling",
+      "both"
+     ],
+     "label": {
+      "pt-BR": "Borda",
+      "en": "Edge",
+      "es": "Flanco"
+     }
+    },
+    "dtype": {
+     "kind": "choice",
+     "default": "bool",
+     "choices": [
+      "bool",
+      "int"
+     ],
+     "label": {
+      "pt-BR": "Saída",
+      "en": "Output",
+      "es": "Salida"
+     }
+    },
+    "domain": {
+     "kind": "choice",
+     "default": "continuous",
+     "choices": [
+      "continuous",
+      "discrete",
+      "auto"
+     ],
+     "label": {
+      "pt-BR": "Domínio",
+      "en": "Domain",
+      "es": "Dominio"
+     }
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     }
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     },
+     "hidden": true
+    }
+   }
+  },
   "equivalent_grid": {
    "category": null,
    "palette": false,

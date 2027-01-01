@@ -85,6 +85,7 @@ export function inspectorParamOrder(type, names) {
   if (type === 'lut') return ['dimension', 'domain', ...names.filter((n) => n !== 'dimension' && n !== 'domain')];
   if (type === 'latch') return ['mode', 'domain', ...names.filter((n) => n !== 'mode' && n !== 'domain')];
   if (type === 'sample_hold') return ['domain', 'edge', ...names.filter((n) => n !== 'edge' && n !== 'domain')];
+  if (type === 'edge_detect') return ['kind', 'edge', 'dtype', 'domain', ...names.filter((n) => !['kind', 'edge', 'dtype', 'domain'].includes(n))];
   if (type === 'timer') return ['mode', 'domain', ...names.filter((n) => n !== 'mode' && n !== 'domain')];
   if (type === 'filter' || type === 'pid') return ['kind', 'domain', ...names.filter((n) => n !== 'kind' && n !== 'domain')];   // the kind (icons), then the time domain
   if (names.includes('domain')) return ['domain', ...names.filter((n) => n !== 'domain')];   // the time domain (continuous / discrete) first, as in tf and ss

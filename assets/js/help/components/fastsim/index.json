@@ -38,6 +38,7 @@
     "display",
     "divide",
     "drawing",
+    "edge_detect",
     "equivalent_grid",
     "expression",
     "fault",

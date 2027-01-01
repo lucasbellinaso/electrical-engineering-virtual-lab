@@ -195,6 +195,7 @@ const CLOCK_PIN = {srff: 2, dff: 1, jkff: 2};   // pin of `clk` in LATCH_MODES (
 const clockPin = b => {
   if ((b.params.domain ?? 'continuous') !== 'continuous') return -1;
   if (b.type === 'sample_hold') return 1;
+  if (b.type === 'edge_detect') return 0;
   return b.type === 'latch' ? CLOCK_PIN[b.params.mode] ?? -1 : -1;
 };
 export function traceTimerCuts(blocks) {

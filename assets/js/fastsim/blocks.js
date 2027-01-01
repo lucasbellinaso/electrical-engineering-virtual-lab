@@ -115,12 +115,12 @@ export function dspOffset(p) {
  * O `nlss` só herda no domínio discreto.
  */
 export const INHERITS_TS = Object.freeze(new Set(['lut', 'latch', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'pid', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
-  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold']));
+  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold', 'edge_detect']));
 /** Tipos cujo Ts só existe no domínio discreto (`domain`): no contínuo o Ts é ignorado. */
-export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch', 'lut']));
+export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 /** Blocks whose `domain` accepts 'auto': discrete, with the rate of the inputs, when all of them share one discrete rate; continuous otherwise (resolved at compile time, `inheritSampleTimes`). */
-export const AUTO_DOMAIN = Object.freeze(new Set(['sample_hold', 'latch']));
+export const AUTO_DOMAIN = Object.freeze(new Set(['sample_hold', 'latch', 'edge_detect']));
 export const autoDomain = (type, p) => AUTO_DOMAIN.has(type) && String(p?.domain ?? '').toLowerCase() === 'auto';
 export function inheritsTs(type, p) {
   if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts)) return false;
@@ -734,6 +734,70 @@ BLOCKS.sample_hold = {
       s.prev = cur;
     }
     if (s.reg) s.last.set(ins[0]);
+  },
+};
+/**
+ * edge_detect (C5): detector de bordas de um nível lógico (`kind = logic`) ou de passagens por zero de um sinal real (`kind = zero`); `edge` = rising | falling | both.
+ * Saída `dtype` = `bool` (1 no evento) ou `int` (direção: +1 na subida, −1 na descida, 0 sem evento). Nível lógico como em `logic`/`timer` (NaN e 0 são falsos).
+ * Passagem por zero: vale a mudança de sinal entre duas observações com sinal definido; zeros exatos e NaN não mudam a referência (−, 0, + conta UMA subida;
+ * +, 0, + não conta), e a primeira observação só registra a referência (nunca gera evento em t = 0, inclusive com sinal inicial zero). Entrada complexa é recusada.
+ * Contínuo: o evento vale no instante aceito em que a mudança é vista e se estende até o primeiro ponto da grade de dt que não seja anterior a ele; no passo
+ * seguinte some. Assim o sinal gravado na grade é o mesmo com ou sem localização (com `switchingEvents` e origem rastreável o passo é cortado na borda, como no S/H,
+ * e quem consome o sinal vê a subida 0 -> 1 no instante exato). Discreto: só nos ticks de Ts (Ts, -1 ou auto) e a saída se mantém entre eles; um pulso entre ticks não é visto. `output` não altera estado; só `update` avança.
+ */
+const zeroSign = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);
+function edgeEvent(s, v) {
+  // returns {ev, next}: the event (+1, -1 or 0, already filtered by `edge`) and the reference state after observing v
+  let ev = 0, next;
+  if (s.zero) {
+    const g = v !== v ? 0 : zeroSign(v);
+    next = g === 0 ? s.ref : g;
+    if (g !== 0 && s.ref !== 0 && g !== s.ref) ev = g;
+  } else {
+    const cur = levelOf(v);
+    next = cur;
+    if (s.ref !== NO_LEVEL && cur !== s.ref) ev = cur ? 1 : -1;
+  }
+  if ((ev > 0 && !s.rising) || (ev < 0 && !s.falling)) ev = 0;
+  return { ev, next };
+}
+BLOCKS.edge_detect = {
+  feedthrough: () => true, defaultWidth: 1,
+  sampleTime: (p) => (String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
+  widths: (p, inW, c) => {
+    if (inW[0] !== undefined && inW[0] !== 1) throw new Error(`fastsim: ${c.id}: o detector de bordas exige entrada escalar (largura ${inW[0]})`);
+    return [1];
+  },
+  types: (p, inT, c) => {
+    if (inT[0] === 'complex') throw new Error(`fastsim: ${c.id}: o detector de bordas exige entrada real, int ou bool (recebeu complexo); use abs_angle ou complex2real`);
+    return [String(p.dtype ?? 'bool') === 'int' ? 'int' : 'bool'];
+  },
+  init: (p, c) => {
+    const kind = String(p.kind ?? 'logic').toLowerCase(), edge = String(p.edge ?? 'rising').toLowerCase(), output = String(p.dtype ?? 'bool').toLowerCase();
+    const domain = String(p.domain ?? 'continuous').toLowerCase();
+    if (kind !== 'logic' && kind !== 'zero') throw new Error(`fastsim: ${c.id}: kind deve ser logic ou zero (recebido '${p.kind}')`);
+    if (!['rising', 'falling', 'both'].includes(edge)) throw new Error(`fastsim: ${c.id}: edge deve ser rising, falling ou both (recebido '${p.edge}')`);
+    if (output !== 'bool' && output !== 'int') throw new Error(`fastsim: ${c.id}: dtype deve ser bool ou int (recebido '${p.dtype}')`);
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous, discrete ou auto`);
+    if (domain === 'discrete') requireDiscreteTs(p, c.id);
+    const zero = kind === 'zero';
+    return { zero, rising: edge !== 'falling', falling: edge !== 'rising', signed: output === 'int', discrete: domain === 'discrete', ref: zero ? 0 : NO_LEVEL, held: 0, dt: c.dt, evEnd: -Infinity, evVal: 0,
+      ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {}) };
+  },
+  output: (s, ins, outs, c) => {
+    if (s.discrete ? c.stage || !hit(s, c.k) : c.stage) { outs[0][0] = s.held; return; }
+    const { ev } = edgeEvent(s, ins[0][0]);
+    // continuous: an event seen between grid points (located edge) also covers the first grid point at or after it
+    const v = ev !== 0 ? ev : !s.discrete && c.t <= s.evEnd ? s.evVal : 0;
+    outs[0][0] = s.signed ? v : v !== 0 ? 1 : 0;
+  },
+  update: (s, ins, c) => {
+    if (c?.dry || c?.stage) return;
+    if (s.discrete && !hit(s, c.k)) return;
+    const { ev, next } = edgeEvent(s, ins[0][0]);
+    s.ref = next;
+    s.held = s.discrete ? (s.signed ? ev : ev !== 0 ? 1 : 0) : 0;
+    if (!s.discrete && ev !== 0) { s.evVal = ev; s.evEnd = Math.ceil(c.t / s.dt - 1e-9) * s.dt + 1e-9 * s.dt; }
   },
 };
 /** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */

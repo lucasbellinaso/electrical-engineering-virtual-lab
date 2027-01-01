@@ -1,0 +1,63 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "edge_detect",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Detector de bordas / passagem por zero",
+  "summary": "Gera um evento quando um nível lógico muda (subida, descida ou ambas) ou quando um sinal real cruza o zero. A saída é um pulso 0/1 ou a direção (+1 subida, −1 descida, 0 sem evento). A primeira observação só registra a referência: nunca há evento em t = 0.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real, int ou bool escalar",
+      "unit": "1",
+      "text": "Nível lógico (diferente de zero é verdadeiro; NaN é falso) ou sinal real cujo sinal é observado. Complexo é recusado.",
+      "example": "u=x"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "bool (pulso) ou int (direção com sinal)",
+      "unit": "1",
+      "text": "1 enquanto o evento é visto (contínuo: o passo aceito em que a mudança é vista; discreto: até o próximo tick), ou +1 / −1 / 0.",
+      "example": "y=ev"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "kind": "Borda de nível lógico (`logic`) ou passagem por zero de um sinal real (`zero`).",
+      "edge": "Subida, descida ou ambas.",
+      "dtype": "Pulso 0/1 (`bool`) ou direção +1 / −1 / 0 (`int`, int).",
+      "domain": "Contínuo (padrão): o evento é visto no passo aceito; com eventos ligados (`switchingEvents`) e entrada rastreável (constantes, `step`, `pulse` ideal, `compare`/`pwm` de fontes temporais) o passo é cortado na borda. Discreto: só nos ticks de Ts, e a saída se mantém entre eles; um pulso inteiramente entre ticks não é visto. Automático (`auto`, padrão dos blocos novos inseridos no editor): discreto, com o Ts e o offset da entrada, quando ela é discreta; contínuo nos demais casos.",
+      "Ts": "Período de amostragem positivo, ou -1 para herdá-lo da entrada.",
+      "offset": "Instante da primeira amostra em segundos; herdado junto com o Ts."
+    },
+    "equations": [
+      {
+        "tex": "\\text{evento}=\\begin{cases}+1 & \\text{subida}\\\\-1 & \\text{descida}\\\\0 & \\text{caso contrário}\\end{cases}",
+        "text": "Lógico: evento quando o nível muda entre duas observações. Zero: evento quando o sinal muda entre duas observações com sinal definido. Zeros exatos e NaN mantêm a referência anterior: −, 0, + conta UMA subida; +, 0, + não conta; uma tangência não conta."
+      }
+    ],
+    "notes": [
+      "A primeira observação só registra a referência; um sinal que começa em zero não tem passagem até assumir um sinal.",
+      "Para localizar dentro do passo a passagem de um sinal real qualquer, compare-o com zero (`compare`) e use o tipo lógico: o comparador de uma fonte rastreável é localizado.",
+      "Os pulsos contínuos duram um passo aceito; o contador e os blocos lógicos os veem nesse instante."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Exemplo: passagens por zero de uma senoide",
+      "text": "Cada passagem de subida da senoide gera um pulso.",
+      "code": "EDG1 = edge_detect(u=s, y=ev, kind='zero', edge='rising', domain='discrete', Ts=1e-5)"
+    }
+  ],
+  "seeAlso": [
+    "sample_hold",
+    "latch",
+    "compare",
+    "timer"
+  ],
+  "todo": []
+}

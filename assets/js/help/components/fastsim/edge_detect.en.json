@@ -1,0 +1,63 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "edge_detect",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Edge / zero-crossing detector",
+  "summary": "Produces an event when a logic level changes (rising, falling or both) or when a real signal crosses zero. The output is a 0/1 pulse or the direction (+1 rising, −1 falling, 0 no event). The first observation only registers the reference: there is never an event at t = 0.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "scalar real, int or bool",
+      "unit": "1",
+      "text": "Logic level (nonzero is true; NaN is false) or real signal whose sign is observed. Complex is refused.",
+      "example": "u=x"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "bool (pulse) or int (signed direction)",
+      "unit": "1",
+      "text": "1 while the event is seen (continuous: the accepted step in which the change is seen; discrete: until the next tick), or +1 / −1 / 0.",
+      "example": "y=ev"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "kind": "Logic level edge (`logic`) or zero crossing of a real signal (`zero`).",
+      "edge": "Rising, falling or both.",
+      "dtype": "Pulse 0/1 (`bool`) or direction +1 / −1 / 0 (`int`, int).",
+      "domain": "Continuous (default): the event is seen at the accepted step; with events on (`switchingEvents`) and a traceable input (constants, `step`, ideal `pulse`, `compare`/`pwm` of temporal sources) the step is cut at the edge. Discrete: only at the ticks of Ts, and the output holds between them; a pulse entirely between ticks is not seen. Automatic (`auto`, the default of new blocks inserted in the editor): discrete, with the Ts and offset of the input, when it is discrete; continuous otherwise.",
+      "Ts": "Positive sampling period, or -1 to inherit it from the input.",
+      "offset": "First sample time in seconds; inherited together with Ts."
+    },
+    "equations": [
+      {
+        "tex": "\\text{evento}=\\begin{cases}+1 & \\text{subida}\\\\-1 & \\text{descida}\\\\0 & \\text{caso contrário}\\end{cases}",
+        "text": "Logic: event when the level changes between two observations. Zero: event when the sign changes between two observations with a defined sign. Exact zeros and NaN keep the previous reference: −, 0, + counts as ONE rising crossing; +, 0, + counts as none; a tangency counts as none."
+      }
+    ],
+    "notes": [
+      "The first observation only registers the reference; a signal that starts at zero has no crossing until it takes a sign.",
+      "To locate the crossing of an arbitrary real signal inside the step, compare it with zero (`compare`) and use the logic kind: the comparator of a traceable source is located.",
+      "Continuous pulses last one accepted step; the counter and the logic blocks see them at that instant."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Example: zero crossings of a sine",
+      "text": "Each rising crossing of the sine gives a pulse.",
+      "code": "EDG1 = edge_detect(u=s, y=ev, kind='zero', edge='rising', domain='discrete', Ts=1e-5)"
+    }
+  ],
+  "seeAlso": [
+    "sample_hold",
+    "latch",
+    "compare",
+    "timer"
+  ],
+  "todo": []
+}
