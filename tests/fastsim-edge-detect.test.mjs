@@ -93,3 +93,12 @@ test('contínuo: zero de rampa/senoide direta não é localizado e o compilador 
   assert.equal((await warn(step, {switchingEvents: true})).length, 0);
   assert.match((await warn(step, {switchingEvents: false}))[0], /eventos desligados/);
 });
+
+test('edge=both em cortes consecutivos: bool fica em alto (um consumidor por borda vê UM evento); int alterna +1/-1 e o flip-flop vê cada subida (contrato documentado)', async () => {
+  const mk = (dtype) => run([C('U', 'pulse', {y: 'u'}, {timing: 'times', v1: 0, v2: 1, per: 2.5e-5, pw: 1e-5, td: 1e-5}), det({kind: 'logic', edge: 'both', dtype, domain: 'continuous'}),
+    C('K1', 'constant', {y: 'one'}, {value: 1}), C('FF', 'latch', {j: 'one', k: 'one', clk: 'y', q: 'q', qn: 'qn'}, {mode: 'jkff', domain: 'continuous'}), C('P2', 'probe', {u: 'q'}, {name: 'q'})],
+    {tStop: 1e-4, dt: 1e-4, switchingEvents: true});
+  // rising at 10, 35, 60, 85 µs and falling at 20, 45, 70, 95 µs: every cut is an event
+  assert.equal(vals(await mk('bool'), 'q').at(-1), 1);      // the output never returns to 0: one rising edge for the flip-flop
+  assert.equal(vals(await mk('int'), 'q').at(-1), 0);       // +1, -1, +1, -1 ...: four rising edges, an even number of toggles
+});

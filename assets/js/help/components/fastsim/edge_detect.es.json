@@ -44,7 +44,7 @@
       "La primera observación solo registra la referencia; una señal que empieza en cero no tiene cruce hasta que toma un signo.",
       "Para localizar dentro del paso el cruce de una señal real cualquiera, compárela con cero (`compare`) y use el tipo lógico: el comparador de una fuente rastreable se localiza.",
       "Los pulsos continuos duran un paso aceptado; el contador y los bloques lógicos los ven en ese instante.",
-      "El flanco localizado termina su pulso en el corte siguiente; cuando dos flancos caen en un mismo dt, cada uno es un evento separado para quien consume la señal, y la grilla grabada solo muestra lo que cae en un punto de ella. Una rampa o senoide conectada directo al tipo zero no se localiza (solo en la grilla, con aviso del compilador)."
+      "El flanco localizado termina su pulso en el corte siguiente, así que dos flancos del mismo tipo dentro de un dt son eventos separados para un consumidor por flanco (contador, flip-flop). Con `edge` = both, los eventos consecutivos mantienen la salida bool en alto, y un consumidor por flanco los ve como UNO solo. La salida int (+1 / −1) alterna: un flip-flop (nivel desde 0,5) ve cada evento, pero el contador (distinto de cero es verdadero) aún ve un nivel constante. Para contar exactamente ambos tipos use un detector de subida y otro de bajada, o conecte la señal directo al contador. La grilla grabada solo muestra lo que cae en un punto de ella. Una rampa o senoide conectada directo al tipo zero no se localiza (solo en la grilla, con aviso del compilador)."
     ]
   },
   "examples": [
