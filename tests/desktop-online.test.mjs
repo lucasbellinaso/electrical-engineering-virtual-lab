@@ -94,7 +94,7 @@ test('archives: the signed manifest and every file, nothing else; oversized, cut
 
 test('policy and address: https only (this machine only for the checks), updates off, channel and pinned version', () => {
   assert.equal(readPolicy(null).updates, 'manual');
-  assert.match(readPolicy(null).url, /^https:\/\/github\.com\/lucasbellinaso\/electrical-engineering-virtual-lab\/releases\/latest\/download$/);
+  assert.match(readPolicy(null).url, /^https:\/\/github\.com\/lucasbellinaso\/electrical-engineering-virtual-lab\/releases\/download\/desktop-stable$/);
   assert.deepEqual(readPolicy(JSON.stringify({updates: 'off', url: 'https://mirror.example.edu/eevl/', channel: 'stable', pin: '0.1.0+abc'})),
     {updates: 'off', url: 'https://mirror.example.edu/eevl', channel: 'stable', pin: '0.1.0+abc'});
   assert.throws(() => readPolicy(JSON.stringify({url: 'http://mirror.example.edu/'})), /https/);
@@ -250,4 +250,81 @@ test('two updates that finish out of order: the older one, found first, does not
   const found = await checkUpdate({...options, active: await activeOf(target2)});
   await assert.rejects(applyUpdate({...options, policy: {...policy, pin: '9.9.9'}, target: target2, found}), /pinned to 9\.9\.9/);
   assert.equal((await activeOf(target2)).release.serial, 100);
+});
+
+test('uninstalling keeps the files a running runtime reads; prune removes them once the lease ends', async () => {
+  const {uninstall} = await import('../desktop/src/store.mjs');
+  const target = join(work, `install-${count++}`), store = join(target, 'store');
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  const opened = await openStore(store, {trust});
+  const giveBack = await takeLease(store, opened.packages.map(p => `${p.manifest.id}/${p.root.split(/[\\/]/).pop()}`));
+  const bFile = resolveRequest(opened, '/apps/b/index.html').file;
+  await uninstall({target, id: 'b'});
+  assert.equal((await activeOf(target)).packages.b, undefined, 'b is no longer active');
+  assert.equal((await readVerified(bFile)).toString(), 'B v1', 'the open runtime still reads b');
+  assert.deepEqual(await prune(target), [], 'leased: kept');
+  await giveBack();
+  assert.deepEqual((await prune(target)).filter(v => v.startsWith('b/')).length, 1, 'then removed by prune');
+});
+
+test('prune leaves the download of an update still running and removes the ones whose process ended', async () => {
+  const {utimes} = await import('node:fs/promises');
+  const target = join(work, `install-${count++}`), downloads = join(target, 'store', 'downloads');
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a']});
+  const ended = spawn(process.execPath, ['-e', '0']);
+  await new Promise(done => ended.once('exit', done));
+  const folder = async (name, owner) => { await mkdir(join(downloads, name), {recursive: true}); if (owner) await writeFile(join(downloads, name, 'owner.json'), JSON.stringify(owner)); };
+  await folder('running', {pid: process.pid, host: (await import('node:os')).hostname()});
+  await folder('ended', {pid: ended.pid, host: (await import('node:os')).hostname()});
+  await folder('elsewhere', {pid: 1, host: 'another-computer'});
+  await folder('fresh-no-owner');
+  await folder('old-no-owner');
+  const old = new Date(Date.now() - 3 * 86400000);
+  await utimes(join(downloads, 'old-no-owner'), old, old);
+  const removed = await prune(target);
+  assert.deepEqual(removed.filter(r => r.startsWith('downloads/')).sort(), ['downloads/ended', 'downloads/old-no-owner']);
+  assert.deepEqual((await readdir(downloads)).sort(), ['elsewhere', 'fresh-no-owner', 'running']);
+});
+
+test('the policy is read again from its file under the lock: turned off, another channel, pinned or unreadable since the check', async () => {
+  const policyFile = join(work, `policy-${count++}.json`);
+  const currentPolicy = async () => readPolicy(await readFile(policyFile, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; }));
+  const cases = [[{updates: 'off'}, /turned off/], [{channel: 'beta'}, /channel stable, not beta/], [{pin: '0.0.1+x'}, /pinned to 0\.0\.1\+x/], ['{not json', /could not be read/]];
+  for (const [value, refused] of cases) {
+    const target = join(work, `install-${count++}`);
+    await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+    served = join(v2, 'online');
+    await rm(policyFile, {force: true});
+    const found = await checkUpdate({...options, active: await activeOf(target)});
+    assert.equal(found.state, 'available');
+    await writeFile(policyFile, typeof value === 'string' ? value : JSON.stringify(value));   // the IT staff changes the file meanwhile
+    await assert.rejects(applyUpdate({...options, currentPolicy, target, found}), refused);
+    assert.equal((await activeOf(target)).release.serial, 100, 'nothing changed');
+  }
+});
+
+test('removing the whole installation (the Windows uninstaller) is refused while EEVL is open, then takes store and previous runtime', async () => {
+  const {removeInstallation} = await import('../desktop/src/store.mjs');
+  const {hostname} = await import('node:os');
+  const target = join(work, `install-${count++}`), store = join(target, 'store');
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  for (const name of ['runtime', 'runtime.prev']) await mkdir(join(target, name), {recursive: true});   // the fixture has no runtime
+  const runtime = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)']);   // an open EEVL of this computer
+  try {
+    await mkdir(join(store, 'leases'), {recursive: true});
+    const lease = join(store, 'leases', `${hostname()}-${runtime.pid}.json`);
+    await writeFile(lease, JSON.stringify({pid: runtime.pid, host: hostname(), at: new Date().toISOString(), packages: []}));
+    await assert.rejects(removeInstallation(target), /EEVL Desktop is open \(process \d+\)/);
+    assert.ok((await readdir(target)).includes('store'), 'nothing removed while it is open');
+    const other = join(store, 'leases', 'lab-pc-7-42.json');   // a lease of another computer on a shared installation
+    await writeFile(other, JSON.stringify({pid: 42, host: 'lab-pc-7', packages: []}));
+    runtime.kill();
+    await new Promise(done => runtime.once('exit', done));
+    await assert.rejects(removeInstallation(target), /computer lab-pc-7/);
+    await rm(other);
+    assert.deepEqual(await removeInstallation(target), ['store', 'runtime.prev'], 'the lease of an ended process does not stop it');
+    const left = await readdir(target);
+    assert.ok(!left.includes('store') && !left.includes('runtime.prev') && left.includes('runtime'), left.join(' '));
+    assert.deepEqual(await removeInstallation(target), [], 'a second try changes nothing');
+  } finally { runtime.kill(); }
 });

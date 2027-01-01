@@ -8,11 +8,19 @@
 - **Uma pasta de instalador por plataforma** (`desktop/scripts/split-release.mjs`): o mesmo índice assinado e os mesmos pacotes, só o runtime daquela plataforma e o seu script (`install.cmd` ou `install.sh`), com um `SHA256SUMS` próprio assinado com a mesma chave. A pasta só é feita a partir de uma release que aquela chave assinou (conferida inteira antes). O `install.sh` escolhe o runtime pela máquina em que roda.
 - **Instalador `.exe` do Windows** (`desktop/scripts/build-installer.mjs`, script em `desktop/installer/eevl-desktop.nsi`), feito com NSIS diretamente, sem dependências novas de npm (o electron-builder usa o mesmo NSIS por baixo; escrever o script deixou o instalador fino e auditável). O `.exe`:
   - só é gerado a partir de uma pasta assinada por uma chave confiável e que tenha o runtime do Windows;
-  - instala por máquina (`C:\Program Files\EEVL` por padrão), pede administrador e aceita instalação silenciosa: `eevl-desktop-setup-win32-x64.exe /S [/D=C:\EEVL]`;
+  - instala por máquina (`C:\Program Files\EEVL` por padrão), pede administrador e aceita instalação silenciosa: `eevl-desktop-setup-win32-x64.exe /S [/NOASSOC] [/D=C:\EEVL]`;
   - não traz chave nenhuma: se `%ProgramData%\EEVL\trust` não tiver a chave pública, para com uma mensagem e não instala nada;
-  - desempacota a pasta numa pasta temporária e roda o instalador da própria release (`eevl-install.mjs install`, no Node do runtime), que confere cada arquivo com as chaves do computador e instala em uma transação (D3). Se falhar, nada muda;
-  - cria o atalho no menu Iniciar, associa `.evlm` e `.evlib` ao EEVL (abrem no FastSim, D4) e registra a desinstalação em "Aplicativos instalados". Desinstalar remove o programa e os pacotes, nunca os projetos e dados dos usuários (ficam no perfil de cada um), nem as chaves e a política da TI. Reinstalar um `.exe` mais novo por cima atualiza.
-- **Workflow de release** (`.github/workflows/desktop-release.yml`): roda só quando você pede (Actions → EEVL Desktop release → Run workflow) ou numa tag `desktop-v*`, nunca em PR, no ambiente protegido `desktop-release`. Antes de usar a chave, confere que o segredo é a metade privada de `desktop/keys/<id>.pem`, a chave pública guardada no repositório. Gera a release, as duas pastas, o `.exe`, o zip do Windows, o tar.gz do Linux e um `SHA256SUMS` de tudo com assinatura, apaga a chave e cria uma **release em rascunho** no GitHub. Você instala num Windows e publica à mão; só depois de publicada a atualização online dos computadores a vê (`releases/latest/download`).
+  - desempacota a pasta numa pasta temporária e roda o instalador da própria release (`eevl-install.mjs install`, no Node do runtime), que confere cada arquivo com as chaves do computador e instala em uma transação (D3). Se falhar, nada muda. Essa conferência acontece depois que o `.exe` já roda como administrador, então **não substitui conferir o próprio `.exe` antes** (guia abaixo);
+  - cria o atalho no menu Iniciar e registra a desinstalação em "Aplicativos instalados". Associa `.evlm` e `.evlib` ao EEVL (abrem no FastSim, D4) só quando nenhum outro programa é o padrão da extensão; se outro for, o EEVL só entra em "Abrir com". `/NOASSOC` deixa as associações de fora;
+  - desinstalar é coordenado com o instalador da release (`eevl-install remove`): sob a trava da instalação, recusa enquanto o EEVL estiver aberto (registro de uso de um runtime deste computador ou de outro, numa instalação compartilhada) e não remove nada. Senão remove o armazenamento e o programa, e só depois de todos os arquivos saírem apaga o atalho, as associações que ele mesmo criou (a de outro programa fica) e a entrada de desinstalação; se algum arquivo não sair, a entrada fica, para tentar de novo. Nunca remove os projetos e dados dos usuários (ficam no perfil de cada um), nem as chaves e a política da TI. Reinstalar um `.exe` mais novo por cima atualiza.
+- **Workflow de release** (`.github/workflows/desktop-release.yml`): roda só quando você pede, na `main` (Actions → EEVL Desktop release → Run workflow), ou numa tag `desktop-v*` cujo commit está na `main`; nunca em PR nem em outro ramo. Tem três jobs:
+  1. `build` monta a release **sem chave** (é ele que instala as dependências de npm e roda o build);
+  2. `windows` instala, atualiza e desinstala instaladores de teste num Windows de verdade (abaixo);
+  3. só então `sign`, no ambiente protegido `desktop-release`, recebe a chave. Ele não instala nada do npm nem roda arquivo nenhum do build: só scripts deste commit que usam os módulos do próprio Node (`sign-release.mjs`, `split-release.mjs`, `build-installer.mjs`), o makensis, o 7-Zip e o OpenSSL. Antes de usar a chave, confere que o segredo é a metade privada de `desktop/keys/<id>.pem`, a chave pública guardada no repositório. Assina a release, gera as duas pastas, o `.exe`, o zip do Windows, o tar.gz do Linux e um `SHA256SUMS` de tudo com assinatura, apaga a chave e cria uma **release em rascunho**, nunca marcada como a mais recente do repositório (essa é a do site).
+
+  Isso não torna o build confiável por si: o que o `sign` assina é o que o `build` fez. Tira a chave do job que roda código de terceiros.
+- **Canal de atualização** (`.github/workflows/desktop-channel.yml`): quando você publica uma release `desktop-v*` do canal `stable`, copia os arquivos online dela para a release fixa `desktop-stable`, onde os computadores procuram atualização. Antes confere o `SHA256SUMS` assinado com a chave do repositório e cada arquivo copiado contra ele, e recusa um serial mais antigo do que o do canal.
+- **Teste no Windows** (`.github/workflows/desktop-windows.yml` e `desktop/scripts/check-d6-windows.ps1`): em toda PR que mexe no instalador e antes de toda release. Um job Linux monta duas releases pequenas (serial 1 e 2), assina com uma chave feita só para aquela execução e gera os dois `.exe`. Um job `windows-latest` confere, como administrador: sem chave confiável o `.exe` sai com erro e não instala nada; instalação silenciosa; associação do `.evlm` e, com outro programa dono do `.evlib`, a dele mantida; atualização para o serial 2; desinstalação recusada com o EEVL aberto; desinstalação removendo só o que o instalador criou.
 
 ## O que você precisa fazer uma vez (só você)
 
@@ -23,10 +31,25 @@
    ```
    O nome do arquivo público (sem `.pem`) é o nome da chave: só letras minúsculas, números e hífens.
 2. **Pôr a chave pública no repositório** em `desktop/keys/eevl-lab-2027.pem` (posso abrir a PR quando você me mandar o arquivo `.pem` público).
-3. **Criar o ambiente** em Settings → Environments → `desktop-release`: revisor obrigatório (você), o segredo `EEVL_RELEASE_KEY` com o conteúdo da chave privada e a variável `EEVL_RELEASE_KEY_ID` com o nome (`eevl-lab-2027`). Opcional: limitar o ambiente às tags `desktop-v*` e à `main`.
-4. **Rodar o workflow**, aprovar a execução, baixar o `.exe` do rascunho e instalar num Windows (depois de copiar a chave pública para `%ProgramData%\EEVL\trust`). Se tudo estiver bem, publicar a release.
+3. **Criar o ambiente** em Settings → Environments → `desktop-release`: revisor obrigatório (você), o segredo `EEVL_RELEASE_KEY` com o conteúdo da chave privada, a variável `EEVL_RELEASE_KEY_ID` com o nome (`eevl-lab-2027`) e, em "Deployment branches and tags", só a `main` e as tags `desktop-v*` (o workflow já recusa outras referências; a regra do ambiente é a segunda barreira).
+4. **Rodar o workflow**, aprovar a execução, baixar o `.exe` do rascunho, conferir como no guia abaixo e instalar num Windows. Se tudo estiver bem, publicar a release **sem** marcar "Set as the latest release". Ao publicar, o canal `desktop-stable` é atualizado.
 
 ## Guia para a TI (Windows)
+
+**Primeiro conferir, depois executar.** O `.exe` roda como administrador antes de qualquer conferência do EEVL, e não tem assinatura Authenticode. Por isso a conferência dele é obrigatória e vem antes de tudo:
+
+1. Baixe da **mesma** release `desktop-v…` os três arquivos: `eevl-desktop-setup-win32-x64.exe`, `SHA256SUMS` e `SHA256SUMS.sig`. Nunca misture arquivos de releases diferentes; baixe os três de novo se tiver dúvida.
+2. Confira a assinatura da lista com a chave pública da instituição, que você recebeu por um canal seu (não da página da release):
+   ```sh
+   openssl pkeyutl -verify -pubin -inkey eevl-lab-2027.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+   ```
+   Tem que sair `Signature Verified Successfully`.
+3. Confira o hash **exatamente desse arquivo** na lista (uma linha tem que existir e bater):
+   ```sh
+   grep -x '[0-9a-f]\{64\}  eevl-desktop-setup-win32-x64.exe' SHA256SUMS | sha256sum -c --strict -
+   ```
+   No PowerShell: `(Get-FileHash eevl-desktop-setup-win32-x64.exe -Algorithm SHA256).Hash.ToLower()` tem que ser igual ao hash da linha `eevl-desktop-setup-win32-x64.exe` de `SHA256SUMS`. Não use `--ignore-missing` sozinho: ele aceita uma lista que nem cita o arquivo.
+4. Se qualquer passo falhar, **não execute** o `.exe`. Só então:
 
 ```bat
 mkdir "%ProgramData%\EEVL\trust"
@@ -34,14 +57,9 @@ copy eevl-lab-2027.pem "%ProgramData%\EEVL\trust\"
 eevl-desktop-setup-win32-x64.exe /S
 ```
 
-Para conferir o `.exe` antes, com OpenSSL (o mesmo comando no Linux):
+`/NOASSOC` instala sem associar `.evlm` e `.evlib`. Para desinstalar em modo silencioso: `"C:\Program Files\EEVL\uninstall.exe" /S` (falha sem remover nada se o EEVL estiver aberto em algum lugar).
 
-```sh
-openssl pkeyutl -verify -pubin -inkey eevl-lab-2027.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
-sha256sum -c --ignore-missing SHA256SUMS
-```
-
-O zip `eevl-desktop-win32-x64.zip` é a mesma pasta com `install.cmd`, para quem prefere instalar sem `.exe` (como na D3). O restante do guia (política, atualização, janela de manutenção) está na [primeira parte](EEVL-DESKTOP-D6.md).
+O zip `eevl-desktop-win32-x64.zip` é a mesma pasta com `install.cmd`, para quem prefere instalar sem `.exe` (como na D3); confira o zip do mesmo jeito antes de desempacotar. O restante do guia (política, atualização, janela de manutenção) está na [primeira parte](EEVL-DESKTOP-D6.md).
 
 ## O que foi testado (01/01/2027)
 
@@ -54,13 +72,16 @@ Na nuvem (Linux x64), com os runtimes reais, por `desktop/scripts/check-d6-insta
 | Pastas por plataforma | a do Windows sem o runtime do Linux (e vice-versa), assinatura do `SHA256SUMS` conferida com OpenSSL |
 | `.exe` | gerado com NSIS 3.09 (avisos tratados como erro); desempacotado com 7-Zip, tem exatamente a pasta assinada do Windows, byte a byte, mais o desinstalador; o instalador da release aceita a pasta carregada; release em LZMA sólido: 116 MiB |
 | Pasta do Linux | instalada pelo seu `install.sh`; o runtime instalado lista o FastSim |
+| Antes de desinstalar (`eevl-install remove`, com o runtime instalado) | recusado enquanto um runtime tem registro de uso; depois remove o armazenamento sob a trava |
+| Assinatura em job separado (`sign-release.mjs`) | assina uma release feita sem chave; recusa pasta já assinada e chave que não é a metade privada da pública; a pasta assinada passa no `verify` |
+| Canal `desktop-stable` | conferência do hash exato de cada arquivo com a lista (arquivo alterado recusado) |
 | Testes de Node (`tests/desktop-release-platforms.test.mjs`) | índice com os dois runtimes e os dois scripts; runtime falso ou de macOS recusado; pasta de uma plataforma com o mesmo índice e o próprio `SHA256SUMS`; arquivo plantado no lugar do outro runtime recusado; pasta de outra plataforma instala os pacotes sem runtime; dividir só com a chave que assinou; `.exe` só de pasta assinada por chave confiável e com runtime do Windows |
 
-O Wine não roda neste contêiner, então **o `.exe` não foi executado**: instalar, abrir pelo menu Iniciar, abrir um `.evlm` com dois cliques, desinstalar e a instalação silenciosa ficam para você num Windows.
+O Wine não roda neste contêiner, então aqui o `.exe` não foi executado. Quem executa é o job `windows-latest` do CI (acima), em toda PR que mexe no instalador. Abrir pelo menu Iniciar e abrir um `.evlm` com dois cliques, com uma pessoa na frente, ficam para você num Windows.
 
 ## Limites
 
-- **Sem assinatura Authenticode:** o Windows mostra "editor desconhecido" (SmartScreen) na primeira execução. A conferência é pela assinatura Ed25519 do `SHA256SUMS` (OpenSSL) e, depois de instalado, pelo próprio EEVL.
+- **Sem assinatura Authenticode:** o Windows mostra "editor desconhecido" (SmartScreen). Isso não é motivo para ignorar o aviso: a conferência obrigatória é a do guia acima (assinatura Ed25519 do `SHA256SUMS` e o hash do `.exe`), antes de executar.
 - **Runtime online:** continua pelo instalador completo (o `.exe` novo por cima), como na primeira parte.
 - **macOS e ARM:** etapa D9.
 

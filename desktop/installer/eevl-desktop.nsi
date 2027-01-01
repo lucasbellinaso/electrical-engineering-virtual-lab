@@ -1,15 +1,18 @@
 ; Windows installer of EEVL Desktop (D6). A thin wrapper around the signed release and its own installer:
 ; the release folder (runtime, packages, signed index and SHA256SUMS) is unpacked to a temporary folder and
 ; desktop/scripts/eevl-install.mjs, run by the Node inside the runtime, checks every file of it against the signatures
-; with the keys of %ProgramData%\EEVL\trust before anything is installed. The keys are never in this installer:
-; the IT staff puts the institution's public key there first (docs/EEVL-DESKTOP-D6.md). Then the installer adds the
-; Start menu shortcut, the file associations (.evlm and .evlib open in FastSim) and the entry to uninstall.
-; Silent, per machine: eevl-desktop-setup.exe /S [/D=C:\Program Files\EEVL]
+; with the keys of %ProgramData%\EEVL\trust before anything is installed. That check does not authenticate this .exe
+; itself, which runs with administrator rights before it: the .exe is checked first, outside, against the signed list of
+; its release (docs/EEVL-DESKTOP-D6-RELEASE.md). The keys are never in this installer: the IT staff puts the
+; institution's public key there first. Then the installer adds the Start menu shortcut, the file associations (.evlm and
+; .evlib open in FastSim; /NOASSOC leaves them out, and an association another program owns is kept) and the entry to
+; uninstall. Silent, per machine: eevl-desktop-setup-win32-x64.exe /S [/NOASSOC] [/D=C:\Program Files\EEVL]
 ; Built by desktop/scripts/build-installer.mjs (makensis, with RELEASE, VERSION and OUTFILE defined).
 Unicode true
 !ifndef RELEASE
   !error "RELEASE (the signed release folder with the Windows runtime) is required"
 !endif
+!include "FileFunc.nsh"
 !define PRODUCT "EEVL Desktop"
 !define RUNTIME "runtime-win32-x64"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\EEVL Desktop"
@@ -31,40 +34,63 @@ Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
 
+; An association: the extension's default program if no other program owns it, otherwise only "Open with".
+!macro ASSOCIATE EXT PROGID DESCRIPTION
+  WriteRegStr HKLM "Software\Classes\${PROGID}" "" "${DESCRIPTION}"
+  WriteRegStr HKLM "Software\Classes\${PROGID}\shell\open\command" "" '"$INSTDIR\runtime\eevl-desktop.exe" "%1"'
+  WriteRegStr HKLM "Software\Classes\${EXT}\OpenWithProgids" "${PROGID}" ""
+  ReadRegStr $1 HKLM "Software\Classes\${EXT}" ""
+  StrCmp $1 "" 0 +2
+    WriteRegStr HKLM "Software\Classes\${EXT}" "" "${PROGID}"
+!macroend
+; Only what this installer wrote goes: another program's association and the extension's other entries stay.
+!macro UNASSOCIATE EXT PROGID
+  DeleteRegKey HKLM "Software\Classes\${PROGID}"
+  DeleteRegValue HKLM "Software\Classes\${EXT}\OpenWithProgids" "${PROGID}"
+  DeleteRegKey /ifempty HKLM "Software\Classes\${EXT}\OpenWithProgids"
+  ReadRegStr $1 HKLM "Software\Classes\${EXT}" ""
+  StrCmp $1 "${PROGID}" 0 +2
+    DeleteRegValue HKLM "Software\Classes\${EXT}" ""
+  DeleteRegKey /ifempty HKLM "Software\Classes\${EXT}"
+!macroend
+
 Section "EEVL Desktop"
   SetShellVarContext all   ; $APPDATA is then %ProgramData%
   ; The keys of the administrators: without them nothing can be checked, so nothing is installed.
   IfFileExists "$APPDATA\EEVL\trust\*.pem" +3 0
-    MessageBox MB_ICONSTOP "No trusted key in $APPDATA\EEVL\trust. Install the public key of the institution there first (see docs/EEVL-DESKTOP-D6.md)." /SD IDOK
+    MessageBox MB_ICONSTOP "No trusted key in $APPDATA\EEVL\trust. Install the public key of the institution there first (see docs/EEVL-DESKTOP-D6-RELEASE.md)." /SD IDOK
     Abort "No trusted key"
   InitPluginsDir
   SetOutPath "$PLUGINSDIR\release"
   File /r "${RELEASE}\*"
   SetOutPath "$INSTDIR"
   ; The installer of the release checks the whole folder (signed SHA256SUMS: nothing changed, nothing added) and installs
-  ; runtime and packages in one transaction (desktop/src/store.mjs).
+  ; runtime and packages in one transaction (desktop/src/store.mjs). With EEVL open, the runtime cannot be replaced: the
+  ; transaction is undone and nothing changes.
   System::Call 'Kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", t "1")i'
   nsExec::ExecToLog '"$PLUGINSDIR\release\packages\${RUNTIME}\eevl-desktop.exe" "$PLUGINSDIR\release\packages\${RUNTIME}\resources\app\scripts\eevl-install.mjs" install --from "$PLUGINSDIR\release" --to "$INSTDIR"'
   Pop $0
   System::Call 'Kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", i 0)i'
   StrCmp $0 "0" +3 0
-    MessageBox MB_ICONSTOP "The release could not be installed (code $0). Nothing was changed; the details are above." /SD IDOK
+    MessageBox MB_ICONSTOP "The release could not be installed (code $0); if EEVL Desktop is open, close it and try again. Nothing was changed; the details are above." /SD IDOK
     Abort "Installation failed"
   RMDir /r "$PLUGINSDIR\release"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\runtime\eevl-desktop.exe"
-  ; Models and libraries open in FastSim (desktop/src/host-rules.mjs FILE_TYPES).
-  WriteRegStr HKLM "Software\Classes\.evlm" "" "EEVL.Model"
-  WriteRegStr HKLM "Software\Classes\.evlib" "" "EEVL.Library"
-  WriteRegStr HKLM "Software\Classes\EEVL.Model" "" "EEVL model"
-  WriteRegStr HKLM "Software\Classes\EEVL.Model\shell\open\command" "" '"$INSTDIR\runtime\eevl-desktop.exe" "%1"'
-  WriteRegStr HKLM "Software\Classes\EEVL.Library" "" "EEVL library"
-  WriteRegStr HKLM "Software\Classes\EEVL.Library\shell\open\command" "" '"$INSTDIR\runtime\eevl-desktop.exe" "%1"'
+  ; Models and libraries open in FastSim (desktop/src/host-rules.mjs FILE_TYPES), unless the IT staff chose /NOASSOC.
+  ${GetParameters} $2
+  ClearErrors
+  ${GetOptions} $2 "/NOASSOC" $3
+  IfErrors 0 skipAssociations
+    !insertmacro ASSOCIATE ".evlm" "EEVL.Model" "EEVL model"
+    !insertmacro ASSOCIATE ".evlib" "EEVL.Library" "EEVL library"
+  skipAssociations:
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "Publisher" "EEVL"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\runtime\eevl-desktop.exe"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoModify" 1
@@ -72,23 +98,30 @@ Section "EEVL Desktop"
 SectionEnd
 
 ; Uninstalling removes the program and the installed packages, never the projects or the users' data (they are in each
-; user's profile), nor the administrators' keys and policy.
+; user's profile), nor the administrators' keys and policy. It is refused while EEVL is open or an installation runs: the
+; release's installer removes the store under the installation's lock first (eevl-install remove). The registry entries
+; go only once every file is gone; otherwise the entry stays, for a second try.
 Section "Uninstall"
   SetShellVarContext all
-  Delete "$SMPROGRAMS\${PRODUCT}.lnk"
-  DeleteRegKey HKLM "Software\Classes\EEVL.Model"
-  DeleteRegKey HKLM "Software\Classes\EEVL.Library"
-  ReadRegStr $0 HKLM "Software\Classes\.evlm" ""
-  StrCmp $0 "EEVL.Model" 0 +2
-    DeleteRegKey HKLM "Software\Classes\.evlm"
-  ReadRegStr $0 HKLM "Software\Classes\.evlib" ""
-  StrCmp $0 "EEVL.Library" 0 +2
-    DeleteRegKey HKLM "Software\Classes\.evlib"
-  DeleteRegKey HKLM "${UNINSTALL_KEY}"
+  IfFileExists "$INSTDIR\runtime\eevl-desktop.exe" 0 removeFiles
+  System::Call 'Kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", t "1")i'
+  nsExec::ExecToLog '"$INSTDIR\runtime\eevl-desktop.exe" "$INSTDIR\runtime\resources\app\scripts\eevl-install.mjs" remove --to "$INSTDIR"'
+  Pop $0
+  System::Call 'Kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", i 0)i'
+  StrCmp $0 "0" removeFiles 0
+    MessageBox MB_ICONSTOP "EEVL Desktop could not be uninstalled (code $0): close every EEVL window and try again. Nothing was removed." /SD IDOK
+    Abort "EEVL Desktop is open"
+  removeFiles:
+  ClearErrors
   RMDir /r "$INSTDIR\runtime"
-  RMDir /r "$INSTDIR\runtime.prev"
-  RMDir /r "$INSTDIR\store"
-  Delete "$INSTDIR\install.lock"
+  IfFileExists "$INSTDIR\runtime\*.*" 0 filesGone
+    MessageBox MB_ICONSTOP "Some files of $INSTDIR\runtime could not be removed (in use?). Close EEVL Desktop and uninstall again." /SD IDOK
+    Abort "Files in use"
+  filesGone:
+  Delete "$SMPROGRAMS\${PRODUCT}.lnk"
+  !insertmacro UNASSOCIATE ".evlm" "EEVL.Model"
+  !insertmacro UNASSOCIATE ".evlib" "EEVL.Library"
+  DeleteRegKey HKLM "${UNINSTALL_KEY}"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 SectionEnd

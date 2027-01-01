@@ -17,17 +17,20 @@
 // the files of the version it opened (installed versions are never overwritten); the new one is used at the next start.
 import {createHash, randomUUID} from 'node:crypto';
 import {mkdir, readFile, rm, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {hostname, tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createGunzip, gzipSync} from 'node:zlib';
 import {PACKAGE_MANIFEST, isSafeRelativePath, sha256} from './package-store.mjs';
-import {RELEASE_INDEX, RELEASE_SIGNATURE, install, openRelease, plan} from './store.mjs';
+import {DOWNLOAD_OWNER, RELEASE_INDEX, RELEASE_SIGNATURE, install, openRelease, plan} from './store.mjs';
 
 export const ARCHIVE_MAGIC = Buffer.from('EEVLPKG1\n');
 export const MAX_INDEX_BYTES = 2 * 1048576;
 export const MAX_SIGNATURE_BYTES = 4096;
 // The default address: the latest release of the repository, in GitHub Releases (docs/EEVL-DESKTOP-D6.md).
-export const DEFAULT_UPDATE_URL = 'https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/releases/latest/download';
+// The Desktop's own channel: a GitHub Release with the fixed tag desktop-stable that holds the online files of the last
+// published Desktop release (.github/workflows/desktop-channel.yml copies them there). Not releases/latest: that is the
+// newest release of the whole repository, which can be a release of the web site without these files.
+export const DEFAULT_UPDATE_URL = 'https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/releases/download/desktop-stable';
 
 /** Folders of the administrators (never writable by the users): the trusted keys and the policy file. */
 export function systemPaths({platform = process.platform, env = process.env} = {}) {
@@ -224,12 +227,14 @@ export async function checkUpdate({fetcher, policy, trust, active, allowLocal = 
  * (Electron and the host) changes with the complete installer, which checks the whole folder (docs/EEVL-DESKTOP-D6.md).
  * `progress(done, total)` reports downloaded bytes. Returns the ids installed.
  */
-export async function applyUpdate({fetcher, policy, trust, target, found, allowLocal = false, progress = () => {}}) {
+export async function applyUpdate({fetcher, policy, currentPolicy = null, trust, target, found, allowLocal = false, progress = () => {}}) {
   if (found?.state !== 'available') throw Error('no update to install');
   const base = baseUrl(policy.url, {allowLocal});
   const mirror = join(target, 'store', 'downloads', randomUUID());
   try {
     await mkdir(join(mirror, 'packages'), {recursive: true});
+    // Whose download this is: prune (maintenance) leaves it while this process lives (desktop/src/store.mjs).
+    await writeFile(join(mirror, DOWNLOAD_OWNER), JSON.stringify({pid: process.pid, host: hostname(), at: new Date().toISOString()}));
     await writeFile(join(mirror, RELEASE_INDEX), found.indexBytes);
     await writeFile(join(mirror, RELEASE_SIGNATURE), found.signatureBytes);
     const release = await openRelease(mirror, {trust});   // the same bytes checkUpdate checked, checked again where they are used
@@ -245,10 +250,16 @@ export async function applyUpdate({fetcher, policy, trust, target, found, allowL
     }
     // Packages already installed at the signed version are not downloaded: install() checks them where they are.
     // Under the installation's lock, what is installed now is read again: a release installed meanwhile (the maintenance
-    // command, another window) that is as new or newer stops this one, as does a policy pinned to another version.
-    return await install({release, target, apps: found.apps, guard: active => {
+    // command, another window) that is as new or newer stops this one. So does the policy as it is NOW in its file
+    // (`currentPolicy`, read again here; an unreadable file stops it): updates turned off, another channel or another
+    // pinned version since the check.
+    return await install({release, target, apps: found.apps, guard: async active => {
       if (serialOf(active) >= release.index.serial) throw Error(`a release as new or newer (${active.release?.version}) was installed meanwhile`);
-      if (policy.pin && release.index.version !== policy.pin) throw Error(`this computer is pinned to ${policy.pin}`);
+      let now;
+      try { now = currentPolicy ? await currentPolicy() : policy; } catch (error) { throw Error(`the policy of this computer could not be read: ${error.message}`); }
+      if (now.updates === 'off') throw Error('updates were turned off on this computer');
+      if (now.channel && release.index.channel !== now.channel) throw Error(`the release is of the channel ${release.index.channel}, not ${now.channel}`);
+      if (now.pin && release.index.version !== now.pin) throw Error(`this computer is pinned to ${now.pin}`);
     }});
   } finally {
     await rm(mirror, {recursive: true, force: true});
