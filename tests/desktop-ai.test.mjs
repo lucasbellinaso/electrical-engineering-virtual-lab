@@ -94,3 +94,31 @@ test('tool results to the model are cut when very long', () => {
   assert.ok(long.length < MAX_TOOL_RESULT_CHARS + 80);
   assert.match(long, /\[cut: \d+ characters in all\]$/);
 });
+
+test('an answer is read up to the limit in bytes, as it comes: no content-length and multibyte text do not get past it', async () => {
+  const {readLimited} = await import('../desktop/src/ai.mjs');
+  const stream = (parts, headers = {}) => new Response(new ReadableStream({start(c) { for (const p of parts) c.enqueue(new TextEncoder().encode(p)); c.close(); }}), {headers});
+  assert.equal(await readLimited(stream(['{"a":', '"çã"}']), 100), '{"a":"çã"}');
+  // 40 characters of 2 bytes: 80 bytes, over a limit of 60 that counting characters would pass.
+  await assert.rejects(readLimited(stream(['ç'.repeat(20), 'ç'.repeat(20)]), 60), /too large/);
+  let pulled = 0;
+  const endless = new Response(new ReadableStream({pull(c) { pulled++; c.enqueue(new Uint8Array(1024)); }}));
+  await assert.rejects(readLimited(endless, 10 * 1024), /too large/);
+  assert.ok(pulled < 20, `stopped reading after the limit (${pulled} chunks)`);
+  await assert.rejects(readLimited(stream(['x'], {'content-length': '999999'}), 1000), /too large/, 'a declared size over the limit is refused at once');
+  // A character split across two chunks is decoded whole.
+  const bytes = new TextEncoder().encode('ç');
+  const split = new Response(new ReadableStream({start(c) { c.enqueue(bytes.slice(0, 1)); c.enqueue(bytes.slice(1)); c.close(); }}));
+  assert.equal(await readLimited(split, 10), 'ç');
+});
+
+test('the destination of a message is provider, model and address; its host is shown', async () => {
+  const {destinationOf, destinationHost} = await import('../desktop/src/ai.mjs');
+  const a = destinationOf({provider: 'local', model: 'm1', url: 'http://127.0.0.1:11434/v1'});
+  assert.notEqual(a, destinationOf({provider: 'local', model: 'm2', url: 'http://127.0.0.1:11434/v1'}), 'another model');
+  assert.notEqual(a, destinationOf({provider: 'local', model: 'm1', url: 'http://192.168.0.9:11434/v1'}), 'another address');
+  assert.notEqual(destinationOf({provider: 'anthropic', model: 'x'}), destinationOf({provider: 'openai', model: 'x'}), 'another provider');
+  assert.equal(destinationHost(a), '127.0.0.1:11434');
+  assert.equal(destinationHost(destinationOf({provider: 'anthropic', model: 'x'})), 'api.anthropic.com');
+  assert.equal(destinationOf({provider: null}), null);
+});

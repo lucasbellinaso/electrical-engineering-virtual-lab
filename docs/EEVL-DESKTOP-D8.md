@@ -11,7 +11,8 @@
 
   O painel avisa que o provedor cobra pelo uso da API, que a assinatura do chat dele não inclui a API, e que sem rede só o modelo local funciona. Nenhum provedor vem configurado, e o EEVL funciona igual sem nenhum.
 - **A chave da API fica só no armazenamento seguro do sistema** (`safeStorage` do Electron: Keychain no macOS, DPAPI no Windows, chaveiro GNOME ou KWallet no Linux). Se ele não existir ou for o `basic_text` do Linux, que só esconde a chave, o campo fica desativado com o motivo, a chave é recusada e não é gravada em lugar nenhum. O modelo local continua funcionando. A chave nunca volta para a página.
-- **Os pedidos saem do processo principal**, numa sessão própria, só para o endereço configurado, sem seguir redirecionamentos, com prazo de 120 s e resposta de no máximo 4 MiB. O painel e os aplicativos continuam sem rede.
+- **Os pedidos saem do processo principal**, numa sessão própria, só para o endereço configurado, sem seguir redirecionamentos, com prazo de 120 s e resposta de no máximo 4 MiB, contados em bytes enquanto chegam (uma resposta maior é cancelada, sem ser lida até o fim). O painel e os aplicativos continuam sem rede.
+- **Destino preso ao que a pessoa viu.** Cada mensagem leva o destino (provedor, modelo e endereço) que o painel mostrava quando a pessoa clicou "Enviar", e o processo principal recusa se a configuração mudou nesse meio tempo: o texto volta para a caixa e o painel mostra o destino novo. Mudar a configuração num painel avisa todos os outros. Uma conversa começada com um destino só vai para outro quando a pessoa escolhe: um cartão diz quantas mensagens, com arquivos e resultados de ferramentas, iriam para o novo endereço, com "Mandar tudo" ou "Começar uma conversa nova". Nada é enviado antes da escolha.
 - **Contexto explícito e mínimo.** Vai ao provedor:
   - o que a pessoa escreveu;
   - o nome do aplicativo aberto, se ela deixar marcado;
@@ -19,7 +20,7 @@
   - os resultados das ferramentas.
 
   Uma linha sob a caixa de texto diz exatamente o que vai e para qual endereço. Nada é enviado sozinho. A conversa fica só na memória do painel, não é gravada, e "Limpar" apaga.
-- **Ferramentas comuns com o MCP (D7):** o modelo pode chamar as mesmas ferramentas do AI Connection, rodadas pelo mesmo código. As de leitura (catálogo, ajuda, conferir um `.evlm`, `eevl_apps`) rodam na hora. As que executam código (scripts, simulações) mostram um cartão com a ferramenta e a entrada completa, e só rodam se a pessoa clicar "Executar". Recusar avisa o modelo. Há no máximo 8 rodadas de ferramentas por mensagem, e o botão Parar interrompe o pedido, a aprovação pendente e a execução.
+- **Ferramentas comuns com o MCP (D7):** o modelo pode chamar as mesmas ferramentas do AI Connection, rodadas pelo mesmo código. As de leitura (catálogo, ajuda, conferir um `.evlm`, `eevl_apps`) rodam na hora. As que executam código (scripts, simulações) mostram um cartão com a ferramenta e a entrada completa, numa área que rola (nada é cortado), e só rodam se a pessoa clicar "Executar". Uma entrada maior que 512 KiB não pode ser conferida no painel: não aparece em parte, não roda, e o modelo é avisado. Recusar avisa o modelo. Há no máximo 8 rodadas e 24 chamadas de ferramentas por mensagem, e o botão Parar interrompe o pedido, a aprovação pendente e a execução.
 
 ## O que foi testado (01/01/2027)
 
@@ -27,6 +28,8 @@ Linux x64 na nuvem, Xvfb, rede da máquina removida com `unshare -n` e só a int
 
 | Verificação | Resultado |
 |---|---|
+| Destino e histórico | mudar o modelo no painel do FastSim avisa o do Launcher; uma mensagem com o destino mostrado antes da mudança é recusada sem envio; a conversa só foi ao novo modelo depois de "Mandar tudo" (com as mensagens anteriores) ou "Começar uma conversa nova" (só a pergunta nova) |
+| Conferência inteira e limites | script de 13 697 caracteres inteiro no cartão; entrada de 600 KiB sem cartão, não executada, modelo avisado; resposta de 6 MiB (3 milhões de caracteres de 2 bytes, em pedaços, sem tamanho declarado) cancelada no limite de 4 MiB |
 | Modelo local, ferramentas e aprovação | o botão do Launcher abre o painel; a linha mostra o endereço; a mensagem vai com o nome do aplicativo; a ferramenta de leitura roda sem perguntar e o resultado volta; o script espera o "Executar", roda (42) e o resultado volta; a resposta aparece |
 | Recusar, contexto e parar | execução recusada é avisada ao modelo; sem o nome do aplicativo quando a pessoa desmarca; um arquivo dado vai dentro da mensagem, marcado; o Parar interrompe um pedido em andamento |
 | Ao lado de um aplicativo | o botão do cabeçalho do FastSim abre um painel próprio, que sabe que está no FastSim |

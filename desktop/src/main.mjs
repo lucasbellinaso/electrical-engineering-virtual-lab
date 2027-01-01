@@ -21,7 +21,8 @@ import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, t
 import {loadTrust, openForRuntime} from './store.mjs';
 import {applyUpdate, baseUrl, checkUpdate, readPolicy, systemPaths} from './online.mjs';
 import {READ_TOOLS, clientConfig, createServer, lineReader, readSettings, runAfterHost, toolsFromCatalog, writeSettings} from './mcp.mjs';
-import {MAX_ATTACHMENT_BYTES, MAX_RESPONSE_BYTES, MAX_TOOL_ROUNDS, PROVIDERS, REQUEST_TIMEOUT_MS, checkChatSettings, endpoint, parseResponse, readChatSettings, requestBody, requestHeaders, toolResultText} from './ai.mjs';
+import {MAX_APPROVAL_BYTES, MAX_ATTACHMENT_BYTES, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, MAX_TOOL_ROUNDS, PROVIDERS, REQUEST_TIMEOUT_MS, checkChatSettings, destinationHost, destinationOf, endpoint,
+  parseResponse, readChatSettings, readLimited, requestBody, requestHeaders, toolResultText} from './ai.mjs';
 import {MAX_LAUNCH_BYTES, allowFileSystemCheck, allowPermission, documentApp, launchFiles, readLaunchFile, rescueBounds} from './host-rules.mjs';
 
 const started = performance.now();
@@ -513,7 +514,7 @@ function toggleChat(win) {
   }
   const view = new WebContentsView({webPreferences: {...secure, partition: 'eevl-chat', preload: chatPreload}});
   kinds.set(view.webContents, 'chat');
-  panel = {view, win, open: true, conversation: [], controller: null, approvals: new Map()};
+  panel = {view, win, open: true, conversation: [], destination: null, controller: null, approvals: new Map()};
   chats.set(win.id, panel);
   win.contentView.addChildView(view);
   layoutChat(win, panel);
@@ -542,7 +543,8 @@ ipcMain.handle('eevl-chat:state', async event => {
   return {settings: chatSettings(), providers: Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [id, {name: p.name, key: p.key}])),
     secure: secureNow || !!testAiKey, hasKey: Object.fromEntries(Object.keys(PROVIDERS).map(id => [id, !!testAiKey || (!!keys[id] && secureNow)])),
     app: appOf(panel.win), lang: await lang(panel.win), tools: (await catalogTools()).length > 1, history: panel.conversation.length,
-    host: (() => { const s = chatSettings(); return s.provider ? new URL(endpoint(s, testAiBase)).host : null; })(), busy: !!panel.controller};
+    destination: destinationOf(chatSettings(), testAiBase), host: destinationHost(destinationOf(chatSettings(), testAiBase)),
+    historyHost: panel.conversation.length ? destinationHost(panel.destination) : null, busy: !!panel.controller};
 });
 ipcMain.handle('eevl-chat:settings', async (event, value) => {
   chatOf(event);
@@ -552,6 +554,8 @@ ipcMain.handle('eevl-chat:settings', async (event, value) => {
   await writeFile(tmp, JSON.stringify(settings) + '\n');
   await rename(tmp, chatSettingsFile);
   report('chat-settings', {provider: settings.provider, local: settings.provider === 'local'});
+  // Every panel shows where its next message goes: all of them read it again.
+  for (const other of chats.values()) emit(other, {type: 'settings-changed'});
   return settings;
 });
 ipcMain.handle('eevl-chat:key', async (event, {provider, key} = {}) => {
@@ -595,22 +599,31 @@ ipcMain.handle('eevl-chat:clear', event => {
   const panel = chatOf(event);
   panel.controller?.abort(Error('cleared'));
   panel.conversation = [];
+  panel.destination = null;
   report('chat-clear');
   return true;
 });
 ipcMain.handle('eevl-chat:close', event => { const panel = chatOf(event); if (panel.open) toggleChat(panel.win); return true; });
-ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files = []} = {}) => {
+ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files = [], destination = null, transfer = false} = {}) => {
   const panel = chatOf(event);
   if (panel.controller) throw Error('busy');
   const settings = chatSettings();
   if (!settings.provider) throw Error('no provider');
+  // Only to the destination the panel showed when the person pressed Send; a conversation held with another one goes
+  // there only with the person's word (transfer), since it carries the earlier messages, files and tool results.
+  const current = destinationOf(settings, testAiBase);
+  if (destination !== current) { report('refused', {what: 'chat-destination'}); throw Error('destination-changed'); }
+  if (panel.conversation.length && panel.destination !== current && transfer !== true) throw Error('history-destination');
   const key = await providerKey(settings.provider);
   if (PROVIDERS[settings.provider].key && !key) throw Error('no key');
   if (typeof text !== 'string' || !text.trim() || text.length > 100000) throw Error('invalid message');
   const context = {app: includeApp ? appOf(panel.win) : null,
     files: (Array.isArray(files) ? files : []).slice(0, 4).filter(f => typeof f?.name === 'string' && typeof f?.text === 'string' && f.text.length <= MAX_ATTACHMENT_BYTES)};
   const controller = panel.controller = new AbortController();
+  if (panel.destination !== current) report('chat-transfer', {messages: panel.conversation.length});
+  panel.destination = current;
   panel.conversation.push({role: 'user', text, context});
+  let callsUsed = 0;
   const tools = await catalogTools();
   const url = endpoint(settings, testAiBase);
   try {
@@ -619,8 +632,7 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
       report('ai-request', {host: new URL(url).host, provider: settings.provider, bytes: body.length, round});
       const response = await session.fromPartition('eevl-ai').fetch(url, {method: 'POST', headers: requestHeaders(settings, key), body, redirect: 'error',
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])});
-      const raw = await response.text();
-      if (raw.length > MAX_RESPONSE_BYTES) throw Error('the answer of the provider is too large');
+      const raw = await readLimited(response, MAX_RESPONSE_BYTES);   // bytes, read as they come: a larger answer is cancelled
       let parsed;
       try { parsed = JSON.parse(raw); } catch { throw Error(`the provider answered ${response.status} ${raw.slice(0, 200)}`); }
       if (!response.ok && !parsed?.error) throw Error(`the provider answered ${response.status}`);
@@ -628,7 +640,8 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
       panel.conversation.push({role: 'assistant', text: answer.text, calls: answer.calls});
       if (answer.text) emit(panel, {type: 'assistant', text: answer.text});
       if (!answer.calls.length) break;
-      if (round >= MAX_TOOL_ROUNDS) {
+      callsUsed += answer.calls.length;
+      if (round >= MAX_TOOL_ROUNDS || callsUsed > MAX_TOOL_CALLS) {
         for (const call of answer.calls) panel.conversation.push({role: 'tool', id: call.id, name: call.name, text: 'Limit of tool calls for one message reached.', isError: true});
         emit(panel, {type: 'error', code: 'rounds'});
         break;
@@ -640,9 +653,16 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
         else if (Object.keys(call.input).some(k => !tool.fields.includes(k))) result = {text: `Fields not accepted by ${tool.name}: ${Object.keys(call.input).filter(k => !tool.fields.includes(k)).join(', ')}`, isError: true};
         else {
           let approved = READ_TOOLS.has(tool.id);
+          const inputText = JSON.stringify(call.input, null, 2);
+          if (!approved && Buffer.byteLength(inputText) > MAX_APPROVAL_BYTES) {
+            // Never a card with part of what would run: too large to review is not run.
+            emit(panel, {type: 'too-large', tool: tool.name, bytes: Buffer.byteLength(inputText)});
+            panel.conversation.push({role: 'tool', id: call.id, name: call.name, text: `Not run: the input is larger than ${MAX_APPROVAL_BYTES / 1024} KiB and cannot be reviewed by the person. Send a smaller one.`, isError: true});
+            continue;
+          }
           if (!approved) {
             const id = randomUUID();
-            emit(panel, {type: 'approval', id, tool: tool.name, title: tool.title, input: call.input});
+            emit(panel, {type: 'approval', id, tool: tool.name, title: tool.title, input: call.input, inputText, host: destinationHost(current)});
             report('chat-approval', {tool: tool.id});
             approved = await new Promise(decide => {
               panel.approvals.set(id, decide);

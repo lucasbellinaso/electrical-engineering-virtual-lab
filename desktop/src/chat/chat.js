@@ -13,6 +13,7 @@ const TEXT = {
     configure: 'Choose a provider and a model in the settings (⚙) to start.', needKey: 'Keep an API key for {provider} in the settings (⚙).',
     approve: 'Run', reject: 'Do not run', approval: 'The assistant asks to run {tool}. The result goes to {host}.', approved: 'Approved: {tool}', rejected: 'Not run: {tool}',
     running: 'Running {tool}…', toolOk: '{tool}: result', toolError: '{tool}: error', waiting: 'Waiting for the answer…', cancelled: 'Stopped.', rounds: 'Too many tool calls for one message: stopped.',
+    settingsChanged: 'The settings changed: your next message goes to {host}.', destinationChanged: 'The settings changed before sending: check where it goes and send again.', historyCard: 'This conversation so far ({count} messages, with the files and tool results in it) went to {old}. Your next message would send all of it to {host}.', historyNew: 'Start a new conversation', historyTransfer: 'Send all of it to {host}', tooLarge: '{tool} was not run: its input is too large to review here ({size}).',
     fileError: 'The file could not be attached ({reason}).', cleared: 'Conversation cleared.', error: 'Error: {message}'},
   'pt-BR': {title: 'Chat de IA', localShort: 'Modelo local', settings: 'Configurações', clear: 'Limpar a conversa', close: 'Fechar', provider: 'Provedor', none: 'Nenhum', local: 'Modelo deste computador (compatível com OpenAI, ex.: Ollama)',
     model: 'Modelo', url: 'Endereço do modelo local', save: 'Salvar', key: 'Chave da API', saveKey: 'Guardar a chave', forgetKey: 'Esquecer a chave',
@@ -24,6 +25,7 @@ const TEXT = {
     configure: 'Escolha um provedor e um modelo nas configurações (⚙) para começar.', needKey: 'Guarde uma chave da API do {provider} nas configurações (⚙).',
     approve: 'Executar', reject: 'Não executar', approval: 'O assistente pede para executar {tool}. O resultado vai para {host}.', approved: 'Aprovado: {tool}', rejected: 'Não executado: {tool}',
     running: 'Executando {tool}…', toolOk: '{tool}: resultado', toolError: '{tool}: erro', waiting: 'Aguardando a resposta…', cancelled: 'Interrompido.', rounds: 'Chamadas de ferramenta demais para uma mensagem: interrompido.',
+    settingsChanged: 'As configurações mudaram: sua próxima mensagem vai para {host}.', destinationChanged: 'As configurações mudaram antes do envio: confira para onde vai e envie de novo.', historyCard: 'Esta conversa até aqui ({count} mensagens, com os arquivos e resultados de ferramentas) foi para {old}. Sua próxima mensagem mandaria tudo isso para {host}.', historyNew: 'Começar uma conversa nova', historyTransfer: 'Mandar tudo para {host}', tooLarge: '{tool} não foi executado: a entrada é grande demais para conferir aqui ({size}).',
     fileError: 'Não foi possível anexar o arquivo ({reason}).', cleared: 'Conversa limpa.', error: 'Erro: {message}'},
   es: {title: 'Chat de IA', localShort: 'Modelo local', settings: 'Configuración', clear: 'Borrar la conversación', close: 'Cerrar', provider: 'Proveedor', none: 'Ninguno', local: 'Modelo de esta computadora (compatible con OpenAI, p. ej. Ollama)',
     model: 'Modelo', url: 'Dirección del modelo local', save: 'Guardar', key: 'Clave de la API', saveKey: 'Guardar la clave', forgetKey: 'Olvidar la clave',
@@ -35,6 +37,7 @@ const TEXT = {
     configure: 'Elija un proveedor y un modelo en la configuración (⚙) para empezar.', needKey: 'Guarde una clave de la API de {provider} en la configuración (⚙).',
     approve: 'Ejecutar', reject: 'No ejecutar', approval: 'El asistente pide ejecutar {tool}. El resultado va a {host}.', approved: 'Aprobado: {tool}', rejected: 'No ejecutado: {tool}',
     running: 'Ejecutando {tool}…', toolOk: '{tool}: resultado', toolError: '{tool}: error', waiting: 'Esperando la respuesta…', cancelled: 'Detenido.', rounds: 'Demasiadas llamadas a herramientas para un mensaje: detenido.',
+    settingsChanged: 'La configuración cambió: su próximo mensaje va a {host}.', destinationChanged: 'La configuración cambió antes del envío: revise a dónde va y envíe de nuevo.', historyCard: 'Esta conversación hasta ahora ({count} mensajes, con los archivos y resultados de herramientas) fue a {old}. Su próximo mensaje enviaría todo eso a {host}.', historyNew: 'Empezar una conversación nueva', historyTransfer: 'Enviar todo a {host}', tooLarge: '{tool} no se ejecutó: su entrada es demasiado grande para revisarla aquí ({size}).',
     fileError: 'No se pudo adjuntar el archivo ({reason}).', cleared: 'Conversación borrada.', error: 'Error: {message}'},
 };
 let dict = TEXT.en, state = null, files = [], busy = false;
@@ -113,9 +116,10 @@ chat.onEvent(message => {
     card.className = 'card';
     card.dataset.tool = message.tool;
     const p = document.createElement('p');
-    p.textContent = tx('approval', {tool: message.title ?? message.tool, host: state.host});
+    p.textContent = tx('approval', {tool: message.title ?? message.tool, host: message.host ?? state.host});
     const pre = document.createElement('pre');
-    pre.textContent = JSON.stringify(message.input, null, 2).slice(0, 4000);
+    pre.className = 'input';
+    pre.textContent = message.inputText ?? JSON.stringify(message.input, null, 2);   // all of it: the box scrolls, nothing is cut
     const actions = document.createElement('div');
     actions.className = 'actions';
     const yes = document.createElement('button'), no = document.createElement('button');
@@ -129,6 +133,8 @@ chat.onEvent(message => {
     $('messages').append(card);
     scroll();
   } else if (message.type === 'running') line('info', tx('running', {tool: message.tool}));
+  else if (message.type === 'too-large') line('error', tx('tooLarge', {tool: message.tool, size: size(message.bytes)}));
+  else if (message.type === 'settings-changed') refresh().then(() => line('info', state.settings.provider ? tx('settingsChanged', {host: state.host}) : tx('configure')));
   else if (message.type === 'tool') {
     const details = document.createElement('details');
     details.className = 'tool';
@@ -147,7 +153,7 @@ $('provider-select').addEventListener('change', keyRow);
 $('save-settings').addEventListener('click', async () => {
   const provider = $('provider-select').value || null;
   try { await chat.saveSettings({provider, model: $('model').value, url: $('url').value || undefined}); await refresh(); }
-  catch (error) { line('error', tx('error', {message: String(error.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')})); }
+  catch (error) { line('error', tx('error', {message: reason(error)})); }
 });
 $('save-key').addEventListener('click', async () => {
   const provider = $('provider-select').value;
@@ -166,19 +172,52 @@ $('attach').addEventListener('click', async () => {
   files_(); ready();
 });
 $('stop').addEventListener('click', () => chat.cancel());
-async function send() {
-  const text = $('text').value.trim();
+const reason = error => String(error.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+async function send({transfer = false, text: again = null, files: againFiles = null} = {}) {
+  const text = again ?? $('text').value.trim();
   if (!text || busy) return;
+  const sent = againFiles ?? files;
   busy = true; ready();
-  line('user', text + (files.length ? `\n📎 ${files.map(f => f.name).join(', ')}` : ''));
+  const echo = line('user', text + (sent.length ? `\n📎 ${sent.map(f => f.name).join(', ')}` : ''));
   line('info waiting', tx('waiting'));
-  const message = {text, includeApp: $('include-app').checked, files: files.map(({name, text: content}) => ({name, text: content}))};
+  // The destination this panel shows goes with the message: the host refuses to send it anywhere else.
+  const message = {text, includeApp: $('include-app').checked, files: sent.map(({name, text: content}) => ({name, text: content})), destination: state.destination, transfer};
   $('text').value = ''; files = []; files_();
   try { await chat.send(message); }
-  catch (error) { document.querySelector('.msg.waiting')?.remove(); line('error', tx('error', {message: String(error.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')})); }
+  catch (error) {
+    document.querySelector('.msg.waiting')?.remove();
+    const why = reason(error);
+    if (/destination-changed/.test(why)) {
+      echo.remove(); $('text').value = text; files = sent; files_();
+      await refresh();
+      line('error', tx('destinationChanged'));
+    } else if (/history-destination/.test(why)) {
+      echo.remove();
+      await refresh();
+      historyCard(text, sent);
+    } else line('error', tx('error', {message: why}));
+  }
   finally { busy = false; document.querySelector('.msg.waiting')?.remove(); ready(); $('text').focus(); }
 }
-$('send').addEventListener('click', send);
+// The conversation so far was with another destination: nothing goes until the person chooses.
+function historyCard(text, sent) {
+  const card = document.createElement('div');
+  card.className = 'card history';
+  const p = document.createElement('p');
+  p.textContent = tx('historyCard', {count: state.history, old: state.historyHost ?? '?', host: state.host});
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  const fresh = document.createElement('button'), move = document.createElement('button');
+  fresh.type = move.type = 'button'; fresh.className = 'primary new'; move.className = 'transfer';
+  fresh.textContent = tx('historyNew'); move.textContent = tx('historyTransfer', {host: state.host});
+  fresh.addEventListener('click', async () => { card.remove(); await chat.clear(); $('messages').replaceChildren(); line('info', tx('cleared')); await refresh(); send({text, files: sent}); });
+  move.addEventListener('click', () => { card.remove(); send({text, files: sent, transfer: true}); });
+  actions.append(move, fresh);
+  card.append(p, actions);
+  $('messages').append(card);
+  scroll();
+}
+$('send').addEventListener('click', () => send());
 $('text').addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send(); } });
 document.addEventListener('keydown', event => { if (event.key === 'Escape') chat.close(); });
 

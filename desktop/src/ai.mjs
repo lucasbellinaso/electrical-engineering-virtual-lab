@@ -13,7 +13,9 @@ export const PROVIDERS = {
 };
 export const DEFAULT_LOCAL_URL = 'http://127.0.0.1:11434/v1';
 export const MAX_TOKENS = 4096;
-export const MAX_TOOL_ROUNDS = 8;               // tool calls the model may chain for one message of the person
+export const MAX_TOOL_ROUNDS = 8;               // rounds of tool calls the model may chain for one message of the person
+export const MAX_TOOL_CALLS = 24;               // tool calls in all those rounds together
+export const MAX_APPROVAL_BYTES = 512 * 1024;   // a run larger than this cannot be reviewed in the panel: refused, not shown in part
 export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 export const MAX_TOOL_RESULT_CHARS = 60000;     // what of a tool's result goes back to the model (the person sees it all)
 export const MAX_ATTACHMENT_BYTES = 1024 * 1024;
@@ -44,6 +46,30 @@ export function localUrl(text) {
   return u.href.replace(/\/+$/, '');
 }
 /** Where the request of a provider goes. `base` replaces the address in the checks only (a server of this machine). */
+/**
+ * Where messages go, as one value: provider, model and address. A message is sent only if the panel showed this same
+ * destination, and a conversation started with one destination goes to another only when the person says so.
+ */
+export const destinationOf = (settings, base = null) => settings?.provider ? JSON.stringify([settings.provider, settings.model, endpoint(settings, base)]) : null;
+export const destinationHost = destination => { try { return new URL(JSON.parse(destination)[2]).host; } catch { return null; } };
+
+/** The body of a response as text, reading at most `limit` bytes: a larger one is cancelled, not read to the end. */
+export async function readLimited(response, limit) {
+  const declared = Number(response.headers?.get?.('content-length'));
+  if (Number.isFinite(declared) && declared > limit) { await response.body?.cancel?.().catch(() => {}); throw Error('the answer of the provider is too large'); }
+  if (!response.body) return '';
+  const reader = response.body.getReader(), chunks = [];
+  let bytes = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > limit) { await reader.cancel().catch(() => {}); throw Error('the answer of the provider is too large'); }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks.map(c => Buffer.from(c.buffer, c.byteOffset, c.byteLength))));
+}
+
 export function endpoint(settings, base = null) {
   if (settings.provider === 'local') return `${settings.url}/chat/completions`;
   const url = PROVIDERS[settings.provider].url;

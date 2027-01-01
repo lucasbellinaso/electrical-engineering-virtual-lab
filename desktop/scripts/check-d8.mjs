@@ -30,6 +30,10 @@ const server = createServer(async (req, res) => {
   const next = script.shift() ?? {text: 'ok'};
   if (delay) await sleep(delay);
   res.setHeader('content-type', 'application/json');
+  if (next.huge) {   // an answer larger than the limit, in chunks, with no content-length and multibyte text
+    for (let i = 0; i < 6 && !res.destroyed; i++) { res.write('ç'.repeat(512 * 1024)); await sleep(20); }
+    return res.end();
+  }
   if (req.url.endsWith('/v1/messages')) {
     res.end(JSON.stringify({id: 'msg', type: 'message', role: 'assistant', stop_reason: next.call ? 'tool_use' : 'end_turn',
       content: [...(next.text ? [{type: 'text', text: next.text}] : []), ...(next.call ? [{type: 'tool_use', id: 'toolu_1', name: next.call.name, input: next.call.input}] : [])]}));
@@ -93,7 +97,7 @@ try {
   await chat.ev("document.querySelector('#include-app').click(); true");
   assert.doesNotMatch(await chat.ev("document.querySelector('#disclosure').textContent"), /nome do aplicativo|application's name|nombre/);
   const before = received.length;
-  await chat.ev(`eevlChat.send({text: 'Resuma o arquivo.', includeApp: false, files: [{name: 'dados.csv', text: 't,v\\n0,1\\n1,2'}]}).catch(() => {}); true`);
+  await chat.ev(`eevlChat.state().then(s => eevlChat.send({text: 'Resuma o arquivo.', includeApp: false, files: [{name: 'dados.csv', text: 't,v\\n0,1\\n1,2'}], destination: s.destination})).catch(() => {}); true`);
   await chat.wait("!!document.querySelector('.card .reject')", 'second approval card');
   await chat.ev("document.querySelector('.card .reject').click(); true");
   for (let i = 0; i < 100 && received.length < before + 2; i++) await sleep(100);
@@ -133,6 +137,64 @@ try {
   }
   assert.equal(state.app.id, 'fast-sim');
   pass('beside an application', `the header button of FastSim opens a panel of its own that knows the application (${state.app.name})`);
+
+  // --- where messages go: the destination shown, every panel told of a change, a conversation moved only by the person
+  const inFast = async expression => (await app.cdp.send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true}, sessionId)).result?.value;
+  const oldDestination = (await chat.ev('eevlChat.state()')).destination;
+  await inFast(`eevlChat.saveSettings({provider: 'local', model: 'check-model-2', url: ${JSON.stringify(`${base}/v1`)}}).then(() => true)`);
+  await chat.wait("[...document.querySelectorAll('#messages .msg.info')].some(m => /check-model-2|127\\.0\\.0\\.1/.test(m.textContent) && /mudaram|changed|cambió/.test(m.textContent))", 'the other panel was told');
+  assert.match(await chat.ev("document.querySelector('#provider').textContent"), /check-model-2/, 'the Launcher panel shows the new model');
+  let count0 = received.length;
+  const stale = await chat.ev(`eevlChat.send({text: 'x', includeApp: false, destination: ${JSON.stringify(oldDestination)}}).then(() => 'sent', e => e.message)`);
+  assert.match(stale, /destination-changed/, 'a message with the destination shown before the change is refused');
+  assert.equal(received.length, count0, 'nothing was sent');
+  script = [{text: 'Com todo o histórico.'}];
+  await sendText(chat, 'Continue com o novo modelo.');
+  await chat.wait("!!document.querySelector('.card.history .transfer')", 'the choice about the conversation so far');
+  assert.equal(received.length, count0, 'nothing sent before the person chooses');
+  assert.match(await chat.ev("document.querySelector('.card.history p').textContent"), /127\.0\.0\.1/);
+  await chat.ev("document.querySelector('.card.history .transfer').click(); true");
+  await chat.wait("[...document.querySelectorAll('#messages .msg.assistant')].some(m => m.textContent === 'Com todo o histórico.')", 'the answer with the whole conversation');
+  await idle(chat);
+  assert.equal(received[count0].body.model, 'check-model-2');
+  assert.match(JSON.stringify(received[count0].body.messages), /Quanto é 6\*7/, 'moved with the earlier messages, as the person chose');
+  await chat.ev(`eevlChat.saveSettings({provider: 'local', model: 'check-model', url: ${JSON.stringify(`${base}/v1`)}}).then(() => true)`);
+  await chat.wait("document.querySelector('#provider').textContent.includes('check-model') && !document.querySelector('#provider').textContent.includes('check-model-2')", 'back to the first model');
+  count0 = received.length;
+  script = [{text: 'Conversa nova.'}];
+  await sendText(chat, 'Só esta pergunta.');
+  await chat.wait("!!document.querySelector('.card.history .new')", 'the choice again');
+  await chat.ev("document.querySelector('.card.history .new').click(); true");
+  await chat.wait("[...document.querySelectorAll('#messages .msg.assistant')].some(m => m.textContent === 'Conversa nova.')", 'the answer in the new conversation');
+  await idle(chat);
+  const fresh = received[count0].body.messages.filter(m => m.role === 'user');
+  assert.equal(fresh.length, 1, 'a new conversation: only this message');
+  assert.match(fresh[0].content, /Só esta pergunta/);
+  assert.ok((await readReport(reportFile)).some(e => e.type === 'chat-transfer'));
+  pass('destination and history', 'a change made in one panel reached the other; a message with the destination shown before it was refused; a conversation went to the new model only after the person chose to send it all, or started anew');
+
+  // --- what the person approves is all of it; a run too large to review is not offered; an answer too large is cut off
+  const longCode = Array.from({length: 300}, (_, i) => `% line ${i} of a long script to review in full`).join('\n') + '\ndisp(1)';
+  script = [{call: {name: 'script-studio_run', input: {code: longCode}}}, {text: 'ok'}];
+  await sendText(chat, 'Rode o script longo.');
+  await chat.wait("!!document.querySelector('.card:not(.history) .reject')", 'approval of a long script');
+  const shownInput = await chat.ev("[...document.querySelectorAll('.card pre.input')].at(-1).textContent");
+  assert.equal(shownInput, JSON.stringify({code: longCode}, null, 2), `the whole input is shown (${shownInput.length} characters), not a prefix`);
+  await chat.ev("[...document.querySelectorAll('.card .reject')].at(-1).click(); true");
+  await idle(chat);
+  count0 = received.length;
+  script = [{call: {name: 'script-studio_run', input: {code: 'x'.repeat(600 * 1024)}}}, {text: 'ok'}];
+  const cards = await chat.ev("document.querySelectorAll('.card .approve').length");
+  await sendText(chat, 'Rode o script enorme.');
+  await idle(chat);
+  assert.equal(await chat.ev("document.querySelectorAll('.card .approve').length"), cards, 'no approval card for an input too large to review');
+  assert.ok((await messages(chat)).some(m => /error: .*script-studio_run.*(grande|large)/.test(m)), (await messages(chat)).slice(-3).join('\n'));
+  assert.match(JSON.stringify(received[count0 + 1].body.messages.at(-1)), /cannot be reviewed/);
+  script = [{huge: true}];
+  await sendText(chat, 'Resposta grande.');
+  await idle(chat);
+  assert.match((await messages(chat)).at(-1), /too large/);
+  pass('full review and limits', `a ${longCode.length}-character script shown whole in the approval card; a 600 KiB run not offered and the model told; an answer of 3 million 2-byte characters (6 MiB) in chunks without content-length cancelled at the 4 MiB byte limit`);
 
   // --- no secure storage here: the key is refused and written nowhere
   await chat.ev("document.querySelector('#settings').hidden = false; document.querySelector('#provider-select').value = 'anthropic'; document.querySelector('#provider-select').dispatchEvent(new Event('change')); true");
