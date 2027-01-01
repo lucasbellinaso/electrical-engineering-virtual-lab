@@ -67,7 +67,7 @@ try {
     res.writeHead(200, {'content-length': bytes.length}).end(bytes);
   });
   await new Promise(ok => server.listen(0, '127.0.0.1', ok));
-  const updateUrl = `http://127.0.0.1:${server.address().port}/releases/latest/download`;
+  const updateUrl = `http://127.0.0.1:${server.address().port}/releases/download/desktop-stable`;
 
   const profile = join(work, 'profile');
   let reportFile;

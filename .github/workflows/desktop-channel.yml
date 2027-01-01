@@ -1,0 +1,80 @@
+name: EEVL Desktop update channel
+# When a release desktop-v* of channel stable is published, copies its online files (signed index, its signature and one
+# .eevlpkg per package) to the release with the fixed tag desktop-stable, where the installed computers look for
+# updates (desktop/src/online.mjs DEFAULT_UPDATE_URL). Not releases/latest: that is the newest release of the whole
+# repository, which can be a release of the web site.
+# Before copying, the signed list SHA256SUMS of the published release is checked with a key kept in the repository
+# (desktop/keys/<key id>.pem) and every copied file against it; an older serial than the one the channel has is refused.
+# The packages go first and the index and its signature last: a computer that looks in the middle finds a package that
+# does not match its index or an index that does not match its signature, refuses it and tries again later.
+# Also runs when asked (Actions > EEVL Desktop update channel > Run workflow, with the tag of a published release).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of a published desktop-v* release to put in the channel
+        required: true
+concurrency:
+  group: desktop-channel
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  channel:
+    name: Copy the release to desktop-stable
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'desktop-v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write   # the release desktop-stable and its files
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: desktop/keys
+      - name: Download and check the published release
+        run: |
+          set -euo pipefail
+          echo "$TAG" | grep -Eq '^desktop-v[0-9A-Za-z.+-]+$' || { echo "not a desktop-v* tag: $TAG"; exit 1; }
+          test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false || { echo "$TAG is a draft"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/new" && cd "$RUNNER_TEMP/new"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern SHA256SUMS.sig --pattern eevl-release.json --pattern eevl-release.sig --pattern '*.eevlpkg'
+          KEY_ID=$(jq -r .keyId eevl-release.sig)
+          echo "$KEY_ID" | grep -Eq '^[a-z0-9-]+$' && test -f "$GITHUB_WORKSPACE/desktop/keys/$KEY_ID.pem" || { echo "signed by an unknown key: $KEY_ID"; exit 1; }
+          openssl pkeyutl -verify -pubin -inkey "$GITHUB_WORKSPACE/desktop/keys/$KEY_ID.pem" -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+          for f in eevl-release.json eevl-release.sig *.eevlpkg; do
+            line=$(awk -v f="$f" '$2 == f' SHA256SUMS)
+            [ "$(printf '%s\n' "$line" | grep -c .)" = 1 ] && printf '%s\n' "$line" | sha256sum -c --strict --quiet - || { echo "$f does not match SHA256SUMS"; exit 1; }
+          done
+          test "$(jq -r .channel eevl-release.json)" = stable || { echo "channel $(jq -r .channel eevl-release.json): only stable goes to desktop-stable"; exit 1; }
+          echo "SERIAL=$(jq -r .serial eevl-release.json)" >> "$GITHUB_ENV"
+          echo "VERSION=$(jq -r .version eevl-release.json)" >> "$GITHUB_ENV"
+          jq -r '.packages[] | select(.archive) | .archive.name' eevl-release.json > "$RUNNER_TEMP/archives"
+      - name: Copy to desktop-stable
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/new"
+          if gh release view desktop-stable --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/old"
+            if gh release download desktop-stable --repo "$GITHUB_REPOSITORY" --pattern eevl-release.json --dir "$RUNNER_TEMP/old" 2>/dev/null; then
+              OLD=$(jq -r .serial "$RUNNER_TEMP/old/eevl-release.json")
+              [ "$SERIAL" -gt "$OLD" ] || { echo "desktop-stable already has serial $OLD; $TAG has $SERIAL"; exit 1; }
+            fi
+          else
+            gh release create desktop-stable --repo "$GITHUB_REPOSITORY" --latest=false --title "EEVL Desktop: update channel" \
+              --notes "Files the installed EEVL Desktop computers update from. Kept by .github/workflows/desktop-channel.yml; to install, use a desktop-v* release."
+          fi
+          gh release upload desktop-stable --repo "$GITHUB_REPOSITORY" --clobber $(cat "$RUNNER_TEMP/archives")
+          gh release upload desktop-stable --repo "$GITHUB_REPOSITORY" --clobber eevl-release.json
+          gh release upload desktop-stable --repo "$GITHUB_REPOSITORY" --clobber eevl-release.sig
+          # Packages the new release no longer has.
+          for name in $(gh release view desktop-stable --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'); do
+            case "$name" in *.eevlpkg) grep -qx "$name" "$RUNNER_TEMP/archives" || gh release delete-asset desktop-stable "$name" --repo "$GITHUB_REPOSITORY" --yes ;; esac
+          done
+          gh release edit desktop-stable --repo "$GITHUB_REPOSITORY" --latest=false \
+            --notes "Files the installed EEVL Desktop computers update from: $VERSION (serial $SERIAL), from $TAG. Kept by .github/workflows/desktop-channel.yml; to install, use a desktop-v* release."
