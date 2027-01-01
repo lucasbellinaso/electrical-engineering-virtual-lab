@@ -14,6 +14,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store.mjs';
 import {catalogStates, isLauncherUrl, onlineUrl, siteScope} from './catalog.mjs';
+import {openStore} from './store.mjs';
 
 const started = performance.now();
 const SCHEME = 'eevl', HOST = 'local', ORIGIN = `${SCHEME}://${HOST}`;
@@ -40,8 +41,14 @@ protocol.registerSchemesAsPrivileged([{scheme: SCHEME, privileges: {
 }}]);
 app.enableSandbox();
 
-const packageDir = app.commandLine.getSwitchValue('eevl-package')
-  || (app.isPackaged ? resolve(process.resourcesPath, 'packages', 'local') : resolve(here, '../../artifacts/desktop/packages/local'));
+// Installed (D3): the store next to the runtime (<installation>/runtime and <installation>/store, desktop/scripts/eevl-install.mjs)
+// or --eevl-store=<folder>. Development: one folder built by desktop/scripts/build-package.mjs, or --eevl-package=<folder>.
+const packageSwitch = app.commandLine.getSwitchValue('eevl-package');
+const storeSwitch = app.commandLine.getSwitchValue('eevl-store');
+// An installed runtime loads the host from resources/app (app.isPackaged depends on the executable's name, so it is not used).
+const installed = resolve(app.getAppPath()) === resolve(process.resourcesPath, 'app');
+const storeDir = storeSwitch ? resolve(storeSwitch) : !packageSwitch && installed ? resolve(process.resourcesPath, '..', '..', 'store') : null;
+const packageDir = packageSwitch ? resolve(packageSwitch) : resolve(here, '../../artifacts/desktop/packages/local');
 // --eevl-app=<id> opens an installed application directly (a shortcut); without it the Launcher opens.
 const directApp = app.commandLine.getSwitchValue('eevl-app');
 
@@ -203,10 +210,10 @@ else {
   app.whenReady().then(async () => {
     try {
       const t0 = performance.now();
-      pkg = await openPackage(packageDir);
+      pkg = storeDir ? await openStore(storeDir) : await openPackage(packageDir);
       catalog = (await readJson('data/simulators.json')) ?? [];
       site = siteScope((await readJson('data/citation.json'))?.platform?.siteUrl);
-      report('package', {...pkg.info, verifyMs: Math.round(performance.now() - t0), chromiumSandbox: !app.commandLine.hasSwitch('no-sandbox'), site});
+      report('package', {...pkg.info, source: storeDir ? 'store' : 'package', installed, verifyMs: Math.round(performance.now() - t0), chromiumSandbox: !app.commandLine.hasSwitch('no-sandbox'), site});
     } catch (error) {
       report('package-error', {message: error.message});
       if (!process.env.EEVL_DESKTOP_HIDDEN) dialog.showErrorBox('EEVL', `The installed application could not be opened.\n\n${error.message}`);

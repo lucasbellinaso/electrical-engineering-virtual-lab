@@ -1,0 +1,111 @@
+// Build a release of EEVL Desktop (D3): modular packages and a signed index, from one commit of the repository.
+//   common          the portal (the Launcher) and what every catalogue application shares: the files present in the
+//                   inventory of every simulator of data/offline-manifest.json, plus the catalogue's thumbnails
+//   <application>   its inventory in data/offline-manifest.json minus what `common` already holds; depends on common
+// No list is kept by hand. Identical files are stored once (in common), and every file is listed with size and SHA-256.
+// The index is signed with Ed25519 when a private key is given; without one the release is a development build that
+// no installer accepts unless told to (--allow-unsigned), and that no update ever accepts.
+//   runtime-<os>-<arch>  (with --runtime) the Electron runtime of this machine's platform with the desktop host in
+//                   resources/app: the complete offline installer is this release with its runtime (desktop/scripts/eevl-install.mjs)
+// Usage: node desktop/scripts/build-release.mjs <id> [<id> ...] [--runtime] [--out <folder>] [--key <private.pem> --key-id <name>]
+//        [--channel <name>] [--root <repository>]   (default folder: artifacts/desktop/release)
+import {execFileSync} from 'node:child_process';
+import {createPrivateKey, sign} from 'node:crypto';
+import {copyFile, mkdir, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
+import {dirname, join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {PACKAGE_FORMAT, PACKAGE_MANIFEST, isSafeRelativePath, packageHashOf, sha256} from '../src/package-store.mjs';
+import {RELEASE_INDEX, RELEASE_SIGNATURE} from '../src/store.mjs';
+
+const desktop = resolve(fileURLToPath(new URL('../', import.meta.url)));
+const args = process.argv.slice(2);
+const valued = new Set(['--out', '--key', '--key-id', '--channel', '--root']);
+const option = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
+const ids = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
+const repo = resolve(option('--root') ?? resolve(desktop, '..'));
+const out = resolve(option('--out') ?? resolve(repo, 'artifacts/desktop/release'));
+if (!ids.length || ids.some(id => !/^[a-z0-9-]+$/.test(id) || id === 'common')) { console.error('usage: build-release.mjs <id> [<id> ...] [--out <folder>] [--key <private.pem> --key-id <name>]'); process.exit(2); }
+if (!!option('--key') !== !!option('--key-id') || (option('--key-id') && !/^[a-z0-9-]+$/.test(option('--key-id')))) { console.error('--key and --key-id go together (key id: lowercase letters, digits, hyphens)'); process.exit(2); }
+
+const inventory = JSON.parse(await readFile(resolve(repo, 'data/offline-manifest.json'), 'utf8'));
+const lists = Object.values(inventory.simulators ?? {}).map(s => new Set(s.files));
+const common = new Set(lists.length ? [...lists[0]].filter(f => lists.every(l => l.has(f))) : []);
+const catalogue = JSON.parse(await readFile(resolve(repo, 'data/simulators.json'), 'utf8').catch(() => '[]'));
+for (const s of catalogue) {
+  if (typeof s.thumbnail === 'string' && isSafeRelativePath(s.thumbnail) && await stat(resolve(repo, s.thumbnail)).then(i => i.isFile(), () => false)) common.add(s.thumbnail);
+}
+if (!common.has('index.html')) { console.error('the common part of the inventory has no portal (index.html)'); process.exit(1); }
+const git = (...a) => { try { return execFileSync('git', a, {cwd: repo, encoding: 'utf8'}).trim(); } catch { return null; } };
+const commit = git('rev-parse', 'HEAD');
+if (!commit) { console.error('the release must be built from a git checkout'); process.exit(1); }
+const version = `${JSON.parse(await readFile(resolve(desktop, 'package.json'), 'utf8')).version}+${commit.slice(0, 12)}`;
+
+await rm(out, {recursive: true, force: true});
+// `sources` maps each path of the package to the file it is copied from (the repository by default).
+async function writePackage(id, kind, entry, paths, dependsOn, sources = new Map()) {
+  const dir = join(out, 'packages', id), files = [];
+  for (const path of [...paths].sort()) {
+    if (!isSafeRelativePath(path)) throw Error(`unsafe path in the inventory: ${path}`);
+    const source = sources.get(path) ?? resolve(repo, path);
+    const bytes = await readFile(source);
+    await mkdir(dirname(join(dir, path)), {recursive: true});
+    await copyFile(source, join(dir, path));
+    files.push({path, size: bytes.length, sha256: sha256(bytes)});
+  }
+  const manifest = {format: PACKAGE_FORMAT, id, kind, app: id, entry, apps: kind === 'app' ? [{id, entry}] : undefined, dependsOn,
+    commit, version, worktreeClean: kind === 'runtime' ? undefined : !git('status', '--porcelain', '--', ...paths), files, packageHash: packageHashOf(files)};
+  await writeFile(join(dir, PACKAGE_MANIFEST), JSON.stringify(manifest, null, 1) + '\n');
+  return {id, kind, packageHash: manifest.packageHash, bytes: files.reduce((s, f) => s + f.size, 0), fileCount: files.length, dependsOn};
+}
+const packages = [await writePackage('common', 'common', 'index.html', common, [])];
+for (const id of ids) {
+  const entry = inventory.simulators?.[id] ?? inventory.integrations?.[id];
+  if (!entry) { console.error(`${id} is not in data/offline-manifest.json`); process.exit(1); }
+  packages.push(await writePackage(id, 'app', entry.path, entry.files.filter(f => !common.has(f)), ['common']));
+}
+if (args.includes('--runtime')) {
+  // The runtime of this platform: Electron as the pinned package installed it, and the host (desktop/src, the installer
+  // and a package.json) in resources/app, where Electron loads an application from.
+  const dist = resolve(desktop, 'node_modules/electron/dist');
+  const sources = new Map();
+  const walk = async (dir, prefix) => {
+    for (const e of await readdir(dir, {withFileTypes: true})) {
+      const from = join(dir, e.name), path = prefix ? `${prefix}/${e.name}` : e.name;
+      if (e.isDirectory()) await walk(from, path);
+      else if (e.isFile()) sources.set(path === 'electron' ? 'eevl-desktop' : path === 'electron.exe' ? 'eevl-desktop.exe' : path, from);
+      else throw Error(`the runtime holds a link, not supported yet: ${path}`);
+    }
+  };
+  await walk(dist, '');
+  if (sources.has('resources/default_app.asar')) sources.delete('resources/default_app.asar');
+  await walk(resolve(desktop, 'src'), 'resources/app/src');
+  sources.set('resources/app/scripts/eevl-install.mjs', resolve(desktop, 'scripts/eevl-install.mjs'));
+  const host = JSON.parse(await readFile(resolve(desktop, 'package.json'), 'utf8'));
+  const hostPackage = join(out, '.host-package.json');
+  await mkdir(out, {recursive: true});
+  await writeFile(hostPackage, JSON.stringify({name: host.name, version: host.version, private: true, type: 'module', main: 'src/main.mjs', license: host.license}, null, 2) + '\n');
+  sources.set('resources/app/package.json', hostPackage);
+  // The executable is renamed (the rest of the runtime finds its files relative to it).
+  const executable = process.platform === 'win32' ? 'eevl-desktop.exe' : 'eevl-desktop';
+  const runtimeId = `runtime-${process.platform}-${process.arch}`;
+  packages.push(await writePackage(runtimeId, 'runtime', executable, [...sources.keys()], [], sources));
+  await rm(hostPackage);
+  // The complete offline installer: this folder, with a script that runs the installer on the Node inside the runtime.
+  const script = `packages/${runtimeId}/resources/app/scripts/eevl-install.mjs`;
+  if (process.platform === 'win32') {
+    await writeFile(join(out, 'install.cmd'), `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"%~dp0packages\\${runtimeId}\\eevl-desktop.exe" "%~dp0${script.replaceAll('/', '\\')}" install --from "%~dp0." %*\r\n`);
+  } else {
+    await writeFile(join(out, 'install.sh'), `#!/bin/sh\n# Installs this release without network (desktop/scripts/eevl-install.mjs): ./install.sh --to <folder> --trust <folder of trusted keys>\ndir=$(cd "$(dirname "$0")" && pwd)\nELECTRON_RUN_AS_NODE=1 exec "$dir/packages/${runtimeId}/eevl-desktop" "$dir/${script}" install --from "$dir" "$@"\n`, {mode: 0o755});
+  }
+}
+const index = {format: 1, channel: option('--channel') ?? 'development', version, commit, created: new Date().toISOString(), packages};
+const indexBytes = Buffer.from(JSON.stringify(index, null, 1) + '\n');
+await writeFile(join(out, RELEASE_INDEX), indexBytes);
+if (option('--key')) {
+  const key = createPrivateKey(await readFile(resolve(option('--key')), 'utf8'));
+  if (key.asymmetricKeyType !== 'ed25519') { console.error('the signing key must be Ed25519'); process.exit(1); }
+  await writeFile(join(out, RELEASE_SIGNATURE), JSON.stringify({keyId: option('--key-id'), signature: sign(null, indexBytes, key).toString('base64')}) + '\n');
+}
+const total = packages.reduce((s, p) => s + p.bytes, 0);
+console.log(`Release ${version} (${index.channel}${option('--key') ? `, signed by ${option('--key-id')}` : ', NOT signed: development only'}): ${packages.map(p => `${p.id} ${p.fileCount} files`).join(', ')}; ${(total / 1048576).toFixed(1)} MiB`);
+console.log(`  ${out}`);

@@ -1,7 +1,8 @@
 name: EEVL Desktop
 # Stages of docs/EEVL-DESKTOP-PLAN.md checked in the real Electron runtime with the network of the machine removed
 # (unshare -n), a fresh profile and Chromium's sandbox on: D1 (installed FastSim, desktop/scripts/check-d1.mjs) and
-# D2 (Launcher and hybrid catalogue, desktop/scripts/check-d2.mjs).
+# D2 (Launcher and hybrid catalogue, desktop/scripts/check-d2.mjs) and D3 (signed release with the runtime, installed by
+# its own offline installer and opened from the store, desktop/scripts/check-d3.mjs).
 # The web checks (checks.yml) never install Electron; this job runs only when the desktop host or what its package holds changes.
 on:
   pull_request:
@@ -23,7 +24,7 @@ permissions:
   contents: read
 jobs:
   d1:
-    name: D1 and D2 in Electron, offline (Linux x64)
+    name: D1 to D3 in Electron, offline (Linux x64)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -36,11 +37,10 @@ jobs:
           key: electron-${{ runner.os }}-${{ hashFiles('desktop/package-lock.json') }}
       - run: npm ci
         working-directory: desktop
-      # Ubuntu 24.04 limits unprivileged user namespaces, so Chromium's sandbox uses its setuid helper.
-      - name: Chromium sandbox helper
-        run: |
-          sudo chown root:root desktop/node_modules/electron/dist/chrome-sandbox
-          sudo chmod 4755 desktop/node_modules/electron/dist/chrome-sandbox
+      # Ubuntu 24.04 limits unprivileged user namespaces, which Chromium's sandbox uses; the installed copy of the runtime
+      # (D3) has no setuid helper, so the limit is lifted for this job instead.
+      - name: Chromium sandbox (user namespaces)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Local package (FastSim) from the offline inventory
         run: node desktop/scripts/build-package.mjs fast-sim
       - name: Check D1 with the network removed
@@ -51,6 +51,10 @@ jobs:
         run: |
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
             xvfb-run -a node desktop/scripts/check-d2.mjs --expect-no-network
+      - name: Check D3 (complete offline installer) with the network removed
+        run: |
+          sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            xvfb-run -a node desktop/scripts/check-d3.mjs --expect-no-network
       - if: always()
         uses: actions/upload-artifact@v4
         with:
