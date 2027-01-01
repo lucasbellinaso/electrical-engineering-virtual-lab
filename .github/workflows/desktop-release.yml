@@ -3,9 +3,10 @@ name: EEVL Desktop release
 # the maintainer installs it on a Windows machine and publishes it by hand. Once published, .github/workflows/
 # desktop-channel.yml copies its online files to the release desktop-stable, where the installed computers look.
 # Runs only when asked on main (Actions > EEVL Desktop release > Run workflow) or on a tag desktop-v* whose commit is on
-# main, never on a pull request. Three jobs: `build` makes the release WITHOUT a key (it installs the dependencies and
-# runs the build); `windows` installs, upgrades and uninstalls test installers on windows-latest
-# (desktop-windows.yml, a throwaway key); only then `sign`, in the environment `desktop-release` (required reviewers;
+# main, never on a pull request. Four jobs: `build` makes the release WITHOUT a key (it installs the dependencies and
+# runs the build); `windows` installs, upgrades and uninstalls test installers on Windows x64 and ARM64
+# (desktop-windows.yml, a throwaway key); `linux` runs the Electron checks of Linux x64 and ARM64 on native runners
+# (desktop.yml), on this same commit; only when all pass, `sign`, in the environment `desktop-release` (required reviewers;
 # allow only main and desktop-v* tags there), gets the private key as the secret EEVL_RELEASE_KEY (Ed25519, PEM) with
 # its name as the variable EEVL_RELEASE_KEY_ID. The signing job installs nothing from npm and runs no file of the build:
 # only scripts of this commit that use Node's own modules (sign-release, split-release, build-installer), makensis,
@@ -78,9 +79,13 @@ jobs:
     name: Windows installer test
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/desktop-v')
     uses: ./.github/workflows/desktop-windows.yml
+  linux:
+    name: Linux x64 and ARM64 checks
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/desktop-v')
+    uses: ./.github/workflows/desktop.yml
   sign:
     name: Sign, make the installers and draft the release
-    needs: [build, windows]
+    needs: [build, windows, linux]
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/desktop-v')
     runs-on: ubuntu-24.04
     timeout-minutes: 45

@@ -26,8 +26,11 @@ on:
       'data/simulators.json', 'scripts/build-offline-manifest.mjs', 'locales/**',
       'tests/desktop-*', '.github/workflows/desktop.yml', '.github/workflows/desktop-release.yml']
   workflow_dispatch:
+  # Also before every release, on the commit being released (.github/workflows/desktop-release.yml): the Linux x64 and
+  # ARM64 checks must pass before the key signs anything.
+  workflow_call:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: desktop-electron-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read

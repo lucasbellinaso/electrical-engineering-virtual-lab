@@ -4,14 +4,16 @@
 # Steps: without a trusted key the installer fails and installs nothing; with it, a silent install (runtime, store,
 # Start menu, the uninstall entry, .evlm associated, the existing association of .evlib kept); an upgrade to serial 2;
 # uninstalling refused while a runtime holds a lease; a partial uninstall blocks installing until uninstalling again
-# finishes it; uninstalling removes only what it installed.
+# finishes it; uninstalling removes only what it installed. With -OtherSetup (D9): the ARM64 installer refused on x64;
+# on ARM64, the x64 installer installs and the ARM64 one refuses to go over it.
 # Usage (PowerShell as administrator): .\check-d6-windows.ps1 -Setup1 <serial 1 .exe> -Setup2 <serial 2 .exe> -Key <public .pem> [-InstallDir <folder>]
 param(
   [Parameter(Mandatory = $true)][string]$Setup1,
   [Parameter(Mandatory = $true)][string]$Setup2,
   [Parameter(Mandatory = $true)][string]$Key,
   [string]$InstallDir = (Join-Path $env:TEMP 'eevl-d6-windows\EEVL'),
-  [ValidateSet('x64', 'arm64')][string]$Arch = 'x64'
+  [ValidateSet('x64', 'arm64')][string]$Arch = 'x64',
+  [string]$OtherSetup = ''   # an installer of the other architecture (D9): refused on x64; on ARM64, one at a time
 )
 $ErrorActionPreference = 'Stop'
 function Step([string]$Message) { Write-Host "* $Message" }
@@ -63,6 +65,28 @@ Step "without a trusted key the installer stops (code $code) and installs nothin
 # 2. Silent install, with another program already owning .evlib.
 New-Item -ItemType Directory -Force $trust | Out-Null
 Copy-Item -LiteralPath $Key -Destination $trust
+# 1b. The other architecture (D9). On x64, the ARM64 installer stops and installs nothing. On ARM64, the x64 one installs
+#     (Windows' emulation); this architecture's installer then refuses to go over it, and after uninstalling it, it installs.
+if ($OtherSetup) {
+  if ($Arch -eq 'x64') {
+    $code = Run $OtherSetup @('/S', "/D=$InstallDir")
+    Check ($code -ne 0) 'the ARM64 installer ran on an x64 Windows'
+    Check (-not (Test-Path $runtime) -and -not (Test-Path $uninstallKey)) 'something was installed by the ARM64 installer on x64'
+    Step "the ARM64 installer on x64 Windows stops (code $code) and installs nothing"
+  } else {
+    $code = Run $OtherSetup @('/S', '/NOASSOC', "/D=$InstallDir")
+    Check ($code -eq 0) "the x64 installer on ARM64 failed (code $code)"
+    Check ((Get-ItemProperty $uninstallKey).Architecture -eq 'x64') 'the uninstall entry does not name x64'
+    $refused = Run $Setup1 @('/S', "/D=$InstallDir")
+    Check ($refused -ne 0) 'the ARM64 installer went over the x64 installation'
+    Check ((Get-ItemProperty $uninstallKey).Architecture -eq 'x64' -and (Test-Path (Join-Path $InstallDir 'store\packages\runtime-win32-x64'))) 'the x64 installation changed'
+    $code = Run (Join-Path $InstallDir 'uninstall.exe') @('/S', "_?=$InstallDir")
+    Check ($code -eq 0) "uninstalling the x64 installation failed (code $code)"
+    Check (-not (Test-Path $uninstallKey) -and -not (Test-Path $runtime)) 'the x64 installation was not removed'
+    Remove-Item -LiteralPath $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
+    Step "ARM64 Windows: the x64 installer installs; the ARM64 one refuses to go over it (code $refused); uninstalled first, it installs below"
+  }
+}
 New-Item -Force 'HKLM:\Software\Classes\.evlib' -Value 'Other.Program' | Out-Null
 try {
   $code = Run $Setup1 @('/S', "/D=$InstallDir")

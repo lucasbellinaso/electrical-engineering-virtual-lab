@@ -20,6 +20,11 @@ Unicode true
 !endif
 !define PRODUCT "EEVL Desktop"
 !define RUNTIME "runtime-win32-${ARCH}"
+!if "${ARCH}" == "arm64"
+  !define OTHER_ARCH "x64"
+!else
+  !define OTHER_ARCH "arm64"
+!endif
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\EEVL Desktop"
 
 Name "${PRODUCT} ${VERSION}"
@@ -73,6 +78,15 @@ Section "EEVL Desktop"
     ${EndIf}
   !endif
   SetRegView 64            ; the installer is a 32-bit program: without this, HKLM\Software goes to WOW6432Node
+  ; One architecture per computer: changing between x64 and ARM64 is uninstalling one and installing the other. The
+  ; uninstall entry names the architecture; an installation made before it did is known by its runtime package.
+  ReadRegStr $1 HKLM "${UNINSTALL_KEY}" "Architecture"
+  StrCmp $1 "${OTHER_ARCH}" otherArch 0
+  IfFileExists "$INSTDIR\store\packages\runtime-win32-${OTHER_ARCH}\*.*" otherArch archOk
+  otherArch:
+    MessageBox MB_ICONSTOP "EEVL Desktop for ${OTHER_ARCH} is installed on this computer. Uninstall it first, then install this one (${ARCH})." /SD IDOK
+    Abort "EEVL Desktop for another architecture is installed"
+  archOk:
   ; The keys of the administrators: without them nothing can be checked, so nothing is installed.
   IfFileExists "$APPDATA\EEVL\trust\*.pem" +3 0
     MessageBox MB_ICONSTOP "No trusted key in $APPDATA\EEVL\trust. Install the public key of the institution there first (see docs/EEVL-DESKTOP-D6-RELEASE.md)." /SD IDOK
@@ -108,6 +122,7 @@ Section "EEVL Desktop"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "Publisher" "EEVL"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\runtime\eevl-desktop.exe"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "Architecture" "${ARCH}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoModify" 1

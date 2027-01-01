@@ -140,3 +140,20 @@ test('Windows x64 and ARM64 in one release (D9): install.cmd picks the runtime o
   assert.notEqual(two.status, 0);
   assert.match(two.stderr, /two Windows runtimes: split it/);
 });
+
+test('the key signs only after the Windows (x64, ARM64) and Linux (x64, ARM64) checks passed on the same commit', async () => {
+  const release = await readFile(join(repo, '.github/workflows/desktop-release.yml'), 'utf8');
+  assert.match(release, /\n {2}sign:\n(?: {4}.*\n)*? {4}needs: \[build, windows, linux\]\n/);
+  assert.match(release, /\n {2}linux:\n(?: {4}.*\n)*? {4}uses: \.\/\.github\/workflows\/desktop\.yml\n/);
+  assert.match(release, /\n {2}windows:\n(?: {4}.*\n)*? {4}uses: \.\/\.github\/workflows\/desktop-windows\.yml\n/);
+  const linux = await readFile(join(repo, '.github/workflows/desktop.yml'), 'utf8');
+  assert.match(linux, /\n {2}workflow_call:\n/);
+  assert.match(linux, /runner: ubuntu-24\.04-arm, arch: arm64/);
+  const windows = await readFile(join(repo, '.github/workflows/desktop-windows.yml'), 'utf8');
+  assert.match(windows, /\n {2}workflow_call:\n/);
+  assert.match(windows, /runner: windows-11-arm, arch: arm64/);
+  assert.match(windows, /-OtherSetup /, 'the other architecture\'s installer is tried on each Windows');
+  const nsis = await readFile(join(repo, 'desktop/installer/eevl-desktop.nsi'), 'utf8');
+  assert.match(nsis, /"Architecture" "\$\{ARCH\}"/, 'the uninstall entry names the architecture');
+  assert.match(nsis, /runtime-win32-\$\{OTHER_ARCH\}/, 'an installation of the other architecture is refused');
+});

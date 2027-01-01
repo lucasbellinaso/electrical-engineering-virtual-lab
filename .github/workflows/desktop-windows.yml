@@ -3,7 +3,8 @@ name: EEVL Desktop on Windows
 # two small releases (serial 1 and 2) with its Windows runtime, signs them with a key made for this run only (never the
 # institution's) and makes the two .exe; a windows-latest job (x64) and a windows-11-arm job (ARM64, native) then run
 # desktop/scripts/check-d6-windows.ps1: refused without a trusted key, silent install,
-# associations (another program's is kept), upgrade, uninstall refused while EEVL is open, uninstall. Runs on pull
+# associations (another program's is kept), upgrade, uninstall refused while EEVL is open, uninstall; and the other
+# architecture's installer: refused on x64, and on ARM64 not installed over an x64 installation. Runs on pull
 # requests that touch the installer, and before every release (.github/workflows/desktop-release.yml calls it).
 on:
   pull_request:
@@ -83,4 +84,5 @@ jobs:
         run: |
           $t = Join-Path $env:RUNNER_TEMP 'test'
           $a = '${{ matrix.arch }}'
-          ./desktop/scripts/check-d6-windows.ps1 -Setup1 "$t\setup-$a-1.exe" -Setup2 "$t\setup-$a-2.exe" -Key "$t\eevl-ci-test.pem" -InstallDir (Join-Path $env:RUNNER_TEMP 'EEVL') -Arch $a
+          $o = if ($a -eq 'x64') { 'arm64' } else { 'x64' }
+          ./desktop/scripts/check-d6-windows.ps1 -Setup1 "$t\setup-$a-1.exe" -Setup2 "$t\setup-$a-2.exe" -Key "$t\eevl-ci-test.pem" -InstallDir (Join-Path $env:RUNNER_TEMP 'EEVL') -Arch $a -OtherSetup "$t\setup-$o-1.exe"
