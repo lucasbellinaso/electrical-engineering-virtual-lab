@@ -47,10 +47,10 @@ jobs:
         run: |
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
             xvfb-run -a node desktop/scripts/check-d1.mjs --smoke --expect-no-network
+      # Only the loopback interface is brought up: the redirect part talks to a server of this machine.
       - name: Check D2 (Launcher) with the network removed
         run: |
-          sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
-            xvfb-run -a node desktop/scripts/check-d2.mjs --expect-no-network
+          sudo unshare -n -- sh -c 'ip link set lo up && exec sudo -u "$1" env "PATH=$2" "HOME=$3" xvfb-run -a node desktop/scripts/check-d2.mjs --expect-no-network' sh "$USER" "$PATH" "$HOME"
       - name: Check D3 (complete offline installer) with the network removed
         run: |
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \

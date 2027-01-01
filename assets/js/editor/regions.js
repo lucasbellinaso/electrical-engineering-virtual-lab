@@ -391,7 +391,7 @@ export const SEP_NEUTRAL = Object.freeze({
   annotation: ['label', 'drawing', 'note', 'port', 'ground', 'vgnd', 'probe', 'display', 'led', 'scope', 'xyscope', 'gauge', 'bar', 'input', 'cmd_slider', 'cmd_numeric', 'cmd_switch', 'cmd_button', 'cmd_knob', 'cmd_selector', 'cmd_xy'],
   signal: ['constant', 'step', 'sine', 'ramp', 'carrier', 'pulse', 'points', 'random', 'gain', 'sum', 'product', 'saturation', 'tdelay', 'dynamic_saturation',
     'rate_limiter', 'deadzone', 'backlash', 'rms_mean', 'power_split', 'harmonic_meter', 'pll', 'abc2ab', 'ab2abc', 'abc2dq', 'dq2abc', 'ab2dq', 'dq2ab', 'tf', 'ss',
-    'integrator', 'filter', 'pid', 'zoh', 'sampler', 'delay', 'delayn', 'circbuf', 'quantizer', 'compare', 'not', 'latch', 'timer', 'deadtime', 'pwm', 'selector', 'logic',
+    'integrator', 'filter', 'pid', 'zoh', 'sampler', 'delay', 'delayn', 'circbuf', 'quantizer', 'compare', 'not', 'latch', 'timer', 'sample_hold', 'deadtime', 'pwm', 'selector', 'logic',
     'minmax', 'expression', 'mathfn', 'divide', 'unwrap', 'lut', 'sigswitch', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'nlss', 'from_file', 'to_file', 'real2complex', 'complex2real',
     'abs_angle', 'absval', 'datatype', 'relay'],
   mechanical: ['mech_ground', 'inertia', 'bearing', 'friction', 'shaft_torque', 'torque_meter', 'gearbox', 'torque_source', 'speed_meter', 'speed_sensor', 'torque_sensor'],

@@ -13,7 +13,7 @@ import {appendFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store.mjs';
-import {catalogStates, isLauncherUrl, onlineUrl, siteScope} from './catalog.mjs';
+import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, testSiteScope} from './catalog.mjs';
 import {openStore} from './store.mjs';
 
 const started = performance.now();
@@ -53,7 +53,6 @@ const packageDir = packageSwitch ? resolve(packageSwitch) : resolve(here, '../..
 const directApp = app.commandLine.getSwitchValue('eevl-app');
 
 const isLocal = url => { try { const u = new URL(url); return u.protocol === `${SCHEME}:` && u.host === HOST; } catch { return false; } };
-const isInert = url => /^(?:about:blank|about:srcdoc|blob:eevl:\/\/local\/|data:)/.test(url);
 
 let pkg = null, catalog = [], site = null;
 // What each page is: 'local' (package) or 'online' (the site). Decided by the runtime when it creates the window, never by the page.
@@ -86,7 +85,8 @@ const openLauncher = () => openLocal(pkg.files.has('index.html') ? 'index.html' 
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-attach-webview', event => { event.preventDefault(); report('refused', {what: 'webview'}); });
   const kind = () => kinds.get(contents) ?? 'local';
-  const allowedTop = url => kind() === 'online' ? !!site && url.startsWith(site) : isLocal(url);
+  const allowed = (url, isMainFrame) => navigationAllowed({kind: kind(), url, isMainFrame, site, local: isLocal});
+  const allowedTop = url => allowed(url, true);
   const toBrowser = url => {
     if (/^https:\/\//i.test(url)) { report('external', {url}); if (!noExternal) shell.openExternal(url).catch(() => {}); }
     else report('refused', {what: 'window', url});
@@ -97,11 +97,16 @@ app.on('web-contents-created', (_event, contents) => {
     if (kind() === 'online') toBrowser(url); else report('refused', {what: 'navigation', url});
   });
   contents.on('will-frame-navigate', details => {
-    if (details.isMainFrame) return;
-    const ok = kind() === 'online' ? /^(?:https:|about:|blob:|data:)/.test(details.url) : isLocal(details.url) || isInert(details.url);
-    if (ok) return;
+    if (details.isMainFrame || allowed(details.url, false)) return;
     details.preventDefault();
     report('refused', {what: 'frame-navigation', url: details.url});
+  });
+  // A redirect of the server is not a navigation started by the page: the same rule applies to where it leads.
+  contents.on('will-redirect', details => {
+    if (allowed(details.url, details.isMainFrame)) return;
+    details.preventDefault();
+    report('refused', {what: 'redirect', url: details.url, mainFrame: details.isMainFrame});
+    if (kind() === 'online' && details.isMainFrame) toBrowser(details.url);
   });
   contents.setWindowOpenHandler(({url}) => {
     if (kind() === 'local' && isLocal(url)) return {action: 'allow', overrideBrowserWindowOptions: localOptions()};
@@ -213,6 +218,8 @@ else {
       pkg = storeDir ? await openStore(storeDir) : await openPackage(packageDir);
       catalog = (await readJson('data/simulators.json')) ?? [];
       site = siteScope((await readJson('data/citation.json'))?.platform?.siteUrl);
+      // The checks point the online windows at a server of this machine (redirects, desktop/scripts/check-d2.mjs).
+      if (reportFile && process.env.EEVL_DESKTOP_TEST_SITE) site = testSiteScope(process.env.EEVL_DESKTOP_TEST_SITE) ?? site;
       report('package', {...pkg.info, source: storeDir ? 'store' : 'package', installed, verifyMs: Math.round(performance.now() - t0), chromiumSandbox: !app.commandLine.hasSwitch('no-sandbox'), site});
     } catch (error) {
       report('package-error', {message: error.message});

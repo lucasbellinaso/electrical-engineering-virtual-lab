@@ -78,3 +78,22 @@ test('portal adapter: cards get their state, links open windows through the host
   assert.equal(prevented, 2, 'other links keep their behaviour');
   delete globalThis.document;
 });
+
+test('navigation, whatever starts it (link, script, redirect of the server): local stays local, online stays on the site', async () => {
+  const {navigationAllowed, testSiteScope} = await import('../desktop/src/catalog.mjs');
+  const local = url => url.startsWith('eevl://local/');
+  const go = (kind, url, isMainFrame = true) => navigationAllowed({kind, url, isMainFrame, site, local});
+  assert.equal(go('local', 'eevl://local/experiments/fast-sim/index.html'), true);
+  for (const url of ['https://example.test/eevl/x', 'eevl://other/x', 'file:///etc/passwd', 'data:text/html,x', 'about:blank']) assert.equal(go('local', url), false, url);
+  for (const url of ['about:blank', 'about:srcdoc', 'blob:eevl://local/1', 'data:text/html,x']) assert.equal(go('local', url, false), true, `frame ${url}`);
+  assert.equal(go('local', 'https://example.test/', false), false);
+  assert.equal(go('online', `${site}simulators/x/index.html`), true);
+  for (const url of ['https://example.test/other/', 'https://evil.test/eevl/', 'eevl://local/index.html', 'http://example.test/eevl/']) assert.equal(go('online', url), false, url);
+  assert.equal(go('online', 'https://video.test/embed', false), true, 'a frame of the site may hold an https page');
+  assert.equal(go('online', 'http://plain.test/', false), false);
+  assert.equal(go('online', 'eevl://local/index.html', false), false);
+  assert.equal(go('online', 42), false);
+  // Only a server of this machine can stand for the site in the checks.
+  assert.equal(testSiteScope('http://127.0.0.1:4567/site/'), 'http://127.0.0.1:4567/site/');
+  for (const bad of ['http://127.0.0.1:4567/site', 'http://localhost:4567/', 'https://127.0.0.1:1/', 'http://127.0.0.1:1/../x/', 'http://10.0.0.1:80/']) assert.equal(testSiteScope(bad), null, bad);
+});

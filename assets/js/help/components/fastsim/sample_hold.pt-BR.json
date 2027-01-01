@@ -1,0 +1,68 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sample_hold",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Amostrar e reter por disparo",
+  "summary": "Captura a entrada u na borda escolhida do comando escalar trigger e mantém o valor até a próxima borda. Nível constante não recaptura; o nível inicial do trigger só é observado (sem borda em t=0) e x0 é mantido até a primeira captura.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "u",
+      "unit": "1",
+      "text": "Dado a capturar: real, int, bool ou complexo; escalar ou vetor.",
+      "example": "u=sig"
+    },
+    {
+      "id": "trigger",
+      "kind": "signal (input)",
+      "var": "trigger",
+      "unit": "1",
+      "text": "Comando lógico escalar (diferente de zero é verdadeiro; NaN é falso).",
+      "example": "trigger=clk"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "y",
+      "unit": "1",
+      "text": "Valor retido, com a mesma largura e tipo de u.",
+      "example": "y=held"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "edge": "Borda (rising ou falling) do trigger que captura u.",
+      "domain": "Contínuo: a borda é vista na grade do motor (passos aceitos), com aviso; bordas subpasso não são localizadas. Discreto: trigger e u só são observados nos ticks de Ts; um pulso de trigger inteiramente entre ticks não é visto.",
+      "x0": "Valor retido inicial: escalar (broadcast) ou vetor da largura de u; real, com parte imaginária nula se u for complexo.",
+      "Ts": "Período de amostragem positivo, ou -1 para herdá-lo das entradas (a menor taxa resolvida).",
+      "offset": "Instante da primeira amostra em segundos; herdado junto com Ts."
+    },
+    "equations": [
+      {
+        "tex": "y[k]=u[k_e]",
+        "text": "y[k]=u[k_e], em que k_e é o último tick em que se observou uma borda de trigger; y=x_0 antes da primeira captura."
+      }
+    ],
+    "notes": [
+      "O dado capturado é o u do mesmo tick (ou passo) em que a borda é vista. O bloco não altera zoh nem sampler e não é um latch transparente.",
+      "Entrada de dados: se u vem do valor capturado de outro Sample and Hold (realimentação, cadeia, anel, troca mútua), mesmo através de blocos sem estado, o bloco lê o valor do passo anterior (pré-borda, como um registrador): sem laço algébrico, sem corrida e sem depender da ordem de declaração. Qualquer outro u (fonte externa, lógica combinacional) é lido no instante da borda. trigger deve ser real, int ou bool (complexo é recusado). No domínio discreto Ts deve ser finito e > 0 depois da herança; Ts = 0 ou negativo é erro, não vira a grade dt."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Exemplo: captura na borda de subida",
+      "text": "O dado capturado é o u do mesmo tick (ou passo) em que a borda é vista. O bloco não altera zoh nem sampler e não é um latch transparente.",
+      "code": "SH1 = sample_hold(u=ramp, trigger=clk, y=held, edge='rising', domain='discrete', Ts=10e-6)"
+    }
+  ],
+  "seeAlso": [
+    "sampler",
+    "zoh",
+    "latch"
+  ],
+  "todo": []
+}

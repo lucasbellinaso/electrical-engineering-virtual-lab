@@ -1206,8 +1206,13 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "mode": "latch",
           "priority": "reset",
-          "q0": "0"
+          "edge": "rising",
+          "q0": "0",
+          "domain": "continuous",
+          "Ts": "1e-4",
+          "offset": "0"
         }
       },
       {
@@ -1295,8 +1300,13 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "mode": "latch",
           "priority": "reset",
-          "q0": "0"
+          "edge": "rising",
+          "q0": "0",
+          "domain": "continuous",
+          "Ts": "1e-4",
+          "offset": "0"
         }
       },
       {
