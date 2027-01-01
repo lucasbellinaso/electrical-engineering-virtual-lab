@@ -294,6 +294,7 @@
   "offlineError": "Falha. Tentar novamente",
   "offlineUnsupported": "Offline indisponível",
   "offlineNeedsUpdate": "Atualizar para baixar",
+  "offlineDesktop": "Instalado neste computador",
   "featuredPrev": "Laboratório anterior",
   "featuredPause": "Pausar destaques",
   "featuredNext": "Próximo laboratório",

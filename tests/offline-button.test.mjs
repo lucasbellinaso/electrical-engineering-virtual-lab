@@ -12,7 +12,7 @@ const download='M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3',check='m5 12 4 4L19 6';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 async function until(predicate){for(let i=0;i<20;i++){if(predicate())return;await tick();}assert.ok(predicate(),'asynchronous UI settled');}
 
-function page({ready=false,supported=true,waiting=false,holdStatus=false,path='simulators/demo/index.html',custom=false,online=true,persist=true,integration=false}={}){
+function page({ready=false,supported=true,waiting=false,holdStatus=false,path='simulators/demo/index.html',custom=false,online=true,persist=true,integration=false,desktop=null}={}){
  const events={},buttonEvents={},registrationEvents={},attributes={},icon={setAttribute(key,value){this[key]=value;}},progress={hidden:true,textContent:''};
  const button={dataset:{},attributes,setAttribute(key,value){attributes[key]=value;},querySelector:s=>s==='path'?icon:progress,addEventListener(type,fn){buttonEvents[type]=fn;}};
  let language='en',preparePort,statusPort,persistCalls=0,updateChecks=0;const swEvents={};
@@ -31,6 +31,7 @@ function page({ready=false,supported=true,waiting=false,holdStatus=false,path='s
  let placed=false;
  const before={insertAdjacentElement(position,element){assert.equal(position,'beforebegin');assert.equal(element,button);placed=true;}};
  const context={URL,document,navigator,window:{caches:{}},location:{pathname:'/EEVL/'+path},t,before,console:{warn(){}},setTimeout:()=>1,clearTimeout(){},fetch:async()=>({ok:true,json:async()=>integration?({simulators:{},integrations:{demo:{path:canonical}}}):({simulators:{demo:{path:canonical}}})}),MessageChannel:class{constructor(){this.port1={close(){}};this.port2={send:data=>this.port1.onmessage({data})};}}};
+ if(desktop)context.eevlDesktop=desktop;
  runInNewContext(source+(custom?'\nsetupOfflineButton({before,translate:t});':'\nsetupOfflineButton();'),context);
  if(custom)assert.equal(placed,true,'custom destination receives the button, outside the language menu');
  return {button,icon,progress,t,registration,control,async settled(){await until(()=>!button.disabled||button.dataset.state==='offlineUnsupported');},click:()=>buttonEvents.click(),language(code){language=code;events.languagechange();},get persistCalls(){return persistCalls;},get updateChecks(){return updateChecks;},update(){registration.waiting=takeover();registration.installing={state:'installed',addEventListener(type,fn){fn();}};registrationEvents.updatefound();},replyStatus(){statusPort.send({type:'status',ready:control.ready});},complete(fail=false){control.ready=!fail;preparePort.send(fail?{type:'error',message:'download failed'}:{type:'complete'});}};
@@ -49,7 +50,7 @@ test('FastSim, Lecture and other standalone integrations use the same button, fo
  }
  const other=page({path:'experiments/other/index.html',integration:true});assert.equal(other.button.dataset.state,undefined,'unlisted pages get no button');
 });
-function state(p,expected){assert.equal(p.button.dataset.state,expected);assert.equal(p.icon.d,expected==='offlineReady'?check:download);assert.equal(p.button.attributes['aria-label'],p.button.title);}
+function state(p,expected){assert.equal(p.button.dataset.state,expected);assert.equal(p.icon.d,expected==='offlineReady'||expected==='offlineDesktop'?check:download);assert.equal(p.button.attributes['aria-label'],p.button.title);}
 
 test('shared offline control: download, visible progress, check, reload and retry after error',async()=>{
  const p=page();await p.settled();state(p,'offlineDownload');assert.equal(p.button.title,p.t('offlineDownload'));
@@ -103,4 +104,12 @@ test('shared visual rules show amber for a pending update',async()=>{
  const css=await readFile(new URL('../assets/css/main.css',import.meta.url),'utf8');
  const rule=css.slice(css.indexOf('.offline-button[data-state=offlineNeedsUpdate]{')).split('}')[0];
  assert.match(rule,/background:#f2b705/);assert.match(rule,/color:#1d2328/);
+});
+
+test('EEVL Desktop: the installed package is offline by itself, without a worker or a download',async()=>{
+ const p=page({ready:false,desktop:{host:'electron',installed:true}});
+ state(p,'offlineDesktop');assert.equal(p.button.disabled,true);assert.equal(p.icon.d,check);
+ for(const code of ['en','pt-BR','es']){p.language(code);assert.equal(p.button.title,dictionaries[code].offlineDesktop);}
+ // Only the flag of the desktop host counts: any other object keeps the web behaviour.
+ const web=page({ready:true,desktop:{host:'electron',installed:'yes'}});await web.settled();state(web,'offlineReady');
 });

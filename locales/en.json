@@ -294,6 +294,7 @@
   "offlineError": "Failed. Retry",
   "offlineUnsupported": "Offline unavailable",
   "offlineNeedsUpdate": "Update to download",
+  "offlineDesktop": "Installed on this computer",
   "featuredPrev": "Previous featured lab",
   "featuredPause": "Pause featured labs",
   "featuredNext": "Next featured lab",

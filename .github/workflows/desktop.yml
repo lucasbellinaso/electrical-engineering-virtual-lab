@@ -1,0 +1,52 @@
+name: EEVL Desktop
+# D1 of docs/EEVL-DESKTOP-PLAN.md: the real Electron runtime opens the installed FastSim package with the network of the
+# machine removed (unshare -n), a fresh profile and Chromium's sandbox on, and desktop/scripts/check-d1.mjs checks it.
+# The web checks (checks.yml) never install Electron; this job runs only when the desktop host or what its package holds changes.
+on:
+  pull_request:
+    paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'assets/js/fastsim/**', 'assets/js/evlm/**',
+      'assets/js/c-compiler/**', 'assets/vendor/wcc/**', 'assets/js/offline.js', 'assets/js/common.js', 'locales/**',
+      'tests/desktop-*', '.github/workflows/desktop.yml']
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'assets/js/fastsim/**', 'assets/js/evlm/**',
+      'assets/js/c-compiler/**', 'assets/vendor/wcc/**', 'assets/js/offline.js', 'assets/js/common.js', 'locales/**',
+      'tests/desktop-*', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  d1:
+    name: D1 FastSim offline in Electron (Linux x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+      - name: Electron runtime (pinned in desktop/package-lock.json)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('desktop/package-lock.json') }}
+      - run: npm ci
+        working-directory: desktop
+      # Ubuntu 24.04 limits unprivileged user namespaces, so Chromium's sandbox uses its setuid helper.
+      - name: Chromium sandbox helper
+        run: |
+          sudo chown root:root desktop/node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 desktop/node_modules/electron/dist/chrome-sandbox
+      - name: Package of FastSim from the offline inventory
+        run: node desktop/scripts/build-package.mjs fast-sim
+      - name: Check D1 with the network removed
+        run: |
+          sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            xvfb-run -a node desktop/scripts/check-d1.mjs --smoke --expect-no-network
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eevl-desktop-d1-report
+          path: artifacts/desktop/d1-report.json
+          if-no-files-found: ignore

@@ -16,7 +16,7 @@ export function setupOfflineButton({before=document.querySelector('#language'),t
  const describe=text=>{button.title=text;button.setAttribute('aria-label',text);};
  const label=()=>{
   button.dataset.state=state;button.setAttribute('aria-busy',String(state==='offlinePreparing'));
-  icon.setAttribute('d',state==='offlineReady'?checkIcon:downloadIcon);
+  icon.setAttribute('d',state==='offlineReady'||state==='offlineDesktop'?checkIcon:downloadIcon);
   progressText.hidden=state!=='offlinePreparing'||!progress;
   progressText.textContent=progress?`${progress.done}/${progress.total}`:'';
   describe(progress&&state==='offlinePreparing'?translate('offlineProgress',progress):translate(state));
@@ -24,6 +24,8 @@ export function setupOfflineButton({before=document.querySelector('#language'),t
  // An update can arrive while a status/preparation reply from the old worker is pending.
  const setState=next=>{state=next==='offlineReady'&&registration?.waiting&&navigator.serviceWorker.controller?'offlineNeedsUpdate':next;progress=null;label();};
  document.addEventListener('languagechange',label);label();
+ // EEVL Desktop serves the application from a package installed on the disk (desktop/): it is offline by itself, without a worker.
+ if(globalThis.eevlDesktop?.installed===true){button.disabled=true;setState('offlineDesktop');return;}
  if(!('serviceWorker' in navigator)||!('caches' in window)){button.disabled=true;setState('offlineUnsupported');return;}
  const request=(type,onProgress)=>new Promise((resolve,reject)=>{
   const worker=registration?.active||navigator.serviceWorker.controller;if(!worker)return reject(Error('worker unavailable'));
