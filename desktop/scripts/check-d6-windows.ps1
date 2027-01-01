@@ -4,8 +4,10 @@
 # Steps: without a trusted key the installer fails and installs nothing; with it, a silent install (runtime, store,
 # Start menu, the uninstall entry, .evlm associated, the existing association of .evlib kept); an upgrade to serial 2;
 # uninstalling refused while a runtime holds a lease; a partial uninstall blocks installing until uninstalling again
-# finishes it; uninstalling removes only what it installed. With -OtherSetup (D9): the ARM64 installer refused on x64;
-# on ARM64, the x64 installer installs and the ARM64 one refuses to go over it.
+# uninstalling refused while a runtime holds a lease; a partial uninstall blocks installing until uninstalling again
+# finishes it; a damaged installation (no runtime, no marker) is not removed while an installation holds the lock;
+# uninstalling removes only what it installed. With -OtherSetup (D9): the ARM64 installer refused on x64; on ARM64,
+# the x64 installer installs and the ARM64 one refuses to go over it.
 # Usage (PowerShell as administrator): .\check-d6-windows.ps1 -Setup1 <serial 1 .exe> -Setup2 <serial 2 .exe> -Key <public .pem> [-InstallDir <folder>]
 param(
   [Parameter(Mandatory = $true)][string]$Setup1,
@@ -140,6 +142,20 @@ try {
   $code = Run $Setup2 @('/S', "/D=$InstallDir")
   Check ($code -ne 0) 'installed over an unfinished uninstall'
   Step "a partial uninstall (code $code for the install tried over it) keeps the entry and the marker; nothing installs over it"
+
+  # 5b. No runtime left and no removal marker (a damaged installation) while an installation holds the lock: the
+  #     uninstaller writes the marker, sees the lock, takes its marker back and removes nothing.
+  $marker = Join-Path $InstallDir 'removing.json'; $lock = Join-Path $InstallDir 'install.lock'
+  Remove-Item -LiteralPath $runtime -Force -ErrorAction SilentlyContinue   # no runtime to run eevl-install remove
+  Remove-Item -LiteralPath $marker -Force
+  [IO.File]::WriteAllText($lock, '{"pid":1,"host":"another-process"}')
+  $prevFiles = (Get-ChildItem -Recurse -File $InstallDir | Measure-Object).Count
+  $code = Run $uninstaller @('/S', "_?=$InstallDir")
+  Check ($code -ne 0) 'uninstalled while an installation held the lock'
+  Check (-not (Test-Path $marker)) 'the marker written by the uninstaller stayed after it stopped'
+  Check ((Test-Path $uninstallKey) -and ((Get-ChildItem -Recurse -File $InstallDir | Measure-Object).Count -eq $prevFiles)) 'something was removed while an installation held the lock'
+  Remove-Item -LiteralPath $lock -Force
+  Step "no runtime, no marker and an installation holding the lock: refused (code $code), marker taken back, nothing removed"
 
   # 6. Uninstall again: it resumes, and only what the installer wrote goes.
   $code = Run $uninstaller @('/S', "_?=$InstallDir")

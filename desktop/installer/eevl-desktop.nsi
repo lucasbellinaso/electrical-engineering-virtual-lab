@@ -145,19 +145,59 @@ Section "Uninstall"
   StrCmp $0 "0" removeFiles 0
     MessageBox MB_ICONSTOP "EEVL Desktop could not be uninstalled (code $0): close every EEVL window and try again. Nothing was removed." /SD IDOK
     Abort "EEVL Desktop is open"
-  ; No runtime left: a removal that stopped half way (its marker is there), or a damaged installation. Nothing can open
-  ; it, so the rest goes here, unless an installation holds the lock right now.
+  ; No runtime left: a removal that stopped half way (its marker is there), or a damaged installation. Nothing opens it
+  ; from its runtime, so the rest goes here, under the same protocol as eevl-install remove: the removal marker first
+  ; (an installation that takes the lock after it refuses, and no runtime opens the store), then the lock is looked at
+  ; (an installation that took it before the marker is still running: stop, and take back a marker written here).
   noRuntime:
-  IfFileExists "$INSTDIR\install.lock" 0 +3
+  StrCpy $2 ""
+  IfFileExists "$INSTDIR\removing.json" markerThere 0
+    ClearErrors
+    FileOpen $1 "$INSTDIR\removing.json" w
+    IfErrors 0 +3
+      MessageBox MB_ICONSTOP "EEVL Desktop could not be uninstalled: $INSTDIR cannot be written." /SD IDOK
+      Abort "Cannot write the removal marker"
+    FileWrite $1 '{"by":"uninstaller"}'
+    FileClose $1
+    StrCpy $2 "written"
+  markerThere:
+  IfFileExists "$INSTDIR\install.lock" 0 lockFree
+    StrCmp $2 "written" 0 +2
+      Delete "$INSTDIR\removing.json"
     MessageBox MB_ICONSTOP "An installation of EEVL Desktop is running in $INSTDIR. Try again when it ends." /SD IDOK
     Abort "An installation is running"
+  lockFree:
+  ; A previous runtime that still runs holds its folder, and Windows refuses to rename it: then nothing is removed.
+  IfFileExists "$INSTDIR\runtime.prev\*.*" 0 prevGone
+    ClearErrors
+    Rename "$INSTDIR\runtime.prev" "$INSTDIR\.removing-runtime.prev"
+    IfErrors 0 prevGone
+      MessageBox MB_ICONSTOP "EEVL Desktop could not be uninstalled: a previous version of EEVL is open. Close every EEVL window and try again." /SD IDOK
+      Abort "A previous runtime is open"
+  prevGone:
   RMDir /r "$INSTDIR\store"
-  RMDir /r "$INSTDIR\runtime.prev"
   removeFiles:
   ClearErrors
   RMDir /r "$INSTDIR\runtime"
+  ; What eevl-install remove or the step above set aside to delete (.removing-*), if a deletion stopped half way.
+  FindFirst $3 $4 "$INSTDIR\.removing-*"
+  trashLoop:
+    StrCmp $4 "" trashDone
+    StrCmp $4 "." trashNext
+    StrCmp $4 ".." trashNext
+    RMDir /r "$INSTDIR\$4"
+    trashNext:
+    FindNext $3 $4
+    Goto trashLoop
+  trashDone:
+  FindClose $3
+  ; Every file of the program, the store and the previous version must be gone before the entry and the marker go.
   IfFileExists "$INSTDIR\runtime\*.*" filesLeft 0
-  IfFileExists "$INSTDIR\store\*.*" filesLeft filesGone
+  IfFileExists "$INSTDIR\store\*.*" filesLeft 0
+  IfFileExists "$INSTDIR\runtime.prev\*.*" filesLeft 0
+  FindFirst $3 $4 "$INSTDIR\.removing-*"
+  FindClose $3
+  StrCmp $4 "" filesGone filesLeft
   filesLeft:
     MessageBox MB_ICONSTOP "Some files in $INSTDIR could not be removed (in use?). Close EEVL Desktop and uninstall again." /SD IDOK
     Abort "Files in use"
