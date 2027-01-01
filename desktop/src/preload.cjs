@@ -8,7 +8,7 @@ const {contextBridge, ipcRenderer} = require('electron');
 
 contextBridge.exposeInMainWorld('eevlDesktop', Object.freeze({
   host: 'electron',
-  apiVersion: 5,
+  apiVersion: 6,
   installed: true,
   info: () => ipcRenderer.invoke('eevl:info'),
   catalog: () => ipcRenderer.invoke('eevl:catalog'),
@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('eevlDesktop', Object.freeze({
   // Launcher only (D6): look for a newer signed release online when the person asks, install the one found, restart.
   updates: Object.freeze({check: () => ipcRenderer.invoke('eevl:update-check'), apply: () => ipcRenderer.invoke('eevl:update-apply'),
     restart: () => ipcRenderer.invoke('eevl:restart')}),
+  // Any local window (D8): open or close the AI chat beside it (also Ctrl+Shift+Space).
+  chat: Object.freeze({toggle: () => ipcRenderer.invoke('eevl:chat-toggle')}),
   // Launcher only (D7): whether AI agents of this computer may use EEVL (MCP), and how an agent starts it.
   agents: Object.freeze({get: () => ipcRenderer.invoke('eevl:mcp-get'), set: value => ipcRenderer.invoke('eevl:mcp-set', {enabled: value?.enabled === true, run: value?.run === true})}),
 }));

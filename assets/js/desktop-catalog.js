@@ -45,6 +45,17 @@ export async function attachDesktopCatalog({host = globalThis.eevlDesktop, catal
   annotate();
   const updates = host.updates ? attachDesktopUpdates({host, root}) : null;
   const agents = host.agents ? attachDesktopAgents({host, root}) : null;
+  if (typeof host.chat?.toggle === 'function') {
+    const chat = root.createElement('button');
+    chat.type = 'button';
+    chat.className = 'text-button desktop-chat-open';
+    chat.id = 'desktop-chat-open';
+    const name = () => { chat.textContent = t('desktopChatOpen'); };
+    name();
+    root.addEventListener('languagechange', name);
+    chat.addEventListener('click', () => host.chat.toggle());
+    (root.querySelector('#desktop-updates') ?? root.querySelector('main') ?? root.body).append(' ', chat);
+  }
   return {apps, annotate, updates, agents, count: formatNumber(Object.values(apps).filter(a => a.state === 'local').length)};
 }
 

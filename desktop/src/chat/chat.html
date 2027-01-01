@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>EEVL AI chat</title>
+  <link rel="stylesheet" href="./chat.css">
+  <script type="module" src="./chat.js"></script>
+</head>
+<body>
+  <header><strong data-t="title"></strong><span id="provider"></span>
+    <button type="button" id="settings-button" data-t-aria="settings">⚙</button><button type="button" id="clear" data-t-aria="clear">⟲</button><button type="button" id="close" data-t-aria="close">×</button></header>
+  <section id="settings" hidden>
+    <label><span data-t="provider"></span> <select id="provider-select"><option value="" data-t="none"></option><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="local" data-t="local"></option></select></label>
+    <label><span data-t="model"></span> <input id="model" autocomplete="off" spellcheck="false"></label>
+    <label id="url-row"><span data-t="url"></span> <input id="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:11434/v1"></label>
+    <button type="button" id="save-settings" data-t="save"></button>
+    <div id="key-row"><label><span data-t="key"></span> <input id="key" type="password" autocomplete="off" spellcheck="false"></label>
+      <button type="button" id="save-key" data-t="saveKey"></button> <button type="button" id="forget-key" data-t="forgetKey"></button><p id="key-status" role="status"></p></div>
+    <p class="note" data-t="costNote"></p>
+    <p class="note" data-t="dataNote"></p>
+  </section>
+  <main id="messages" aria-live="polite"></main>
+  <footer>
+    <div id="files"></div>
+    <label class="context"><input type="checkbox" id="include-app" checked> <span id="include-app-label"></span></label>
+    <textarea id="text" rows="3"></textarea>
+    <p id="disclosure" class="note"></p>
+    <div class="actions"><button type="button" id="attach" data-t="attach"></button><button type="button" id="stop" data-t="stop" hidden></button><button type="button" id="send" class="primary" data-t="send"></button></div>
+  </footer>
+</body>
+</html>

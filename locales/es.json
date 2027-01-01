@@ -402,5 +402,6 @@
   "desktopAgentsPolicyOff": "Desactivado por los administradores de esta computadora.",
   "desktopAgentsHow": "Cómo conectar un agente",
   "desktopAgentsHowText": "El propio agente inicia el EEVL Desktop, con el comando de abajo. Claude Code: ejecute la primera línea en una terminal. Otros clientes: agregue el JSON a su configuración MCP.",
-  "desktopAgentsError": "No se pudo cambiar la configuración: {message}"
+  "desktopAgentsError": "No se pudo cambiar la configuración: {message}",
+  "desktopChatOpen": "Abrir el chat de IA (Ctrl+Mayús+Espacio)"
 }

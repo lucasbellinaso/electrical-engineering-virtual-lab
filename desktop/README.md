@@ -26,6 +26,7 @@ O pacote `electron` não baixa mais o runtime sozinho: o `postinstall` desta pas
 - `src/package-store.mjs`: leitura, verificação e resolução de arquivos do pacote (Node puro, testado em `tests/desktop-package-store.test.mjs`).
 - `scripts/build-package.mjs`: gera a instalação local a partir de `data/offline-manifest.json`.
 - `src/online.mjs`: atualização online (D6), pedida no Launcher ou pela TI (testado em `tests/desktop-online.test.mjs`).
+- `src/ai.mjs` e `src/chat/`: chat de IA (D8), o painel ao lado das janelas e os provedores (testado em `tests/desktop-ai.test.mjs`).
 - `src/mcp.mjs`: servidor MCP local para agentes de IA (D7, `--eevl-mcp`), sobre as ferramentas do AI Connection (testado em `tests/desktop-mcp.test.mjs`).
 - `scripts/build-release.mjs`: release com `common`, um pacote por app e os runtimes, índice assinado com Ed25519.
 - `scripts/fetch-runtime.mjs`: runtime do Electron de outra plataforma, conferido com o SHA-256 fixado no pacote `electron`.
@@ -33,5 +34,5 @@ O pacote `electron` não baixa mais o runtime sozinho: o `postinstall` desta pas
 - `scripts/build-installer.mjs` e `installer/eevl-desktop.nsi`: instalador `.exe` do Windows (NSIS).
 - `scripts/eevl-install.mjs`: instalador offline e manutenção (`verify`, `install`, `uninstall`, `rollback`, `list`, `prune`, `update`).
 - `keys/`: chaves públicas das releases oficiais (docs/EEVL-DESKTOP-D6-RELEASE.md).
-- `scripts/check-d1.mjs` a `scripts/check-d7.mjs` e `scripts/check-d6-installer.mjs`: verificações no Electron real (`scripts/lib/harness.mjs` em comum).
+- `scripts/check-d1.mjs` a `scripts/check-d8.mjs` e `scripts/check-d6-installer.mjs`: verificações no Electron real (`scripts/lib/harness.mjs` em comum).
 - O Launcher é o próprio portal (`index.html`) com `assets/js/desktop-catalog.js`, que só carrega no desktop.

@@ -8,7 +8,7 @@
 // of the local session is refused and recorded, so a missing dependency shows up as a failure, never as a silent download.
 // Online windows: the site itself, in a session of its own (cookies and storage apart from the local ones), without
 // preload and without any privileged channel; it is the only place that reaches the network.
-import {app, BrowserWindow, dialog, ipcMain, net, protocol, screen, session, shell} from 'electron';
+import {app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage, screen, session, shell, WebContentsView} from 'electron';
 import {appendFileSync, readFileSync, unwatchFile, watchFile} from 'node:fs';
 import {Readable} from 'node:stream';
 import {access, constants as fsConstants, mkdir, readFile, rename, writeFile} from 'node:fs/promises';
@@ -20,7 +20,8 @@ import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store
 import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, testSiteScope} from './catalog.mjs';
 import {loadTrust, openStore, takeLease} from './store.mjs';
 import {applyUpdate, baseUrl, checkUpdate, readPolicy, systemPaths} from './online.mjs';
-import {clientConfig, createServer, lineReader, readSettings, toolsFromCatalog, writeSettings} from './mcp.mjs';
+import {READ_TOOLS, clientConfig, createServer, lineReader, readSettings, toolsFromCatalog, writeSettings} from './mcp.mjs';
+import {MAX_ATTACHMENT_BYTES, MAX_RESPONSE_BYTES, MAX_TOOL_ROUNDS, PROVIDERS, REQUEST_TIMEOUT_MS, checkChatSettings, endpoint, parseResponse, readChatSettings, requestBody, requestHeaders, toolResultText} from './ai.mjs';
 import {MAX_LAUNCH_BYTES, allowFileSystemCheck, allowPermission, documentApp, launchFiles, readLaunchFile, rescueBounds} from './host-rules.mjs';
 
 const started = performance.now();
@@ -28,6 +29,7 @@ const SCHEME = 'eevl', HOST = 'local', ORIGIN = `${SCHEME}://${HOST}`;
 const LOCAL = 'persist:eevl-local', ONLINE = 'persist:eevl-online';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const preload = resolve(here, 'preload.cjs');
+const chatPreload = resolve(here, 'chat', 'chat-preload.cjs');
 
 // Diagnostics for the checks (desktop/scripts/check-*.mjs): one JSON line per event in the file named by EEVL_DESKTOP_REPORT.
 const reportFile = process.env.EEVL_DESKTOP_REPORT || '';
@@ -52,6 +54,7 @@ if (mcpMode) {
   app.disableHardwareAcceleration();
 }
 const mcpSettingsFile = resolve(profile, 'mcp.json');
+const chatSettingsFile = resolve(profile, 'ai.json'), chatKeysFile = resolve(profile, 'ai-keys.json');
 
 // standard + secure: a normal origin for modules, fetch, storage, Workers and WASM; no service worker (the installed package,
 // not the Cache Storage, is what is available offline, so an old worker can never shadow the installed files).
@@ -105,6 +108,12 @@ const openLauncher = () => openLocal(pkg.files.has('index.html') ? 'index.html' 
 // Rules for every page the runtime creates. A page created by window.open inherits the kind of its opener.
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-attach-webview', event => { event.preventDefault(); report('refused', {what: 'webview'}); });
+  // Ctrl+Shift+Space (Cmd on macOS) opens or closes the AI chat beside any local window (D8).
+  contents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.code !== 'Space' || !input.shift || !(input.control || input.meta) || kinds.get(contents) !== 'local') return;
+    const win = BrowserWindow.fromWebContents(contents);
+    if (win) { event.preventDefault(); toggleChat(win); }
+  });
   const kind = () => kinds.get(contents) ?? 'local';
   const allowed = (url, isMainFrame) => navigationAllowed({kind: kind(), url, isMainFrame, site, local: isLocal});
   const allowedTop = url => allowed(url, true);
@@ -220,6 +229,13 @@ function setupSessions() {
       return new Response('Installed file changed', {status: 500});
     }
   });
+  // The AI chat panel (D8) shows the host's own page: no network, no permission (its requests go from the main process).
+  const chat = session.fromPartition('eevl-chat');
+  chat.setSpellCheckerEnabled(false);
+  chat.webRequest.onBeforeRequest(networkUrls, (details, callback) => { report('blocked', {url: details.url, session: 'chat'}); callback({cancel: true}); });
+  chat.setPermissionRequestHandler((_contents, permission, callback) => { report('refused', {what: 'permission', permission, kind: 'chat'}); callback(false); });
+  chat.setPermissionCheckHandler(() => false);
+  chat.setDevicePermissionHandler(() => false);
   // The online session has no eevl: handler, no preload and no permissions: a page of the web cannot read the installed files.
   const online = session.fromPartition(ONLINE);
   online.setSpellCheckerEnabled(false);
@@ -370,10 +386,44 @@ async function readJson(path) {
 // The MCP server (D7). The tools run in a hidden window of the local session (network blocked) that loads the AI
 // Connection page of the installed package and calls its runner (experiments/ai-connection/runner.js), the same code as
 // the web page: no other engine. The request goes in as JSON; nothing of the page reaches this process but the answer.
+// The tools of AI Connection (D7 and D8): a hidden window of the local session (network blocked) that loads the AI
+// Connection page of the installed package and calls its runner (experiments/ai-connection/runner.js), the same code as
+// the web page: no other engine. The request goes in as JSON; nothing of the page reaches this process but the answer.
+const runnerPage = 'experiments/ai-connection/index.html', runnerModule = 'experiments/ai-connection/runner.js';
+const hasRunner = () => pkg.files.has(runnerPage) && pkg.files.has(runnerModule);
+let toolCatalog = null;
+const catalogTools = async () => toolCatalog ??= toolsFromCatalog(hasRunner() ? await readJson('experiments/ai-connection/tools.json') : null, hasRunner() ? pkg.apps.map(a => a.id) : []);
+let toolWindow = null;
+const toolHost = () => toolWindow ??= new Promise((ok, fail) => {
+  const win = new BrowserWindow({show: false, width: 1024, height: 768, webPreferences: {...secure, partition: LOCAL}});
+  kinds.set(win.webContents, 'mcp');
+  win.webContents.once('did-finish-load', () => { report('mcp-host', {url: win.webContents.getURL()}); ok(win); });
+  win.webContents.once('did-fail-load', (_e, code, description) => { toolWindow = null; fail(Error(`the tools page did not load (${description})`)); });
+  win.webContents.on('render-process-gone', () => { toolWindow = null; });
+  win.on('closed', () => { toolWindow = null; });
+  win.loadURL(`${ORIGIN}/${runnerPage}`);
+});
+async function runTool(id, input, signal) {
+  const win = await toolHost();
+  const key = JSON.stringify(randomUUID());
+  const stop = () => { win.webContents.executeJavaScript(`globalThis.__eevlMcp?.get(${key})?.abort()`).catch(() => {}); };
+  signal.addEventListener('abort', stop, {once: true});
+  try {
+    const code = `(async () => { const m = await import('/${runnerModule}'); const calls = globalThis.__eevlMcp ??= new Map();
+      const c = new AbortController(); calls.set(${key}, c);
+      try { return JSON.stringify(await m.runRequest(${JSON.stringify({tool: id, input})}, {signal: c.signal})); } finally { calls.delete(${key}); } })()`;
+    return JSON.parse(await win.webContents.executeJavaScript(code));
+  } finally { signal.removeEventListener('abort', stop); }
+}
+const installedApps = () => {
+  const names = new Map(catalog.map(entry => [entry.id, typeof entry.title === 'string' ? entry.title : entry.title?.en ?? entry.id]));
+  return {release: pkg.info?.version ?? null, apps: pkg.apps.map(a => ({id: a.id, name: names.get(a.id) ?? a.id})),
+    tools: hasRunner() ? 'installed' : 'the AI Connection package is not installed: only eevl_apps is available'};
+};
+
+// The MCP server (D7): the tools above, offered over stdio to an agent of this computer (desktop/src/mcp.mjs).
 async function startMcp() {
-  const runnerPage = 'experiments/ai-connection/index.html', runnerModule = 'experiments/ai-connection/runner.js';
-  const hasRunner = pkg.files.has(runnerPage) && pkg.files.has(runnerModule);
-  const tools = toolsFromCatalog(hasRunner ? await readJson('experiments/ai-connection/tools.json') : null, hasRunner ? pkg.apps.map(a => a.id) : []);
+  const tools = await catalogTools();
   let current = readSettings(null, policy);
   const settings = () => {
     let text = null;
@@ -381,30 +431,8 @@ async function startMcp() {
     current = readSettings(text, policy);
     return current;
   };
-  let hostWindow = null;
-  const host = () => hostWindow ??= new Promise((ok, fail) => {
-    const win = new BrowserWindow({show: false, width: 1024, height: 768, webPreferences: {...secure, partition: LOCAL}});
-    kinds.set(win.webContents, 'mcp');
-    win.webContents.once('did-finish-load', () => { report('mcp-host', {url: win.webContents.getURL()}); ok(win); });
-    win.webContents.once('did-fail-load', (_e, code, description) => { hostWindow = null; fail(Error(`the tools page did not load (${description})`)); });
-    win.webContents.on('render-process-gone', () => { hostWindow = null; });
-    win.loadURL(`${ORIGIN}/${runnerPage}`);
-  });
-  const run = async (id, input, signal) => {
-    const win = await host();
-    const key = JSON.stringify(randomUUID());
-    const stop = () => { win.webContents.executeJavaScript(`globalThis.__eevlMcp?.get(${key})?.abort()`).catch(() => {}); };
-    signal.addEventListener('abort', stop, {once: true});
-    try {
-      const code = `(async () => { const m = await import('/${runnerModule}'); const calls = globalThis.__eevlMcp ??= new Map();
-        const c = new AbortController(); calls.set(${key}, c);
-        try { return JSON.stringify(await m.runRequest(${JSON.stringify({tool: id, input})}, {signal: c.signal})); } finally { calls.delete(${key}); } })()`;
-      return JSON.parse(await win.webContents.executeJavaScript(code));
-    } finally { signal.removeEventListener('abort', stop); }
-  };
-  const names = new Map(catalog.map(entry => [entry.id, typeof entry.title === 'string' ? entry.title : entry.title?.en ?? entry.id]));
-  const apps = () => ({release: pkg.info?.version ?? null, apps: pkg.apps.map(a => ({id: a.id, name: names.get(a.id) ?? a.id})),
-    tools: hasRunner ? 'installed' : 'the AI Connection package is not installed: only eevl_apps is available'});
+  const run = runTool;
+  const apps = installedApps;
   const send = message => { try { process.stdout.write(JSON.stringify(message) + '\n'); } catch {} };
   const server = createServer({send, settings, run, apps, tools, version: app.getVersion(), log: (type, data) => report(`mcp-${type}`, data)});
   settings();
@@ -416,6 +444,229 @@ async function startMcp() {
   process.stdin.on('data', lineReader(line => server.receive(line)));
   process.stdin.on('end', () => { unwatchFile(mcpSettingsFile); app.quit(); });
 }
+
+// AI chat (D8, desktop/src/ai.mjs): a panel beside a local window (a view of its own, with the host's own page, never a
+// page of a package), shared by the Launcher and every application. The person configures a provider; the key goes to
+// the system's secure storage (never a file in plain text, never back to a page). The requests go from this process, in a
+// session of their own, only to the configured address. The model may call the tools of AI Connection: the ones that
+// only read run at once, the ones that run code wait for the person's approval in the panel. What is sent is what the
+// person wrote, plus what they chose to add (the application open, a file they picked), and the results of the tools.
+const CHAT_WIDTH = 400;
+const chats = new Map();   // BrowserWindow id -> panel
+const testAiBase = reportFile ? process.env.EEVL_DESKTOP_TEST_AI_BASE || null : null;   // the checks: a server of this machine
+const testAiKey = reportFile ? process.env.EEVL_DESKTOP_TEST_AI_KEY || null : null;     // the checks: a key held in memory only
+// Safe storage of the system: on Linux the 'basic_text' store only hides the key, so it counts as no secure storage.
+const secureStorage = async () => {
+  try {
+    if (!await safeStorage.isAsyncEncryptionAvailable()) return false;
+    if (process.platform === 'linux' && ['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend?.())) return false;
+    return true;
+  } catch { return false; }
+};
+const readKeys = () => { try { return JSON.parse(readFileSync(chatKeysFile, 'utf8')); } catch { return {}; } };
+async function writeKeys(keys) {
+  await mkdir(profile, {recursive: true});
+  const tmp = `${chatKeysFile}.${process.pid}.tmp`;
+  await writeFile(tmp, JSON.stringify(keys) + '\n', {mode: 0o600});
+  await rename(tmp, chatKeysFile);
+}
+async function providerKey(provider) {
+  if (!PROVIDERS[provider]?.key) return null;
+  if (testAiKey) return testAiKey;
+  const stored = readKeys()[provider];
+  if (!stored || !await secureStorage()) return null;
+  try { return (await safeStorage.decryptStringAsync(Buffer.from(stored, 'base64'))).result; } catch { return null; }
+}
+const chatSettings = () => { try { return readChatSettings(readFileSync(chatSettingsFile, 'utf8')); } catch { return readChatSettings(null); } };
+const appOf = win => {
+  const id = documentApp(win.webContents.getURL(), pkg.apps);
+  const entry = id && catalog.find(c => c.id === id);
+  return id ? {id, name: typeof entry?.title === 'string' ? entry.title : entry?.title?.en ?? id} : {id: 'launcher', name: 'EEVL Launcher'};
+};
+function layoutChat(win, panel) {
+  const [width, height] = win.getContentSize();
+  panel.view.setBounds({x: Math.max(0, width - CHAT_WIDTH), y: 0, width: Math.min(CHAT_WIDTH, width), height});
+}
+function toggleChat(win) {
+  let panel = chats.get(win.id);
+  if (panel) {
+    panel.open = !panel.open;
+    panel.view.setVisible(panel.open);
+    if (panel.open) { layoutChat(win, panel); panel.view.webContents.focus(); }
+    report('chat', {open: panel.open});
+    return panel.open;
+  }
+  const view = new WebContentsView({webPreferences: {...secure, partition: 'eevl-chat', preload: chatPreload}});
+  kinds.set(view.webContents, 'chat');
+  panel = {view, win, open: true, conversation: [], controller: null, approvals: new Map()};
+  chats.set(win.id, panel);
+  win.contentView.addChildView(view);
+  layoutChat(win, panel);
+  win.on('resize', () => layoutChat(win, panel));
+  win.on('closed', () => { panel.controller?.abort(); chats.delete(win.id); });
+  view.webContents.loadFile(resolve(here, 'chat', 'chat.html'));
+  view.webContents.once('did-finish-load', () => report('chat', {open: true, app: appOf(win).id}));
+  return true;
+}
+const chatOf = event => {
+  for (const panel of chats.values()) if (panel.view.webContents === event.sender && event.senderFrame === event.sender.mainFrame) return panel;
+  report('refused', {what: 'chat-ipc'});
+  throw Error('not allowed');
+};
+const emit = (panel, message) => { if (!panel.view.webContents.isDestroyed()) panel.view.webContents.send('eevl-chat:event', message); };
+const lang = async win => { try { return String(await win.webContents.executeJavaScript('document.documentElement.lang || navigator.language')).slice(0, 10); } catch { return 'en'; } };
+
+ipcMain.handle('eevl:chat-toggle', event => {
+  sender(event);
+  const win = BrowserWindow.fromWebContents(event.sender);
+  return win ? toggleChat(win) : false;
+});
+ipcMain.handle('eevl-chat:state', async event => {
+  const panel = chatOf(event);
+  const keys = readKeys(), secureNow = await secureStorage();
+  return {settings: chatSettings(), providers: Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [id, {name: p.name, key: p.key}])),
+    secure: secureNow || !!testAiKey, hasKey: Object.fromEntries(Object.keys(PROVIDERS).map(id => [id, !!testAiKey || (!!keys[id] && secureNow)])),
+    app: appOf(panel.win), lang: await lang(panel.win), tools: (await catalogTools()).length > 1, history: panel.conversation.length,
+    host: (() => { const s = chatSettings(); return s.provider ? new URL(endpoint(s, testAiBase)).host : null; })(), busy: !!panel.controller};
+});
+ipcMain.handle('eevl-chat:settings', async (event, value) => {
+  chatOf(event);
+  const settings = checkChatSettings(value);
+  await mkdir(profile, {recursive: true});
+  const tmp = `${chatSettingsFile}.${process.pid}.tmp`;
+  await writeFile(tmp, JSON.stringify(settings) + '\n');
+  await rename(tmp, chatSettingsFile);
+  report('chat-settings', {provider: settings.provider, local: settings.provider === 'local'});
+  return settings;
+});
+ipcMain.handle('eevl-chat:key', async (event, {provider, key} = {}) => {
+  chatOf(event);
+  if (!PROVIDERS[provider]?.key) throw Error('this provider takes no key');
+  // Without the system's secure storage the key is not kept at all: never in plain text (docs/EEVL-DESKTOP-D8.md).
+  if (!await secureStorage()) { report('refused', {what: 'chat-key', reason: 'no-secure-storage'}); throw Error('no secure storage'); }
+  if (typeof key !== 'string' || !/^[\x21-\x7e]{8,400}$/.test(key)) throw Error('invalid key');
+  await writeKeys({...readKeys(), [provider]: (await safeStorage.encryptStringAsync(key)).toString('base64')});
+  report('chat-key', {provider, stored: true});
+  return true;
+});
+ipcMain.handle('eevl-chat:forget-key', async (event, provider) => {
+  chatOf(event);
+  const keys = readKeys();
+  delete keys[provider];
+  await writeKeys(keys);
+  return true;
+});
+ipcMain.handle('eevl-chat:pick-file', async event => {
+  const panel = chatOf(event);
+  const answer = await dialog.showOpenDialog(panel.win, {properties: ['openFile']});
+  if (answer.canceled || !answer.filePaths[0]) return null;
+  const path = answer.filePaths[0];
+  const read = await readLaunchFile(path, {limit: MAX_ATTACHMENT_BYTES});
+  if (read.error) return {name: basename(path), error: read.error};
+  if (read.text.includes('\u0000')) return {name: basename(path), error: 'not-text'};
+  report('chat-file', {bytes: read.size});
+  return {name: basename(path), size: read.size, text: read.text};
+});
+ipcMain.handle('eevl-chat:approve', (event, {id, yes} = {}) => {
+  const panel = chatOf(event);
+  const decide = panel.approvals.get(String(id));
+  if (!decide) return false;
+  panel.approvals.delete(String(id));
+  decide(yes === true);
+  return true;
+});
+ipcMain.handle('eevl-chat:cancel', event => { const panel = chatOf(event); panel.controller?.abort(Error('cancelled by the person')); return true; });
+ipcMain.handle('eevl-chat:clear', event => {
+  const panel = chatOf(event);
+  panel.controller?.abort(Error('cleared'));
+  panel.conversation = [];
+  report('chat-clear');
+  return true;
+});
+ipcMain.handle('eevl-chat:close', event => { const panel = chatOf(event); if (panel.open) toggleChat(panel.win); return true; });
+ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files = []} = {}) => {
+  const panel = chatOf(event);
+  if (panel.controller) throw Error('busy');
+  const settings = chatSettings();
+  if (!settings.provider) throw Error('no provider');
+  const key = await providerKey(settings.provider);
+  if (PROVIDERS[settings.provider].key && !key) throw Error('no key');
+  if (typeof text !== 'string' || !text.trim() || text.length > 100000) throw Error('invalid message');
+  const context = {app: includeApp ? appOf(panel.win) : null,
+    files: (Array.isArray(files) ? files : []).slice(0, 4).filter(f => typeof f?.name === 'string' && typeof f?.text === 'string' && f.text.length <= MAX_ATTACHMENT_BYTES)};
+  const controller = panel.controller = new AbortController();
+  panel.conversation.push({role: 'user', text, context});
+  const tools = await catalogTools();
+  const url = endpoint(settings, testAiBase);
+  try {
+    for (let round = 0; ; round++) {
+      const body = JSON.stringify(requestBody(settings, panel.conversation, tools));
+      report('ai-request', {host: new URL(url).host, provider: settings.provider, bytes: body.length, round});
+      const response = await session.fromPartition('eevl-ai').fetch(url, {method: 'POST', headers: requestHeaders(settings, key), body, redirect: 'error',
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])});
+      const raw = await response.text();
+      if (raw.length > MAX_RESPONSE_BYTES) throw Error('the answer of the provider is too large');
+      let parsed;
+      try { parsed = JSON.parse(raw); } catch { throw Error(`the provider answered ${response.status} ${raw.slice(0, 200)}`); }
+      if (!response.ok && !parsed?.error) throw Error(`the provider answered ${response.status}`);
+      const answer = parseResponse(settings, parsed);
+      panel.conversation.push({role: 'assistant', text: answer.text, calls: answer.calls});
+      if (answer.text) emit(panel, {type: 'assistant', text: answer.text});
+      if (!answer.calls.length) break;
+      if (round >= MAX_TOOL_ROUNDS) {
+        for (const call of answer.calls) panel.conversation.push({role: 'tool', id: call.id, name: call.name, text: 'Limit of tool calls for one message reached.', isError: true});
+        emit(panel, {type: 'error', code: 'rounds'});
+        break;
+      }
+      for (const call of answer.calls) {
+        const tool = tools.find(t => t.name === call.name);
+        let result;
+        if (!tool) result = {text: `Unknown tool ${call.name}`, isError: true};
+        else if (Object.keys(call.input).some(k => !tool.fields.includes(k))) result = {text: `Fields not accepted by ${tool.name}: ${Object.keys(call.input).filter(k => !tool.fields.includes(k)).join(', ')}`, isError: true};
+        else {
+          let approved = READ_TOOLS.has(tool.id);
+          if (!approved) {
+            const id = randomUUID();
+            emit(panel, {type: 'approval', id, tool: tool.name, title: tool.title, input: call.input});
+            report('chat-approval', {tool: tool.id});
+            approved = await new Promise(decide => {
+              panel.approvals.set(id, decide);
+              controller.signal.addEventListener('abort', () => { panel.approvals.delete(id); decide(false); }, {once: true});
+            });
+            report('chat-decision', {tool: tool.id, approved});
+            if (controller.signal.aborted) throw controller.signal.reason ?? Error('cancelled');
+          }
+          if (!approved) result = {text: 'The person did not approve this run.', isError: true};
+          else {
+            emit(panel, {type: 'running', tool: tool.name});
+            const envelope = tool.id === 'eevl.apps' ? installedApps() : await runTool(tool.id, call.input, controller.signal);
+            result = {text: toolResultText(envelope), isError: envelope?.ok === false};
+            emit(panel, {type: 'tool', tool: tool.name, ok: envelope?.ok !== false, result: JSON.stringify(envelope).slice(0, 20000)});
+            report('chat-tool', {tool: tool.id, ok: envelope?.ok !== false});
+          }
+        }
+        panel.conversation.push({role: 'tool', id: call.id, name: call.name, ...result});
+      }
+    }
+    emit(panel, {type: 'done'});
+    return true;
+  } catch (error) {
+    const message = controller.signal.aborted ? String(controller.signal.reason?.message ?? 'cancelled') : String(error?.message ?? error);
+    report('chat-error', {message: message.slice(0, 200)});
+    emit(panel, {type: 'error', message});
+    // A conversation cut in the middle of tool calls is closed so the next message is a valid request.
+    const at = panel.conversation.findLastIndex(m => m.role === 'assistant');
+    const answered = new Set(panel.conversation.slice(at + 1).filter(m => m.role === 'tool').map(m => m.id));
+    if (at >= 0 && panel.conversation.slice(at + 1).every(m => m.role === 'tool')) {
+      for (const call of panel.conversation[at].calls ?? []) if (!answered.has(call.id)) panel.conversation.push({role: 'tool', id: call.id, name: call.name, text: 'Stopped.', isError: true});
+    }
+    if (panel.conversation.at(-1)?.role === 'user') panel.conversation.pop();
+    return false;
+  } finally {
+    panel.controller = null;
+  }
+});
+
 // The Launcher's switches for AI agents: the person's choice, in their profile (no page writes it).
 ipcMain.handle('eevl:mcp-get', event => {
   sender(event, {launcher: true});
@@ -448,6 +699,10 @@ else {
       if (ready) handleStart(files); else queuedStarts.push(files);
     });
     app.on('window-all-closed', () => app.quit());
+    // The hidden tools window (AI chat) never keeps the runtime open once the person closed every window.
+    app.on('browser-window-created', (_event, win) => win.on('closed', () => {
+      if (BrowserWindow.getAllWindows().every(w => w.isDestroyed() || kinds.get(w.webContents) === 'mcp')) app.quit();
+    }));
   }
   app.whenReady().then(async () => {
     try {

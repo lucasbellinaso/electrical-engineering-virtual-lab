@@ -62,7 +62,7 @@ try {
 
   // --- boundaries of the page
   assert.deepEqual(await ev("[typeof require,typeof process,typeof module,typeof Buffer]"), ['undefined', 'undefined', 'undefined', 'undefined']);
-  assert.deepEqual(await ev('Object.keys(window.eevlDesktop).sort()'), ['agents', 'apiVersion', 'catalog', 'host', 'info', 'installed', 'launchFiles', 'openApp', 'openOnline', 'updates']);
+  assert.deepEqual(await ev('Object.keys(window.eevlDesktop).sort()'), ['agents', 'apiVersion', 'catalog', 'chat', 'host', 'info', 'installed', 'launchFiles', 'openApp', 'openOnline', 'updates']);
   // An application window may ask what is running, not open windows or read the catalogue (only the Launcher may).
   assert.equal(await ev("window.eevlDesktop.openApp('fast-sim').then(()=>'opened',()=>'refused')"), 'refused');
   assert.equal(await ev("window.eevlDesktop.catalog().then(()=>'read',()=>'refused')"), 'refused');

@@ -8,7 +8,8 @@ name: EEVL Desktop
 # the Launcher, from a server of this machine, desktop/scripts/check-d6.mjs) and the installers of D6 (one signed release
 # with the Linux and Windows runtimes, a folder per platform and the Windows .exe built with NSIS and unpacked,
 # desktop/scripts/check-d6-installer.mjs; it downloads the Windows runtime, so it runs with the network) and D7 (the
-# local MCP server for AI agents, beside the Launcher, desktop/scripts/check-d7.mjs).
+# local MCP server for AI agents, beside the Launcher, desktop/scripts/check-d7.mjs) and D8 (the AI chat beside the
+# Launcher and an application, with providers of this machine, desktop/scripts/check-d8.mjs).
 # The web checks (checks.yml) never install Electron; this job runs only when the desktop host or what its package holds changes.
 on:
   pull_request:
@@ -82,6 +83,10 @@ jobs:
         run: |
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
             xvfb-run -a node desktop/scripts/check-d7.mjs --expect-no-network
+      # The AI chat (D8) with providers of this machine: only the loopback interface is brought up, as for D2.
+      - name: Check D8 (AI chat) with the network removed
+        run: |
+          sudo unshare -n -- sh -c 'ip link set lo up && exec sudo -u "$1" env "PATH=$2" "HOME=$3" xvfb-run -a node desktop/scripts/check-d8.mjs --expect-no-network' sh "$USER" "$PATH" "$HOME"
       # The Windows runtime is downloaded (checked against the SHA-256 pinned in the electron package); the .exe is only
       # built and unpacked here: running it is for a Windows machine.
       - name: Check the D6 installers (.exe with NSIS, folder per platform)
