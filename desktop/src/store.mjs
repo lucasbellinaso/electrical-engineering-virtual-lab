@@ -312,27 +312,44 @@ async function runtimeIdentity(dir) {
 
 // One installation, rollback or uninstall at a time per installation folder: a second one is refused instead of taking
 // the journal of a running one for an interrupted one. A lock left by a process that no longer runs on this computer is
-// taken over.
-const LOCK = 'install.lock';
+// taken over, but only by one process: breaking it takes a second exclusive file first and reads the lock again under it,
+// so two processes that both found the same abandoned lock cannot both remove it (the second finds the first one's live
+// lock). A break file left by a process that stopped in those few steps is not taken over by itself: it is named in the
+// error for the administrators to remove.
+const LOCK = 'install.lock', BREAK = 'install.lock.break';
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
-export async function withLock(target, work) {
+const abandoned = holder => holder && holder.host === hostname() && Number.isSafeInteger(holder.pid) && !alive(holder.pid);
+async function createExclusive(path, content) {
+  const handle = await open(path, 'wx');
+  try { await handle.writeFile(content); await handle.sync(); } finally { await handle.close(); }
+}
+export async function withLock(target, work, {afterRead = null} = {}) {
   await mkdir(target, {recursive: true});
-  const path = join(target, LOCK);
+  const path = join(target, LOCK), breakPath = join(target, BREAK);
+  const mine = JSON.stringify({pid: process.pid, host: hostname(), at: new Date().toISOString(), id: randomUUID()});
   let taken = false;
   for (let attempt = 0; attempt < 2 && !taken; attempt++) {
-    try {
-      const handle = await open(path, 'wx');
-      try { await handle.writeFile(JSON.stringify({pid: process.pid, host: hostname(), at: new Date().toISOString()})); } finally { await handle.close(); }
-      taken = true;
-    } catch (error) {
+    try { await createExclusive(path, mine); taken = true; break; }
+    catch (error) { if (error.code !== 'EEXIST') throw error; }
+    const seen = await readFile(path, 'utf8').catch(() => null);
+    const holder = seen ? (() => { try { return JSON.parse(seen); } catch { return null; } })() : null;
+    if (afterRead) await afterRead();   // the tests line two processes up here
+    if (seen !== null && !abandoned(holder)) throw Error(`another installation is running in ${target} (process ${holder?.pid ?? 'unknown'}); if none is, remove ${path}`);
+    try { await createExclusive(breakPath, mine); }
+    catch (error) {
       if (error.code !== 'EEXIST') throw error;
-      const holder = await readJson(path, null);
-      if (holder && holder.host === hostname() && Number.isSafeInteger(holder.pid) && !alive(holder.pid)) { await rm(path, {force: true}); continue; }
-      throw Error(`another installation is running in ${target} (process ${holder?.pid ?? 'unknown'}); if none is, remove ${path}`);
+      throw Error(`another process is taking over the lock of ${target}; if none is, remove ${breakPath}`);
     }
+    try {
+      // Under the break file: remove the lock only if it is still the abandoned one that was read.
+      if (seen !== null && await readFile(path, 'utf8').catch(() => null) === seen) await rm(path, {force: true});
+    } finally { await rm(breakPath, {force: true}); }
   }
-  if (!taken) throw Error(`could not take the lock of ${target}`);
-  try { return await work(); } finally { await rm(path, {force: true}); }
+  if (!taken) throw Error(`another installation is running in ${target}`);
+  try { return await work(); } finally {
+    // Only our own lock is removed.
+    if (await readFile(path, 'utf8').catch(() => null) === mine) await rm(path, {force: true});
+  }
 }
 export const install = options => withLock(options.target, () => installUnlocked(options));
 export const recover = target => withLock(target, () => recoverUnlocked(target));
