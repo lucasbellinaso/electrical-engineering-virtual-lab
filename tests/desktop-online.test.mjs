@@ -370,15 +370,23 @@ test('removing the whole installation (the Windows uninstaller) is refused while
     await writeFile(lease, JSON.stringify({pid: runtime.pid, host: hostname(), at: new Date().toISOString(), packages: []}));
     await assert.rejects(removeInstallation(target), /EEVL Desktop is open \(process \d+\)/);
     assert.ok((await readdir(target)).includes('store'), 'nothing removed while it is open');
+    assert.ok(!(await readdir(target)).includes('removing.json'), 'refused: no marker left, EEVL stays usable');
     const other = join(store, 'leases', 'lab-pc-7-42.json');   // a lease of another computer on a shared installation
     await writeFile(other, JSON.stringify({pid: 42, host: 'lab-pc-7', packages: []}));
     runtime.kill();
     await new Promise(done => runtime.once('exit', done));
     await assert.rejects(removeInstallation(target), /computer lab-pc-7/);
     await rm(other);
-    assert.deepEqual(await removeInstallation(target), ['store', 'runtime.prev'], 'the lease of an ended process does not stop it');
+    // A runtime that starts once the marker is written does not open the installation.
+    const {openForRuntime} = await import('../desktop/src/store.mjs');
+    let late;
+    assert.deepEqual(await removeInstallation(target, {afterMarker: async () => { late = await openForRuntime(store, {trust}).catch(error => error); }}),
+      ['store', 'runtime.prev'], 'the lease of an ended process does not stop it');
+    assert.match(String(late?.message), /being uninstalled/);
     const left = await readdir(target);
-    assert.ok(!left.includes('store') && !left.includes('runtime.prev') && left.includes('runtime'), left.join(' '));
-    assert.deepEqual(await removeInstallation(target), [], 'a second try changes nothing');
+    assert.ok(!left.includes('store') && !left.includes('runtime.prev') && left.includes('runtime') && left.includes('removing.json'), left.join(' '));
+    // Until the uninstaller deletes the marker (after the last file), nothing installs here; removing again resumes.
+    await assert.rejects(install({release: await openRelease(v2, {trust}), target, apps: ['a', 'b']}), /being uninstalled/);
+    assert.deepEqual(await removeInstallation(target), [], 'a second try resumes and changes nothing');
   } finally { runtime.kill(); }
 });

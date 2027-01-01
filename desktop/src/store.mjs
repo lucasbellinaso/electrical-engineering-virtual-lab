@@ -80,7 +80,7 @@ export function indexProblems(index) {
   return problems;
 }
 
-function checkSignature(bytes, signature, trust, what) {
+export function checkSignature(bytes, signature, trust, what) {
   const key = signature && typeof signature.keyId === 'string' ? trust.get(signature.keyId) : null;
   if (!key) throw Error(`${what} signed by an untrusted key (${String(signature?.keyId).slice(0, 40)})`);
   const raw = typeof signature.signature === 'string' ? Buffer.from(signature.signature, 'base64') : signature.signature;
@@ -331,14 +331,21 @@ export async function takeLease(store, packages) {
 }
 /**
  * Before the whole installation is removed (the Windows uninstaller, desktop/installer/eevl-desktop.nsi): under the
- * installation's lock, refuse while a runtime of this computer holds a lease (EEVL is open) or a lease of another
- * computer exists, then take the store and the previous runtime away. The runtime folder itself is left to the caller,
- * which runs from it. Returns what was removed.
+ * installation's lock, mark the installation as being removed (REMOVING), refuse while a runtime of this computer holds
+ * a lease (EEVL is open) or a lease of another computer exists, then take the store and the previous runtime away. The
+ * runtime folder and the marker are left to the caller, which runs from that folder and deletes the marker once every
+ * file is gone; until then nothing opens or installs here, and running this again resumes. Returns what was removed.
  */
-export async function removeInstallation(target) {
+export async function removeInstallation(target, {afterMarker = null} = {}) {
   return withLock(target, async () => {
     const store = join(target, 'store');
     await recoverUnlocked(target);
+    // The marker comes first and stays until the uninstaller has removed the last file (it deletes it): from here on no
+    // runtime opens this installation and no installation, update or prune runs in it (withLock, openForRuntime). A
+    // runtime that leased before the marker is found below; one that leases after it sees the marker and gives up.
+    const hadMarker = await exists(join(target, REMOVING));
+    await writeJsonAtomic(join(target, REMOVING), {pid: process.pid, host: hostname(), at: new Date().toISOString()});
+    if (afterMarker) await afterMarker();   // the tests start a runtime here
     const open = [];
     for (const name of await readdir(join(store, 'leases')).catch(() => [])) {
       const lease = await readJson(join(store, 'leases', name), null);
@@ -346,7 +353,10 @@ export async function removeInstallation(target) {
       if (lease.host === hostname() && Number.isSafeInteger(lease.pid) && !alive(lease.pid)) continue;
       open.push(lease.host === hostname() ? `process ${lease.pid}` : `computer ${String(lease.host).slice(0, 64)}`);
     }
-    if (open.length) throw Error(`EEVL Desktop is open (${open.join(', ')}): close it and try again`);
+    if (open.length) {
+      if (!hadMarker) await rm(join(target, REMOVING), {force: true});   // nothing was removed: EEVL stays usable
+      throw Error(`EEVL Desktop is open (${open.join(', ')}): close it and try again`);
+    }
     // Renamed first, then removed: a failure leaves a folder no runtime opens, never half a store that one would.
     const removed = [];
     for (const name of ['store', 'runtime.prev']) {
@@ -358,7 +368,7 @@ export async function removeInstallation(target) {
       removed.push(name);
     }
     return removed;
-  });
+  }, {removal: true});
 }
 
 /** The versions of the active set of a store as "id/manifestHash", to lease them before they are opened. */
