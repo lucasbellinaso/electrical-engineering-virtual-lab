@@ -124,18 +124,27 @@ export function resolveInheritedTs(nodes) {
     const list = nodes.map((n) => (n.kind === 'auto' ? stub(n, st.get(n.id)) : n));
     for (const n of autos) list.push({ id: PROBE + n.id, kind: 'auto', ins: n.ins });
     const res = resolveCore(list), next = new Map();
-    for (const n of autos) next.set(n.id, res.rates.get(PROBE + n.id) ?? res.autoStatus.get(PROBE + n.id) ?? 'cont');
-    return { next, res, list };
+    for (const n of autos) next.set(n.id, forced.has(n.id) ? 'cont' : res.rates.get(PROBE + n.id) ?? res.autoStatus.get(PROBE + n.id) ?? 'cont');
+    return next;
   };
-  const same = (a, b) => a === b || (typeof a === 'object' && typeof b === 'object' && a.Ts === b.Ts && a.offset === b.offset && !!a.unknown === !!b.unknown);
-  let converged = false;
-  for (let i = 0; i < autos.length + 4 && !converged; i++) {
-    const { next } = pass(state);
-    converged = autos.every((n) => same(next.get(n.id), state.get(n.id)));
-    state = next;
+  // unknown rates (editor: a Ts that only the simulation knows) carry NaN: they are equal to each other by category, never by number
+  const same = (a, b) => a === b || (typeof a === 'object' && typeof b === 'object' && !!a.unknown === !!b.unknown && (a.unknown || (a.Ts === b.Ts && a.offset === b.offset)));
+  const forced = new Set();   // definitive continuous blocks: those nothing reached (a loop without a source) or that did not settle; continuous is absorbing, so it propagates to the blocks that read them
+  for (let round = 0; round <= autos.length + 1; round++) {
+    let unstable = [];
+    for (let i = 0; i < autos.length + 4; i++) {
+      const next = pass(state);
+      unstable = autos.filter((n) => !same(next.get(n.id), state.get(n.id)));
+      state = next;
+      if (!unstable.length) break;
+    }
+    if (unstable.length) { for (const n of unstable) forced.add(n.id); state = pass(state); continue; }   // only the blocks that did not settle become continuous; independent parts keep their rates
+    const pending = autos.filter((n) => state.get(n.id) === 'pending');
+    if (!pending.length) break;
+    for (const n of pending) forced.add(n.id);
+    state = pass(state);
   }
-  if (!converged) for (const n of autos) state.set(n.id, 'cont');   // no fixed point: continuous, the same whatever the order
-  for (const n of autos) if (state.get(n.id) === 'pending') state.set(n.id, 'cont');   // nothing ever reached it (a loop of automatic blocks without a source)
+  for (const n of autos) if (state.get(n.id) === 'pending') state.set(n.id, 'cont');
   const final = resolveCore(nodes.map((n) => (n.kind === 'auto' ? stub(n, state.get(n.id)) : n)));
   const rates = new Map(final.rates);
   for (const n of autos) { const s = state.get(n.id); if (s !== 'cont') rates.set(n.id, { Ts: s.Ts, offset: s.offset ?? 0, from: s.from, ...(s.unknown ? { unknown: true } : {}) }); }

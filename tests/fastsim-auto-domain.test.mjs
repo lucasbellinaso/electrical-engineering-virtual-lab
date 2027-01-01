@@ -110,3 +110,27 @@ test('editor estimate: automatic blocks resolve with the same rule, in either de
   for (const e of same(() => [...ring(Ts, Ts), C('DL', 'delay', {u: 'a', y: 'o'}, {Ts: -1, n: 1})])) assert.deepEqual([e.get('DL').Ts, e.get('DL').offset], [Ts, 0], JSON.stringify([...e]));
   for (const e of same(() => [...ring(Ts, 2 * Ts), C('DL', 'delay', {u: 'a', y: 'o'}, {Ts: -1, n: 1})])) assert.equal(e.get('DL').error, 'continuous');
 });
+
+// ---- review of #1079 (second round): pending blocks become definitive continuous and propagate; unknown rates converge ----
+test('a self-loop auto block (nothing reaches it) is continuous and the auto block that reads it is continuous too, whatever the order', async () => {
+  const parts = () => [...src(), C('K', 'constant', {y: 'k'}, {value: 0}),
+    C('A', 'sample_hold', {u: 'a', trigger: 'k', y: 'a'}, {domain: 'auto'}), C('B', 'sample_hold', {u: 'a', trigger: 'cd', y: 'b'}, {domain: 'auto'}),
+    C('C', 'sample_hold', {u: 'b', trigger: 'cd', y: 'c'}, {domain: 'auto'})];
+  const [f, r] = await both(parts, ['a', 'b', 'c']);
+  for (const x of [f, r]) for (const n of ['a', 'b', 'c']) assert.equal(x.rates[n] ?? null, null, n);
+  const ref = await run([...parts().slice(0, 5).filter((c) => c.id !== 'A' && c.id !== 'B'), C('A', 'sample_hold', {u: 'a', trigger: 'k', y: 'a'}, {domain: 'continuous'}),
+    C('B', 'sample_hold', {u: 'a', trigger: 'cd', y: 'b'}, {domain: 'continuous'}), C('C', 'sample_hold', {u: 'b', trigger: 'cd', y: 'c'}, {domain: 'continuous'})], ['a', 'b', 'c']);
+  for (const n of ['b', 'c']) assert.deepEqual(series(f, n), series(ref, n), n);      // the same as the explicit continuous blocks
+});
+test('editor estimate: an unknown rate converges and does not make independent automatic blocks continuous', async () => {
+  const {estimateInheritedTs} = await import('../assets/js/fastsim/inherit-ts-estimate.js');
+  const components = [...src(), C('SCR', 'script', {u1: 'u', y1: 'sc'}, {fn: 'f', Ts: 'Tc', nin: 1, nout: 1}),
+    C('H1', 'sample_hold', {u: 'sc', trigger: 'sc', y: 'h1'}, {domain: 'auto'}), C('D1', 'delay', {u: 'h1', y: 'd1'}, {Ts: -1, n: 1}),
+    C('H2', 'sample_hold', {u: 'ud', trigger: 'cd', y: 'h2'}, {domain: 'auto'}), C('D2', 'delay', {u: 'h2', y: 'd2'}, {Ts: -1, n: 1})];
+  for (const list of [components, [...components].reverse()]) {
+    const e = estimateInheritedTs({format: 'eevl-fastsim-model', version: 1, name: 'e', netlist: {components: list}, simulation: {tStop: 1e-3, dt: 1e-5}});
+    assert.equal(e.get('D1').unknown, true);
+    assert.deepEqual([e.get('D2').Ts, e.get('D2').offset], [Ts, 0]);
+    assert.equal(e.get('H1').unknown, true); assert.deepEqual([e.get('H2').Ts, e.get('H2').offset], [Ts, 0]);
+  }
+});
