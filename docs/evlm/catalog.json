@@ -7333,6 +7333,137 @@
     }
    }
   },
+  "fsm": {
+   "category": "logic",
+   "palette": true,
+   "prefix": "FSM",
+   "name": {
+    "pt-BR": "Sequenciador (FSM)",
+    "en": "Sequencer (FSM)",
+    "es": "Secuenciador (FSM)"
+   },
+   "ports": [
+    {
+     "id": "reset",
+     "kind": "in"
+    },
+    {
+     "id": "c1",
+     "kind": "in"
+    },
+    {
+     "id": "c2",
+     "kind": "in"
+    },
+    {
+     "id": "st",
+     "kind": "out"
+    },
+    {
+     "id": "y1",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "nin",
+    "nout"
+   ],
+   "params": {
+    "nin": {
+     "kind": "integer",
+     "default": 2,
+     "min": 1,
+     "max": 8,
+     "label": {
+      "pt-BR": "Nº de entradas de condição (c1…)",
+      "en": "Number of condition inputs (c1…)",
+      "es": "N.º de entradas de condición (c1…)"
+     }
+    },
+    "nout": {
+     "kind": "integer",
+     "default": 1,
+     "min": 0,
+     "max": 8,
+     "label": {
+      "pt-BR": "Nº de saídas por estado (y1…)",
+      "en": "Number of outputs per state (y1…)",
+      "es": "N.º de salidas por estado (y1…)"
+     }
+    },
+    "stateNames": {
+     "kind": "text",
+     "default": "idle, run",
+     "label": {
+      "pt-BR": "Estados (nomes, separados por vírgula)",
+      "en": "States (names, comma separated)",
+      "es": "Estados (nombres, separados por coma)"
+     }
+    },
+    "stateInit": {
+     "kind": "text",
+     "default": "idle",
+     "label": {
+      "pt-BR": "Estado inicial",
+      "en": "Initial state",
+      "es": "Estado inicial"
+     }
+    },
+    "stateTrans": {
+     "kind": "text",
+     "default": "idle>run: c1; run>idle: c2",
+     "label": {
+      "pt-BR": "Transições (origem>destino: guarda after T; a ordem é a prioridade)",
+      "en": "Transitions (from>to: guard after T; the order is the priority)",
+      "es": "Transiciones (origen>destino: guarda after T; el orden es la prioridad)"
+     }
+    },
+    "stateOut": {
+     "kind": "text",
+     "default": "0; 1",
+     "label": {
+      "pt-BR": "Saídas por estado (uma linha por estado, separadas por ;)",
+      "en": "Outputs per state (one row per state, separated by ;)",
+      "es": "Salidas por estado (una fila por estado, separadas por ;)"
+     }
+    },
+    "domain": {
+     "kind": "choice",
+     "default": "continuous",
+     "choices": [
+      "continuous",
+      "discrete",
+      "auto"
+     ],
+     "label": {
+      "pt-BR": "Domínio",
+      "en": "Domain",
+      "es": "Dominio"
+     }
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     }
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     },
+     "hidden": true
+    }
+   }
+  },
   "gain": {
    "category": "linear",
    "palette": true,

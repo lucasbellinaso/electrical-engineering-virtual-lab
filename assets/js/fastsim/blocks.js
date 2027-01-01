@@ -115,12 +115,12 @@ export function dspOffset(p) {
  * O `nlss` só herda no domínio discreto.
  */
 export const INHERITS_TS = Object.freeze(new Set(['lut', 'latch', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'pid', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
-  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold', 'edge_detect', 'counter']));
+  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold', 'edge_detect', 'counter', 'fsm']));
 /** Tipos cujo Ts só existe no domínio discreto (`domain`): no contínuo o Ts é ignorado. */
-export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect', 'counter']));
+export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect', 'counter', 'fsm']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 /** Blocks whose `domain` accepts 'auto': discrete, with the rate of the inputs, when all of them share one discrete rate; continuous otherwise (resolved at compile time, `inheritSampleTimes`). */
-export const AUTO_DOMAIN = Object.freeze(new Set(['sample_hold', 'latch', 'edge_detect', 'counter']));
+export const AUTO_DOMAIN = Object.freeze(new Set(['sample_hold', 'latch', 'edge_detect', 'counter', 'fsm']));
 export const autoDomain = (type, p) => AUTO_DOMAIN.has(type) && String(p?.domain ?? '').toLowerCase() === 'auto';
 export function inheritsTs(type, p) {
   if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts)) return false;
@@ -878,6 +878,134 @@ function counterNext(s, ins) {
   const delta = s.mode === 'updown' ? (ev(0) ? s.inc : 0) - (ev(1) ? s.inc : 0) : ev(0) ? (s.mode === 'down' ? -s.inc : s.inc) : 0;
   return counterApply(s.v, delta, s.lo, s.hi, s.wrap);
 }
+/**
+ * fsm (C7): sequenciador / máquina de estados finitos de Moore, configurada por tabelas de texto (nada é executado como código).
+ * `stateNames` = nomes separados por vírgula (o índice, de 0, é o identificador inteiro da saída `st`); `stateInit` = estado inicial; `stateTrans` = entradas separadas por `;` ou linha:
+ * `origem>destino: guarda [after T]`, a guarda é uma conjunção de `c1..cN` ou `!cN` (ligados por `&`; `1` = sempre) e `after T` (s) é o tempo mínimo de permanência no estado
+ * (guarda vazia com `after` = vencimento). A PRIORIDADE é a ordem da lista: vale a primeira transição da origem atual com guarda verdadeira e tempo vencido. No máximo UMA mudança por
+ * instante lógico: o destino não é reavaliado no mesmo instante (não há laço de tempo zero). `stateOut` = uma linha por estado (`;`), valores numéricos separados por vírgula, saídas
+ * `y1..y<nout>`; a saída `st` é o índice do estado. Entradas: `reset` (nível, prevalece: volta ao estado inicial e reinicia a permanência) e `c1..c<nin>` (nível lógico: não nulo é
+ * verdadeiro, NaN é falso). Uma entrada que depende da saída de um registrador (inclusive deste bloco) lê o passo anterior (`regIn`, como no contador): sem laço algébrico.
+ * Contínuo: avaliado no passo aceito; o tempo de permanência vence no primeiro passo aceito com t − t_entrada ≥ T (sem corte de passo: fallback em grade). Discreto: só nos ticks de Ts,
+ * a saída se mantém entre eles e o tempo efetivo é o primeiro tick ≥ T. Estado O(1); `output` não altera estado, só `update` avança.
+ */
+export const FSM_MAX = 8;
+const fsmCount = (v, d, lo, id, name) => {
+  const x = v === undefined || v === '' ? d : Number(v);
+  if (!Number.isInteger(x) || x < lo || x > FSM_MAX) throw new Error(`fastsim: ${id}: ${name} deve ser um inteiro de ${lo} a ${FSM_MAX} (recebido ${v})`);
+  return x;
+};
+/** Contagens de pinos do sequenciador a partir dos parâmetros (sem validar além de números finitos: a validação completa é do `init`). */
+export const fsmPins = (p) => {
+  const n = (v, d, lo) => { const x = v === undefined || v === '' ? d : Number(v); return Number.isInteger(x) ? Math.min(FSM_MAX, Math.max(lo, x)) : d; };
+  return { nin: n(p?.nin, 2, 1), nout: n(p?.nout, 1, 0) };
+};
+const FSM_ID = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** Lê e valida as tabelas do sequenciador. Lança Error com o motivo e o nome do bloco. */
+export function parseFsm(p, id) {
+  const { nin, nout } = { nin: fsmCount(p.nin, 2, 1, id, 'nin'), nout: fsmCount(p.nout, 1, 0, id, 'nout') };
+  const bad = (m) => new Error(`fastsim: ${id}: ${m}`);
+  const names = String(p.stateNames ?? '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+  if (!names.length) throw bad('stateNames está vazio (liste ao menos um estado, separados por vírgula)');
+  const index = new Map();
+  for (const n of names) {
+    if (!FSM_ID.test(n)) throw bad(`nome de estado inválido '${n}' (use letras, dígitos e _, sem começar por dígito)`);
+    if (index.has(n)) throw bad(`estado repetido '${n}'`);
+    index.set(n, index.size);
+  }
+  const init = String(p.stateInit ?? '').trim() || names[0];
+  if (!index.has(init)) throw bad(`stateInit '${init}' não é um estado (${names.join(', ')})`);
+  const trans = names.map(() => []);
+  for (const raw of String(p.stateTrans ?? '').split(/[;\n]/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const m = /^([^>:]+)>([^:]+)(?::(.*))?$/.exec(line);
+    if (!m) throw bad(`transição inválida '${line}' (use origem>destino: guarda after T)`);
+    const from = m[1].trim(), to = m[2].trim();
+    if (!index.has(from)) throw bad(`transição '${line}': origem '${from}' não é um estado`);
+    if (!index.has(to)) throw bad(`transição '${line}': destino '${to}' não é um estado`);
+    let rest = (m[3] ?? '').trim(), after = 0;
+    const am = /(?:^|\s)after\s+([^\s&]+)\s*$/.exec(rest);
+    if (am) {
+      after = Number(am[1]);
+      if (!Number.isFinite(after) || after < 0) throw bad(`transição '${line}': after deve ser um número >= 0 em segundos (recebido '${am[1]}')`);
+      rest = rest.slice(0, am.index).trim();
+    } else if (/\bafter\b/.test(rest)) throw bad(`transição '${line}': after deve vir no fim, seguido de um número (s)`);
+    const lits = [];
+    if (rest === '') { if (!am) throw bad(`transição '${line}' sem condição nem tempo: use uma guarda, after T ou 1 (sempre)`); }
+    else for (const term of rest.split('&')) {
+      const tm = term.trim();
+      if (tm === '1' || tm === 'true') continue;
+      const g = /^(!?)\s*c(\d+)$/.exec(tm);
+      if (!g) throw bad(`transição '${line}': condição inválida '${tm}' (use c1..c${nin}, !cN ou 1; ligue com &)`);
+      const k = Number(g[2]);
+      if (k < 1 || k > nin) throw bad(`transição '${line}': c${k} não existe (nin = ${nin})`);
+      lits.push({ pin: k, neg: g[1] === '!' });
+    }
+    trans[index.get(from)].push({ to: index.get(to), lits, after });
+  }
+  const rows = String(p.stateOut ?? '').split(/;/).map((r) => r.trim());
+  if (rows.length && rows[rows.length - 1] === '') rows.pop();
+  if (rows.length > names.length) throw bad(`stateOut tem ${rows.length} linhas para ${names.length} estados`);
+  const outs = names.map((_, si) => {
+    const cells = rows[si] === undefined || rows[si] === '' ? [] : rows[si].split(',').map((x) => x.trim());
+    if (cells.length > nout) throw bad(`stateOut: o estado '${names[si]}' tem ${cells.length} valores para nout = ${nout}`);
+    return Array.from({ length: nout }, (_, j) => {
+      if (cells[j] === undefined) return 0;
+      const v = Number(cells[j]);
+      if (cells[j] === '' || !Number.isFinite(v)) throw bad(`stateOut: valor inválido '${cells[j]}' no estado '${names[si]}'`);
+      return v;
+    });
+  });
+  return { names, init: index.get(init), trans, outs, nin, nout };
+}
+function fsmNext(s, ins, c) {
+  const lv = (i) => (s.reg[i] ? s.last[i] : levelOf(ins[i][0]));
+  if (lv(0)) return s.init;
+  const te = Number.isNaN(s.tEnter) ? c.t : s.tEnter;
+  for (const tr of s.trans[s.st]) {
+    if (tr.after > 0 && !(c.t - te >= tr.after - 1e-9 * Math.max(tr.after, c.dt))) continue;
+    if (tr.lits.every((l) => (lv(l.pin) === 1) !== l.neg)) return tr.to;
+  }
+  return s.st;
+}
+BLOCKS.fsm = {
+  feedthrough: () => true, defaultWidth: 1,
+  dataInputs: (p) => 1 + fsmPins(p).nin,
+  feedIns: (p) => Array.from({ length: 1 + fsmPins(p).nin }, (_, k) => k).filter((k) => !p.regIn?.[k]),
+  sampleTime: (p) => (String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
+  widths: (p, inW, c) => {
+    for (const w of inW) if (w !== undefined && w !== 1) throw new Error(`fastsim: ${c.id}: as entradas do sequenciador devem ser escalares (largura ${w})`);
+    const { nout } = fsmPins(p);
+    return Array.from({ length: 1 + nout }, () => 1);
+  },
+  types: (p, inT, c) => {
+    if (inT.some((t) => t === 'complex')) throw new Error(`fastsim: ${c.id}: as entradas do sequenciador devem ser reais, int ou bool (recebeu complexo)`);
+    return ['int', ...Array.from({ length: fsmPins(p).nout }, () => 'real')];
+  },
+  init: (p, c) => {
+    const domain = String(p.domain ?? 'continuous').toLowerCase();
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous, discrete ou auto`);
+    const f = parseFsm(p, c.id);
+    if (domain === 'discrete') requireDiscreteTs(p, c.id);
+    return { trans: f.trans, outs: f.outs, init: f.init, st: f.init, tEnter: NaN, nout: f.nout, reg: Array.from({ length: 1 + f.nin }, (_, k) => !!p.regIn?.[k]), last: new Float64Array(1 + f.nin),
+      discrete: domain === 'discrete', ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {}) };
+  },
+  output: (s, ins, outs, c) => {
+    const st = c.stage || (s.discrete && !hit(s, c.k)) ? s.st : fsmNext(s, ins, c);
+    outs[0][0] = st;
+    for (let j = 0; j < s.nout; j++) outs[1 + j][0] = s.outs[st][j];
+  },
+  update: (s, ins, c) => {
+    if (c?.dry || c?.stage) return;
+    if (!s.discrete || hit(s, c.k)) {
+      const next = fsmNext(s, ins, c);
+      if (next !== s.st || Number.isNaN(s.tEnter) || (s.reg[0] ? s.last[0] : levelOf(ins[0][0])) === 1) s.tEnter = c.t;
+      s.st = next;
+    }
+    for (let i = 0; i < s.last.length; i++) s.last[i] = levelOf(ins[i][0]);
+  },
+};
 /** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */
 BLOCKS.backlash = {
   feedthrough: () => true, sampleTime: () => 0,

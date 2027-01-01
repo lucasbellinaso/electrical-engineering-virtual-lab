@@ -85,6 +85,7 @@ export function inspectorParamOrder(type, names) {
   if (type === 'lut') return ['dimension', 'domain', ...names.filter((n) => n !== 'dimension' && n !== 'domain')];
   if (type === 'latch') return ['mode', 'domain', ...names.filter((n) => n !== 'mode' && n !== 'domain')];
   if (type === 'sample_hold') return ['domain', 'edge', ...names.filter((n) => n !== 'edge' && n !== 'domain')];
+  if (type === 'fsm') return ['nin', 'nout', 'stateNames', 'stateInit', 'stateTrans', 'stateOut', 'domain', ...names.filter((n) => !['nin', 'nout', 'stateNames', 'stateInit', 'stateTrans', 'stateOut', 'domain'].includes(n))];
   if (type === 'counter') return ['mode', 'edge', 'limit', 'domain', ...names.filter((n) => !['mode', 'edge', 'limit', 'domain'].includes(n))];
   if (type === 'edge_detect') return ['kind', 'edge', 'dtype', 'domain', ...names.filter((n) => !['kind', 'edge', 'dtype', 'domain'].includes(n))];
   if (type === 'timer') return ['mode', 'domain', ...names.filter((n) => n !== 'mode' && n !== 'domain')];

@@ -633,6 +633,13 @@ const BLOCK = {
     path(`M${W / 2 - 22} 26h14l14-8M${W / 2 + 6} 26h16M${W / 2 + 22} 26v8M${W / 2 + 14} 34h16`);
     path(p.edge === 'falling' ? 'M8 36h8v10h8' : 'M8 46h8v-10h8');
   },
+  fsm: ({path, text, W, H}) => {
+    text('FSM', 'mid', 14, 13);
+    // three states in a row joined by arrows
+    const y = H / 2 + 6, x = W / 2 - 30;
+    path(`M${x} ${y}h10m-4-3l4 3l-4 3M${x + 20} ${y}h10m-4-3l4 3l-4 3M${x + 40} ${y}h10`);
+    path(`M${x - 6} ${y - 5}h4v10h-4zM${x + 14} ${y - 5}h4v10h-4zM${x + 34} ${y - 5}h4v10h-4z`);
+  },
   counter: ({path, text, p, W}) => {
     const mode = p.mode ?? 'up', mark = mode === 'down' ? '−1' : mode === 'updown' ? '±1' : '+1';
     text('CNT', 'mid', 14, 12);

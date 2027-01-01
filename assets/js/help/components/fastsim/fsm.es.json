@@ -1,0 +1,77 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "fsm",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Secuenciador (máquina de estados)",
+  "summary": "Máquina de estados de Moore configurada por tablas de texto (nada se ejecuta como código): estados, estado inicial, transiciones con prioridad, guardas por nivel y tiempo mínimo de permanencia, y un valor de salida por estado. Como máximo un cambio de estado por instante lógico.",
+  "ports": [
+    {
+      "id": "reset",
+      "kind": "señal (entrada)",
+      "var": "escalar real, int o bool",
+      "unit": "1",
+      "text": "Reset por nivel: vuelve al estado inicial, reinicia el tiempo de permanencia y prevalece sobre las guardas. Una entrada que depende de la salida de un registro (incluido este bloque) lee el paso anterior, sin lazo algebraico.",
+      "example": "reset=r"
+    },
+    {
+      "id": "c1",
+      "kind": "señal (entrada)",
+      "var": "escalar real, int o bool",
+      "unit": "1",
+      "text": "Nivel de condición c1…cN (no nulo es verdadero, NaN es falso), usado en las guardas.",
+      "example": "c1=a"
+    },
+    {
+      "id": "st",
+      "kind": "señal (salida)",
+      "var": "int",
+      "unit": "1",
+      "text": "Índice del estado actual (0 para el primer nombre de la lista), int.",
+      "example": "st=s"
+    },
+    {
+      "id": "y1",
+      "kind": "señal (salida)",
+      "var": "real",
+      "unit": "1",
+      "text": "Salida de Moore j del estado actual (el j-ésimo valor de su fila en la tabla de salidas).",
+      "example": "y1=k"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "nin": "Número de entradas de condición c1…cN (1–8).",
+      "nout": "Número de salidas y1…yM por estado (0–8).",
+      "stateNames": "Nombres de los estados separados por coma; la posición (desde 0) es el identificador visto en `st`.",
+      "stateInit": "Estado inicial (el primero, si está vacío).",
+      "stateTrans": "Transiciones separadas por `;` o línea: origen>destino: guarda after T. La guarda une c1…cN o !cN con &, 1 significa siempre, y `after T` (s) es el tiempo mínimo de permanencia (solo, es un vencimiento). El ORDEN de la lista es la prioridad: vale la primera transición del estado actual con guarda verdadera y tiempo vencido.",
+      "stateOut": "Una fila por estado, separadas por `;`, valores separados por coma (y1, y2…). Los valores ausentes valen 0.",
+      "domain": "Continuo (por defecto): evaluado en cada paso aceptado; el tiempo de permanencia vence en el primer paso aceptado en T o después (el paso no se corta en el vencimiento; aviso del compilador). Discreto: solo en los ticks de Ts, salidas mantenidas entre ellos, tiempo efectivo = primer tick en T o después. Automático (`auto`): discreto, con la tasa de las entradas, cuando comparten una; continuo en los demás casos.",
+      "Ts": "Período de muestreo positivo, o -1 para heredar.",
+      "offset": "Instante de la primera muestra, en segundos."
+    },
+    "equations": [],
+    "notes": [
+      "Como máximo UN cambio por instante: el destino no se reevalúa en el mismo instante, así que un ciclo inmediato (a>b: 1; b>a: 1) alterna un estado por tick en lugar de girar en tiempo cero.",
+      "Las guardas son niveles, no flancos: para reaccionar a un evento use el detector de flancos y conecte su pulso a una guarda.",
+      "Un estado sin transición de salida es terminal hasta el reset."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Ejemplo: precarga, energización, operación, falla",
+      "text": "La falla tiene prioridad sobre la operación; la reconexión espera que la falla desaparezca y un tiempo mínimo.",
+      "code": "FSM1 = fsm(reset=r, c1=ok1, c2=ok2, c3=fault, st=s, y1=kpre, y2=kmain, nin=3, nout=2, stateNames='precharge, energize, run, fault', stateInit='precharge', stateTrans='precharge>energize: c1 after 0.2; energize>run: c2; run>fault: c3; energize>fault: c3; fault>precharge: !c3 after 0.3', stateOut='1,0; 1,1; 0,1; 0,0', domain='discrete', Ts=1e-4)"
+    }
+  ],
+  "seeAlso": [
+    "counter",
+    "edge_detect",
+    "timer",
+    "latch"
+  ],
+  "todo": []
+}
