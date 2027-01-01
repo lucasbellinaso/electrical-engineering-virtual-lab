@@ -146,8 +146,18 @@ Section "Uninstall"
   prevGone:
   RMDir /r "$INSTDIR\store"
   removeFiles:
-  ClearErrors
-  RMDir /r "$INSTDIR\runtime"
+  ; The runtime ran eevl-install remove a moment ago: Windows can keep its .exe locked for a while after the process ends
+  ; (an antivirus scan; on ARM64 the x64 emulation), so the folder is tried again for up to 10 s.
+  StrCpy $5 0
+  runtimeLoop:
+    ClearErrors
+    RMDir /r "$INSTDIR\runtime"
+    IfFileExists "$INSTDIR\runtime\*.*" 0 runtimeGone
+    IntOp $5 $5 + 1
+    IntCmp $5 20 runtimeGone 0 runtimeGone
+    Sleep 500
+    Goto runtimeLoop
+  runtimeGone:
   ; What eevl-install remove or the step above set aside to delete (.removing-*), if a deletion stopped half way.
   FindFirst $3 $4 "$INSTDIR\.removing-*"
   trashLoop:
