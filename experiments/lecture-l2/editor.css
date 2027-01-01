@@ -419,6 +419,7 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .question-line { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .5rem; }
 .question-line.is-pair { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 .question-line:is(.is-fields, .is-unit) { display: flex; flex-wrap: wrap; align-items: end; }
+.question-line.is-criterion { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 .question-line.is-unit { align-items: center; }
 .question-line.is-fields > .window-field:first-child:not(.is-short) { flex: 1 1 12rem; }
 #question-dialog .window-field.is-short { font-size: .82rem; }

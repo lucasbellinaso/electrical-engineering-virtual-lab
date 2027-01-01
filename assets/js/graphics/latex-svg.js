@@ -36,6 +36,14 @@ export function useEmbeddedLatexFonts(files,doc=globalThis.document){
 const svgNode=(doc,tag,attrs={})=>{const e=doc.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e;};
 function visible(el,view){const s=view.getComputedStyle(el);return s.visibility!=='hidden'&&s.display!=='none'&&s.opacity!=='0'&&s.color!=='transparent'&&s.color!=='rgba(0, 0, 0, 0)';}
 function color(style){return style.color;}
+/** KaTeX writes the width of its own drawings, as the arrow of \vec, in a style attribute. A policy without inline styles blocks and reports it, and the arrow has no width: the same value goes by the property, which the policy allows. */
+function styleByProperty(node){
+ if(node.attributes?.viewBox&&node.attributes.style){
+  const {style,...attributes}=node.attributes,make=node.toNode;node.attributes=attributes;
+  node.toNode=()=>{const drawing=make.call(node);drawing.style.cssText=style;return drawing;};
+ }
+ for(const child of node.children??[])styleByProperty(child);
+}
 /** Asynchronous browser-only function. fontSize is actual math CSS pixels, not the surrounding prose size. */
 export async function renderLatexSvg(latex,{fontSize=16,displayMode=false,color:ink='#000000',document:doc=globalThis.document}={}){
  if(!doc?.body||typeof latex!=='string'||latex.length>10000||!Number.isFinite(fontSize)||fontSize<1||fontSize>256)throw Error('Invalid math SVG input');
@@ -44,7 +52,8 @@ export async function renderLatexSvg(latex,{fontSize=16,displayMode=false,color:
  Object.assign(host.style,{position:'fixed',left:'-100000px',top:'0',width:'max-content',margin:'0',padding:'0',border:'0',whiteSpace:'nowrap',fontSize:fontSize+'px',color:ink,lineHeight:'normal',pointerEvents:'none'});
  doc.body.append(host);
  try{
-  katex.render(latex,host,{displayMode,output:'html',trust:false,throwOnError:true,maxExpand:1000,maxSize:100});
+  const tree=katex.__renderToDomTree(latex,{displayMode,output:'html',trust:false,throwOnError:true,maxExpand:1000,maxSize:100});
+  styleByProperty(tree);host.append(tree.toNode());
   const root=host.querySelector('.katex');root.style.fontSize=fontSize+'px';
   // Explicitly wait for fonts after layout (including all script sizes and stretchy glyphs).
   host.getBoundingClientRect();await doc.fonts.ready;

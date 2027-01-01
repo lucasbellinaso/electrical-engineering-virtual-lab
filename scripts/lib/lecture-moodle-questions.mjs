@@ -32,6 +32,7 @@ export const QUESTIONS = [
   question('pares', 'matching', { 'data-shuffle': 'true' }, statement(), el('dl', { 'data-part': 'pairs' }, el('dt', {}, p('Capacitância ', math('C'))), el('dd', {}, p('farad < 1')), el('dt', {}, p('Indutância'), image), el('dd', {}, p('henry')),
     el('dt', {}, p('Mútua')), el('dd', {}, p('henry')), el('dt', {}), el('dd', {}, p('tesla'))), when('partial', 'Em parte.')),
   question('texto', 'essay', { 'data-lines': '6' }, statement(), part('solution', p('A solução.'))),
+  question('rubrica', 'essay', {}, statement(), el('ul', { 'data-part': 'rubric' }, el('li', { 'data-points': '2.5' }, p('Cita ', math('f_s'))), el('li', { 'data-points': '1' }, p('Clareza'), image)), part('solution', p('A solução.'))),
   question('lacunas', 'cloze', {}, statement(p('Um filtro ', el('span', { 'data-gap': 'tipo' }), ' com {1:SA:=x} e {#1} atenua ', el('span', { 'data-gap': 'ganho' }), ', na lei de ', el('span', { 'data-gap': 'nome' }), ' com ', el('span', { 'data-gap': 'eq' }), '.'), image),
     gap('tipo', 'choice', { 'data-shuffle': 'true' }, options(item({ 'data-grade': '100' }, p('passa-baixas ~ 100% = {a} #1 "b" \\x')), item({ 'data-grade': '37' }, p('passa-altas'), feedback('Não: } ~ # é o contrário.')), item({}, p('=nada')))),
     gap('ganho', 'numeric', { 'data-units': 'dB', 'data-weight': '2' }, answers(item({ 'data-value': '-20', 'data-tolerance': '0.5' }), item({ 'data-value': '1e-7', 'data-grade': '50' }))),
@@ -88,8 +89,8 @@ export const CALCULATED = [
 export const CALCULATED_NEAR = { unica: ['practice'], parecidas: ['units'] };
 
 /** What Moodle grades or weighs in another way, and why. */
-export const NEAR = { todas: ['all'], negativa: ['negative'], misturadas: ['units'], espacos: ['spaces'], pratica: ['practice'], texto: ['essay'], lacunas: ['cloze-weight', 'gap-number'], indivisa: ['cloze-weight', 'spaces'], treino: ['practice'], 'treino-uma': ['practice'] };
+export const NEAR = { todas: ['all'], negativa: ['negative'], misturadas: ['units'], espacos: ['spaces'], pratica: ['practice'], texto: ['essay'], rubrica: ['essay-rubric'], lacunas: ['cloze-weight', 'gap-number'], indivisa: ['cloze-weight', 'spaces'], treino: ['practice'], 'treino-uma': ['practice'] };
 /** The reasons that change only the total of the question, and not the part of it that an answer gets. The teacher grades an essay. */
-export const WEIGHT = ['practice', 'cloze-weight', 'essay'];
+export const WEIGHT = ['practice', 'cloze-weight', 'essay', 'essay-rubric'];
 
 export const lessonOf = (objects, title = 'Aula 1/2: R & C') => validateLecture({ version: LECTURE_VERSION, lang: 'pt-BR', title, slides: [{ id: 's', title: 'S', objects }] });

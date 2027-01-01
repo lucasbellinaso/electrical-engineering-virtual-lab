@@ -302,7 +302,8 @@ export function drawLectureShape(element, width, height, { arrowHead, outlineOf,
     element.append(label);
   }
   if (label) {
-    label.style.setProperty('color', solid && fill !== 'none' && opacity >= .6 ? inkOver(fill) : 'var(--lecture-text)');
+    // A colour chosen for the text wins over the one that goes with the fill.
+    label.style.setProperty('color', element.hasAttribute('data-color') ? 'inherit' : solid && fill !== 'none' && opacity >= .6 ? inkOver(fill) : 'var(--lecture-text)');
   }
   element.querySelector(':scope > svg')?.remove();
   element.prepend(svg);

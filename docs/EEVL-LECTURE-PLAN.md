@@ -376,6 +376,9 @@ simuladores, narração e, quando disponível, exportação SCORM. Não exigir r
 manual dos slides, envio a um serviço externo, conta de IA ou alteração do arquivo original.
 É uma prioridade de adoção (P1), independente e paralela às entregas L11j/L11k.1; não as bloqueia.
 
+**Ensaio feito em 31/12/2026:** [resultados e recomendação](EEVL-LECTURE-PPTX.md), a leitura do
+PPTX2HTML com um adaptador próprio. Falta a decisão do autor e o teste com aulas reais.
+
 **L1c.0 — prova de conceito e seleção técnica.** Comparar interpretadores existentes antes
 de implementar OOXML do zero. Inventariar equivalentes internos (ZIP, imagens, SVG, HTML,
 LaTeX, fontes e objetos) e preferir extrair o modelo de apresentação, não adotar um player ou
@@ -690,7 +693,7 @@ notas privadas antes de compartilhar o arquivo.
 | L11j | **Núcleo de pontuação e resultados portáteis** (prioridade para SCORM): contrato versionado, respostas, variantes, medições disponíveis e notas locais; exportação manual e hash de integridade podem vir depois do núcleo | L11c, L11f, L11h |
 | L11k | **Exportação SCORM 1.2 (prioridade de curto prazo)**: protótipo isolado com fluxo básico validado no Moodle da UFSM em 30/12/2026 (inclusive perfil de aluno); exportação da aula inteira, com nota formativa, [feita em 30/12/2026](EEVL-LECTURE-SCORM.md) | L11k.0 validado no fluxo observado; exportador após núcleo L11j e exportação HTML existente (L10), sem depender de L11i |
 | L11l | **Investigar validação de notas no servidor** (plugin Moodle ou LTI 1.3/AGS), sem compromisso de implantação ou backend obrigatório no EEVL | L11j |
-| L11m | **Rubricas estruturadas** para dissertativas e reutilização em outras atividades: critérios, níveis, pesos e avaliação manual/autoavaliação | L11d, núcleo L11j |
+| L11m | **Rubricas estruturadas** para dissertativas e reutilização em outras atividades: critérios, níveis, pesos e avaliação manual/autoavaliação. L11m.0 [feita em 01/01/2027](EEVL-LECTURE-QUESTIONS.md#critérios-de-avaliação): critérios com pontos, autoavaliação fora da nota, papel e Moodle XML | L11d, núcleo L11j |
 | L11n | **Projetos multietapas**: primeiro uma aula comum com atividades, rubricas opcionais, ferramentas existentes e entrega manual; agrupar etapas, dependências e revisão avançada somente depois de validar a necessidade | L11m, L11j; L8 para sessões/medições |
 | L11o | **Correção assistida por IA e em lote** por rubricas, revisão do professor e publicação de resultados; integração Moodle posterior | L11m, L11n para projetos; L11j e L11k para registro de desempenho |
 
@@ -850,8 +853,8 @@ Referências oficiais: [Moodle XML](https://docs.moodle.org/en/Moodle_XML_format
 
 #### 7.6.9 Rubricas e projetos multietapas (proposta de 30/12/2026)
 
-A dissertativa atual tem enunciado e resposta comentada, mas não possui rubrica estruturada
-nem correção automática. Acrescentar uma infraestrutura genérica de avaliação no modelo nativo
+A dissertativa tem enunciado, resposta comentada e, desde 01/01/2027, os
+[critérios da L11m.0](EEVL-LECTURE-QUESTIONS.md#critérios-de-avaliação). Não tem correção automática. Acrescentar uma infraestrutura genérica de avaliação no modelo nativo
 HTML do Lecture, reutilizável por diferentes áreas de conhecimento, sem limitar o modelo
 ao Moodle. Implementar após o núcleo de pontuação L11j, de maneira incremental, sem bloquear
 o protótipo SCORM L11k.0 nem a exportação das questões autocorrigíveis.
@@ -1517,7 +1520,7 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L0 | **Protótipos descartáveis** de reuso do Canvas, foco, sessões, escala, impressão, CSP, Workers e abertura local | este plano | Documentar em `docs/` os módulos reutilizáveis, limites e resultados das seções 6.4 e 8 | Acoplamento ao editor de circuitos | Testes reproduzíveis no navegador, com e sem rede |
 | L1 | **Fundação do documento** e sua representação (modelo, esquema, versão, validação, serialização canônica, migrações; sem UI), com **esquema e exemplos publicados** para que IAs gerem e validem documentos (7.3) | L0 | Documento independente de motor; ida e volta sem perdas; esquema documentado o bastante para uma IA gerar um documento válido; recusa de entradas inválidas; **nenhuma menção ao Reveal** | Formato prematuro | Casos analíticos, ida e volta, entradas inválidas, estabilidade da ordem canônica. Validar a convenção HTML pública e a edição externa sem JSON paralelo |
 | L1b | **Importar aula em HTML** (convenção do nível 2, leitura do nível 1 sem perdas, blocos opacos do nível 3, validação, relatório do que foi preservado/perdido, pré-visualização isolada) | L1, L2 | Aula do Lecture reabre sem perdas; HTML na convenção abre e é editável; HTML livre abre com blocos opacos e nada é descartado em silêncio; código importado não roda na origem do editor | Fidelidade; segurança do código de terceiros; escopo | Ida e volta nível 1; corpus de aulas de exemplo (nível 2 e 3); teste de navegador sob a CSP; teste de isolamento |
-| L1c.0 | **Prova de conceito de importação PPTX (P1, adoção)**: comparar projetos permissivos e mapear modelo, fidelidade, segurança, tamanho e dependências (7.3.1) | L1, L1b, L4 | Escolha técnica documentada com corpus e licença/proveniência auditada, ou decisão de não incorporar | Fidelidade, dependências, ZIP/XML não confiável | Ensaios de parser, comparação estrutural/visual, OMML/notas, CSP, offline, tempo e memória |
+| L1c.0 | **Prova de conceito de importação PPTX (P1, adoção)**: comparar projetos permissivos e mapear modelo, fidelidade, segurança, tamanho e dependências (7.3.1). Feito: [ensaio](EEVL-LECTURE-PPTX.md), que recomenda a leitura do PPTX2HTML; falta a decisão do autor | L1, L1b, L4 | Escolha técnica documentada com corpus e licença/proveniência auditada, ou decisão de não incorporar | Fidelidade, dependências, ZIP/XML não confiável | Ensaios de parser, comparação estrutural/visual, OMML/notas, CSP, offline, tempo e memória |
 | L1c | **Importar PPTX para aula HTML nativa (P1)**, sem IA ou servidor obrigatório | L1c.0, L1, L1b, L2, L4 | Objetos suportados editáveis, relatório de perdas, salvar/reabrir, apresentar e enriquecer aula; sem sobrescrever original | Perda de formatação, recursos complexos, entradas maliciosas | Corpus real autorizado, testes de conversão/sanitização, edição e round-trip, PDF e SCORM quando disponível |
 | L2 | **Editor visual mínimo** (reuso do Canvas conforme L0, palco com objetos de texto e imagem; seleção, mover/redimensionar, inspetor, desfazer/refazer, lista de slides com miniaturas e organizador em grade) | L1 | Criar, editar e salvar uma aula de 3 slides; teclado e foco visível; pt-BR/en/es | Duplicar o editor existente | Testes de comandos e de geometria; verificação em navegador. Salvar e reabrir o mesmo HTML após edição visual |
 | L2b | **Temas**: modelo de tema em camadas (plataforma, pessoa, professor/curso, aula, slide), tema padrão do professor, aplicação aos objetos do editor e à apresentação, contrato de tema para os componentes incorporados (claro/escuro e paleta) | L1, L2 | Trocar o tema muda toda a aula sem editar o conteúdo; tema padrão do professor aplicado a aulas novas; fontes locais; contraste verificado; sem atributos `style` inline | Escopo de estilos amplo demais | Testes de resolução de camadas; teste de navegador sob a CSP; verificação de contraste |

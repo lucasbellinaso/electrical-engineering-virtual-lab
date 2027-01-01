@@ -39,6 +39,7 @@ As regras saem do código do Moodle 4.5: `question/format/xml/format.php` e o `q
 | --- | --- | --- |
 | Só prática (peso 0) | Não conta na nota | Vale 1 ponto ou, com lacunas, a soma dos pesos delas |
 | Dissertativa | Não conta na nota | Vale 1 ponto |
+| Dissertativa com [critérios](EEVL-LECTURE-QUESTIONS.md#critérios-de-avaliação) | Não conta na nota | Vale a soma dos critérios, que vão no enunciado e, com a solução, na informação para avaliadores. O Moodle não soma os pontos de cada um: o professor digita o total. Só vão os critérios e o máximo de cada um; os pontos e os comentários da autoavaliação ficam na aula |
 | Lacunas | Vale o peso da questão, que é 1 se ninguém escolheu outro | Vale a soma dos pesos das lacunas, que são inteiros |
 
 O peso da questão com lacunas é repartido entre elas quando a divisão dá números inteiros: com peso 8 e lacunas de 1, 1 e 2, vão 2, 2 e 4, e a questão fica no primeiro grupo.
