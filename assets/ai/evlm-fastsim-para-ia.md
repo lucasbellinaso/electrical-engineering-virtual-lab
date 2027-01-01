@@ -175,7 +175,7 @@ xyscope(x:in, y:in | caption, xlabel="x", ylabel="y", window="1", autoscale=true
 datatype(u:in, y:out | to="real" {bool|int|real|complex}, round="round" {round|floor|ceil|trunc})
 divide(n:in, d:in, y:out | zero="error" {error|clamp|zero}, eps="1e-9", symbolStyle="square" {square|rect})
 expression(u1:in, y1:out | nin=1, nout=1, expr="x1", expr2, expr3, expr4, expr5, expr6, expr7, expr8, expr9, expr10, expr11, expr12, expr13, expr14, expr15, expr16, Ts="0" s, offset="0" s, cols=5, rows=2)
-lut(u:in, y:out | xtab="[0 1]", ytab="[0 1]", method="linear" {linear|nearest|previous}, extrapolation="clamp" {clamp|linear|error})
+lut(u:in, y:out | dimension="1" {1|2}, xtab="[0 1]", ytab="[0 1]", ztab="[0 0; 0 0]", method="linear" {linear|nearest|previous}, extrapolation="clamp" {clamp|linear|error}, domain="continuous" {continuous|discrete}, Ts="1e-4" s, offset="0" s)
 mathfn(u:in, y:out | fn="abs" {abs|sqrt|exp|log|sin|cos|tan|atan|sign|floor|ceil|round|square|reciprocal|conj|atan2|mod})
 minmax(u1:in, u2:in, y:out | n=2, op="min" {min|max})
 product(u1:in, u2:in, y:out | n=2, symbolStyle="square" {square|square3|rect})
