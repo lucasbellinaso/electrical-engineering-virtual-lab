@@ -26,16 +26,8 @@ export function isInheritTs(v) {
 
 const same = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
 
-/**
- * Resolve o Ts dos nós que herdam.
- * @param {Iterable<{id:string, kind:'inherit'|'sampled'|'unknown'|'const'|'pure'|'continuous', rate?:{Ts:number, offset?:number}, ins:(string|undefined|null)[]}>} nodes
- *   `ins[k]` é o id do nó que produz a entrada k (undefined/null: entrada sem fonte, ignorada). `rate` só nos nós 'sampled'; 'unknown' é um bloco amostrado
- *   cujo Ts ainda não se sabe (editor). Um id que não está em `nodes` é tomado como de tempo contínuo (sensor das redes físicas).
- * @returns {{rates: Map<string, {Ts:number, offset:number, from:string, unknown?:true}>, errors: {id:string, reason:'continuous'|'const'|'loop', input?:number, from?:string}[]}}
- *   `from` em `rates`: o bloco amostrado de onde o período veio (com `unknown`, Ts e offset são NaN); em `errors`: o bloco de tempo contínuo que chega à
- *   entrada `input` (0-based).
- */
-export function resolveInheritedTs(nodes) {
+/** Núcleo da resolução (sem nós `auto`; um nó `auto` aqui é a sonda estrita de um bloco de domínio automático). */
+function resolveCore(nodes) {
   const byId = new Map();
   for (const n of nodes) byId.set(n.id, n);
   const done = new Map();          // id -> taxa da saída: {Ts, offset, from} | 'const' | {continuous: id} | null (indefinida: só laço)
@@ -77,10 +69,6 @@ export function resolveInheritedTs(nodes) {
       visiting.add(id);
       r = combine(node, node.kind === 'auto');
       visiting.delete(id);
-      if (node.kind === 'auto') {   // automatic domain: discrete only when every non-constant input has one and the same rate; otherwise the block is continuous (never an error)
-        if (r === null && hasPendingLoop(node)) return null;
-        r = r && r !== 'const' && r.continuous === undefined && !r.mixed ? r : { continuous: id };
-      }
       if (node.kind === 'inherit' && r && r.continuous) r = { continuous: r.continuous };   // a saída de quem falhou não propaga outra mensagem
       if (r && r.input !== undefined) r = { continuous: r.continuous };
       if (r === null && hasPendingLoop(node)) return null;   // dentro de um laço ainda em resolução: não fixa
@@ -90,11 +78,14 @@ export function resolveInheritedTs(nodes) {
   };
   const hasPendingLoop = (node) => (node.ins ?? []).some((s) => s !== undefined && s !== null && visiting.has(s));
 
-  const rates = new Map(), errors = [];
+  const rates = new Map(), errors = [], autoStatus = new Map();
   for (const node of byId.values()) {
-    if (node.kind === 'auto') {
-      const r = rateOf(node.id);
-      if (r && r.continuous === undefined) rates.set(node.id, { Ts: r.Ts, offset: r.offset ?? 0, from: r.from, ...(r.unknown ? { unknown: true } : {}) });
+    if (node.kind === 'auto') {   // probe of an automatic-domain block (see resolveInheritedTs): strict combination of its inputs, never an error
+      visiting.add(node.id);
+      const r = combine(node, true);
+      visiting.delete(node.id);
+      if (r && r !== 'const' && r.continuous === undefined && !r.mixed) rates.set(node.id, { Ts: r.Ts, offset: r.offset ?? 0, from: r.from, ...(r.unknown ? { unknown: true } : {}) });
+      else autoStatus.set(node.id, r === null ? 'pending' : 'cont');   // null: nothing known yet (only blocks still unresolved or a loop); otherwise continuous, mixed rates or only constants
       continue;
     }
     if (node.kind !== 'inherit') continue;
@@ -108,7 +99,47 @@ export function resolveInheritedTs(nodes) {
     rates.set(node.id, out);
     done.set(node.id, out);
   }
-  return { rates, errors };
+  return { rates, errors, autoStatus };
+}
+
+/**
+ * Resolve o Ts dos nós que herdam.
+ * @param {Iterable<{id:string, kind:'inherit'|'sampled'|'unknown'|'const'|'pure'|'continuous', rate?:{Ts:number, offset?:number}, ins:(string|undefined|null)[]}>} nodes
+ *   `ins[k]` é o id do nó que produz a entrada k (undefined/null: entrada sem fonte, ignorada). `rate` só nos nós 'sampled'; 'unknown' é um bloco amostrado
+ *   cujo Ts ainda não se sabe (editor). Um id que não está em `nodes` é tomado como de tempo contínuo (sensor das redes físicas).
+ * @returns {{rates: Map<string, {Ts:number, offset:number, from:string, unknown?:true}>, errors: {id:string, reason:'continuous'|'const'|'loop', input?:number, from?:string}[]}}
+ *   `from` em `rates`: o bloco amostrado de onde o período veio (com `unknown`, Ts e offset são NaN); em `errors`: o bloco de tempo contínuo que chega à
+ *   entrada `input` (0-based).
+ */
+export function resolveInheritedTs(nodes) {
+  const autos = nodes.filter((n) => n.kind === 'auto');
+  if (!autos.length) { const { rates, errors } = resolveCore(nodes); return { rates, errors }; }
+  // Automatic domain (Sample and Hold, flip-flops): a block is discrete, with the rate of its inputs, only if every non-constant input has ONE and the same rate;
+  // continuous inputs, different rates or only constants make it continuous, without error. Blocks that read each other (registers in a ring) are resolved by
+  // iterating the whole set to a fixed point, so the result never depends on the order of declaration: pass n sees the result of pass n-1 for the automatic blocks.
+  const PROBE = '\u0000auto:';
+  let state = new Map(autos.map((n) => [n.id, 'pending']));   // 'pending' | 'cont' | {Ts, offset, from}
+  const stub = (n, s) => (s === 'pending' ? { id: n.id, kind: 'pure', ins: [] } : s === 'cont' ? { id: n.id, kind: 'continuous', ins: n.ins } : { id: n.id, kind: s.unknown ? 'unknown' : 'sampled', ...(s.unknown ? {} : { rate: { Ts: s.Ts, offset: s.offset } }), ins: n.ins });
+  const pass = (st) => {
+    const list = nodes.map((n) => (n.kind === 'auto' ? stub(n, st.get(n.id)) : n));
+    for (const n of autos) list.push({ id: PROBE + n.id, kind: 'auto', ins: n.ins });
+    const res = resolveCore(list), next = new Map();
+    for (const n of autos) next.set(n.id, res.rates.get(PROBE + n.id) ?? res.autoStatus.get(PROBE + n.id) ?? 'cont');
+    return { next, res, list };
+  };
+  const same = (a, b) => a === b || (typeof a === 'object' && typeof b === 'object' && a.Ts === b.Ts && a.offset === b.offset && !!a.unknown === !!b.unknown);
+  let converged = false;
+  for (let i = 0; i < autos.length + 4 && !converged; i++) {
+    const { next } = pass(state);
+    converged = autos.every((n) => same(next.get(n.id), state.get(n.id)));
+    state = next;
+  }
+  if (!converged) for (const n of autos) state.set(n.id, 'cont');   // no fixed point: continuous, the same whatever the order
+  for (const n of autos) if (state.get(n.id) === 'pending') state.set(n.id, 'cont');   // nothing ever reached it (a loop of automatic blocks without a source)
+  const final = resolveCore(nodes.map((n) => (n.kind === 'auto' ? stub(n, state.get(n.id)) : n)));
+  const rates = new Map(final.rates);
+  for (const n of autos) { const s = state.get(n.id); if (s !== 'cont') rates.set(n.id, { Ts: s.Ts, offset: s.offset ?? 0, from: s.from, ...(s.unknown ? { unknown: true } : {}) }); }
+  return { rates, errors: final.errors };
 }
 
 /** Texto (pt-BR) de um erro de `resolveInheritedTs`, para a mensagem do motor. */

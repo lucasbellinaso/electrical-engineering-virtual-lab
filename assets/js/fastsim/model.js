@@ -1093,7 +1093,7 @@ export function validateModel(model, library, options) {
  * Expressões não literais de parâmetros numéricos: [{key:'<id>.<param>', id, param, expr}] e dos `states`.
  * O runner as avalia no workspace do init e devolve `resolved`.
  */
-const inactiveTimerParam = (c, k) => DOMAIN_TS.has(c.type) && c.type !== 'nlss' && (c.params.domain ?? 'continuous') === 'continuous' && (k === 'Ts' || k === 'offset');
+const inactiveTimerParam = (c, k) => DOMAIN_TS.has(c.type) && c.type !== 'nlss' && ['continuous', 'auto'].includes(c.params.domain ?? 'continuous') && (k === 'Ts' || k === 'offset');   // auto: Ts and offset come from the inputs (inheritSampleTimes), whatever is stored
 export function pendingExpressions(flat) {
   const out = [];
   for (const c of flat.components) {

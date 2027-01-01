@@ -64,3 +64,49 @@ test('models without domain (legacy) and with an explicit domain are untouched',
   const explicit = await run([...src(), sh({domain: 'continuous'})]);
   assert.equal(explicit.rates.o ?? null, null);
 });
+
+// ---- review of #1079: cycles of automatic blocks do not depend on the declaration order; stored Ts/offset are ignored ----
+const ring = (tsA, tsB, offB = 0, domain = 'auto') => [
+  C('R', 'ramp', {y: 'u'}, {slope: 1000}), C('SU', 'sampler', {u: 'u', y: 'ud'}, {Ts}),
+  C('CA0', 'pulse', {y: 'ca0'}, {timing: 'times', v1: 0, v2: 1, per: 8e-4, pw: 4e-4, td: 0}), C('CA', 'sampler', {u: 'ca0', y: 'ca'}, {Ts: tsA}),
+  C('CB0', 'pulse', {y: 'cb0'}, {timing: 'times', v1: 0, v2: 1, per: 8e-4, pw: 4e-4, td: 0}), C('CB', 'sampler', {u: 'cb0', y: 'cb'}, {Ts: tsB, offset: offB}),
+  C('A', 'sample_hold', {u: 'b', trigger: 'ca', y: 'a'}, {domain}), C('B', 'sample_hold', {u: 'a', trigger: 'cb', y: 'b'}, {domain})];
+const both = async (mk, names = ['a', 'b']) => { const f = await run(mk(), names), r = await run(mk().reverse(), names); return [f, r]; };
+
+test('mutual exchange with the same clock rate: both discrete, in either declaration order', async () => {
+  const [f, r] = await both(() => ring(Ts, Ts));
+  for (const x of [f, r]) { assert.deepEqual(x.rates.a, {Ts, offset: 0}); assert.deepEqual(x.rates.b, {Ts, offset: 0}); }
+  assert.deepEqual(series(f, 'a'), series(r, 'a')); assert.deepEqual(series(f, 'b'), series(r, 'b'));
+});
+test('mutual exchange with different clock rates or offsets: both continuous in either declaration order (no order-dependent half-discrete result)', async () => {
+  for (const [tsA, tsB, off] of [[Ts, 2 * Ts, 0], [Ts, Ts, 1e-4]]) {
+    const [f, r] = await both(() => ring(tsA, tsB, off));
+    for (const x of [f, r]) { assert.equal(x.rates.a ?? null, null, `${tsA} ${tsB} ${off}`); assert.equal(x.rates.b ?? null, null); }
+    assert.deepEqual(series(f, 'a'), series(r, 'a')); assert.deepEqual(series(f, 'b'), series(r, 'b'));
+    const ref = await run(ring(tsA, tsB, off, 'continuous'), ['a', 'b']);
+    assert.deepEqual(series(f, 'a'), series(ref, 'a'));                       // auto = the explicit continuous block
+  }
+});
+test('a ring of automatic blocks without any source is continuous; a downstream Ts = -1 block then reports the continuous input', async () => {
+  const loop = [C('K', 'constant', {y: 'k'}, {value: 0}), C('A', 'sample_hold', {u: 'b', trigger: 'k', y: 'a'}, {domain: 'auto'}), C('B', 'sample_hold', {u: 'a', trigger: 'k', y: 'b'}, {domain: 'auto'})];
+  const r = await run(loop, ['a']); assert.equal(r.rates.a ?? null, null);
+  await assert.rejects(() => run([...loop, C('DL', 'delay', {u: 'a', y: 'o'}, {Ts: -1, n: 1})], ['o']), /contínu/);
+  const [f, g] = await both(() => [...ring(Ts, Ts), C('DL', 'delay', {u: 'a', y: 'o'}, {Ts: -1, n: 1})], ['o']);
+  assert.deepEqual(f.rates.o, {Ts, offset: 0}); assert.deepEqual(g.rates.o, {Ts, offset: 0});
+});
+test('auto ignores a stored Ts / offset, even an expression that no longer evaluates (discrete -> auto)', async () => {
+  const stale = {domain: 'auto', Ts: 'Tgone', offset: 'Ogone'};
+  const disc = await run([...src(), sh(stale)]);
+  assert.deepEqual(disc.rates.o, {Ts, offset: 0});
+  const cont = await run([C('R', 'ramp', {y: 'u'}, {slope: 1000}), C('CK', 'pulse', {y: 'cd'}, {timing: 'times', v1: 0, v2: 1, per: 8e-4, pw: 4e-4, td: 0}), sh(stale, {u: 'u', trigger: 'cd', y: 'o'})]);
+  assert.equal(cont.rates.o ?? null, null);
+  const dff = await run([...src(), ff(stale)], ['o', 'on']); assert.deepEqual(dff.rates.o, {Ts, offset: 0});
+  await assert.rejects(() => run([...src(), sh({domain: 'discrete', Ts: 'Tgone'})]), /Tgone/);   // an explicit discrete block still reports it
+});
+test('editor estimate: automatic blocks resolve with the same rule, in either declaration order', async () => {
+  const {estimateInheritedTs} = await import('../assets/js/fastsim/inherit-ts-estimate.js');
+  const est = (components) => estimateInheritedTs({format: 'eevl-fastsim-model', version: 1, name: 'e', netlist: {components}, simulation: {tStop: 1e-3, dt: 1e-5}});
+  const same = (mk) => [est(mk()), est(mk().reverse())];
+  for (const e of same(() => [...ring(Ts, Ts), C('DL', 'delay', {u: 'a', y: 'o'}, {Ts: -1, n: 1})])) assert.deepEqual([e.get('DL').Ts, e.get('DL').offset], [Ts, 0], JSON.stringify([...e]));
+  for (const e of same(() => [...ring(Ts, 2 * Ts), C('DL', 'delay', {u: 'a', y: 'o'}, {Ts: -1, n: 1})])) assert.equal(e.get('DL').error, 'continuous');
+});
