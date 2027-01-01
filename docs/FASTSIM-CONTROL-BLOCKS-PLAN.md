@@ -122,7 +122,7 @@ Executar `npm test`, testes específicos e checadores de navegador afetados, reu
 
 ## 7. Complemento de alta prioridade — C5 a C7 (01/01/2027)
 
-A comparação com a biblioteca de controle do PSCAD mostrou três lacunas relevantes para o FastSim. Implementar em PRs próprias e pequenas, seguindo a main atualizada e sem duplicar componentes existentes. LUT 2D já está contemplada por C4/#1070.
+Foram identificadas três funcionalidades prioritárias para ampliar a biblioteca de controle do FastSim. Implementar em PRs próprias e pequenas, seguindo a main atualizada e sem duplicar componentes existentes. LUT 2D já está contemplada por C4/#1070.
 
 ### C5 — Detector de bordas e passagem por zero
 
@@ -133,8 +133,6 @@ Um componente na categoria Lógica, com modos selecionados por ícones (proposta
 - No contínuo, localizar por interpolação/origem rastreável quando possível; propagar o instante à agenda e aos consumidores. Sem rastreabilidade ou sem eventos, usar a grade aceita e avisar sobre a precisão, sem prometer rollback universal. No discreto, detectar apenas entre amostras sucessivas do Ts/offset efetivo; não observar pulsos que não atingem ticks.
 - Testes: rampa e senoide com instantes analíticos, cruzamentos em ambas as direções, patamar em zero, tangência, cruzamento exato no tick, realimentação, eventos coincidentes/múltiplos, grade não rastreável, pulso curto, reinicialização e consumo pelo contador/lógica/chave. Estado não avança em avaliação provisória.
 
-Referência funcional: [PSCAD Zero Crossing Detector](https://www.pscad.com/webhelp-pscad-v5.1.0-ol/Master_Library_Models/CSMF/Interpolation_Compatibility/zx_det.htm).
-
 ### C6 — Contador com limites e reset
 
 Um componente, modos por ícones: crescente, decrescente ou bidirecional (proposta). Entradas de incremento/decremento por borda ou clock mais direção, conforme modo, e pino de reset; saída inteira. Estado inicial, passo inteiro positivo (padrão 1), limites inteiro inferior/superior, comportamento saturado ou circular; opcionalmente sinal de atingimento dos limites, se necessário. Validar limites, valor inicial e inteiros representáveis com segurança.
@@ -142,8 +140,6 @@ Um componente, modos por ícones: crescente, decrescente ou bidirecional (propos
 - Não incrementar por nível alto mantido nem por avaliações intermediárias; exatamente uma atualização por evento/tick válido. Reset prevalece; no modo com eventos de incremento e decremento independentes, simultaneidade cancela ambos (proposta, documentar). Modo circular aplica aritmética modular no intervalo inclusivo, sem erro de uma unidade.
 - Contínuo/eventos e discreto com Ts explícito/herdado e offset; reaproveitar detector e agenda de C5. Estado O(1), sem histórico ou buffer; não usar integrador de ponto flutuante como substituto.
 - Testes: incremento/decremento, nível mantido, wrap e saturação, reset simultâneo, limite mínimo=máximo, passo maior que um, muitas voltas, múltiplas bordas subpasso, relógios diferentes, iniciação/reinício, tipos, memória e round-trip.
-
-Referência funcional: [PSCAD Counter](https://www.pscad.com/webhelp-pscad-v5.1.0-ol/Master_Library_Models/CSMF/counter.htm).
 
 ### C7 — Sequenciador de eventos / máquina de estados finitos
 
@@ -153,8 +149,6 @@ Proposta de um componente configurável, não uma coleção de sequenciadores r�
 - Contínuo: usar agenda compartilhada de C1 e C5 para condições rastreáveis e vencimentos absolutos; documentar fallback em grade. Discreto: Ts definido/herdado, avaliação nos ticks, temporização por contagem de ticks (documentar tempo efetivo/arredondamento quando pertinente). Sem criar relógio paralelo, fila de histórico ou duplicar implementação de Timer. Retenção das saídas, causalidade e atualização de estado apenas em instantes aceitos.
 - Exemplos de validação: pré-carga → energização → operação → falha → reconexão; prioridade de falha sobre partida, intertravamento, múltiplas guardas simultâneas, estado sem transição, timeout e cancelamento, reset, ciclos imediatos, múltiplos relógios e eventos coincidentes. Testar também controle de chaves físicas e modelo .evlm/JSON.
 - Se o editor de diagrama de estados exigir infraestrutura nova, entregar motor/contrato e editor tabular em uma primeira PR e visualização gráfica em outra; não bloquear a função essencial pela UI avançada.
-
-Referência funcional: [PSCAD Sequencer](https://www.pscad.com/webhelp/Master_Library_Models/Sequencer/Sequencer_Overview.htm).
 
 C5–C7 devem seguir as traduções PT/EN/ES, ajuda por componente, catálogo, exemplos, offline, validação temporal analítica, testes de regressão e compatibilidade RMS conforme seção 6. Os parâmetros e convenções propostas acima serão confirmados na implementação. Nenhuma mudança de código é feita por este adendo.
 
