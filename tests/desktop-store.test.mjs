@@ -1,7 +1,7 @@
-// EEVL Desktop D3: signed releases, the installed store and the offline installer (desktop/src/store.mjs,
-// desktop/scripts/build-release.mjs, desktop/scripts/eevl-install.mjs). Missing, changed and malicious files, untrusted
-// or missing signatures, a failure in the middle of an installation and uninstalling with dependents.
-// The installed runtime itself is checked by desktop/scripts/check-d3.mjs.
+// EEVL Desktop D3: signed releases, the installation as one transaction and the offline installer (desktop/src/store.mjs,
+// desktop/scripts/build-release.mjs, desktop/scripts/eevl-install.mjs): untrusted or missing signatures, changed files
+// and metadata, a whole folder checked (OpenSSL too), coherent partial updates, failures and a power cut at every phase of
+// the switch with the runtime, rollback, uninstalling with dependents. The installed runtime is checked by check-d3.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
@@ -9,108 +9,141 @@ import {generateKeyPairSync} from 'node:crypto';
 import {cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {PACKAGE_MANIFEST, packageHashOf, resolveRequest, sha256} from '../desktop/src/package-store.mjs';
-import {closure, install, loadTrust, openRelease, openStore, uninstall} from '../desktop/src/store.mjs';
+import {closure, install, loadTrust, openRelease, openStore, plan, recover, rollback, uninstall} from '../desktop/src/store.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const work = await mkdtemp(join(tmpdir(), 'eevl-desktop-store-'));
 test.after(() => rm(work, {recursive: true, force: true}));
+const runtimeId = `runtime-${process.platform}-${process.arch}`;
+const exe = process.platform === 'win32' ? 'eevl-desktop.exe' : 'eevl-desktop';
 
-// A small repository: two simulators share the portal; the catalogue has a thumbnail.
+// A small repository: three simulators share the portal; a and b also share apps/shared.js (not common: c lacks it).
 const source = join(work, 'repo');
-const files = {
-  'index.html': 'portal', 'assets/js/app.js': 'export{}', 'assets/t.webp': 'img',
-  'apps/a/index.html': 'A', 'apps/a/worker.js': 'postMessage(1)', 'apps/b/index.html': 'B',
-};
-for (const [path, text] of Object.entries(files)) { await mkdir(join(source, path, '..'), {recursive: true}); await writeFile(join(source, path), text); }
-await mkdir(join(source, 'data'), {recursive: true});
-await writeFile(join(source, 'data/offline-manifest.json'), JSON.stringify({version: 1, integrations: {}, simulators: {
-  a: {path: 'apps/a/index.html', files: ['index.html', 'assets/js/app.js', 'apps/a/index.html', 'apps/a/worker.js']},
-  b: {path: 'apps/b/index.html', files: ['index.html', 'assets/js/app.js', 'apps/b/index.html']},
-}}));
-await writeFile(join(source, 'data/simulators.json'), JSON.stringify([{id: 'a', thumbnail: 'assets/t.webp'}]));
+const put = async (root, files) => { for (const [path, text] of Object.entries(files)) { await mkdir(join(root, path, '..'), {recursive: true}); await writeFile(join(root, path), text); } };
+await put(source, {
+  'index.html': 'portal', 'assets/js/app.js': 'export{}', 'assets/t.webp': 'img', 'apps/shared.js': 'v1',
+  'apps/a/index.html': 'A', 'apps/a/worker.js': 'postMessage(1)', 'apps/b/index.html': 'B', 'apps/c/index.html': 'C',
+  'data/simulators.json': JSON.stringify([{id: 'a', thumbnail: 'assets/t.webp'}]),
+  'data/offline-manifest.json': JSON.stringify({version: 1, integrations: {}, simulators: {
+    a: {path: 'apps/a/index.html', files: ['index.html', 'assets/js/app.js', 'apps/shared.js', 'apps/a/index.html', 'apps/a/worker.js']},
+    b: {path: 'apps/b/index.html', files: ['index.html', 'assets/js/app.js', 'apps/shared.js', 'apps/b/index.html']},
+    c: {path: 'apps/c/index.html', files: ['index.html', 'assets/js/app.js', 'apps/c/index.html']},
+  }}),
+});
 const git = (...a) => execFileSync('git', ['-c', 'user.email=t@example.invalid', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], {cwd: source, stdio: 'ignore'});
-git('init', '-q'); git('add', '.'); git('commit', '-qm', 'x');
+git('init', '-q'); git('add', '.'); git('commit', '-qm', 'v1');
+// A stand-in for the runtime (the real one is checked by check-d3.mjs): its marker says which version is active.
+const runtimeDir = join(work, 'runtime-src');
+await put(runtimeDir, {[exe]: 'runtime v1', 'resources/app/package.json': '{}'});
 
 async function keyPair(name) {
   const dir = join(work, `keys-${name}`), {privateKey, publicKey} = generateKeyPairSync('ed25519');
   await mkdir(join(dir, 'trust'), {recursive: true});
   await writeFile(join(dir, 'private.pem'), privateKey.export({type: 'pkcs8', format: 'pem'}));
   await writeFile(join(dir, 'trust', `${name}.pem`), publicKey.export({type: 'spki', format: 'pem'}));
-  return {privateKey: join(dir, 'private.pem'), trustDir: join(dir, 'trust')};
+  return {privateKey: join(dir, 'private.pem'), trustDir: join(dir, 'trust'), publicPem: join(dir, 'trust', `${name}.pem`)};
 }
 const lab = await keyPair('lab'), other = await keyPair('other');
 let count = 0;
-const buildRelease = (extra = []) => {
+const buildRelease = (ids = ['a', 'b', 'c'], extra = []) => {
   const out = join(work, `release-${count++}`);
-  execFileSync(process.execPath, [join(repo, 'desktop/scripts/build-release.mjs'), 'a', 'b', '--root', source, '--out', out, ...extra], {stdio: 'ignore'});
+  execFileSync(process.execPath, [join(repo, 'desktop/scripts/build-release.mjs'), ...ids, '--root', source, '--out', out, ...extra], {stdio: 'ignore'});
   return out;
 };
-const signedRelease = () => buildRelease(['--key', lab.privateKey, '--key-id', 'lab', '--channel', 'test']);
-const newStore = () => join(work, `store-${count++}`);
+const signed = (ids, more = []) => buildRelease(ids, ['--key', lab.privateKey, '--key-id', 'lab', '--channel', 'test', ...more]);
+const withRuntime = ids => signed(ids, ['--runtime', '--runtime-from', runtimeDir]);
+const newTarget = () => join(work, `installation-${count++}`);
 const trust = await loadTrust([lab.trustDir]);
+const open = dir => openRelease(dir, {trust, whole: true});
+const activeOf = target => readFile(join(target, 'store', 'active.json'), 'utf8');
 
-test('release: common holds what every simulator shares and the thumbnails; each application the rest', async () => {
-  const release = await openRelease(signedRelease(), {trust});
+test('release: common holds what every simulator shares and the thumbnails; each application the rest; metadata signed', async () => {
+  const release = await open(signed());
   const byId = Object.fromEntries(release.index.packages.map(p => [p.id, p]));
-  assert.deepEqual(Object.keys(byId), ['common', 'a', 'b']);
+  assert.deepEqual(Object.keys(byId), ['common', 'a', 'b', 'c']);
   assert.equal(byId.common.fileCount, 3);   // index.html, app.js, thumbnail
+  assert.equal(byId.a.fileCount, 3);        // shared.js, index.html, worker.js
   assert.deepEqual(byId.a.dependsOn, ['common']);
-  assert.equal(byId.a.fileCount, 2);
-  assert.equal(release.keyId, 'lab');
+  assert.match(byId.a.manifestHash, /^[0-9a-f]{64}$/);
   assert.deepEqual(closure(release.index, ['b']).map(p => p.id), ['common', 'b']);
 });
 
-test('signatures: unsigned, untrusted key and an index changed after signing are refused', async () => {
+test('signatures: unsigned, untrusted key, index changed after signing and a swapped signature are refused', async () => {
   const unsigned = buildRelease();
   await assert.rejects(openRelease(unsigned, {trust}), /not signed/);
   assert.equal((await openRelease(unsigned, {trust, allowUnsigned: true})).signed, false);
-  const foreign = buildRelease(['--key', other.privateKey, '--key-id', 'other']);
-  await assert.rejects(openRelease(foreign, {trust}), /untrusted key/);
-  const changed = signedRelease();
+  await assert.rejects(openRelease(buildRelease(['a'], ['--key', other.privateKey, '--key-id', 'other']), {trust}), /untrusted key/);
+  const changed = signed();
   const index = JSON.parse(await readFile(join(changed, 'eevl-release.json'), 'utf8'));
   index.packages[1].packageHash = '0'.repeat(64);
   await writeFile(join(changed, 'eevl-release.json'), JSON.stringify(index, null, 1) + '\n');
   await assert.rejects(openRelease(changed, {trust}), /does not verify/);
-  // The key named by the signature must be the one that signed.
-  const swapped = signedRelease();
+  const swapped = signed();
   const sig = JSON.parse(await readFile(join(swapped, 'eevl-release.sig'), 'utf8'));
-  await writeFile(join(swapped, 'eevl-release.sig'), JSON.stringify({...sig, keyId: 'lab', signature: Buffer.alloc(64).toString('base64')}));
+  await writeFile(join(swapped, 'eevl-release.sig'), JSON.stringify({...sig, signature: Buffer.alloc(64).toString('base64')}));
   await assert.rejects(openRelease(swapped, {trust}), /does not verify/);
 });
 
+test('the whole folder is signed: a changed script or runtime file is found before anything runs (Node and OpenSSL)', async () => {
+  const dir = withRuntime(['a']);
+  assert.ok((await readdir(dir)).includes(process.platform === 'win32' ? 'install.cmd' : 'install.sh'));
+  await open(dir);
+  const script = process.platform === 'win32' ? 'install.cmd' : 'install.sh';
+  const openssl = spawnSync('openssl', ['version']).status === 0 && process.platform !== 'win32';
+  const sslVerify = d => spawnSync('openssl', ['pkeyutl', '-verify', '-pubin', '-inkey', lab.publicPem, '-rawin', '-in', join(d, 'SHA256SUMS'), '-sigfile', join(d, 'SHA256SUMS.sig')], {encoding: 'utf8'});
+  const sums = d => spawnSync('sha256sum', ['-c', '--quiet', 'SHA256SUMS'], {cwd: d, encoding: 'utf8'});
+  if (openssl) {
+    assert.equal(sslVerify(dir).status, 0, sslVerify(dir).stderr);
+    assert.equal(sums(dir).status, 0, sums(dir).stdout);
+  }
+  for (const victim of [script, `packages/${runtimeId}/${exe}`]) {
+    const copy = join(work, `tampered-${count++}`);
+    await cp(dir, copy, {recursive: true});
+    await writeFile(join(copy, victim), 'evil');
+    await assert.rejects(open(copy), new RegExp(`${victim.replace(/[.]/g, '\\.')} was changed`));
+    if (openssl) { assert.equal(sslVerify(copy).status, 0); assert.notEqual(sums(copy).status, 0, 'sha256sum -c finds it'); }
+  }
+  const forged = join(work, `forged-${count++}`);
+  await cp(dir, forged, {recursive: true});
+  await writeFile(join(forged, 'SHA256SUMS'), (await readFile(join(forged, 'SHA256SUMS'), 'utf8')).replace(/^[0-9a-f]{64}/, '0'.repeat(64)));
+  await assert.rejects(open(forged), /file list signature does not verify/);
+  if (openssl) assert.notEqual(sslVerify(forged).status, 0, 'OpenSSL refuses the changed list');
+});
+
 test('install and open the store: one origin from several packages; uninstall respects dependents', async () => {
-  const release = await openRelease(signedRelease(), {trust});
-  const store = newStore();
-  assert.deepEqual(await install({release, store, apps: ['a']}), ['common', 'a']);
-  let opened = await openStore(store);
+  const release = await open(signed());
+  const target = newTarget(), store = join(target, 'store');
+  assert.deepEqual(await install({release, target, apps: ['a']}), ['common', 'a']);
+  let opened = await openStore(store, {trust});
   assert.deepEqual(opened.info.apps, ['a']);
-  assert.equal(opened.info.signed, true);
+  assert.equal(opened.info.verification, 'signature');
   assert.equal(resolveRequest(opened, '/apps/a/worker.js').path, 'apps/a/worker.js');
-  assert.equal(resolveRequest(opened, '/index.html').path, 'index.html');
   assert.equal(resolveRequest(opened, '/apps/b/index.html').status, 404);
-  assert.deepEqual(await install({release, store, apps: ['b']}), ['common', 'b'], 'common already installed is checked, not copied again');
+  assert.deepEqual(await install({release, target, apps: ['b']}), ['common', 'b'], 'common already installed is checked, not copied again');
   opened = await openStore(store);
   assert.deepEqual(opened.info.apps.sort(), ['a', 'b']);
-  await assert.rejects(uninstall({store, id: 'common'}), /needed by a, b/);
-  await uninstall({store, id: 'a'});
+  assert.equal(opened.info.verification, 'integrity');
+  await assert.rejects(uninstall({target, id: 'common'}), /needed by a, b/);
+  await uninstall({target, id: 'a'});
   assert.deepEqual((await openStore(store)).info.apps, ['b']);
-  await assert.rejects(uninstall({store, id: 'a'}), /not installed/);
+  await assert.rejects(uninstall({target, id: 'a'}), /not installed/);
   assert.deepEqual(await readdir(join(store, 'staging')), [], 'no staging left behind');
 });
 
-test('changed, missing, linked or malicious files are refused and leave the installation as it was', async () => {
-  const store = newStore();
-  await install({release: await openRelease(signedRelease(), {trust}), store, apps: ['a']});
-  const before = await readFile(join(store, 'active.json'), 'utf8');
+test('changed, missing, linked or malicious files and changed metadata are refused; the installation stays as it was', async () => {
+  const target = newTarget();
+  await install({release: await open(signed()), target, apps: ['a']});
+  const before = await activeOf(target);
   const attempt = async (tamper, message) => {
-    const dir = signedRelease();
+    const dir = signed();
     await tamper(join(dir, 'packages', 'b'));
-    await assert.rejects(install({release: await openRelease(dir, {trust}), store, apps: ['b']}), message);
-    assert.equal(await readFile(join(store, 'active.json'), 'utf8'), before);
-    assert.deepEqual(await readdir(join(store, 'staging')), []);
-    assert.deepEqual((await openStore(store)).info.apps, ['a'], 'what was installed still opens');
+    // The folder list would catch all of these; the package checks must catch them on their own too.
+    await assert.rejects(install({release: await openRelease(dir, {trust}), target, apps: ['b']}), message);
+    assert.equal(await activeOf(target), before);
+    assert.deepEqual(await readdir(join(target, 'store', 'staging')), []);
+    assert.deepEqual((await openStore(join(target, 'store'), {trust})).info.apps, ['a'], 'what was installed still opens');
   };
   await attempt(dir => writeFile(join(dir, 'apps/b/index.html'), 'changed'), /was changed/);
   await attempt(dir => rm(join(dir, 'apps/b/index.html')), /missing apps\/b\/index\.html/);
@@ -118,46 +151,126 @@ test('changed, missing, linked or malicious files are refused and leave the inst
     await rm(join(dir, 'apps/b/index.html'));
     await symlink('/etc/hostname', join(dir, 'apps/b/index.html'));
   }, /points outside the package/);
-  // A package rewritten consistently (new hashes, new package hash) no longer matches the signed index.
-  await attempt(async dir => {
+  const rewrite = async (dir, change) => {
     const manifest = JSON.parse(await readFile(join(dir, PACKAGE_MANIFEST), 'utf8'));
+    change(manifest);
+    await writeFile(join(dir, PACKAGE_MANIFEST), JSON.stringify(manifest, null, 1) + '\n');
+  };
+  // Consistently rewritten files (new hashes and package hash) and changed metadata with the same files.
+  await attempt(async dir => {
     await writeFile(join(dir, 'apps/b/index.html'), 'evil');
-    manifest.files = manifest.files.map(f => f.path === 'apps/b/index.html' ? {...f, size: 4, sha256: sha256(Buffer.from('evil'))} : f);
-    manifest.packageHash = packageHashOf(manifest.files);
-    await writeFile(join(dir, PACKAGE_MANIFEST), JSON.stringify(manifest));
-  }, /does not match the signed release/);
-  // A path that climbs out of the package.
-  await attempt(async dir => {
-    const manifest = JSON.parse(await readFile(join(dir, PACKAGE_MANIFEST), 'utf8'));
-    manifest.files.push({path: '../../escape.txt', size: 1, sha256: '0'.repeat(64)});
-    await writeFile(join(dir, PACKAGE_MANIFEST), JSON.stringify(manifest));
-  }, /invalid path/);
+    await rewrite(dir, m => { m.files = m.files.map(f => f.path === 'apps/b/index.html' ? {...f, size: 4, sha256: sha256(Buffer.from('evil'))} : f); m.packageHash = packageHashOf(m.files); });
+  }, /not the signed one/);
+  await attempt(dir => rewrite(dir, m => { m.entry = 'apps/shared.js'; m.apps = [{id: 'b', entry: 'apps/shared.js'}]; }), /not the signed one/);
+  await attempt(dir => rewrite(dir, m => { m.files.push({path: '../../escape.txt', size: 1, sha256: '0'.repeat(64)}); }), /not the signed one/);
 });
 
-test('a failure in the middle (full disk, power cut) keeps the previous installation working', async () => {
-  const store = newStore();
-  const release = await openRelease(signedRelease(), {trust});
-  await install({release, store, apps: ['a']});
-  const before = await readFile(join(store, 'active.json'), 'utf8');
+test('partial updates stay coherent: a changed dependency takes its dependents along or nothing changes', async () => {
+  const target = newTarget(), store = join(target, 'store');
+  await install({release: await open(signed()), target, apps: ['a', 'b']});
+  const v1 = await activeOf(target);
+  // v2 changes apps/shared.js, held by a and by b.
+  await writeFile(join(source, 'apps/shared.js'), 'v2'); git('commit', '-qam', 'v2');
+  await assert.rejects(install({release: await open(signed(['a'])), target, apps: ['a']}), /incoherent set: apps\/shared\.js differs/);
+  assert.equal(await activeOf(target), v1, 'nothing changed');
+  // With b in the release, updating a updates b in the same transaction.
+  assert.deepEqual((await install({release: await open(signed(['a', 'b'])), target, apps: ['a']})).sort(), ['a', 'b', 'common']);
+  assert.equal(resolveRequest(await openStore(store, {trust}), '/apps/shared.js').file.sha256, sha256(Buffer.from('v2')));
+  // v3 changes the portal (common): an installed application built with the old common cannot be left behind.
+  await writeFile(join(source, 'index.html'), 'portal v3'); git('commit', '-qam', 'v3');
+  const v3only = await open(signed(['c']));
+  const active = JSON.parse(await activeOf(target));
+  assert.throws(() => plan(active, v3only.index, ['c']), /would break a/);
+  await assert.rejects(install({release: v3only, target, apps: ['c']}), /would break/);
+  assert.deepEqual((await openStore(store, {trust})).info.apps.sort(), ['a', 'b']);
+  assert.deepEqual((await install({release: await open(signed()), target, apps: ['c']})).sort(), ['a', 'b', 'c', 'common'], 'the whole affected set');
+  await writeFile(join(source, 'apps/shared.js'), 'v1'); await writeFile(join(source, 'index.html'), 'portal'); git('commit', '-qam', 'back to v1');
+});
+
+test('one transaction with the runtime: a failure or a power cut at any phase leaves the previous version working', async () => {
+  const target = newTarget();
+  await install({release: await open(withRuntime(['a'])), target, apps: ['a'], runtime: true});
+  const marker = () => readFile(join(target, 'runtime', exe), 'utf8');
+  assert.equal(await marker(), 'runtime v1');
+  const v1 = await activeOf(target);
+  await writeFile(join(runtimeDir, exe), 'runtime v2');
+  await writeFile(join(source, 'apps/a/index.html'), 'A v2'); git('commit', '-qam', 'a v2');
+  const v2 = await open(withRuntime(['a']));
+  for (const phase of ['staged', 'journal', 'packages', 'runtime', 'active']) {
+    await assert.rejects(install({release: v2, target, apps: ['a'], runtime: true, fail: p => { if (p === phase) throw Error(`stop at ${p}`); }}), new RegExp(`stop at ${phase}`));
+    assert.equal(await marker(), 'runtime v1', `runtime after a failure at ${phase}`);
+    assert.equal(await activeOf(target), v1, `active after a failure at ${phase}`);
+    await openStore(join(target, 'store'), {trust});
+  }
+  // A power cut: the process stops in the middle of the switch, without any cleanup; the next run undoes it.
+  for (const phase of ['packages', 'runtime', 'active']) {
+    const script = `import {install, loadTrust, openRelease} from ${JSON.stringify(pathToFileURL(join(repo, 'desktop/src/store.mjs')).href)};
+      const trust = await loadTrust([${JSON.stringify(lab.trustDir)}]);
+      const release = await openRelease(${JSON.stringify(v2.root)}, {trust});
+      await install({release, target: ${JSON.stringify(target)}, apps: ['a'], runtime: true, fail: p => { if (p === ${JSON.stringify(phase)}) process.exit(9); }});`;
+    assert.equal(spawnSync(process.execPath, ['--input-type=module', '-e', script]).status, 9);
+    assert.ok((await readdir(target)).includes('transaction.json'), `journal left by the cut at ${phase}`);
+    assert.equal(await recover(target), true);
+    assert.equal(await marker(), 'runtime v1', `runtime after a cut at ${phase}`);
+    assert.equal(await activeOf(target), v1, `active after a cut at ${phase}`);
+  }
+  // Without failures: the new version, and rollback goes back and forth.
+  await install({release: v2, target, apps: ['a'], runtime: true});
+  assert.equal(await marker(), 'runtime v2');
+  assert.equal(resolveRequest(await openStore(join(target, 'store'), {trust}), '/apps/a/index.html').file.size, 4);
+  await rollback(target);
+  assert.equal(await marker(), 'runtime v1');
+  assert.equal(await activeOf(target), v1);
+  await rollback(target);
+  assert.equal(await marker(), 'runtime v2');
+  const v2active = await activeOf(target);
+  // The rollback is journaled too: stopped before the swap finished it is undone, after it it is finished.
+  for (const phase of ['journal', 'runtime']) {
+    await assert.rejects(rollback(target, {fail: p => { if (p === phase) throw Error('cut'); }}), /cut/);
+    assert.equal(await recover(target), true);
+    assert.equal(await marker(), 'runtime v2', `runtime after a rollback cut at ${phase}`);
+    assert.equal(await activeOf(target), v2active);
+  }
+  await assert.rejects(rollback(target, {fail: p => { if (p === 'swapped') throw Error('cut'); }}), /cut/);
+  assert.equal(await recover(target), true);
+  assert.equal(await marker(), 'runtime v1');
+  assert.equal(await activeOf(target), v1);
+  await rollback(target);
+  // An installation that does not bring the runtime leaves it alone, and so does its rollback.
+  await writeFile(join(source, 'apps/a/index.html'), 'A v3'); git('commit', '-qam', 'a v3');
+  await install({release: await open(signed(['a'])), target, apps: ['a']});
+  await rollback(target);
+  assert.equal(await marker(), 'runtime v2');
+  assert.equal(await activeOf(target), v2active);
+  await writeFile(join(runtimeDir, exe), 'runtime v1');
+  await writeFile(join(source, 'apps/a/index.html'), 'A'); git('commit', '-qam', 'a back');
+});
+
+test('a full disk during staging changes nothing', async () => {
+  const target = newTarget();
+  const release = await open(signed());
+  await install({release, target, apps: ['a']});
+  const before = await activeOf(target);
   const copy = async (from, to) => { await cp(from, to, {recursive: true}); const e = Error('ENOSPC: no space left on device'); e.code = 'ENOSPC'; throw e; };
-  await assert.rejects(install({release, store, apps: ['b'], copy}), /ENOSPC/);
-  assert.equal(await readFile(join(store, 'active.json'), 'utf8'), before);
-  assert.deepEqual(await readdir(join(store, 'staging')), []);
-  assert.deepEqual((await openStore(store)).info.apps, ['a']);
+  await assert.rejects(install({release, target, apps: ['b'], copy}), /ENOSPC/);
+  assert.equal(await activeOf(target), before);
+  assert.deepEqual(await readdir(join(target, 'store', 'staging')), []);
 });
 
-test('the installer: trust never from the release, fingerprint printed, install, list and uninstall without network', async () => {
-  const dir = signedRelease(), target = join(work, 'installation');
+test('the installer: trust never from the release, whole folder checked, fingerprint, install, list, rollback, uninstall', async () => {
+  const dir = withRuntime(['a', 'b']), target = newTarget();
   const run = (...args) => spawnSync(process.execPath, [join(repo, 'desktop/scripts/eevl-install.mjs'), ...args], {encoding: 'utf8'});
   await cp(lab.trustDir, join(dir, 'trust'), {recursive: true});
   assert.match(run('install', '--from', dir, '--to', target, '--trust', join(dir, 'trust')).stderr, /cannot come from the release itself/);
   assert.match(run('install', '--from', dir, '--to', target).stderr, /untrusted key/);
+  assert.match(run('verify', '--from', dir, '--trust', lab.trustDir).stdout, /every file of the folder checked/);
   const ok = run('install', '--from', dir, '--to', target, '--trust', lab.trustDir, '--apps', 'b');
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(ok.stdout, /signed by lab \(SHA-256 of the key [0-9a-f ]{79}\)/);
-  assert.match(ok.stdout, /no runtime for this platform/);
+  assert.match(ok.stdout, new RegExp(`Installed: common, b, ${runtimeId}`));
   assert.deepEqual(JSON.parse(run('list', '--to', target).stdout).apps, ['b']);
   assert.match(run('uninstall', '--to', target, 'common').stderr, /needed by b/);
   assert.equal(run('uninstall', '--to', target, 'b').status, 0);
+  assert.equal(run('rollback', '--to', target).status, 0);
   assert.match(run('install', '--from', buildRelease(), '--to', target, '--trust', lab.trustDir).stderr, /not signed/);
 });

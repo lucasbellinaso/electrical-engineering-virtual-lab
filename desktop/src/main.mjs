@@ -14,7 +14,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store.mjs';
 import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, testSiteScope} from './catalog.mjs';
-import {openStore} from './store.mjs';
+import {loadTrust, openStore} from './store.mjs';
 
 const started = performance.now();
 const SCHEME = 'eevl', HOST = 'local', ORIGIN = `${SCHEME}://${HOST}`;
@@ -215,7 +215,12 @@ else {
   app.whenReady().then(async () => {
     try {
       const t0 = performance.now();
-      pkg = storeDir ? await openStore(storeDir) : await openPackage(packageDir);
+      // An installed runtime also checks the signatures at every start when the administrators installed the trust store
+      // (a folder the users cannot write); otherwise the check is of integrity only (docs/EEVL-DESKTOP-D3.md).
+      const trustDirs = [process.platform === 'win32' ? resolve(process.env.ProgramData ?? 'C:\\ProgramData', 'EEVL', 'trust') : '/etc/eevl/trust'];
+      if (reportFile && process.env.EEVL_DESKTOP_TRUST) trustDirs.push(resolve(process.env.EEVL_DESKTOP_TRUST));   // checks only
+      const trust = storeDir ? await loadTrust(trustDirs) : null;
+      pkg = storeDir ? await openStore(storeDir, {trust: trust?.size ? trust : null}) : await openPackage(packageDir);
       catalog = (await readJson('data/simulators.json')) ?? [];
       site = siteScope((await readJson('data/citation.json'))?.platform?.siteUrl);
       // The checks point the online windows at a server of this machine (redirects, desktop/scripts/check-d2.mjs).
