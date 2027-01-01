@@ -30,10 +30,19 @@ $runtime = Join-Path $InstallDir 'runtime\eevl-desktop.exe'
 $script = Join-Path $InstallDir 'runtime\resources\app\scripts\eevl-install.mjs'
 $uninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EEVL Desktop'
 $shortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\EEVL Desktop.lnk'
-function Installed {
+# The runtime as Node (ELECTRON_RUN_AS_NODE): it is a GUI program, so its output is read from files, not the pipeline.
+function RunNode([string[]]$Arguments) {
+  $out = New-TemporaryFile; $err = New-TemporaryFile
   $env:ELECTRON_RUN_AS_NODE = '1'
-  try { (& $runtime $script list --to $InstallDir) -join "`n" | ConvertFrom-Json } finally { Remove-Item Env:ELECTRON_RUN_AS_NODE }
+  try {
+    $quoted = $Arguments | ForEach-Object { '"' + $_ + '"' }
+    $process = Start-Process -FilePath $runtime -ArgumentList $quoted -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
+    $text = Get-Content -Raw $out
+    if ($process.ExitCode -ne 0) { throw "runtime $($Arguments -join ' '): code $($process.ExitCode): $(Get-Content -Raw $err)" }
+    return $text
+  } finally { Remove-Item Env:ELECTRON_RUN_AS_NODE; Remove-Item $out, $err -ErrorAction SilentlyContinue }
 }
+function Installed { RunNode @($script, 'list', '--to', $InstallDir) | ConvertFrom-Json }
 function Serial { (Get-Content -Raw (Join-Path $InstallDir 'store\active.json') | ConvertFrom-Json).release.serial }
 
 Check (-not (Test-Path $InstallDir)) "$InstallDir already exists"
@@ -75,9 +84,10 @@ try {
   Step 'upgrade to serial 2'
 
   # 4. Uninstalling while EEVL is open (a runtime's lease): refused, nothing removed.
-  $env:ELECTRON_RUN_AS_NODE = '1'
-  $hostName = (& $runtime -e "process.stdout.write(require('os').hostname())")
-  Remove-Item Env:ELECTRON_RUN_AS_NODE
+  $hostScript = Join-Path ([IO.Path]::GetTempPath()) 'eevl-hostname.mjs'
+  [IO.File]::WriteAllText($hostScript, "import {hostname} from 'node:os'; process.stdout.write(hostname());")
+  $hostName = (RunNode @($hostScript)).Trim()
+  Check ($hostName -ne '') 'the host name of the runtime'
   $open = Start-Process -FilePath 'powershell' -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep 300') -PassThru -WindowStyle Hidden
   $lease = Join-Path $InstallDir "store\leases\$hostName-$($open.Id).json"
   New-Item -ItemType Directory -Force (Split-Path $lease) | Out-Null
