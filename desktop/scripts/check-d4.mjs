@@ -53,7 +53,9 @@ try {
 
   // First start from the models' folder (a terminal: `eevl-desktop "antiwindup aula.evlm"`), held while it opens; a second
   // start from another folder arrives before it is ready and must not be lost.
-  app = launch({profile, reportFile, files: ['antiwindup aula.evlm'], cwd: models, env: {EEVL_DESKTOP_TEST_HOLD_MS: '3000'}});
+  // The dialogs below are GTK's own: a portal version no system has keeps Chromium from looking for the desktop portal,
+  // which the CI runners do not run.
+  app = launch({profile, reportFile, files: ['antiwindup aula.evlm'], cwd: models, env: {EEVL_DESKTOP_TEST_HOLD_MS: '3000'}, extra: ['--xdg-portal-required-version=99']});
   await sleep(800);
   second = launch({profile, reportFile: join(work, 'second.jsonl'), files: [join('..', 'my models', 'buck-aula.evlm')], cwd: elsewhere});
   const code = await Promise.race([second.exited, sleep(20000).then(() => 'timeout')]);
@@ -127,10 +129,12 @@ try {
       const before = new Set(spawnSync('xdotool', ['search', '--onlyvisible', '--name', '.'], {encoding: 'utf8'}).stdout.split('\n').filter(Boolean));
       fast.send('Runtime.evaluate', {expression, userGesture: true, awaitPromise: false});
       let dialog;
-      for (let i = 0; i < 100 && !dialog; i++) {
+      // GTK may take a while the first time (icon theme, file system monitors without a session bus).
+      for (let i = 0; i < 450 && !dialog; i++) {
         await sleep(100);
         dialog = spawnSync('xdotool', ['search', '--onlyvisible', '--name', '.'], {encoding: 'utf8'}).stdout.split('\n').filter(w => w && !before.has(w)).at(-1);
       }
+      if (!dialog) spawnSync('import', ['-window', 'root', resolve(repo, 'artifacts/desktop/d4-no-dialog.png')]);   // for the CI artifacts
       assert.ok(dialog, 'the system dialog opened');
       const name = xdo('getwindowname', dialog);
       await sleep(1500);
