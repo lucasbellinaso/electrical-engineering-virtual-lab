@@ -9,8 +9,8 @@
 // without it holds only `app` (D1). `files` of an application are the listed paths it needs (they may be shared).
 // Only the files listed there are ever served, and each one is served only if its bytes still have the listed hash.
 import {createHash} from 'node:crypto';
-import {readFile, realpath, stat} from 'node:fs/promises';
-import {extname, isAbsolute, relative, resolve, sep} from 'node:path';
+import {readFile, readdir, realpath, stat} from 'node:fs/promises';
+import {extname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 
 export const PACKAGE_MANIFEST = 'eevl-package.json';
 export const PACKAGE_FORMAT = 1;
@@ -76,9 +76,11 @@ export function manifestProblems(manifest) {
 
 /**
  * Open an installed package: read and validate its manifest, then check every listed file on disk (size, hash, and that
- * the real path stays inside the package, so a symbolic link cannot point elsewhere). Throws with every problem found.
+ * the real path stays inside the package, so a symbolic link cannot point elsewhere). With `strict` (installed releases,
+ * desktop/src/store.mjs), the folder may hold nothing else: no file the manifest does not list, no link, no other kind of
+ * entry. Throws with every problem found.
  */
-export async function openPackage(dir) {
+export async function openPackage(dir, {strict = false} = {}) {
   const root = await realpath(dir);
   const manifest = JSON.parse(await readFile(resolve(root, PACKAGE_MANIFEST), 'utf8'));
   const problems = manifestProblems(manifest);
@@ -94,12 +96,26 @@ export async function openPackage(dir) {
     if (bytes.length !== f.size || sha256(bytes) !== f.sha256) { problems.push(`${f.path} was changed`); continue; }
     files.set(f.path, {...f, full});
   }
+  if (strict) problems.push(...await unlisted(root, new Set([PACKAGE_MANIFEST, ...manifest.files.map(f => f.path)])));
   if (problems.length) throw Error(`Damaged package ${root}: ${problems.slice(0, 20).join('; ')}${problems.length > 20 ? ` (+${problems.length - 20})` : ''}`);
   const apps = (manifest.apps ?? [{id: manifest.app, entry: manifest.entry}]).map(a => {
     const list = a.files ?? manifest.files.map(f => f.path);
     return {id: a.id, entry: a.entry, fileCount: list.length, bytes: list.reduce((sum, p) => sum + (files.get(p)?.size ?? 0), 0)};
   });
   return {root, manifest, files, apps, info: {app: manifest.app, entry: manifest.entry, apps: apps.map(a => a.id), commit: manifest.commit, version: manifest.version ?? null, packageHash: manifest.packageHash, fileCount: manifest.files.length}};
+}
+
+/** Everything in a folder that is not one of the listed regular files: extra files, links, devices, pipes. */
+export async function unlisted(root, listed, prefix = '') {
+  const problems = [];
+  for (const e of await readdir(prefix ? join(root, ...prefix.split('/')) : root, {withFileTypes: true})) {
+    const path = prefix ? `${prefix}/${e.name}` : e.name;
+    if (e.isDirectory()) problems.push(...await unlisted(root, listed, path));
+    else if (e.isSymbolicLink()) problems.push(`${path} is a link`);
+    else if (!e.isFile()) problems.push(`${path} is not a regular file`);
+    else if (!listed.has(path)) problems.push(`${path} is not in the signed list`);
+  }
+  return problems;
 }
 
 /**

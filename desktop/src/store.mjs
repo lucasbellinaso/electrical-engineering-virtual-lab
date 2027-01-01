@@ -27,9 +27,10 @@
 // switches: runtime first, then active.json in one rename. A failure or a power cut at any point is undone by recover()
 // (run by the installer before anything else) and leaves the previous version working.
 import {createHash, createPublicKey, randomUUID, verify} from 'node:crypto';
-import {cp, mkdir, readFile, readdir, rename, rm, stat, writeFile} from 'node:fs/promises';
-import {join, resolve} from 'node:path';
-import {PACKAGE_MANIFEST, isSafeRelativePath, openPackage, sha256} from './package-store.mjs';
+import {copyFile, mkdir, open, readFile, readdir, rename, rm, stat, writeFile} from 'node:fs/promises';
+import {hostname} from 'node:os';
+import {dirname, join, resolve} from 'node:path';
+import {PACKAGE_MANIFEST, isSafeRelativePath, openPackage, sha256, unlisted} from './package-store.mjs';
 
 export const RELEASE_INDEX = 'eevl-release.json';
 export const RELEASE_SIGNATURE = 'eevl-release.sig';
@@ -115,6 +116,9 @@ export async function checkSums(root, trust, keyId) {
     if (!bytes) throw Error(`missing ${path}`);
     if (sha256(bytes) !== hash) throw Error(`${path} was changed`);
   }
+  // Nothing else in the folder: a file the list does not name (in the runtime or anywhere), a link or a device is refused.
+  const extra = await unlisted(root, new Set([...listed.keys(), SUMS, SUMS_SIGNATURE]));
+  if (extra.length) throw Error(`the folder holds what its signed list does not: ${extra.slice(0, 5).join('; ')}`);
   return listed.size;
 }
 
@@ -136,10 +140,18 @@ export function closure(index, ids) {
 
 const emptyActive = () => ({format: 2, packages: {}});
 async function readJson(path, fallback) { return readFile(path, 'utf8').then(JSON.parse, () => fallback); }
+// The journal and the pointers to the active version are written to a new file, flushed to the disk, renamed over the old
+// one, and the folder is flushed too (where the system allows it), so a power cut leaves the old or the new file, whole.
 async function writeJsonAtomic(path, value) {
   const tmp = `${path}.${randomUUID()}.tmp`;
-  await writeFile(tmp, JSON.stringify(value, null, 1) + '\n');
+  const handle = await open(tmp, 'w');
+  try { await handle.writeFile(JSON.stringify(value, null, 1) + '\n'); await handle.sync(); } finally { await handle.close(); }
   await rename(tmp, path);
+  await syncFolder(dirname(path));
+}
+async function syncFolder(dir) {
+  let handle = null;
+  try { handle = await open(dir, 'r'); await handle.sync(); } catch {} finally { await handle?.close().catch(() => {}); }   // not on Windows
 }
 const exists = path => stat(path).then(() => true, () => false);
 
@@ -173,7 +185,7 @@ async function checkCandidate(candidate, dirs) {
   for (const [id, entry] of Object.entries(candidate)) {
     for (const [dep, hash] of Object.entries(entry.dependsOn ?? {}))
       if (candidate[dep]?.packageHash !== hash) return {message: `${id} needs ${dep} at another version`};
-    const pkg = await openPackage(dirs.get(id));
+    const pkg = await openPackage(dirs.get(id), {strict: true});
     for (const [path, file] of pkg.files) {
       const other = files.get(path);
       if (other && other.sha256 !== file.sha256) return {message: `${path} differs between ${other.id} and ${id}`, ids: [other.id, id]};
@@ -185,17 +197,30 @@ async function checkCandidate(candidate, dirs) {
 
 /** Copy a package of the release aside and check it against the signed index (files, manifest bytes, identity). */
 async function stagePackage(release, entry, to, copy) {
-  await copy(join(release.root, 'packages', entry.id), to);
-  const manifestBytes = await readFile(join(to, PACKAGE_MANIFEST));
+  // The signed manifest first; then only the files it lists are copied (nothing else of the release folder can reach the
+  // installation), and a package folder of the release holding anything else is refused.
+  const from = join(release.root, 'packages', entry.id);
+  const manifestBytes = await readFile(join(from, PACKAGE_MANIFEST));
   if (sha256(manifestBytes) !== entry.manifestHash) throw Error(`the manifest of ${entry.id} is not the signed one`);
-  const pkg = await openPackage(to);   // every file, its hash, no links out, no extra paths
+  const listed = JSON.parse(manifestBytes.toString('utf8')).files;
+  if (!Array.isArray(listed) || listed.some(f => !isSafeRelativePath(f?.path))) throw Error(`${entry.id}: invalid file list`);
+  const extra = await unlisted(from, new Set([PACKAGE_MANIFEST, ...listed.map(f => f.path)]));
+  if (extra.length) throw Error(`${entry.id} holds what its signed manifest does not: ${extra.slice(0, 5).join('; ')}`);
+  await mkdir(to, {recursive: true});
+  await writeFile(join(to, PACKAGE_MANIFEST), manifestBytes);
+  for (const f of listed) {
+    const target = join(to, ...f.path.split('/'));
+    await mkdir(dirname(target), {recursive: true});
+    await copy(join(from, ...f.path.split('/')), target).catch(error => { throw error.code === 'ENOENT' ? Error(`${entry.id}: missing ${f.path}`) : error; });
+  }
+  const pkg = await openPackage(to, {strict: true});   // every file, its hash, no links out, nothing else
   if (pkg.manifest.packageHash !== entry.packageHash) throw Error(`${entry.id} does not match the signed release`);
   if (pkg.manifest.id !== entry.id || pkg.manifest.kind !== entry.kind || JSON.stringify(pkg.manifest.dependsOn ?? []) !== JSON.stringify(entry.dependsOn))
     throw Error(`${entry.id} is not the package the release names`);
   return pkg;
 }
 
-const defaultCopy = (from, to) => cp(from, to, {recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true});
+const defaultCopy = (from, to) => copyFile(from, to);
 
 /**
  * Install applications of a trusted release into an installation folder, with the runtime of this platform when the
@@ -204,9 +229,9 @@ const defaultCopy = (from, to) => cp(from, to, {recursive: true, errorOnExist: t
  * ('staged', 'journal', 'packages', 'runtime', 'active'); `copy` a failing copy (full disk).
  * Returns the ids of the packages installed or checked.
  */
-export async function install({release, target, apps, runtime = false, copy = defaultCopy, fail = () => {}}) {
+async function installUnlocked({release, target, apps, runtime = false, copy = defaultCopy, fail = () => {}}) {
   const store = join(target, 'store');
-  await recover(target);
+  await recoverUnlocked(target);
   for (const dir of ['staging', 'packages', 'releases']) await mkdir(join(store, dir), {recursive: true});
   const active = await readJson(join(store, 'active.json'), emptyActive());
   let entries = plan(active, release.index, apps);
@@ -227,7 +252,7 @@ export async function install({release, target, apps, runtime = false, copy = de
         const place = join(store, 'packages', entry.id, entry.manifestHash);
         if (await exists(place)) {
           if (sha256(await readFile(join(place, PACKAGE_MANIFEST))) !== entry.manifestHash) throw Error(`installed ${entry.id} does not match the release`);
-          await openPackage(place);
+          await openPackage(place, {strict: true});
           dirs.set(entry.id, place);
         } else {
           await stagePackage(release, entry, join(staging, entry.id), copy);
@@ -273,26 +298,67 @@ export async function install({release, target, apps, runtime = false, copy = de
     await rm(join(target, 'transaction.json'), {force: true});
     return entries.map(e => e.id).concat(runtimeEntry ? [runtimeEntry.id] : []);
   } catch (error) {
-    await recover(target);
+    await recoverUnlocked(target);
     throw error;
   } finally {
     await rm(staging, {recursive: true, force: true});
   }
 }
 
+/** The signed manifest of the runtime in a folder (the runtime package keeps it), or null. */
+async function runtimeIdentity(dir) {
+  return readFile(join(dir, PACKAGE_MANIFEST)).then(sha256, () => null);
+}
+
+// One installation, rollback or uninstall at a time per installation folder: a second one is refused instead of taking
+// the journal of a running one for an interrupted one. A lock left by a process that no longer runs on this computer is
+// taken over.
+const LOCK = 'install.lock';
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+export async function withLock(target, work) {
+  await mkdir(target, {recursive: true});
+  const path = join(target, LOCK);
+  let taken = false;
+  for (let attempt = 0; attempt < 2 && !taken; attempt++) {
+    try {
+      const handle = await open(path, 'wx');
+      try { await handle.writeFile(JSON.stringify({pid: process.pid, host: hostname(), at: new Date().toISOString()})); } finally { await handle.close(); }
+      taken = true;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const holder = await readJson(path, null);
+      if (holder && holder.host === hostname() && Number.isSafeInteger(holder.pid) && !alive(holder.pid)) { await rm(path, {force: true}); continue; }
+      throw Error(`another installation is running in ${target} (process ${holder?.pid ?? 'unknown'}); if none is, remove ${path}`);
+    }
+  }
+  if (!taken) throw Error(`could not take the lock of ${target}`);
+  try { return await work(); } finally { await rm(path, {force: true}); }
+}
+export const install = options => withLock(options.target, () => installUnlocked(options));
+export const recover = target => withLock(target, () => recoverUnlocked(target));
+export const rollback = (target, options) => withLock(target, () => rollbackUnlocked(target, options));
+export const uninstall = options => withLock(options.target, () => uninstallUnlocked(options));
+
 /** Undo an installation or a rollback that stopped half way (journal present): the version before it comes back. */
-export async function recover(target) {
+async function recoverUnlocked(target) {
   const journalPath = join(target, 'transaction.json');
   const journal = await readJson(journalPath, null);
   if (!journal) return false;
   if (journal.kind === 'rollback') {
-    // Once the runtimes are swapped (or nothing had to be swapped) the rollback is finished; before that, undone.
+    // Where the runtimes are is read from the folders themselves (each runtime holds its signed manifest), so a stop
+    // between any two renames is either finished or undone, with the runtime and the active set of the same version:
+    // runtime missing and runtime.swap present: undo; runtime and runtime.swap present: finish the last rename and the
+    // rollback; no runtime.swap: finished only if the runtime is already the previous one.
     if (journal.stage === 'swapped') return finishRollback(target, journal);
-    if (await exists(join(target, 'runtime.swap'))) {
-      if (await exists(join(target, 'runtime'))) await rename(join(target, 'runtime'), join(target, 'runtime.prev'));
-      await rename(join(target, 'runtime.swap'), join(target, 'runtime'));
+    const runtime = join(target, 'runtime'), swap = join(target, 'runtime.swap'), prev = join(target, 'runtime.prev');
+    if (journal.swapRuntime) {
+      if (await exists(swap)) {
+        if (!await exists(runtime)) { await rename(swap, runtime); await syncFolder(target); }
+        else { await rename(swap, prev); await syncFolder(target); return finishRollback(target, journal); }
+      } else if (await runtimeIdentity(runtime) === journal.previous.runtime) return finishRollback(target, journal);
     }
     await rm(journalPath, {force: true});
+    await syncFolder(target);
     return true;
   }
   // The runtime only changed if the journal says the swap had started; then the previous one comes back.
@@ -323,22 +389,25 @@ async function finishRollback(target, journal) {
  * runtime, its runtime. Journaled like an installation, so a power cut leaves one of the two versions, whole.
  * `fail(phase)` ('journal', 'runtime', 'swapped') is for the tests.
  */
-export async function rollback(target, {fail = () => {}} = {}) {
-  await recover(target);
+async function rollbackUnlocked(target, {fail = () => {}} = {}) {
+  await recoverUnlocked(target);
   const store = join(target, 'store');
   const previous = await readJson(join(store, 'active.prev.json'), null);
   if (!previous) throw Error('there is no previous version to go back to');
   const current = await readJson(join(store, 'active.json'), emptyActive());
-  for (const [id, entry] of Object.entries(previous.packages)) await openPackage(join(store, 'packages', id, entry.manifestHash));
+  for (const [id, entry] of Object.entries(previous.packages)) await openPackage(join(store, "packages", id, entry.manifestHash), {strict: true});
   const swapRuntime = (previous.runtime ?? null) !== (current.runtime ?? null) && await exists(join(target, 'runtime.prev'));
-  const journal = {format: 1, kind: 'rollback', current, previous, stage: 'start'};
+  const journal = {format: 1, kind: 'rollback', current, previous, swapRuntime, stage: 'start'};
   await writeJsonAtomic(join(target, 'transaction.json'), journal);
   await fail('journal');
   if (swapRuntime) {
     await rename(join(target, 'runtime'), join(target, 'runtime.swap'));
     await fail('runtime');
     await rename(join(target, 'runtime.prev'), join(target, 'runtime'));
+    await fail('runtime-2');
     await rename(join(target, 'runtime.swap'), join(target, 'runtime.prev'));
+    await fail('runtime-3');
+    await syncFolder(target);
   }
   await writeJsonAtomic(join(target, 'transaction.json'), {...journal, stage: 'swapped'});
   await fail('swapped');
@@ -346,8 +415,8 @@ export async function rollback(target, {fail = () => {}} = {}) {
 }
 
 /** Remove an installed package unless another active package depends on it. Projects and user data are not in the store. */
-export async function uninstall({target, id}) {
-  await recover(target);
+async function uninstallUnlocked({target, id}) {
+  await recoverUnlocked(target);
   const store = join(target, 'store');
   const active = await readJson(join(store, 'active.json'), emptyActive());
   const entry = active.packages[id];
@@ -377,7 +446,7 @@ export async function openStore(store, {trust = null} = {}) {
     if (!ID.test(id) || !HASH.test(entry.packageHash ?? '') || !HASH.test(entry.manifestHash ?? '')) throw Error(`invalid entry ${id} in active.json`);
     const dir = join(store, 'packages', id, entry.manifestHash);
     if (sha256(await readFile(join(dir, PACKAGE_MANIFEST))) !== entry.manifestHash) throw Error(`the manifest of ${id} was changed`);
-    const pkg = await openPackage(dir);
+    const pkg = await openPackage(dir, {strict: true});
     if (pkg.manifest.packageHash !== entry.packageHash || pkg.manifest.id !== id) throw Error(`${id} does not match active.json`);
     for (const [dep, hash] of Object.entries(entry.dependsOn ?? {})) if (active.packages[dep]?.packageHash !== hash) throw Error(`${id} needs ${dep} at another version`);
     if (trust) {
@@ -388,8 +457,13 @@ export async function openStore(store, {trust = null} = {}) {
         checkSignature(bytes, await readJson(join(store, 'releases', `${entry.release}.sig`), null), trust, `release of ${id}`);
         indexes.set(entry.release, JSON.parse(bytes.toString('utf8')));
       }
-      const signed = indexes.get(entry.release).packages.find(p => p.id === id);
+      const index = indexes.get(entry.release);
+      const signed = index.packages.find(p => p.id === id);
       if (signed?.packageHash !== entry.packageHash || signed?.manifestHash !== entry.manifestHash) throw Error(`${id} is not the signed package`);
+      // The dependencies come from the signed index too, never from active.json alone: the same ids, each at the version
+      // that index was built with.
+      const wanted = Object.fromEntries(signed.dependsOn.map(d => [d, index.packages.find(p => p.id === d)?.packageHash]));
+      if (JSON.stringify(Object.entries(wanted).sort()) !== JSON.stringify(Object.entries(entry.dependsOn ?? {}).sort())) throw Error(`the dependencies of ${id} are not the signed ones`);
     }
     for (const [path, file] of pkg.files) {
       const other = files.get(path);
