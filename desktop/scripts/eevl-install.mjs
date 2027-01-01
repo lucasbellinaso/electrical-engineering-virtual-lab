@@ -6,6 +6,8 @@
 //   rollback  --to <installation>                                     back to the version before the last installation
 //   list      --to <installation>
 //   prune     --to <installation>                                     removes versions nothing uses (maintenance, EEVL closed)
+//   remove    --to <installation>                                     before uninstalling it all: refused while EEVL is open;
+//             removes the store and the previous runtime (the runtime folder is the uninstaller's)
 //   update    --to <installation> [--check] [--url <https address>] [--trust <folder>]...
 //             online (D6): the newer signed release of the channel, if the policy allows it (/etc/eevl/policy.json or
 //             %ProgramData%\EEVL\policy.json); only the packages that changed are downloaded (desktop/src/online.mjs).
@@ -20,7 +22,7 @@
 // Installing is one transaction (desktop/src/store.mjs): projects and user data are never in the installation folder.
 import {isAbsolute, join, relative, resolve} from 'node:path';
 import {readFile} from 'node:fs/promises';
-import {fingerprint, install, loadTrust, openRelease, openStore, prune, recover, rollback, uninstall} from '../src/store.mjs';
+import {fingerprint, install, loadTrust, openRelease, openStore, prune, recover, removeInstallation, rollback, uninstall} from '../src/store.mjs';
 import {applyUpdate, baseUrl, checkUpdate, nodeFetcher, readPolicy, systemPaths} from '../src/online.mjs';
 
 const [command, ...rest] = process.argv.slice(2);
@@ -74,6 +76,10 @@ try {
     if (!target) fail('--to <installation folder> is required');
     const removed = await prune(target);
     console.log(removed.length ? `Removed ${removed.length} unused package versions` : 'Nothing to remove');
+  } else if (command === 'remove') {
+    if (!target) fail('--to <installation folder> is required');
+    const removed = await removeInstallation(target);
+    console.log(removed.length ? `Removed ${removed.join(' and ')} from ${target}` : `Nothing to remove in ${target}`);
   } else if (command === 'update') {
     if (!target) fail('--to <installation folder> is required');
     await recover(target);
@@ -91,9 +97,11 @@ try {
     if (found.state === 'pinned') { console.log(`Pinned to ${found.pin}: ${found.version} is online and is not installed`); process.exit(0); }
     console.log(`Update ${installed} -> ${found.version}: ${found.packages.join(', ')} (${(found.bytes / 1048576).toFixed(1)} MiB)${found.runtimeChanged ? '; the runtime also changed: install the complete installer of this version to update it' : ''}`);
     if (rest.includes('--check')) process.exit(0);
-    const placed = await applyUpdate({fetcher: nodeFetcher(fetch), policy, trust, target, found, allowLocal});
+    // The policy file is read again under the installation's lock, just before installing (an unreadable file stops it).
+    const currentPolicy = async () => readPolicy(await readFile(system.policy, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; }));
+    const placed = await applyUpdate({fetcher: nodeFetcher(fetch), policy, currentPolicy, trust, target, found, allowLocal});
     console.log(`Updated: ${placed.join(', ')} (restart EEVL Desktop to use it; rollback returns to ${installed}; old versions stay until prune)`);
-  } else fail('commands: verify, install, uninstall, rollback, list, update, prune');
+  } else fail('commands: verify, install, uninstall, rollback, list, update, prune, remove');
 } catch (error) {
   fail(error.message);
 }
