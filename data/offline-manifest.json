@@ -4357,6 +4357,7 @@
         "experiments/fast-sim/examples/buck-submodel.json",
         "experiments/fast-sim/examples/buck-submodel/index.html",
         "experiments/fast-sim/examples/contador-cruzamentos.evlm",
+        "experiments/fast-sim/examples/contador-cruzamentos/index.html",
         "experiments/fast-sim/examples/dab-battery.json",
         "experiments/fast-sim/examples/dab-battery/index.html",
         "experiments/fast-sim/examples/distribution-feeder.evlm",
