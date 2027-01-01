@@ -59,12 +59,14 @@ jobs:
       # xdotool drives the real GTK save and open dialogs in the D4 check (only in this job's runner).
       - name: Check D4 (files, dialogs and presenter) with the network removed
         run: |
-          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q xdotool >/dev/null
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q xdotool dbus imagemagick >/dev/null
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
-            xvfb-run -a node desktop/scripts/check-d4.mjs --expect-no-network
+            dbus-run-session -- xvfb-run -a node desktop/scripts/check-d4.mjs --expect-no-network
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: eevl-desktop-reports
-          path: artifacts/desktop/d*-report.json
+          path: |
+            artifacts/desktop/d*-report.json
+            artifacts/desktop/*.png
           if-no-files-found: ignore
