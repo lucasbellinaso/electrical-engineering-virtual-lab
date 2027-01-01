@@ -24,6 +24,38 @@
       "example": "r=desliga"
     },
     {
+      "id": "d",
+      "kind": "signal (input)",
+      "var": "logic 0/1 (real; ≥ 0.5 is true), scalar or vector",
+      "unit": "dimensionless",
+      "text": "Dado (modo dff): q recebe d na borda do clock.",
+      "example": "d=sig"
+    },
+    {
+      "id": "j",
+      "kind": "signal (input)",
+      "var": "logic 0/1 (real; ≥ 0.5 is true), scalar or vector",
+      "unit": "dimensionless",
+      "text": "J ou K (jkff): ver a tabela do modo.",
+      "example": "j=sig"
+    },
+    {
+      "id": "k",
+      "kind": "signal (input)",
+      "var": "logic 0/1 (real; ≥ 0.5 is true), scalar or vector",
+      "unit": "dimensionless",
+      "text": "J ou K (jkff): ver a tabela do modo.",
+      "example": "k=sig"
+    },
+    {
+      "id": "clk",
+      "kind": "signal (input)",
+      "var": "logic 0/1 (real; ≥ 0.5 is true), scalar or vector",
+      "unit": "dimensionless",
+      "text": "Clock (srff, dff, jkff): borda ativa dada por «edge».",
+      "example": "clk=sig"
+    },
+    {
       "id": "q",
       "kind": "sinal (saída)",
       "var": "lógico 0/1 (bool), largura igual à maior das entradas",
@@ -43,8 +75,13 @@
   "variations": {},
   "common": {
     "params": {
+      "mode": "latch (SR por nível, padrão e legado; pinos s, r), srff (s, r, clk), dff (d, clk) ou jkff (j, k, clk). Os pinos acompanham o modo; um modelo sem modo é o latch SR.",
       "priority": "O que vale quando S e R estão ativos ao mesmo tempo: «Reset vence» (padrão) leva q a 0; «Set vence» leva q a 1.",
-      "q0": "Estado de q antes do primeiro passo (0 ou 1). Vale para todos os elementos de um latch vetorial."
+      "q0": "Estado de q antes do primeiro passo (0 ou 1). Vale para todos os elementos de um latch vetorial.",
+      "edge": "Borda do clock que atualiza q nos modos flip-flop: rising (subida) ou falling (descida). O nível inicial de clk só é observado: não há borda na partida.",
+      "domain": "Contínuo (padrão) ou discreto. Contínuo: o latch por nível responde a eventos como descrito; os flip-flops veem as bordas de clk na grade do motor (passos aceitos), com aviso de compilação. Discreto: o bloco lê clk e as entradas só nos ticks de Ts e mantém q entre eles; um pulso de clk inteiramente entre ticks não é visto.",
+      "Ts": "Período de amostragem positivo, ou -1 para herdá-lo das entradas.",
+      "offset": "Instante da primeira amostra em segundos; herdado junto com Ts."
     },
     "equations": [
       {
@@ -57,7 +94,9 @@
       }
     ],
     "notes": [
-      "É sensível a nível, não a borda: enquanto S = 1 e R = 0 a saída fica em 1. Para flip-flop por borda não há bloco próprio.",
+      "No modo `latch` (padrão) é sensível a nível, não a borda: enquanto S = 1 e R = 0 a saída fica em 1. Os modos flip-flop SR, D e JK só atualizam q na borda escolhida do clock.",
+      "Atualização do flip-flop na borda escolhida: D: q = d. SR: S=1,R=0 seta, S=0,R=1 zera, S=R=1 segue a «prioridade». JK: 00 mantém, 01 zera, 10 seta, 11 inverte q.",
+      "Nos modos flip-flop, as entradas de dados (s, r, d, j, k) vindas de fontes externas ou de lógica combinacional valem no instante da borda (valor do próprio passo). Uma entrada de dados que depende, por passagem direta, da saída de outro registrador (flip-flop ou amostrador-retentor) lê o valor do passo anterior: registradores no mesmo clock não disputam corrida, D = qn inverte a cada borda, cadeias e anéis deslocam um estágio por borda, e a realimentação de q ou qn para as entradas de dados não é laço algébrico. Só clk tem passagem direta. q é publicado no mesmo passo (tick) em que a borda é vista.",
       "O limiar das entradas é 0,5 (o bloco logic usa ≠ 0).",
       "Com eventos de comutação (`switchingEvents`), se q ou qn comanda uma chave e s e r vêm de pwm ou compare (diretamente ou por not, logic, mux, demux), o motor aplica S e R na ordem dos seus instantes dentro do passo e a chave comuta no instante exato. Uma entrada sem origem rastreável vale o que tinha no início do passo.",
       "Como tem passagem direta, ligar q (ou qn) de volta a s ou r só por blocos sem estado forma um laço algébrico; ponha um atraso no caminho."
@@ -73,6 +112,11 @@
       "title": "Pulso por dois limiares",
       "text": "Um dente de serra de 0 a 1 liga q ao passar de 0,25 e desliga ao passar de 0,75 (reset vence quando os dois estão ativos). No retorno da rampa os dois comparadores voltam a 0 e o latch mantém q = 0: pulso de 50 % atrasado de um quarto de período.",
       "code": "C1 = carrier(y=c, f=50e3, min=0, max=1, duty=1)\nK1 = constant(y=on, value=0.25)\nK2 = constant(y=off, value=0.75)\nCMP1 = compare(a=c, b=on, y=s, op='>=')\nCMP2 = compare(a=c, b=off, y=r, op='>=')\nLAT1 = latch(s=s, r=r, q=q, qn=qn)"
+    },
+    {
+      "title": "Flip-flop D como divisor por 2",
+      "text": "Com D ligado a qn, q inverte a cada borda de subida do clock: sua frequência é a metade da de clk.",
+      "code": "CK1 = pulse(y=clk, timing='times', per=2e-4, pw=1e-4)\nLAT1 = latch(d=qn, clk=clk, q=q, qn=qn, mode='dff')"
     }
   ],
   "seeAlso": [

@@ -59,6 +59,18 @@ test('what does not go as it is, is said', () => {
   assert.deepEqual(noted('truefalse', { 'data-answer': 'true' }, statement()), []);
 });
 
+test('the criteria of an essay go to the student and to who grades it, and their sum is what it is worth', () => {
+  const { xml, mark } = byId.rubrica, written = decoded(xml);
+  assert.equal(mark, 3.5);
+  assert.match(xml, /<defaultgrade>3\.5<\/defaultgrade>/);
+  const list = '<p><strong>Critérios de avaliação (3,5 pontos)</strong></p><ul><li><p>Cita \\(f_s\\)</p><p>2,5 pontos</p></li><li><p>Clareza</p>';
+  assert.equal(written.split(list).length, 3);
+  assert.ok(written.indexOf(list) < written.indexOf('<graderinfo'));
+  assert.match(written.slice(written.indexOf('<graderinfo')), /<p>1 ponto<\/p><\/li><\/ul><p>A solução\.<\/p>/);
+  // Each of the two fields has its own copy of the image.
+  assert.equal(xml.split('<file name="imagem-1.png"').length, 3);
+});
+
 test('another weight, or another reading of the answer, is never offered as the same', () => {
   const near = (...args) => { const entry = one(...args); assert.equal(entry.level, 'near'); return entry.notes.filter(({ level }) => level === 'near').map(({ code, values }) => [code, values]); };
   const value = text => answers(item({ 'data-value': text })), hole = name => el('span', { 'data-gap': name });

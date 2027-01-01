@@ -306,6 +306,10 @@ O aluno responde na própria aula e recebe um comentário na hora. Cada questão
 
 <div data-role="question" data-question="essay" id="questao-texto">
   <div data-part="statement"><p>Explique por que o filtro vem antes da amostragem.</p></div>
+  <ul data-part="rubric">
+    <li data-points="3"><p>Explica o que acontece com uma componente acima de metade da taxa.</p></li>
+    <li data-points="1"><p>Escreve com clareza.</p></li>
+  </ul>
   <div data-part="solution" hidden><p>Depois da amostragem, uma componente rápida pode aparecer como uma lenta, e as duas não se separam mais.</p></div>
 </div>
 
@@ -385,6 +389,7 @@ end</code></pre>
 - Prefira os tipos que a aula corrige sozinha. Deixe a dissertativa para o que pede explicação.
 - Nas alternativas erradas, use erros que os alunos cometem de verdade.
 - Resolva cada questão antes de escrever o gabarito, e confira contas, unidades e tolerância.
+- Os critérios de uma dissertativa (`data-part="rubric"`) são opcionais, e o aluno os lê antes de responder: diga o que será avaliado, sem dar a resposta. Os pontos servem à autoavaliação e não entram na nota.
 - Avise ao professor que a aula não mostra nota ao aluno, e que quem abre o código do arquivo consegue ler o gabarito.
 - Uma pergunta para a turma discutir, sem resposta escrita, continua em uma caixa de texto.
 - Se a aula recebida tem `data-lesson-id` no `main`, mantenha-o. Em uma aula nova, não o escreva.

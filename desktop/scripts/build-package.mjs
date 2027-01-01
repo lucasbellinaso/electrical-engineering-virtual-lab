@@ -7,10 +7,11 @@
 // Usage: node desktop/scripts/build-package.mjs <id> [<id> ...] [--out <folder>] [--root <repository>]
 //        (default folder: artifacts/desktop/packages/local)
 import {execFileSync} from 'node:child_process';
-import {copyFile, mkdir, readFile, rm, stat, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, stat, writeFile} from 'node:fs/promises';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {PACKAGE_FORMAT, PACKAGE_MANIFEST, isSafeRelativePath, packageHashOf, sha256} from '../src/package-store.mjs';
+import {prepareOutput} from './lib/output.mjs';
 
 const desktop = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const args = process.argv.slice(2);
@@ -42,7 +43,7 @@ if (!commit) { console.error('the package must be built from a git checkout (its
 const dirty = git('status', '--porcelain', '--', ...selected);
 const version = JSON.parse(await readFile(resolve(desktop, 'package.json'), 'utf8')).version;
 
-await rm(out, {recursive: true, force: true});
+await prepareOutput(out, {repo, marker: PACKAGE_MANIFEST});
 const files = [];
 for (const path of [...selected].sort()) {
   if (!isSafeRelativePath(path)) throw Error(`unsafe path in the inventory: ${path}`);
