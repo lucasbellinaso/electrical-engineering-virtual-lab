@@ -38,6 +38,7 @@ export const RELEASE_INDEX = 'eevl-release.json';
 export const RELEASE_SIGNATURE = 'eevl-release.sig';
 export const SUMS = 'SHA256SUMS';
 export const SUMS_SIGNATURE = 'SHA256SUMS.sig';
+export const DOWNLOAD_OWNER = 'owner.json';   // in store/downloads/<id>: the process whose update this is (desktop/src/online.mjs)
 export const ID = /^[a-z0-9-]{1,64}$/;
 const HASH = /^[0-9a-f]{64}$/;
 
@@ -237,7 +238,7 @@ async function installUnlocked({release, target, apps, runtime = false, copy = d
   await recoverUnlocked(target);
   for (const dir of ['staging', 'packages', 'releases']) await mkdir(join(store, dir), {recursive: true});
   const active = await readJson(join(store, 'active.json'), emptyActive());
-  if (guard) guard(active);   // a caller's last check against what is installed now, under the lock (desktop/src/online.mjs)
+  if (guard) await guard(active);   // a caller's last check against what is installed now, under the lock (desktop/src/online.mjs)
   let entries = plan(active, release.index, apps);
   let runtimeEntry = runtime ? release.index.packages.find(p => p.kind === 'runtime' && p.id === `runtime-${process.platform}-${process.arch}`) ?? null : null;
   // The installer folder of another platform (split-release.mjs) lists this platform's runtime in its index, not in its files.
@@ -321,8 +322,13 @@ export async function takeLease(store, packages) {
   try {
     await mkdir(join(store, 'leases'), {recursive: true});
     await writeJsonAtomic(path, {pid: process.pid, host: hostname(), at: new Date().toISOString(), packages});
-  } catch { return async () => {}; }
-  return async () => { await rm(path, {force: true}).catch(() => {}); };
+  } catch { return Object.assign(async () => {}, {held: false}); }   // a read-only installation: prune is then for EEVL closed
+  return Object.assign(async () => { await rm(path, {force: true}).catch(() => {}); }, {held: true});
+}
+/** The versions of the active set of a store as "id/manifestHash", to lease them before they are opened. */
+export async function activeVersions(store) {
+  const active = await readJson(join(store, 'active.json'), emptyActive());
+  return Object.entries(active.packages).map(([id, p]) => `${id}/${p.manifestHash}`);
 }
 
 /**
@@ -348,7 +354,14 @@ export async function prune(target) {
       for (const version of await readdir(join(store, 'packages', id)).catch(() => []))
         if (!keep.has(`${id}/${version}`)) { await rm(join(store, 'packages', id, version), {recursive: true, force: true}); removed.push(`${id}/${version}`); }
     }
-    await rm(join(store, 'downloads'), {recursive: true, force: true}).catch(() => {});
+    // An update downloads before it takes the lock: its folder goes only once its process no longer runs on this computer
+    // (or, with no owner written, after a day).
+    for (const name of await readdir(join(store, 'downloads')).catch(() => [])) {
+      const dir = join(store, 'downloads', name), owner = await readJson(join(dir, DOWNLOAD_OWNER), null);
+      const gone = owner ? owner.host === hostname() && Number.isSafeInteger(owner.pid) && !alive(owner.pid)
+        : Date.now() - ((await stat(dir).catch(() => null))?.mtimeMs ?? Date.now()) > 86400000;
+      if (gone) { await rm(dir, {recursive: true, force: true}); removed.push(`downloads/${name}`); }
+    }
     return removed;
   });
 }
@@ -491,8 +504,7 @@ async function uninstallUnlocked({target, id}) {
   const next = {...active, packages: {...active.packages}};
   delete next.packages[id];
   await writeJsonAtomic(join(store, 'active.json'), next);
-  const kept = await readJson(join(store, 'active.prev.json'), emptyActive());
-  if (kept.packages[id]?.manifestHash !== entry.manifestHash) await rm(join(store, 'packages', id, entry.manifestHash), {recursive: true, force: true});
+  // The files stay: a runtime still open may read them. prune() removes them once nothing uses them.
 }
 
 /**
