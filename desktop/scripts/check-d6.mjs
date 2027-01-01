@@ -1,5 +1,5 @@
 // Check of EEVL Desktop D6 in the real Electron runtime, with the network of the machine removed and only a server of this
-// machine (loopback) standing for GitHub Releases: an installation of a signed release (FastSim) finds, in the Launcher
+// machine (loopback) standing for GitHub Releases (with its redirect to a storage address that carries a signed query): an installation of a signed release (FastSim) finds, in the Launcher
 // and only when the person asks, a newer signed release whose FastSim changed; it downloads only that package, installs
 // it for the next start (the running windows keep the files they opened), and the next start uses it. A changed download
 // is refused and nothing changes; updates off by the policy, no newer release and an installation the user cannot write
@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
 import {createServer} from 'node:http';
-import {appendFile, chmod, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {appendFile, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {install, loadTrust, openRelease} from '../src/store.mjs';
@@ -56,7 +56,10 @@ try {
   // --- the server of this machine: the assets of a release, in one flat folder
   let served = join(v2, 'online'), requests = [], corrupt = false;
   server = createServer(async (req, res) => {
-    const name = decodeURIComponent(new URL(req.url, 'http://x').pathname.split('/').pop());
+    const {pathname} = new URL(req.url, 'http://x');
+    const name = decodeURIComponent(pathname.split('/').pop());
+    // As GitHub Releases does: the release's address redirects to the storage, with a signed query.
+    if (pathname.startsWith('/releases/')) { res.writeHead(302, {location: `/storage/${encodeURIComponent(name)}?sig=check&expires=9`}).end(); return; }
     requests.push(name);
     const bytes = await readFile(join(served, name)).catch(() => null);
     if (!bytes) { res.writeHead(404).end(); return; }
@@ -88,6 +91,8 @@ try {
   // --- nothing is looked up by itself; asked, the Launcher finds v2 and installs it for the next start
   let launcher = await start('update');
   await sleep(1500);
+  const leases = await readdir(join(installation, 'store', 'leases'));
+  assert.equal(leases.length, 1, 'the running runtime leaves a lease on the versions it reads');
   assert.deepEqual(requests, [], 'the Launcher does not go online by itself');
   let answer = await ask(launcher, 'available');
   assert.equal(answer.found, 'available', answer.text);

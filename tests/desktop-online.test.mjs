@@ -12,8 +12,8 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {gzipSync, gunzipSync} from 'node:zlib';
 import {readVerified, resolveRequest, sha256} from '../desktop/src/package-store.mjs';
-import {applyUpdate, baseUrl, checkUpdate, packArchive, readPolicy, unpackArchive} from '../desktop/src/online.mjs';
-import {install, loadTrust, openRelease, openStore} from '../desktop/src/store.mjs';
+import {applyUpdate, baseUrl, checkUpdate, nodeFetcher, packArchive, readPolicy, redirectUrl, unpackArchive} from '../desktop/src/online.mjs';
+import {install, loadTrust, openRelease, openStore, prune, takeLease} from '../desktop/src/store.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const work = await mkdtemp(join(tmpdir(), 'eevl-desktop-online-'));
@@ -46,7 +46,11 @@ const build = (serial, extra = []) => {
 // A server of this machine that serves one folder (the assets of a release), and records what was asked.
 let served = null, requests = [], tamper = null;
 const server = createServer(async (req, res) => {
-  const name = decodeURIComponent(new URL(req.url, 'http://x').pathname.split('/').pop());
+  const {pathname} = new URL(req.url, 'http://x');
+  const name = decodeURIComponent(pathname.split('/').pop());
+  // GitHub Releases answers with a redirect to its storage, whose address carries a signed query.
+  if (pathname.startsWith('/redirect/')) { res.writeHead(302, {location: `/storage/${encodeURIComponent(name)}?sig=abc123&expires=999`}).end(); return; }
+  if (pathname.startsWith('/downgrade/')) { res.writeHead(302, {location: `http://example.invalid/${name}`}).end(); return; }
   requests.push(name);
   const bytes = await readFile(join(served, name)).catch(() => null);
   if (!bytes) { res.writeHead(404).end(); return; }
@@ -58,12 +62,14 @@ const url = `http://127.0.0.1:${server.address().port}/releases/latest`;
 test.after(async () => { server.close(); await rm(work, {recursive: true, force: true}); });
 const policy = readPolicy(null);
 policy.url = url;
-const options = {fetcher: fetch, policy, trust, allowLocal: true};
+const options = {fetcher: nodeFetcher(fetch), policy, trust, allowLocal: true};
 const activeOf = async target => JSON.parse(await readFile(join(target, 'store', 'active.json'), 'utf8'));
 
 const v1 = build(100);
 await writeFile(join(source, 'apps/a/index.html'), 'A v2'); git('commit', '-qam', 'v2');
 const v2 = build(200);
+await writeFile(join(source, 'apps/a/index.html'), 'A v3'); git('commit', '-qam', 'v3');
+const v3 = build(300);
 
 test('archives: the signed manifest and every file, nothing else; oversized, cut or extra data refused', async () => {
   const release = await openRelease(v1, {trust});
@@ -187,4 +193,61 @@ test('the installer updates in a maintenance window: --check says what would cha
   assert.equal((await activeOf(target)).release.serial, 200);
   assert.match((await run('update', '--to', target, ...trustArgs)).out, /Up to date/);
   assert.match((await run('update', '--to', target, '--trust', join(keys, 'trust'), '--url', 'http://example.invalid/x')).err, /https/);
+});
+
+test('redirects: followed one by one to https storage with a signed query; a redirect that leaves https is refused', async () => {
+  assert.equal(redirectUrl('https://objects.example.com/a?sig=1&x=2', 'https://github.com/x'), 'https://objects.example.com/a?sig=1&x=2');
+  assert.equal(redirectUrl('/b?sig=1', 'https://github.com/x/y'), 'https://github.com/b?sig=1');
+  assert.throws(() => redirectUrl('http://objects.example.com/a', 'https://github.com/x'), /leaves https/);
+  assert.throws(() => redirectUrl('https://u:p@objects.example.com/a', 'https://github.com/x'), /credentials/);
+  const target = join(work, `install-${count++}`);
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  served = join(v2, 'online');
+  const via = {...options, policy: {...policy, url: url.replace('/releases/latest', '/redirect/latest')}};
+  const found = await checkUpdate({...via, active: await activeOf(target)});
+  assert.equal(found.state, 'available');
+  await applyUpdate({...via, target, found});
+  assert.equal((await activeOf(target)).release.serial, 200);
+  const away = {...options, policy: {...policy, url: url.replace('/releases/latest', '/downgrade/latest')}};
+  await assert.rejects(checkUpdate({...away, active: await activeOf(target)}), /leaves https/);
+});
+
+test('a version a running runtime still uses stays on disk through two updates; prune spares it until the lease ends', async () => {
+  const target = join(work, `install-${count++}`), store = join(target, 'store');
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  const opened = await openStore(store, {trust});   // the runtime started on v1
+  const giveBack = await takeLease(store, opened.packages.map(p => `${p.manifest.id}/${p.root.split(/[\\/]/).pop()}`));
+  const aFile = resolveRequest(opened, '/apps/a/index.html').file;
+  for (const release of [v2, v3]) {
+    served = join(release, 'online');
+    const found = await checkUpdate({...options, active: await activeOf(target)});
+    await applyUpdate({...options, target, found});
+  }
+  assert.equal((await activeOf(target)).release.serial, 300);
+  assert.equal((await readVerified(aFile)).toString(), 'A v1', 'the running runtime still reads its version after v2 and v3');
+  assert.deepEqual(await prune(target), [], 'leased, active and previous versions are all kept');
+  assert.equal((await readVerified(aFile)).toString(), 'A v1');
+  await giveBack();
+  const removed = await prune(target);
+  assert.equal(removed.length, 1, 'only the first version of a, unused now');
+  assert.match(removed[0], /^a\//);
+  await openStore(store, {trust});
+});
+
+test('two updates that finish out of order: the older one, found first, does not install over the newer one', async () => {
+  const target = join(work, `install-${count++}`);
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  served = join(v2, 'online');
+  const foundOld = await checkUpdate({...options, active: await activeOf(target)});
+  assert.equal(foundOld.version.length > 0, true);
+  // Meanwhile the maintenance command installs v3.
+  await install({release: await openRelease(v3, {trust}), target, apps: ['a', 'b']});
+  await assert.rejects(applyUpdate({...options, target, found: foundOld}), /as new or newer/);
+  assert.equal((await activeOf(target)).release.serial, 300);
+  // A pin set after the check is enforced at installation too.
+  const target2 = join(work, `install-${count++}`);
+  await install({release: await openRelease(v1, {trust}), target: target2, apps: ['a', 'b']});
+  const found = await checkUpdate({...options, active: await activeOf(target2)});
+  await assert.rejects(applyUpdate({...options, policy: {...policy, pin: '9.9.9'}, target: target2, found}), /pinned to 9\.9\.9/);
+  assert.equal((await activeOf(target2)).release.serial, 100);
 });

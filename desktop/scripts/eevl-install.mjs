@@ -5,6 +5,7 @@
 //   uninstall --to <installation> <id>
 //   rollback  --to <installation>                                     back to the version before the last installation
 //   list      --to <installation>
+//   prune     --to <installation>                                     removes versions nothing uses (maintenance, EEVL closed)
 //   update    --to <installation> [--check] [--url <https address>] [--trust <folder>]...
 //             online (D6): the newer signed release of the channel, if the policy allows it (/etc/eevl/policy.json or
 //             %ProgramData%\EEVL\policy.json); only the packages that changed are downloaded (desktop/src/online.mjs).
@@ -19,8 +20,8 @@
 // Installing is one transaction (desktop/src/store.mjs): projects and user data are never in the installation folder.
 import {isAbsolute, join, relative, resolve} from 'node:path';
 import {readFile} from 'node:fs/promises';
-import {fingerprint, install, loadTrust, openRelease, openStore, recover, rollback, uninstall} from '../src/store.mjs';
-import {applyUpdate, baseUrl, checkUpdate, readPolicy, systemPaths} from '../src/online.mjs';
+import {fingerprint, install, loadTrust, openRelease, openStore, prune, recover, rollback, uninstall} from '../src/store.mjs';
+import {applyUpdate, baseUrl, checkUpdate, nodeFetcher, readPolicy, systemPaths} from '../src/online.mjs';
 
 const [command, ...rest] = process.argv.slice(2);
 const many = name => rest.flatMap((a, i) => a === name ? [rest[i + 1]] : []);
@@ -69,6 +70,10 @@ try {
     if (await recover(target)) console.log('An interrupted installation was undone');
     const opened = await openStore(join(target, 'store'));
     console.log(JSON.stringify({version: opened.info.version, signed: opened.info.signed, keyId: opened.info.keyId, apps: opened.info.apps, packages: opened.info.packages}, null, 1));
+  } else if (command === 'prune') {
+    if (!target) fail('--to <installation folder> is required');
+    const removed = await prune(target);
+    console.log(removed.length ? `Removed ${removed.length} unused package versions` : 'Nothing to remove');
   } else if (command === 'update') {
     if (!target) fail('--to <installation folder> is required');
     await recover(target);
@@ -79,16 +84,16 @@ try {
     const trust = await loadTrust([...many('--trust').map(d => resolve(d)), systemTrust]);
     if ((process.env.HTTPS_PROXY || process.env.https_proxy) && process.env.NODE_USE_ENV_PROXY !== '1') console.log('Note: HTTPS_PROXY is set; add NODE_USE_ENV_PROXY=1 to use it');
     const active = JSON.parse(await readFile(join(target, 'store', 'active.json'), 'utf8'));
-    const found = await checkUpdate({fetcher: fetch, policy, trust, active, allowLocal});
+    const found = await checkUpdate({fetcher: nodeFetcher(fetch), policy, trust, active, allowLocal});
     const installed = active.release?.version ?? 'nothing';
     if (found.state === 'disabled') { console.log(found.reason === 'policy' ? 'Updates are off by the policy of this computer' : 'No trusted key: updates are off'); process.exit(0); }
     if (found.state === 'current') { console.log(`Up to date (${installed}; newest online ${found.version})`); process.exit(0); }
     if (found.state === 'pinned') { console.log(`Pinned to ${found.pin}: ${found.version} is online and is not installed`); process.exit(0); }
     console.log(`Update ${installed} -> ${found.version}: ${found.packages.join(', ')} (${(found.bytes / 1048576).toFixed(1)} MiB)${found.runtimeChanged ? '; the runtime also changed: install the complete installer of this version to update it' : ''}`);
     if (rest.includes('--check')) process.exit(0);
-    const placed = await applyUpdate({fetcher: fetch, policy, trust, target, found, allowLocal});
-    console.log(`Updated: ${placed.join(', ')} (restart EEVL Desktop to use it; rollback returns to ${installed})`);
-  } else fail('commands: verify, install, uninstall, rollback, list, update');
+    const placed = await applyUpdate({fetcher: nodeFetcher(fetch), policy, trust, target, found, allowLocal});
+    console.log(`Updated: ${placed.join(', ')} (restart EEVL Desktop to use it; rollback returns to ${installed}; old versions stay until prune)`);
+  } else fail('commands: verify, install, uninstall, rollback, list, update, prune');
 } catch (error) {
   fail(error.message);
 }

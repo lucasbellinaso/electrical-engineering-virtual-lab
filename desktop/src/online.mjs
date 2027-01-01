@@ -126,11 +126,45 @@ export function baseUrl(text, {allowLocal = false} = {}) {
   return u.href.replace(/\/+$/, '');
 }
 
-/** Download at most `limit` bytes (and exactly `size` when given); the final address after redirects must stay secure. */
+/**
+ * Where a redirect may lead: https (or this machine for the checks), no credentials. Unlike the base address, a query is
+ * allowed here: the storage of GitHub Releases answers with signed, time-limited addresses.
+ */
+export function redirectUrl(text, from, {allowLocal = false} = {}) {
+  let u;
+  try { u = new URL(text, from); } catch { throw Error('invalid redirect'); }
+  const local = u.protocol === 'http:' && u.hostname === '127.0.0.1';
+  if (u.protocol !== 'https:' && !(allowLocal && local)) throw Error(`a redirect leaves https (${u.protocol})`);
+  if (u.username || u.password) throw Error('a redirect carries credentials');
+  return u.href;
+}
+
+/**
+ * A fetcher for plain Node (the installer): follows redirects one by one (at most 5), each checked by `checkRedirect`.
+ * The runtime has its own, on Electron's network stack, with the same contract (desktop/src/main.mjs).
+ */
+export function nodeFetcher(fetchImpl = fetch) {
+  return async (url, {checkRedirect}) => {
+    let address = url;
+    for (let hop = 0; ; hop++) {
+      const response = await fetchImpl(address, {redirect: 'manual', cache: 'no-store'});
+      if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+      if (hop >= 5) throw Error('too many redirects');
+      const location = response.headers.get('location');
+      await response.body?.cancel().catch(() => {});
+      if (!location) throw Error('a redirect without an address');
+      address = checkRedirect(location, address);
+    }
+  };
+}
+
+/**
+ * Download at most `limit` bytes (and exactly `size` when given). Every redirect must stay on https (checked hop by hop
+ * by the fetcher); what the bytes are is decided by the signed index, never by where they came from.
+ */
 export async function download(fetcher, url, {limit, size = null, allowLocal = false}) {
-  const response = await fetcher(url, {redirect: 'follow', cache: 'no-store'});
+  const response = await fetcher(url, {checkRedirect: (location, from) => redirectUrl(location, from, {allowLocal})});
   if (!response.ok) throw Error(`download failed (${response.status}): ${url.split('/').pop()}`);
-  baseUrl(response.url || url, {allowLocal});
   const declared = Number(response.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > limit) throw Error(`${url.split('/').pop()} is larger than allowed`);
   const reader = response.body.getReader(), chunks = [];
@@ -210,7 +244,12 @@ export async function applyUpdate({fetcher, policy, trust, target, found, allowL
       progress(done, found.bytes);
     }
     // Packages already installed at the signed version are not downloaded: install() checks them where they are.
-    return await install({release, target, apps: found.apps});
+    // Under the installation's lock, what is installed now is read again: a release installed meanwhile (the maintenance
+    // command, another window) that is as new or newer stops this one, as does a policy pinned to another version.
+    return await install({release, target, apps: found.apps, guard: active => {
+      if (serialOf(active) >= release.index.serial) throw Error(`a release as new or newer (${active.release?.version}) was installed meanwhile`);
+      if (policy.pin && release.index.version !== policy.pin) throw Error(`this computer is pinned to ${policy.pin}`);
+    }});
   } finally {
     await rm(mirror, {recursive: true, force: true});
   }

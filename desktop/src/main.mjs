@@ -8,15 +8,16 @@
 // of the local session is refused and recorded, so a missing dependency shows up as a failure, never as a silent download.
 // Online windows: the site itself, in a session of its own (cookies and storage apart from the local ones), without
 // preload and without any privileged channel; it is the only place that reaches the network.
-import {app, BrowserWindow, dialog, ipcMain, protocol, screen, session, shell} from 'electron';
+import {app, BrowserWindow, dialog, ipcMain, net, protocol, screen, session, shell} from 'electron';
 import {appendFileSync} from 'node:fs';
+import {Readable} from 'node:stream';
 import {access, constants as fsConstants, readFile} from 'node:fs/promises';
 import {basename} from 'node:path';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store.mjs';
 import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, testSiteScope} from './catalog.mjs';
-import {loadTrust, openStore} from './store.mjs';
+import {loadTrust, openStore, takeLease} from './store.mjs';
 import {applyUpdate, baseUrl, checkUpdate, readPolicy, systemPaths} from './online.mjs';
 import {MAX_LAUNCH_BYTES, allowFileSystemCheck, allowPermission, documentApp, launchFiles, readLaunchFile, rescueBounds} from './host-rules.mjs';
 
@@ -233,7 +234,28 @@ const validId = id => typeof id === 'string' && /^[a-z0-9-]{1,64}$/.test(id);
 // Online updates, only when the person asks in the Launcher (nothing is looked up by itself). The download runs in this
 // process, in a session of its own that no page uses; what is installed is checked by the same transaction as the offline
 // installer, and the new version is used at the next start (the running windows keep the files they opened).
-const updateFetch = (url, init) => session.fromPartition('eevl-update').fetch(url, init);
+// Each redirect is checked before it is followed (https only, no credentials: online.mjs redirectUrl), at most 5.
+const updateFetch = (url, {checkRedirect}) => new Promise((ok, fail) => {
+  let current = url, hops = 0, settled = false;
+  const stop = error => { if (!settled) { settled = true; fail(error); } };
+  const request = net.request({url, session: session.fromPartition('eevl-update'), redirect: 'manual', useSessionCookies: false});
+  request.on('redirect', (_status, _method, to) => {
+    try {
+      if (++hops > 5) throw Error('too many redirects');
+      current = checkRedirect(to, current);
+      request.followRedirect();
+    } catch (error) { stop(error); request.abort(); }
+  });
+  request.on('response', response => {
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(response.headers)) headers.set(name, Array.isArray(value) ? value.join(', ') : String(value));
+    settled = true;
+    ok(new Response(Readable.toWeb(response), {status: response.statusCode, headers}));
+  });
+  request.on('error', stop);
+  request.on('abort', () => stop(Error('download stopped')));
+  request.end();
+});
 const installation = () => storeDir ? resolve(storeDir, '..') : null;
 ipcMain.handle('eevl:update-check', async event => {
   sender(event, {launcher: true});
@@ -363,6 +385,11 @@ else {
       site = siteScope((await readJson('data/citation.json'))?.platform?.siteUrl);
       // The checks point the online windows at a server of this machine (redirects, desktop/scripts/check-d2.mjs).
       if (reportFile && process.env.EEVL_DESKTOP_TEST_SITE) site = testSiteScope(process.env.EEVL_DESKTOP_TEST_SITE) ?? site;
+      // The versions this runtime reads stay on disk while it runs, even if an update installs newer ones (prune spares them).
+      if (storeDir) {
+        const giveBack = await takeLease(storeDir, pkg.packages.map(p => `${p.manifest.id}/${basename(p.root)}`));
+        app.on('will-quit', () => { giveBack(); });
+      }
       report('package', {...pkg.info, source: storeDir ? 'store' : 'package', installed, verifyMs: Math.round(performance.now() - t0), chromiumSandbox: !app.commandLine.hasSwitch('no-sandbox'), site});
     } catch (error) {
       report('package-error', {message: error.message});

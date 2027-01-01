@@ -232,11 +232,12 @@ const defaultCopy = (from, to) => copyFile(from, to);
  * ('staged', 'journal', 'packages', 'runtime', 'active'); `copy` a failing copy (full disk).
  * Returns the ids of the packages installed or checked.
  */
-async function installUnlocked({release, target, apps, runtime = false, copy = defaultCopy, fail = () => {}}) {
+async function installUnlocked({release, target, apps, runtime = false, copy = defaultCopy, fail = () => {}, guard = null}) {
   const store = join(target, 'store');
   await recoverUnlocked(target);
   for (const dir of ['staging', 'packages', 'releases']) await mkdir(join(store, dir), {recursive: true});
   const active = await readJson(join(store, 'active.json'), emptyActive());
+  if (guard) guard(active);   // a caller's last check against what is installed now, under the lock (desktop/src/online.mjs)
   let entries = plan(active, release.index, apps);
   const runtimeEntry = runtime ? release.index.packages.find(p => p.kind === 'runtime' && p.id === `runtime-${process.platform}-${process.arch}`) ?? null : null;
   const staging = join(store, 'staging', randomUUID());
@@ -299,7 +300,6 @@ async function installUnlocked({release, target, apps, runtime = false, copy = d
     await writeJsonAtomic(join(store, 'active.json'), {format: 2, release: {version: release.index.version, serial: release.index.serial, commit: release.index.commit, keyId: release.keyId, signed: release.signed, index: indexHash},
       runtime: runtimeEntry ? runtimeEntry.manifestHash : active.runtime ?? null, packages: candidate});
     await rm(join(target, 'transaction.json'), {force: true});
-    await prune(store).catch(() => {});
     return entries.map(e => e.id).concat(runtimeEntry ? [runtimeEntry.id] : []);
   } catch (error) {
     await recoverUnlocked(target);
@@ -310,18 +310,45 @@ async function installUnlocked({release, target, apps, runtime = false, copy = d
 }
 
 /**
- * Remove installed package versions that neither the active set nor the previous one (rollback) uses. A runtime that
- * is still running keeps its files while it uses the previous set; restart after an update.
+ * Versions in use. A running runtime keeps reading the files of the version it opened, so it leaves a lease
+ * (store/leases/<host>-<pid>.json with the versions it opened) where it can write; removing versions spares them.
+ * Returns a function that gives the lease back.
  */
-export async function prune(store) {
-  const active = await readJson(join(store, 'active.json'), emptyActive());
-  const previous = await readJson(join(store, 'active.prev.json'), emptyActive());
-  const keep = new Set([...Object.entries(active.packages), ...Object.entries(previous.packages)].map(([id, p]) => `${id}/${p.manifestHash}`));
-  for (const id of await readdir(join(store, 'packages')).catch(() => [])) {
-    for (const version of await readdir(join(store, 'packages', id)).catch(() => []))
-      if (!keep.has(`${id}/${version}`)) await rm(join(store, 'packages', id, version), {recursive: true, force: true});
-  }
-  await rm(join(store, 'downloads'), {recursive: true, force: true}).catch(() => {});
+export async function takeLease(store, packages) {
+  const path = join(store, 'leases', `${hostname()}-${process.pid}.json`);
+  try {
+    await mkdir(join(store, 'leases'), {recursive: true});
+    await writeJsonAtomic(path, {pid: process.pid, host: hostname(), at: new Date().toISOString(), packages});
+  } catch { return async () => {}; }
+  return async () => { await rm(path, {force: true}).catch(() => {}); };
+}
+
+/**
+ * Remove installed package versions that nothing uses: not the active set, not the previous one (rollback) and not the
+ * versions a running runtime of this computer leased. A lease of a process that ended is removed; one of another
+ * computer (a shared installation folder) is kept, since it cannot be checked from here. Nothing is removed by an
+ * installation or an update by itself: this is a maintenance step (eevl-install prune), best done with EEVL closed,
+ * because a runtime on a read-only installation cannot leave a lease.
+ */
+export async function prune(target) {
+  return withLock(target, async () => {
+    const store = join(target, 'store');
+    const active = await readJson(join(store, 'active.json'), emptyActive());
+    const previous = await readJson(join(store, 'active.prev.json'), emptyActive());
+    const keep = new Set([...Object.entries(active.packages), ...Object.entries(previous.packages)].map(([id, p]) => `${id}/${p.manifestHash}`));
+    for (const name of await readdir(join(store, 'leases')).catch(() => [])) {
+      const lease = await readJson(join(store, 'leases', name), null);
+      if (lease && lease.host === hostname() && Number.isSafeInteger(lease.pid) && !alive(lease.pid)) { await rm(join(store, 'leases', name), {force: true}); continue; }
+      for (const version of Array.isArray(lease?.packages) ? lease.packages : []) keep.add(String(version));
+    }
+    const removed = [];
+    for (const id of await readdir(join(store, 'packages')).catch(() => [])) {
+      for (const version of await readdir(join(store, 'packages', id)).catch(() => []))
+        if (!keep.has(`${id}/${version}`)) { await rm(join(store, 'packages', id, version), {recursive: true, force: true}); removed.push(`${id}/${version}`); }
+    }
+    await rm(join(store, 'downloads'), {recursive: true, force: true}).catch(() => {});
+    return removed;
+  });
 }
 
 /** The signed manifest of the runtime in a folder (the runtime package keeps it), or null. */
