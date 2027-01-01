@@ -18,7 +18,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store.mjs';
 import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, testSiteScope} from './catalog.mjs';
-import {loadTrust, openStore, takeLease} from './store.mjs';
+import {activeVersions, loadTrust, openStore, takeLease} from './store.mjs';
 import {applyUpdate, baseUrl, checkUpdate, readPolicy, systemPaths} from './online.mjs';
 import {clientConfig, createServer, lineReader, readSettings, toolsFromCatalog, writeSettings} from './mcp.mjs';
 import {MAX_LAUNCH_BYTES, allowFileSystemCheck, allowPermission, documentApp, launchFiles, readLaunchFile, rescueBounds} from './host-rules.mjs';
@@ -75,7 +75,9 @@ const isLocal = url => { try { const u = new URL(url); return u.protocol === `${
 
 let pkg = null, catalog = [], site = null;
 // Online updates (D6, desktop/src/online.mjs): the trust store and the policy of the computer, and the last update found.
-let trust = null, policy = null, allowLocalUpdates = false, foundUpdate = null;
+let trust = null, policy = null, policyFile = null, allowLocalUpdates = false, foundUpdate = null;
+// The policy as it is now in its file (read again under the installation's lock before an update is installed).
+const currentPolicy = async () => readPolicy(await readFile(policyFile, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; }));
 // What each page is: 'local' (package) or 'online' (the site). Decided by the runtime when it creates the window, never by the page.
 const kinds = new WeakMap();
 
@@ -281,7 +283,8 @@ ipcMain.handle('eevl:update-check', async event => {
     const found = await checkUpdate({fetcher: updateFetch, policy, trust, active, allowLocal: allowLocalUpdates});
     const writable = await access(storeDir, fsConstants.W_OK).then(() => true, () => false);
     if (found.state === 'available') foundUpdate = found;
-    report('update-check', {state: found.state, version: found.version ?? null, packages: found.packages ?? null, writable});
+    report('update-check', {state: found.state, version: found.version ?? null, packages: found.packages ?? null, writable,
+      policy: {updates: policy.updates, channel: policy.channel, pin: policy.pin, url: policy.url, file: policyFile}});
     const {indexBytes, signatureBytes, ...answer} = found;
     return {...answer, writable};
   } catch (error) {
@@ -296,8 +299,8 @@ ipcMain.handle('eevl:update-apply', async event => {
   foundUpdate = null;
   if (!found) return {ok: false, message: 'no update to install'};
   try {
-    const placed = await applyUpdate({fetcher: updateFetch, policy, trust, target: installation(), found, allowLocal: allowLocalUpdates});
-    report('update-applied', {version: found.version, packages: placed});
+    const placed = await applyUpdate({fetcher: updateFetch, policy, currentPolicy, trust, target: installation(), found, allowLocal: allowLocalUpdates});
+    report('update-applied', {version: found.version, packages: placed, from: policy.url});
     return {ok: true, version: found.version};
   } catch (error) {
     report('update-failed', {message: error.message});
@@ -462,18 +465,22 @@ else {
       if (reportFile && process.env.EEVL_DESKTOP_TRUST) trustDirs.push(resolve(process.env.EEVL_DESKTOP_TRUST));   // checks only
       trust = storeDir ? await loadTrust(trustDirs) : null;
       // The checks give their own policy file and a server of this machine (desktop/scripts/check-d6.mjs).
-      const policyFile = reportFile && process.env.EEVL_DESKTOP_POLICY ? resolve(process.env.EEVL_DESKTOP_POLICY) : system.policy;
+      policyFile = reportFile && process.env.EEVL_DESKTOP_POLICY ? resolve(process.env.EEVL_DESKTOP_POLICY) : system.policy;
       try { policy = readPolicy(await readFile(policyFile, 'utf8').catch(() => null)); }
       catch (error) { policy = {...readPolicy(null), updates: 'off', mcp: 'off'}; report('policy-error', {message: error.message}); }
       if (reportFile && process.env.EEVL_DESKTOP_TEST_UPDATE_URL) { policy.url = baseUrl(process.env.EEVL_DESKTOP_TEST_UPDATE_URL, {allowLocal: true}); allowLocalUpdates = true; }
+      // The versions this runtime reads stay on disk while it runs, even if an update installs newer ones (prune spares
+      // them): the active set is leased before it is opened, and the lease is then set to exactly what was opened.
+      let giveBack = null;
+      if (storeDir) giveBack = await takeLease(storeDir, await activeVersions(storeDir));
       pkg = storeDir ? await openStore(storeDir, {trust: trust?.size ? trust : null}) : await openPackage(packageDir);
       catalog = (await readJson('data/simulators.json')) ?? [];
       site = siteScope((await readJson('data/citation.json'))?.platform?.siteUrl);
       // The checks point the online windows at a server of this machine (redirects, desktop/scripts/check-d2.mjs).
       if (reportFile && process.env.EEVL_DESKTOP_TEST_SITE) site = testSiteScope(process.env.EEVL_DESKTOP_TEST_SITE) ?? site;
-      // The versions this runtime reads stay on disk while it runs, even if an update installs newer ones (prune spares them).
       if (storeDir) {
-        const giveBack = await takeLease(storeDir, pkg.packages.map(p => `${p.manifest.id}/${basename(p.root)}`));
+        giveBack = await takeLease(storeDir, pkg.packages.map(p => `${p.manifest.id}/${basename(p.root)}`));
+        if (!giveBack.held) report('lease-failed', {store: storeDir});   // read-only: prune only with EEVL closed (docs/EEVL-DESKTOP-D6.md)
         app.on('will-quit', () => { giveBack(); });
       }
       report('package', {...pkg.info, source: storeDir ? 'store' : 'package', installed, verifyMs: Math.round(performance.now() - t0), chromiumSandbox: !app.commandLine.hasSwitch('no-sandbox'), site});

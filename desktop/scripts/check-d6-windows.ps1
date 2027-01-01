@@ -1,0 +1,107 @@
+# The Windows installer on a real Windows machine (D6): .github/workflows/desktop-windows.yml runs it on windows-latest,
+# as administrator, with two test installers (serial 1 and 2) signed by a key made for the test only. It changes the
+# machine (Program Files or -InstallDir, %ProgramData%\EEVL\trust, HKLM\Software\Classes): run it only on a test machine.
+# Steps: without a trusted key the installer fails and installs nothing; with it, a silent install (runtime, store,
+# Start menu, the uninstall entry, .evlm associated, the existing association of .evlib kept); an upgrade to serial 2;
+# uninstalling refused while a runtime holds a lease; uninstalling removes only what it installed.
+# Usage (PowerShell as administrator): .\check-d6-windows.ps1 -Setup1 <serial 1 .exe> -Setup2 <serial 2 .exe> -Key <public .pem> [-InstallDir <folder>]
+param(
+  [Parameter(Mandatory = $true)][string]$Setup1,
+  [Parameter(Mandatory = $true)][string]$Setup2,
+  [Parameter(Mandatory = $true)][string]$Key,
+  [string]$InstallDir = (Join-Path $env:TEMP 'eevl-d6-windows\EEVL')
+)
+$ErrorActionPreference = 'Stop'
+function Step([string]$Message) { Write-Host "* $Message" }
+function Check([bool]$Condition, [string]$Message) { if (-not $Condition) { throw "FAIL: $Message" } }
+function Run([string]$Exe, [string[]]$Arguments) {
+  (Start-Process -FilePath $Exe -ArgumentList $Arguments -Wait -PassThru -NoNewWindow).ExitCode
+}
+function Default([string]$Key) {
+  $item = Get-Item -LiteralPath "HKLM:\Software\Classes\$Key" -ErrorAction SilentlyContinue
+  if ($item) { return $item.GetValue('') } else { return $null }
+}
+function HasValue([string]$Key, [string]$Name) {
+  $item = Get-Item -LiteralPath "HKLM:\Software\Classes\$Key" -ErrorAction SilentlyContinue
+  return [bool]($item -and ($item.GetValueNames() -contains $Name))
+}
+$trust = Join-Path $env:ProgramData 'EEVL\trust'
+$runtime = Join-Path $InstallDir 'runtime\eevl-desktop.exe'
+$script = Join-Path $InstallDir 'runtime\resources\app\scripts\eevl-install.mjs'
+$uninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EEVL Desktop'
+$shortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\EEVL Desktop.lnk'
+function Installed {
+  $env:ELECTRON_RUN_AS_NODE = '1'
+  try { (& $runtime $script list --to $InstallDir) -join "`n" | ConvertFrom-Json } finally { Remove-Item Env:ELECTRON_RUN_AS_NODE }
+}
+function Serial { (Get-Content -Raw (Join-Path $InstallDir 'store\active.json') | ConvertFrom-Json).release.serial }
+
+Check (-not (Test-Path $InstallDir)) "$InstallDir already exists"
+Check (-not (Test-Path $uninstallKey)) 'EEVL Desktop is already installed on this machine'
+$hadEvlib = Test-Path 'HKLM:\Software\Classes\.evlib'
+Check (-not $hadEvlib -and -not (Test-Path 'HKLM:\Software\Classes\.evlm')) '.evlm or .evlib already registered on this machine'
+
+# 1. No trusted key: refused, nothing installed.
+Remove-Item -LiteralPath $trust -Recurse -Force -ErrorAction SilentlyContinue
+$code = Run $Setup1 @('/S', "/D=$InstallDir")
+Check ($code -ne 0) 'the installer ran without a trusted key'
+Check (-not (Test-Path $runtime)) 'something was installed without a trusted key'
+Check (-not (Test-Path $uninstallKey)) 'an uninstall entry without an installation'
+Step "without a trusted key the installer stops (code $code) and installs nothing"
+
+# 2. Silent install, with another program already owning .evlib.
+New-Item -ItemType Directory -Force $trust | Out-Null
+Copy-Item -LiteralPath $Key -Destination $trust
+New-Item -Force 'HKLM:\Software\Classes\.evlib' -Value 'Other.Program' | Out-Null
+try {
+  $code = Run $Setup1 @('/S', "/D=$InstallDir")
+  Check ($code -eq 0) "silent install failed (code $code)"
+  Check (Test-Path $runtime) 'no runtime'
+  $info = Installed
+  Check ($info.signed -and ($info.apps -contains 'fast-sim')) "installed: $($info | ConvertTo-Json -Compress)"
+  Check ((Serial) -eq 1) "serial $(Serial), expected 1"
+  Check ((Get-ItemProperty $uninstallKey).InstallLocation -eq $InstallDir) 'uninstall entry'
+  Check (Test-Path $shortcut) 'Start menu shortcut'
+  Check ((Default '.evlm') -eq 'EEVL.Model') '.evlm not associated'
+  Check ((Default 'EEVL.Model\shell\open\command') -like "*$runtime*") 'open command of EEVL.Model'
+  Check ((Default '.evlib') -eq 'Other.Program') 'the association of .evlib owned by another program was replaced'
+  Check (HasValue '.evlib\OpenWithProgids' 'EEVL.Library') 'EEVL not offered in Open with for .evlib'
+  Step 'silent install: signed release with fast-sim, shortcut, uninstall entry, .evlm associated, .evlib kept with Open with'
+
+  # 3. Upgrade.
+  $code = Run $Setup2 @('/S', "/D=$InstallDir")
+  Check ($code -eq 0) "upgrade failed (code $code)"
+  Check ((Serial) -eq 2) "serial $(Serial) after the upgrade, expected 2"
+  Step 'upgrade to serial 2'
+
+  # 4. Uninstalling while EEVL is open (a runtime's lease): refused, nothing removed.
+  $env:ELECTRON_RUN_AS_NODE = '1'
+  $hostName = (& $runtime -e "process.stdout.write(require('os').hostname())")
+  Remove-Item Env:ELECTRON_RUN_AS_NODE
+  $open = Start-Process -FilePath 'powershell' -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep 300') -PassThru -WindowStyle Hidden
+  $lease = Join-Path $InstallDir "store\leases\$hostName-$($open.Id).json"
+  New-Item -ItemType Directory -Force (Split-Path $lease) | Out-Null
+  [IO.File]::WriteAllText($lease, (@{pid = $open.Id; host = $hostName; packages = @()} | ConvertTo-Json -Compress))
+  $uninstaller = Join-Path $InstallDir 'uninstall.exe'
+  $code = Run $uninstaller @('/S', "_?=$InstallDir")
+  Stop-Process -Id $open.Id -Force
+  Check ($code -ne 0) 'uninstalled while a runtime held a lease'
+  Check ((Test-Path $runtime) -and (Test-Path (Join-Path $InstallDir 'store')) -and (Test-Path $uninstallKey)) 'something was removed while EEVL was open'
+  Step "uninstalling while EEVL is open is refused (code $code); nothing removed"
+
+  # 5. Uninstall: only what the installer wrote goes.
+  $open.WaitForExit()
+  $code = Run $uninstaller @('/S', "_?=$InstallDir")
+  Check ($code -eq 0) "uninstall failed (code $code)"
+  Check (-not (Test-Path (Join-Path $InstallDir 'runtime')) -and -not (Test-Path (Join-Path $InstallDir 'store'))) 'runtime or store left'
+  Check (-not (Test-Path $uninstallKey)) 'uninstall entry left'
+  Check (-not (Test-Path $shortcut)) 'shortcut left'
+  Check (-not (Test-Path 'HKLM:\Software\Classes\EEVL.Model') -and -not (Test-Path 'HKLM:\Software\Classes\.evlm')) '.evlm association left'
+  Check ((Default '.evlib') -eq 'Other.Program') 'the other program lost .evlib'
+  Check (-not (HasValue '.evlib\OpenWithProgids' 'EEVL.Library')) 'EEVL.Library left in Open with'
+  Check (Test-Path (Join-Path $trust (Split-Path $Key -Leaf))) 'the trusted keys of the administrators were removed'
+  Step 'uninstall: program, store, shortcut, uninstall entry and EEVL associations removed; the other program keeps .evlib; keys kept'
+} finally {
+  Remove-Item -LiteralPath 'HKLM:\Software\Classes\.evlib' -Recurse -Force -ErrorAction SilentlyContinue
+}
+Write-Host 'D6 on Windows: PASS'
