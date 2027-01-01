@@ -22,8 +22,9 @@ export function networkReachable() {
   });
 }
 
-export function launch({pkg = defaultPackage, profile, reportFile, extra = []}) {
-  const env = {...process.env, NODE_OPTIONS: '', EEVL_DESKTOP_REPORT: reportFile, EEVL_DESKTOP_HIDDEN: '1', EEVL_DESKTOP_NO_EXTERNAL: '1'};
+// `env`: more variables for the runtime (EEVL_DESKTOP_TEST_SITE in the redirect check).
+export function launch({pkg = defaultPackage, profile, reportFile, extra = [], env: more = {}}) {
+  const env = {...process.env, NODE_OPTIONS: '', EEVL_DESKTOP_REPORT: reportFile, EEVL_DESKTOP_HIDDEN: '1', EEVL_DESKTOP_NO_EXTERNAL: '1', ...more};
   for (const k of ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'NO_PROXY', 'no_proxy']) delete env[k];
   const child = spawn(electronBin, [`--user-data-dir=${profile}`, `--eevl-package=${pkg}`, ...extra, '--remote-debugging-pipe', desktop],
     {stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'], env});

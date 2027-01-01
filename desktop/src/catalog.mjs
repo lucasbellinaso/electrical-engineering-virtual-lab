@@ -44,3 +44,20 @@ export function onlineUrl(catalog, id, site) {
   const url = new URL(entry.path, site).href;
   return url.startsWith(site) ? url : null;
 }
+
+/**
+ * Where a page may go, whatever started it (a link, a script, a redirect of the server): local pages stay in the local
+ * origin (frames may also hold about:, data: and blobs of the local origin); online pages stay under the site's address,
+ * and their frames may hold the site, https pages, about:, blob: and data:. `local(url)` says whether an address is the local origin.
+ */
+export function navigationAllowed({kind, url, isMainFrame, site, local}) {
+  if (typeof url !== 'string') return false;
+  const onSite = !!site && url.startsWith(site);
+  if (kind === 'online') return isMainFrame ? onSite : onSite || /^(?:https:|about:|blob:|data:)/.test(url);
+  return local(url) || (!isMainFrame && /^(?:about:blank|about:srcdoc|blob:eevl:\/\/local\/|data:)/.test(url));
+}
+
+/** The site address used only by the checks (EEVL_DESKTOP_TEST_SITE): a page of a server on this machine, never the web. */
+export function testSiteScope(value) {
+  return typeof value === 'string' && /^http:\/\/127\.0\.0\.1:\d{1,5}\/(?:(?!\.+\/)[\w.-]+\/)*$/.test(value) ? value : null;
+}

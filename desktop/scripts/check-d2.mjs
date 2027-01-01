@@ -4,9 +4,11 @@
 // in a window of its own; an online one opens the site in a separate session without any privileged channel; the
 // privileged channel answers only the top frame of the Launcher.
 // Usage: node desktop/scripts/build-package.mjs fast-sim && xvfb-run -a node desktop/scripts/check-d2.mjs [--expect-no-network]
-// (network removed as in check-d1.mjs). Writes artifacts/desktop/d2-report.json.
+// (network removed as in check-d1.mjs; the redirect part needs the loopback interface, `ip link set lo up` inside the
+// namespace, and is skipped with a note when it is down). Writes artifacts/desktop/d2-report.json.
 import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import http from 'node:http';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {attachPage, defaultPackage, launch, networkReachable, readReport, repo, sleep} from './lib/harness.mjs';
@@ -21,7 +23,7 @@ const installed = (manifest.apps ?? [{id: manifest.app}]).map(a => a.id);
 const catalog = JSON.parse(await readFile(resolve(repo, 'data/simulators.json'), 'utf8')).filter(s => s.status === 'available');
 const site = JSON.parse(await readFile(resolve(repo, 'data/citation.json'), 'utf8')).platform.siteUrl;
 const summary = {date: new Date().toISOString(), installed, catalog: catalog.length, platform: `${process.platform}-${process.arch}`, checks: results};
-let app;
+let app, lastReport = null;
 try {
   summary.network = (await networkReachable()) ? 'reachable' : 'unreachable';
   if (expectNoNetwork) assert.equal(summary.network, 'unreachable', 'the machine can still reach the internet: run inside `unshare -n`');
@@ -100,12 +102,60 @@ try {
   const metrics = events.filter(e => e.type === 'metrics').at(-1);
   summary.memory = metrics ? {peakMiB: Math.round(metrics.peakKB / 1024), lastMiB: Math.round(metrics.workingSetKB / 1024), windows: metrics.windows, processes: metrics.processes} : null;
   pass('nothing outside the package was needed', 'thumbnails, portal and catalogue all from the package; no network from local windows');
+  app.child.kill(); await app.exited; app = null;
+
+  // Redirects of a server (not navigations started by the page): the online window follows one inside the site and
+  // refuses one that leads out, in the top frame and in a frame. A server of this machine stands for the site.
+  const served = [];
+  const server = http.createServer((req, res) => {
+    served.push(req.url);
+    const page = body => res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}).end(`<!doctype html><title>${body}</title><p>${body}</p>`);
+    if (req.url === '/site/in') return res.writeHead(302, {location: '/site/landing.html'}).end();
+    if (req.url === '/site/out') return res.writeHead(302, {location: `http://127.0.0.1:${server.address().port}/outside.html`}).end();
+    if (req.url === '/site/frame.html') return res.writeHead(200, {'content-type': 'text/html'}).end('<!doctype html><title>frame</title><iframe src="/site/out"></iframe>');
+    if (req.url.startsWith('/site/')) return page(req.url.includes('landing') ? 'landing' : 'online page');
+    page('outside');
+  });
+  const port = await new Promise(done => server.listen(0, '127.0.0.1', () => done(server.address().port)).on('error', () => done(null)));
+  const loopback = port && await fetch(`http://127.0.0.1:${port}/site/ping`).then(() => true, () => false);
+  if (!loopback) {
+    summary.redirects = 'skipped: no loopback interface in this network namespace';
+    console.log('SKIP  redirects: the loopback interface is down (run `ip link set lo up` inside the namespace)');
+  } else {
+    const testSite = `http://127.0.0.1:${port}/site/`;
+    const report2 = join(work, 'redirects.jsonl');
+    await writeFile(report2, '');
+    lastReport = report2;
+    app = launch({profile: join(work, 'profile-redirects'), reportFile: report2, env: {EEVL_DESKTOP_TEST_SITE: testSite}});
+    const l2 = await attachPage(app, url => url === 'eevl://local/index.html', 'Launcher (redirects)');
+    await l2.wait(`document.querySelector('.sim-card[data-desktop-id=${onlineId}] .open-link')`, 'online card');
+    await l2.ev(`document.querySelector('.sim-card[data-desktop-id=${onlineId}] .open-link').click();true`);
+    const w = await attachPage(app, url => url.startsWith(testSite), 'online window on the test site');
+    await w.wait("document.title==='online page'", 'online page');
+    await w.ev("location.href='/site/in';true");
+    await w.wait("document.title==='landing'", 'redirect inside the site followed');
+    await w.ev("location.href='/site/out';true");
+    await sleep(1500);
+    assert.equal(await w.ev('location.pathname'), '/site/landing.html', 'redirect out of the site refused, the page stays');
+    await w.ev("location.href='/site/frame.html';true");
+    await w.wait("document.title==='frame'", 'page with a frame');
+    await sleep(1500);
+    assert.ok(!served.includes('/outside.html'), 'nothing outside the site was loaded');
+    const refused = (await readReport(report2)).filter(e => e.type === 'refused' && e.what === 'redirect');
+    assert.ok(refused.some(e => e.mainFrame === true) && refused.some(e => e.mainFrame === false), 'top frame and frame redirects refused');
+    summary.redirects = {followed: '/site/in → /site/landing.html', refused: refused.map(e => `${e.mainFrame ? 'top' : 'frame'} ${e.url.replace(String(port), 'PORT')}`)};
+    pass('redirects of the server', 'inside the site followed; out of the site refused in the top frame and in a frame; nothing outside loaded');
+    app.child.kill(); await app.exited; app = null;
+  }
+  server.close();
   summary.ok = true;
 } catch (error) {
   summary.ok = false;
   summary.error = String(error?.stack || error);
   if (app) summary.log = app.log().slice(-4000);
+  if (lastReport) summary.events = (await readReport(lastReport)).filter(e => e.type !== 'metrics');
   console.error(`FAIL  ${error?.message || error}`);
+  if (summary.events) console.error(JSON.stringify(summary.events.slice(-8)));
   if (app) console.error(app.log().slice(-3000));
   process.exitCode = 1;
 } finally {
