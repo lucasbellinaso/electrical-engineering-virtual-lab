@@ -743,8 +743,10 @@ BLOCKS.sample_hold = {
  * +, 0, + não conta), e a primeira observação só registra a referência (nunca gera evento em t = 0, inclusive com sinal inicial zero). Entrada complexa é recusada.
  * Contínuo: o evento vale no instante aceito em que a mudança é vista e se estende até o primeiro ponto da grade de dt que não seja anterior a ele; no passo
  * seguinte some. Assim o sinal gravado na grade é o mesmo com ou sem localização (com `switchingEvents` e origem rastreável o passo é cortado na borda, como no S/H,
- * e quem consome o sinal vê a subida 0 -> 1 no instante exato). Discreto: só nos ticks de Ts (Ts, -1 ou auto) e a saída se mantém entre eles; um pulso entre ticks não é visto. `output` não altera estado; só `update` avança.
+ * e quem consome o sinal vê a subida 0 -> 1 no instante exato). Se outro corte cair entre o evento e esse ponto, o pulso termina nele e não é esticado até a grade (duas bordas
+ * dentro de um mesmo dt são dois eventos consumíveis; o sinal gravado só mostra o que cai na grade). Discreto: só nos ticks de Ts (Ts, -1 ou auto) e a saída se mantém entre eles; um pulso entre ticks não é visto. `output` não altera estado; só `update` avança.
  */
+const onGrid = (t, dt) => Math.abs(t / dt - Math.round(t / dt)) < 1e-9;
 const zeroSign = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);
 function edgeEvent(s, v) {
   // returns {ev, next}: the event (+1, -1 or 0, already filtered by `edge`) and the reference state after observing v
@@ -781,14 +783,15 @@ BLOCKS.edge_detect = {
     if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous, discrete ou auto`);
     if (domain === 'discrete') requireDiscreteTs(p, c.id);
     const zero = kind === 'zero';
-    return { zero, rising: edge !== 'falling', falling: edge !== 'rising', signed: output === 'int', discrete: domain === 'discrete', ref: zero ? 0 : NO_LEVEL, held: 0, dt: c.dt, evEnd: -Infinity, evVal: 0,
+    return { zero, rising: edge !== 'falling', falling: edge !== 'rising', signed: output === 'int', discrete: domain === 'discrete', ref: zero ? 0 : NO_LEVEL, held: 0, dt: c.dt, evEnd: -Infinity, evVal: 0, evT: -Infinity,
       ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {}) };
   },
   output: (s, ins, outs, c) => {
     if (s.discrete ? c.stage || !hit(s, c.k) : c.stage) { outs[0][0] = s.held; return; }
     const { ev } = edgeEvent(s, ins[0][0]);
     // continuous: an event seen between grid points (located edge) also covers the first grid point at or after it
-    const v = ev !== 0 ? ev : !s.discrete && c.t <= s.evEnd ? s.evVal : 0;
+    // (only on a grid point: a cut between the event and that point sees 0, so a second edge inside the same dt is a new 0 -> 1 for whoever consumes the signal)
+    const v = ev !== 0 ? ev : !s.discrete && c.t <= s.evEnd && onGrid(c.t, s.dt) ? s.evVal : 0;
     outs[0][0] = s.signed ? v : v !== 0 ? 1 : 0;
   },
   update: (s, ins, c) => {
@@ -797,7 +800,8 @@ BLOCKS.edge_detect = {
     const { ev, next } = edgeEvent(s, ins[0][0]);
     s.ref = next;
     s.held = s.discrete ? (s.signed ? ev : ev !== 0 ? 1 : 0) : 0;
-    if (!s.discrete && ev !== 0) { s.evVal = ev; s.evEnd = Math.ceil(c.t / s.dt - 1e-9) * s.dt + 1e-9 * s.dt; }
+    if (!s.discrete && ev !== 0) { s.evVal = ev; s.evT = c.t; s.evEnd = Math.ceil(c.t / s.dt - 1e-9) * s.dt + 1e-9 * s.dt; }
+    else if (!s.discrete && c.t > s.evT && !onGrid(c.t, s.dt)) s.evEnd = -Infinity;   // an intermediate cut ended the pulse: it is not stretched to the grid point (no false edge for the consumer)
   },
 };
 /** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */
