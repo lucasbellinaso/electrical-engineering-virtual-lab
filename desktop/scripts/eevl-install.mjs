@@ -78,6 +78,7 @@ try {
     if (!target) fail('--to <installation folder> is required');
     await recover(target);
     const policy = readPolicy(await readFile(system.policy, 'utf8').catch(() => null));
+    policy.fileUrl = policy.url;   // --url can differ; the file is what is compared again before installing
     // Only http on this machine is accepted besides https, for the checks (tests/desktop-online.test.mjs).
     const allowLocal = process.env.EEVL_DESKTOP_ALLOW_LOCAL_UPDATES === '1';
     if (option('--url')) policy.url = baseUrl(option('--url'), {allowLocal});
