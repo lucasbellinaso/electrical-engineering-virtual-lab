@@ -112,6 +112,31 @@ test('the Windows installer is built only from a folder the trusted keys signed,
   const {out} = split(here);   // this machine's folder: no Windows runtime
   const noWindows = node('build-installer.mjs', ['--from', out, '--trust', lab.trustDir, '--out', exe]);
   assert.notEqual(noWindows.status, 0);
-  assert.match(noWindows.stderr, /no runtime for win32-x64/);
+  assert.match(noWindows.stderr, /no Windows runtime/);
   assert.equal(node('build-installer.mjs', ['--from', out, '--trust', lab.trustDir, '--out', join(work, 'setup.msi')]).status, 2);
+});
+
+test('Windows x64 and ARM64 in one release (D9): install.cmd picks the runtime of the machine; each folder keeps one', async () => {
+  const x64 = join(work, 'rt-win-x64'), arm = join(work, 'rt-win-arm64');
+  await put(x64, {'electron.exe': 'x64'});
+  await put(arm, {'electron.exe': 'arm64'});
+  const both = join(work, 'both-windows');
+  const run = node('build-release.mjs', ['a', '--root', source, '--out', both, '--key', lab.privateKey, '--key-id', 'lab',
+    '--runtime-dist', `win32-x64=${x64}`, '--runtime-dist', `win32-arm64=${arm}`]);
+  assert.equal(run.status, 0, run.stderr);
+  const cmd = await readFile(join(both, 'install.cmd'), 'utf8');
+  assert.match(cmd, /if \/I "%PROCESSOR_ARCHITECTURE%"=="ARM64" set arm=1/);
+  assert.match(cmd, /if \/I "%PROCESSOR_ARCHITEW6432%"=="ARM64" set arm=1/, 'also from a 32-bit prompt on ARM64');
+  assert.match(cmd, /if defined arm if exist "%~dp0packages\\runtime-win32-arm64\\eevl-desktop\.exe" set rt=runtime-win32-arm64/);
+  assert.match(cmd, /if not defined rt if exist "%~dp0packages\\runtime-win32-x64\\eevl-desktop\.exe" set rt=runtime-win32-x64/, 'x64 otherwise (emulated on ARM64)');
+  assert.ok(cmd.split('\r\n').length > 10 && !/\n(?<!\r\n)/.test(cmd.replace(/\r\n/g, '')), 'CRLF lines');
+  const splitArm = join(work, 'split-win-arm64');
+  assert.equal(node('split-release.mjs', ['--from', both, '--platform', 'win32-arm64', '--out', splitArm, '--key', lab.privateKey]).status, 0);
+  const kept = await readdir(join(splitArm, 'packages'));
+  assert.ok(kept.includes('runtime-win32-arm64') && !kept.includes('runtime-win32-x64'), kept.join(' '));
+  assert.equal(await readFile(join(splitArm, 'install.cmd'), 'utf8'), cmd, 'the same script, which finds the one runtime the folder has');
+  const exe = join(work, 'out', 'both.exe');
+  const two = node('build-installer.mjs', ['--from', both, '--trust', lab.trustDir, '--out', exe]);
+  assert.notEqual(two.status, 0);
+  assert.match(two.stderr, /two Windows runtimes: split it/);
 });

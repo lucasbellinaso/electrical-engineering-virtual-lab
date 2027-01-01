@@ -33,9 +33,17 @@ permissions:
   contents: read
 jobs:
   d1:
-    name: D1 to D5 in Electron, offline (Linux x64)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The same checks on Linux x64 and on Linux ARM64 (D9: a native ARM64 runner, the ARM64 Electron of the same pinned
+    # version); the .exe is built on x64 only (Windows is checked by desktop-windows.yml).
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: 'D1 to D5 in Electron, offline (Linux x64)', runner: ubuntu-24.04, arch: x64}
+          - {name: 'D1 to D8 in Electron, offline (Linux arm64)', runner: ubuntu-24.04-arm, arch: arm64}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
@@ -43,13 +51,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/electron
-          key: electron-${{ runner.os }}-${{ hashFiles('desktop/package-lock.json') }}
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('desktop/package-lock.json') }}
       - run: npm ci
         working-directory: desktop
       # Ubuntu 24.04 limits unprivileged user namespaces, which Chromium's sandbox uses; the installed copy of the runtime
       # (D3) has no setuid helper, so the limit is lifted for this job instead.
       - name: Chromium sandbox (user namespaces)
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Local package (the priority applications) from the offline inventory
         run: node desktop/scripts/build-package.mjs fast-sim script-studio siso-design mrac-design lecture ai-connection
       - name: Check D1 with the network removed
@@ -90,13 +98,14 @@ jobs:
       # The Windows runtime is downloaded (checked against the SHA-256 pinned in the electron package); the .exe is only
       # built and unpacked here: running it is for a Windows machine.
       - name: Check the D6 installers (.exe with NSIS, folder per platform)
+        if: matrix.arch == 'x64'
         run: |
           sudo apt-get install -y -q nsis p7zip-full >/dev/null
           node desktop/scripts/check-d6-installer.mjs
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: eevl-desktop-reports
+          name: eevl-desktop-reports-${{ matrix.arch }}
           path: |
             artifacts/desktop/d*-report.json
             artifacts/desktop/*.png

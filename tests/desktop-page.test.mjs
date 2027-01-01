@@ -45,7 +45,7 @@ test('the check of the installer comes first, is required, and the page does not
   assert.doesNotMatch(html, /--ignore-missing/);
   // The zip and the tar.gz: the same check, with the exact line of each, after their links.
   const other = downloads.slice(downloads.indexOf('desktopOtherTitle'));
-  for (const file of ['eevl-desktop-win32-x64.zip', 'eevl-desktop-linux-x64.tar.gz']) {
+  for (const file of ['eevl-desktop-setup-win32-arm64.exe', 'eevl-desktop-win32-x64.zip', 'eevl-desktop-win32-arm64.zip', 'eevl-desktop-linux-x64.tar.gz', 'eevl-desktop-linux-arm64.tar.gz']) {
     const link = other.indexOf(`data-file="${file}"`), line = other.indexOf(`grep -x '[0-9a-f]\\{64\\}  ${file}' SHA256SUMS | sha256sum -c --strict -`);
     assert.ok(link >= 0 && line > link, `${file}: link, then its own check`);
   }
@@ -56,7 +56,7 @@ test('the check of the installer comes first, is required, and the page does not
     const locale = JSON.parse(await read(`locales/${lang}.json`));
     assert.match(locale.desktopVerifyFirst, /(required|obrigatório|obligatorio)/, `${lang}: the check is required`);
     assert.match(locale.desktopVerifyFail, /(do not run|não execute|no lo ejecute)/, `${lang}: what to do if it fails`);
-    assert.match(locale.desktopOtherVerify, /(do not unpack|não desempacote|no lo descomprima)/, `${lang}: the zip and the tar.gz too`);
+    assert.match(locale.desktopOtherVerify, /(do not run or unpack|não execute nem desempacote|no lo ejecute ni lo descomprima)/, `${lang}: the other files too`);
     assert.match(locale.desktopOtherVerify, /install\.cmd.*install\.sh/, `${lang}: before running their scripts`);
     assert.doesNotMatch(locale.desktopSmartScreen, /(safe|seguro|ignore|ignorar|Run anyway|Executar assim|Ejecutar de todos)/i, `${lang}: no encouragement past SmartScreen`);
   }

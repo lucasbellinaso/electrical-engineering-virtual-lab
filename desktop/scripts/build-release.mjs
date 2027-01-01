@@ -119,11 +119,21 @@ for (const [platform, dist] of runtimes) {
   const runtimeId = `runtime-${platform}`;
   packages.push(await writePackage(runtimeId, 'runtime', executable, [...sources.keys()], [], sources));
   await rm(hostPackage);
-  // The complete offline installer: this folder, with a script that runs the installer on the Node inside the runtime.
-  const script = `packages/${runtimeId}/resources/app/scripts/eevl-install.mjs`;
-  if (os === 'win32') {
-    await writeFile(join(out, 'install.cmd'), `@echo off\r\nrem Check this folder first (SHA256SUMS and SHA256SUMS.sig, docs/EEVL-DESKTOP-D3.md) or install it with an EEVL Desktop already installed.\r\nset ELECTRON_RUN_AS_NODE=1\r\n"%~dp0packages\\${runtimeId}\\eevl-desktop.exe" "%~dp0${script.replaceAll('/', '\\')}" install --from "%~dp0." %*\r\n`);
-  }
+}
+// The complete offline installer: this folder, with a script that runs the installer on the Node inside the runtime.
+// One install.cmd for the Windows runtimes of the folder (D9: x64 and ARM64): on an ARM64 Windows the ARM64 runtime if
+// the folder has it, otherwise the x64 one (it also runs there, under emulation); a folder of one platform keeps one.
+const windows = [...runtimes.keys()].filter(p => p.startsWith('win32-'));
+if (windows.length) {
+  const run = id => `"%~dp0packages\\${id}\\eevl-desktop.exe" "%~dp0packages\\${id}\\resources\\app\\scripts\\eevl-install.mjs" install --from "%~dp0." %*`;
+  const lines = ['@echo off', 'rem Check this folder first (SHA256SUMS and SHA256SUMS.sig, docs/EEVL-DESKTOP-D3.md) or install it with an EEVL Desktop already installed.',
+    'setlocal', 'set ELECTRON_RUN_AS_NODE=1', 'set rt=', 'set arm=',
+    'if /I "%PROCESSOR_ARCHITECTURE%"=="ARM64" set arm=1', 'if /I "%PROCESSOR_ARCHITEW6432%"=="ARM64" set arm=1',
+    'if defined arm if exist "%~dp0packages\\runtime-win32-arm64\\eevl-desktop.exe" set rt=runtime-win32-arm64',
+    'if not defined rt if exist "%~dp0packages\\runtime-win32-x64\\eevl-desktop.exe" set rt=runtime-win32-x64',
+    'if not defined rt (echo install.cmd: this folder has no runtime for this Windows & exit /b 1)',
+    'if "%rt%"=="runtime-win32-arm64" goto arm64', run('runtime-win32-x64'), 'exit /b %errorlevel%', ':arm64', run('runtime-win32-arm64'), 'exit /b %errorlevel%'];
+  await writeFile(join(out, 'install.cmd'), lines.join('\r\n') + '\r\n');
 }
 // One install.sh for the Unix runtimes of the folder: it picks the one of the machine it runs on.
 const unix = [...runtimes.keys()].filter(p => !p.startsWith('win32-'));

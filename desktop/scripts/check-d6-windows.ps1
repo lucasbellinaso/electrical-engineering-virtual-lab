@@ -10,7 +10,8 @@ param(
   [Parameter(Mandatory = $true)][string]$Setup1,
   [Parameter(Mandatory = $true)][string]$Setup2,
   [Parameter(Mandatory = $true)][string]$Key,
-  [string]$InstallDir = (Join-Path $env:TEMP 'eevl-d6-windows\EEVL')
+  [string]$InstallDir = (Join-Path $env:TEMP 'eevl-d6-windows\EEVL'),
+  [ValidateSet('x64', 'arm64')][string]$Arch = 'x64'
 )
 $ErrorActionPreference = 'Stop'
 function Step([string]$Message) { Write-Host "* $Message" }
@@ -70,13 +71,17 @@ try {
   $info = Installed
   Check ($info.signed -and ($info.apps -contains 'fast-sim')) "installed: $($info | ConvertTo-Json -Compress)"
   Check ((Serial) -eq 1) "serial $(Serial), expected 1"
+  $archScript = Join-Path ([IO.Path]::GetTempPath()) 'eevl-arch.mjs'
+  [IO.File]::WriteAllText($archScript, "process.stdout.write(process.arch);")
+  $runtimeArch = (RunNode @($archScript)).Trim()
+  Check ($runtimeArch -eq $Arch) "the installed runtime is $runtimeArch, expected $Arch"
   Check ((Get-ItemProperty $uninstallKey).InstallLocation -eq $InstallDir) 'uninstall entry'
   Check (Test-Path $shortcut) 'Start menu shortcut'
   Check ((Default '.evlm') -eq 'EEVL.Model') '.evlm not associated'
   Check ((Default 'EEVL.Model\shell\open\command') -like "*$runtime*") 'open command of EEVL.Model'
   Check ((Default '.evlib') -eq 'Other.Program') 'the association of .evlib owned by another program was replaced'
   Check (HasValue '.evlib\OpenWithProgids' 'EEVL.Library') 'EEVL not offered in Open with for .evlib'
-  Step 'silent install: signed release with fast-sim, shortcut, uninstall entry, .evlm associated, .evlib kept with Open with'
+  Step "silent install: signed release with fast-sim, $runtimeArch runtime, shortcut, uninstall entry, .evlm associated, .evlib kept with Open with"
 
   # 3. Upgrade.
   $code = Run $Setup2 @('/S', "/D=$InstallDir")

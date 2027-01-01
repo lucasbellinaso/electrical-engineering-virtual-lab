@@ -12,8 +12,9 @@ name: EEVL Desktop release
 # 7-Zip and OpenSSL. Before the key is used, its public half must equal the key kept in the repository
 # (desktop/keys/<key id>.pem), so a key swapped in the settings cannot sign a release the installed computers would
 # refuse anyway, or one they should not trust.
-# Assets: the online update (index, signature, one .eevlpkg per package), eevl-desktop-setup-win32-x64.exe, the folder of
-# each platform (eevl-desktop-win32-x64.zip, eevl-desktop-linux-x64.tar.gz) and SHA256SUMS of all of them with
+# Assets: the online update (index, signature, one .eevlpkg per package), eevl-desktop-setup-win32-x64.exe and
+# eevl-desktop-setup-win32-arm64.exe, the folder of each platform (eevl-desktop-win32-x64.zip, eevl-desktop-win32-arm64.zip,
+# eevl-desktop-linux-x64.tar.gz, eevl-desktop-linux-arm64.tar.gz; D9) and SHA256SUMS of all of them with
 # SHA256SUMS.sig (OpenSSL). The names carry no version (the site links /releases/download/<tag>/<name>, with the tag
 # in data/desktop.json); the version is in the signed index and in the release's title. The release is never marked as
 # the repository's latest: that one is the web site's.
@@ -60,11 +61,13 @@ jobs:
       - uses: ./.github/actions/setup-eevl
       - run: npm ci
         working-directory: desktop
-      - name: Windows runtime (checked against the SHA-256 pinned in the electron package)
-        run: node desktop/scripts/fetch-runtime.mjs win32-x64 --out "$RUNNER_TEMP/runtime-win32-x64"
-      - name: Release with the runtimes of Linux x64 and Windows x64, not signed
+      - name: Runtimes of the other platforms (checked against the SHA-256 pinned in the electron package)
+        run: for p in win32-x64 win32-arm64 linux-arm64; do node desktop/scripts/fetch-runtime.mjs "$p" --out "$RUNNER_TEMP/runtime-$p"; done
+      # The platforms the checks run on natively: Linux x64 and ARM64 (desktop.yml), Windows x64 and ARM64 (the job below).
+      - name: Release with the runtimes of Linux and Windows, x64 and ARM64, not signed
         run: |
-          node desktop/scripts/build-release.mjs $APPS --runtime --runtime-dist "win32-x64=$RUNNER_TEMP/runtime-win32-x64" --online \
+          node desktop/scripts/build-release.mjs $APPS --runtime --runtime-dist "win32-x64=$RUNNER_TEMP/runtime-win32-x64" \
+            --runtime-dist "win32-arm64=$RUNNER_TEMP/runtime-win32-arm64" --runtime-dist "linux-arm64=$RUNNER_TEMP/runtime-linux-arm64" --online \
             --channel "$CHANNEL" --out artifacts/desktop/release
       - uses: actions/upload-artifact@v4
         with:
@@ -117,21 +120,25 @@ jobs:
         run: |
           set -e
           node desktop/scripts/sign-release.mjs --from artifacts/desktop/release --key "$RUNNER_TEMP/release.pem" --key-id "$KEY_ID" --trust "$RUNNER_TEMP/trust"
-          for p in win32-x64 linux-x64; do
+          for p in win32-x64 win32-arm64 linux-x64 linux-arm64; do
             node desktop/scripts/split-release.mjs --from artifacts/desktop/release --platform "$p" --out "artifacts/desktop/$p" --key "$RUNNER_TEMP/release.pem"
           done
       - name: Windows installer (.exe)
         run: |
           VERSION=$(node -p "require('./artifacts/desktop/release/eevl-release.json').version")
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          node desktop/scripts/build-installer.mjs --from artifacts/desktop/win32-x64 --trust "$RUNNER_TEMP/trust" --out "artifacts/desktop/assets/eevl-desktop-setup-win32-x64.exe"
+          for a in x64 arm64; do
+            node desktop/scripts/build-installer.mjs --from "artifacts/desktop/win32-$a" --trust "$RUNNER_TEMP/trust" --out "artifacts/desktop/assets/eevl-desktop-setup-win32-$a.exe"
+          done
       - name: Assets and their signed list
         run: |
           set -e
           out=artifacts/desktop/assets
           cp artifacts/desktop/release/online/* "$out/"
-          (cd artifacts/desktop && mv win32-x64 eevl-desktop-win32-x64 && 7z a -tzip -mx=5 assets/eevl-desktop-win32-x64.zip eevl-desktop-win32-x64 >/dev/null)
-          (cd artifacts/desktop && mv linux-x64 eevl-desktop-linux-x64 && tar -czf assets/eevl-desktop-linux-x64.tar.gz eevl-desktop-linux-x64)
+          for a in x64 arm64; do
+            (cd artifacts/desktop && mv "win32-$a" "eevl-desktop-win32-$a" && 7z a -tzip -mx=5 "assets/eevl-desktop-win32-$a.zip" "eevl-desktop-win32-$a" >/dev/null)
+            (cd artifacts/desktop && mv "linux-$a" "eevl-desktop-linux-$a" && tar -czf "assets/eevl-desktop-linux-$a.tar.gz" "eevl-desktop-linux-$a")
+          done
           (cd "$out" && sha256sum -- * > SHA256SUMS)
           openssl pkeyutl -sign -inkey "$RUNNER_TEMP/release.pem" -rawin -in "$out/SHA256SUMS" -out "$out/SHA256SUMS.sig"
           openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/trust/$KEY_ID.pem" -rawin -in "$out/SHA256SUMS" -sigfile "$out/SHA256SUMS.sig"

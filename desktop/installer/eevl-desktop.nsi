@@ -7,14 +7,19 @@
 ; institution's public key there first. Then the installer adds the Start menu shortcut, the file associations (.evlm and
 ; .evlib open in FastSim; /NOASSOC leaves them out, and an association another program owns is kept) and the entry to
 ; uninstall. Silent, per machine: eevl-desktop-setup-win32-x64.exe /S [/NOASSOC] [/D=C:\Program Files\EEVL]
-; Built by desktop/scripts/build-installer.mjs (makensis, with RELEASE, VERSION and OUTFILE defined).
+; Built by desktop/scripts/build-installer.mjs (makensis, with RELEASE, VERSION, OUTFILE and ARCH defined). ARCH arm64
+; (D9): the ARM64 runtime, installed only on an ARM64 Windows; the x64 one also runs there, under Windows' emulation.
 Unicode true
 !ifndef RELEASE
   !error "RELEASE (the signed release folder with the Windows runtime) is required"
 !endif
 !include "FileFunc.nsh"
+!include "x64.nsh"
+!ifndef ARCH
+  !define ARCH "x64"
+!endif
 !define PRODUCT "EEVL Desktop"
-!define RUNTIME "runtime-win32-x64"
+!define RUNTIME "runtime-win32-${ARCH}"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\EEVL Desktop"
 
 Name "${PRODUCT} ${VERSION}"
@@ -56,6 +61,17 @@ UninstPage instfiles
 
 Section "EEVL Desktop"
   SetShellVarContext all   ; $APPDATA is then %ProgramData%
+  !if "${ARCH}" == "arm64"
+    ${IfNot} ${IsNativeARM64}
+      MessageBox MB_ICONSTOP "This installer is for Windows on ARM64. Use eevl-desktop-setup-win32-x64.exe on this computer." /SD IDOK
+      Abort "Not an ARM64 Windows"
+    ${EndIf}
+  !else
+    ${IfNot} ${RunningX64}
+      MessageBox MB_ICONSTOP "EEVL Desktop needs a 64-bit Windows." /SD IDOK
+      Abort "Not a 64-bit Windows"
+    ${EndIf}
+  !endif
   SetRegView 64            ; the installer is a 32-bit program: without this, HKLM\Software goes to WOW6432Node
   ; The keys of the administrators: without them nothing can be checked, so nothing is installed.
   IfFileExists "$APPDATA\EEVL\trust\*.pem" +3 0

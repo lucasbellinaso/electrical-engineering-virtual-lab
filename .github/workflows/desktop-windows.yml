@@ -1,7 +1,8 @@
 name: EEVL Desktop on Windows
-# The Windows installer on a real Windows machine (D6). A Linux job builds two small releases (serial 1 and 2) with the
-# Windows runtime, signs them with a key made for this run only (never the institution's) and makes the two .exe; a
-# windows-latest job then runs desktop/scripts/check-d6-windows.ps1: refused without a trusted key, silent install,
+# The Windows installer on a real Windows machine (D6), x64 and ARM64 (D9). A Linux job builds, for each architecture,
+# two small releases (serial 1 and 2) with its Windows runtime, signs them with a key made for this run only (never the
+# institution's) and makes the two .exe; a windows-latest job (x64) and a windows-11-arm job (ARM64, native) then run
+# desktop/scripts/check-d6-windows.ps1: refused without a trusted key, silent install,
 # associations (another program's is kept), upgrade, uninstall refused while EEVL is open, uninstall. Runs on pull
 # requests that touch the installer, and before every release (.github/workflows/desktop-release.yml calls it).
 on:
@@ -28,8 +29,10 @@ jobs:
         working-directory: desktop
       - name: NSIS and 7-Zip
         run: sudo apt-get update -q >/dev/null && sudo apt-get install -y -q nsis p7zip-full >/dev/null
-      - name: Windows runtime (checked against the SHA-256 pinned in the electron package)
-        run: node desktop/scripts/fetch-runtime.mjs win32-x64 --out "$RUNNER_TEMP/runtime-win32-x64"
+      - name: Windows runtimes, x64 and ARM64 (checked against the SHA-256 pinned in the electron package)
+        run: |
+          node desktop/scripts/fetch-runtime.mjs win32-x64 --out "$RUNNER_TEMP/runtime-win32-x64"
+          node desktop/scripts/fetch-runtime.mjs win32-arm64 --out "$RUNNER_TEMP/runtime-win32-arm64"
       - name: Build, sign with a throwaway key, make the .exe
         run: |
           set -e
@@ -39,10 +42,13 @@ jobs:
           openssl pkey -in "$RUNNER_TEMP/test.pem" -pubout -out "$RUNNER_TEMP/trust/eevl-ci-test.pem"
           for serial in 1 2; do
             node desktop/scripts/build-release.mjs fast-sim lecture --runtime-dist "win32-x64=$RUNNER_TEMP/runtime-win32-x64" \
-              --serial "$serial" --channel stable --out "$RUNNER_TEMP/release-$serial"
+              --runtime-dist "win32-arm64=$RUNNER_TEMP/runtime-win32-arm64" --serial "$serial" --channel stable --out "$RUNNER_TEMP/release-$serial"
             node desktop/scripts/sign-release.mjs --from "$RUNNER_TEMP/release-$serial" --key "$RUNNER_TEMP/test.pem" --key-id eevl-ci-test --trust "$RUNNER_TEMP/trust"
-            node desktop/scripts/split-release.mjs --from "$RUNNER_TEMP/release-$serial" --platform win32-x64 --out "$RUNNER_TEMP/win-$serial" --key "$RUNNER_TEMP/test.pem"
-            node desktop/scripts/build-installer.mjs --from "$RUNNER_TEMP/win-$serial" --trust "$RUNNER_TEMP/trust" --out "out/setup-$serial.exe" --fast
+            for arch in x64 arm64; do
+              node desktop/scripts/split-release.mjs --from "$RUNNER_TEMP/release-$serial" --platform "win32-$arch" --out "$RUNNER_TEMP/win-$arch-$serial" --key "$RUNNER_TEMP/test.pem"
+              node desktop/scripts/build-installer.mjs --from "$RUNNER_TEMP/win-$arch-$serial" --trust "$RUNNER_TEMP/trust" --out "out/setup-$arch-$serial.exe" --fast
+            done
+            rm -rf "$RUNNER_TEMP/release-$serial"
           done
           cp "$RUNNER_TEMP/trust/eevl-ci-test.pem" out/
           rm -f "$RUNNER_TEMP/test.pem"
@@ -52,10 +58,16 @@ jobs:
           path: out/
           retention-days: 3
   windows:
-    name: Install, upgrade and uninstall on Windows
+    name: ${{ matrix.name }}
     needs: installers
-    runs-on: windows-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: 'Install, upgrade and uninstall on Windows', runner: windows-latest, arch: x64}
+          - {name: 'Install, upgrade and uninstall on Windows ARM64', runner: windows-11-arm, arch: arm64}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,4 +82,5 @@ jobs:
         shell: pwsh
         run: |
           $t = Join-Path $env:RUNNER_TEMP 'test'
-          ./desktop/scripts/check-d6-windows.ps1 -Setup1 "$t\setup-1.exe" -Setup2 "$t\setup-2.exe" -Key "$t\eevl-ci-test.pem" -InstallDir (Join-Path $env:RUNNER_TEMP 'EEVL')
+          $a = '${{ matrix.arch }}'
+          ./desktop/scripts/check-d6-windows.ps1 -Setup1 "$t\setup-$a-1.exe" -Setup2 "$t\setup-$a-2.exe" -Key "$t\eevl-ci-test.pem" -InstallDir (Join-Path $env:RUNNER_TEMP 'EEVL') -Arch $a
