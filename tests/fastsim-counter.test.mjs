@@ -10,8 +10,8 @@ import {C, makeLoader} from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-counter-')), loader = makeLoader(dir);
 test.after(() => rmSync(dir, {recursive: true, force: true}));
-const run = (components, simulation = {}) => runModel({format: 'eevl-fastsim-model', version: 1, name: 'cnt', netlist: {components: [...components, C('P', 'probe', {u: 'y'}, {name: 'y'})]},
-  simulation: {tStop: 1e-3, dt: 1e-5, decimation: 1, ...simulation}}, {}, {loader});
+const run = (components, simulation = {}, logs) => runModel({format: 'eevl-fastsim-model', version: 1, name: 'cnt', netlist: {components: [...components, C('P', 'probe', {u: 'y'}, {name: 'y'})]},
+  simulation: {tStop: 1e-3, dt: 1e-5, decimation: 1, ...simulation}}, {}, {loader, ...(logs ? {onLog: (x) => logs.push(x)} : {})});
 const vals = (r, n = 'y') => Array.from(r.signals[n].length === 1 ? r.signals[n][0] : r.signals[n]);
 const Ts = 1e-4;
 // a signal that reads the given value at each tick of Ts (piecewise constant), sampled at Ts
@@ -74,4 +74,28 @@ test('auto herda a taxa do sampler; contínuo com trigger rastreável conta toda
   const loc = await mk(true), grid = await mk(false);
   assert.equal(vals(loc).at(-1), Math.floor(1e-3 / per + 1e-9));        // one count per rising edge k·per, k = 1..14
   assert.ok(vals(grid).at(-1) < vals(loc).at(-1));                       // on the grid (35 µs pulses, dt = 100 µs) edges are missed
+});
+
+test('counterApply é exato perto de MAX_SAFE_INTEGER (oráculo BigInt), com decrementos e min negativo', () => {
+  const big = (v, d, lo, hi) => Number(BigInt(lo) + ((((BigInt(v) - BigInt(lo)) + BigInt(d)) % (BigInt(hi) - BigInt(lo) + 1n) + (BigInt(hi) - BigInt(lo) + 1n)) % (BigInt(hi) - BigInt(lo) + 1n)));
+  const M = Number.MAX_SAFE_INTEGER;
+  for (const [v, d, lo, hi] of [[M - 3, M - 1, 0, M - 1], [0, -(M - 1), 0, M - 1], [5, -7, -(2 ** 52), 2 ** 52], [-(2 ** 52), -1, -(2 ** 52), 2 ** 52 - 1], [2 ** 52 - 1, 2 ** 52 - 1, -(2 ** 52), 2 ** 52 - 1]]) {
+    assert.equal(counterApply(v, d, lo, hi, true), big(v, d, lo, hi), JSON.stringify([v, d, lo, hi]));
+  }
+  assert.equal(counterApply(M - 2, M - 1, 0, M - 1, true), 9007199254740988);
+  assert.equal(counterApply(M - 2, 5, 0, M - 1, false), M - 1);                  // saturation stays exact
+});
+test('composição detector → contador: duas ou mais bordas dentro de um dt são contadas uma vez cada, sem duplicação', async () => {
+  // rising at 10, 35, 60, 85 µs with dt = 100 µs: the counter sees four events, in any located or grid evaluation
+  const mk = (ev) => run([C('U', 'pulse', {y: 'u'}, {timing: 'times', v1: 0, v2: 1, per: 2.5e-5, pw: 1e-5, td: 1e-5}), C('E', 'edge_detect', {u: 'u', y: 'ev'}, {kind: 'logic', edge: 'rising', domain: 'continuous'}),
+    C('K0', 'constant', {y: 'rst'}, {value: 0}), C('X', 'counter', {clk: 'ev', reset: 'rst', y: 'y'}, {domain: 'continuous', max: 1000})], {tStop: 2e-4, dt: 1e-4, switchingEvents: ev});
+  const a = await mk(true);
+  assert.equal(vals(a).at(-1), 8);                                                 // 4 edges per 100 µs, two dt
+  assert.deepEqual(vals(a), [0, 4, 8]);
+});
+test('updown com apenas um pino rastreável: o compilador avisa sobre o outro', async () => {
+  const logs = [];
+  await run([C('U', 'step', {y: 'a'}, {t0: 3e-5, before: 0, after: 1}), C('R', 'ramp', {y: 'b'}, {slope: 1000}), C('K0', 'constant', {y: 'rst'}, {value: 0}),
+    C('X', 'counter', {up: 'a', down: 'b', reset: 'rst', y: 'y'}, {mode: 'updown', domain: 'continuous'})], {tStop: 1e-4, dt: 1e-4, switchingEvents: true}, logs);
+  assert.ok(logs.some((x) => x.includes('só parte dos pinos de evento')), logs.join('|'));
 });

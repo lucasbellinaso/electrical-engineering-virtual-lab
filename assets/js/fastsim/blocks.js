@@ -826,6 +826,10 @@ export function counterApply(v, delta, lo, hi, wrap) {
   if (delta === 0) return v;
   if (!wrap) return Math.min(hi, Math.max(lo, v + delta));
   const R = hi - lo + 1;
+  if (R > 2 ** 51) {   // the sum of two residues may leave the safe-integer range: exact in BigInt
+    const Rb = BigInt(R), m = (((BigInt(v) - BigInt(lo)) + BigInt(delta)) % Rb + Rb) % Rb;
+    return Number(BigInt(lo) + m);
+  }
   const m = ((v - lo) % R + (delta % R)) % R;
   return lo + (m < 0 ? m + R : m);
 }

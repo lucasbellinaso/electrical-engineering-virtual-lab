@@ -52,7 +52,7 @@
   "common": {
     "params": {
       "mode": "`up`, `down` or `updown` (pins `up` and `down` instead of `clk`).",
-      "edge": "Rising (default), falling or both.",
+      "edge": "Rising (default) or falling.",
       "step": "Integer increment per event (>= 1).",
       "min": "Lower limit (integer, default 0).",
       "max": "Upper limit (integer, default 255).",
@@ -64,7 +64,7 @@
     },
     "equations": [],
     "notes": [
-      "The reset is by level and registered: it acts on the step after it is seen, never in the same algebraic pass.",
+      "An external reset acts in the same step; only a reset that depends on a register output (this counter's included) reads the previous step, so there is no algebraic loop.",
       "A counter modulo N: compare the output with N − 1 and feed the result to `reset`, or use `limit='wrap'` with `max = N − 1`."
     ]
   },
