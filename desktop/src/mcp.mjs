@@ -13,7 +13,8 @@ import {posix, win32} from 'node:path';
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 export const MAX_MESSAGE_BYTES = 48 * 1024 * 1024;    // a request may carry files (eevl-files/1: 40 MiB in all)
 export const MAX_RESULT_BYTES = 8 * 1024 * 1024;
-export const MAX_RUNNING = 1;                          // one run at a time: the agent waits or cancels
+export const MAX_RUNNING = 1;
+export const STOP_WAIT_MS = 15000;                       // how long a new call waits for a cancelled run to stop                          // one run at a time: the agent waits or cancels
 export const CALL_TIMEOUT_MS = 120000;                 // above the runner's own deadlines (30 s scripts, 60 s simulations)
 
 // The catalogue's tools tested in the desktop, with the installed package each one needs. A new tool of the catalogue
@@ -91,9 +92,15 @@ export function createServer({send, settings, run, apps, tools, version, log = (
     const extra = Object.keys(input).filter(k => !tool.fields.includes(k));
     if (extra.length) return reply(id, denied(`Fields not accepted by ${tool.name}: ${extra.slice(0, 8).join(', ')}${extra.includes('folder') ? ' (no folder of the computer is read over MCP: send the files in input.files)' : ''}.`));
     if (tool.id === 'eevl.apps') return reply(id, {content: [{type: 'text', text: JSON.stringify(apps())}], structuredContent: apps()});
+    // A run that was cancelled keeps its slot until the tools page has stopped it (its answer is dropped); a call that
+    // comes meanwhile waits for that instead of being refused.
+    const busy = [...calls.values()];
+    if (busy.length >= MAX_RUNNING && busy.every(c => c.controller.signal.aborted)) await Promise.race([Promise.all(busy.map(c => c.done)), new Promise(done => setTimeout(done, STOP_WAIT_MS))]);
     if (calls.size >= MAX_RUNNING) return reply(id, denied('Another EEVL run is under way: wait for it or cancel it (notifications/cancelled).'));
+    if (calls.has(id)) return error(id, -32600, 'Duplicate request id');
     const controller = new AbortController();
-    calls.set(id, {controller, tool: tool.id});
+    let settled;
+    calls.set(id, {controller, tool: tool.id, done: new Promise(done => { settled = done; })});
     const timer = setTimeout(() => controller.abort(Error('EEVL Desktop stopped the run after 120 s')), CALL_TIMEOUT_MS);
     log('call', {tool: tool.id});
     try {
@@ -109,6 +116,7 @@ export function createServer({send, settings, run, apps, tools, version, log = (
     } finally {
       clearTimeout(timer);
       if (calls.get(id)?.controller === controller) calls.delete(id);
+      settled();
       log('done', {tool: tool.id});
     }
   }
@@ -122,8 +130,8 @@ export function createServer({send, settings, run, apps, tools, version, log = (
       if (method === 'notifications/initialized') initialized = true;
       else if (method === 'notifications/cancelled') {
         const running = calls.get(params?.requestId);
-        // The slot is free at once: the page stops the run (its Worker ends) and the answer is dropped.
-        if (running) { running.controller.abort(Object.assign(Error('cancelled'), {cancelled: true})); calls.delete(params.requestId); }
+        // The page stops the run (its Worker ends) and the answer is dropped; the slot is free once it has stopped.
+        if (running) running.controller.abort(Object.assign(Error('cancelled'), {cancelled: true}));
       }
       return undefined;   // other notifications are ignored
     }
@@ -159,6 +167,26 @@ export function createServer({send, settings, run, apps, tools, version, log = (
       for (const {controller, tool} of calls.values()) if (!s.enabled || (!READ_TOOLS.has(tool) && !s.run)) controller.abort(Error(reason));
     },
   };
+}
+
+/**
+ * A run in the hidden tools window: waits for the window (`host()`), unless the run is cancelled or stopped meanwhile,
+ * and only then dispatches it. A run stopped before the window is ready never starts. Once dispatched, `dispatch`
+ * stops the page's run on abort; if the page has not stopped `stuckMs` after the abort, `onStuck(target)` (closing the
+ * window) makes the dispatch end, so the slot is never held by a run that no longer answers.
+ */
+export async function runAfterHost(host, signal, dispatch, {onStuck = () => {}, stuckMs = 10000} = {}) {
+  signal.throwIfAborted();
+  let leave;
+  const aborted = new Promise((_, fail) => { leave = () => fail(signal.reason); signal.addEventListener('abort', leave, {once: true}); });
+  aborted.catch(() => {});
+  let target;
+  try { target = await Promise.race([host(), aborted]); } finally { signal.removeEventListener('abort', leave); }
+  signal.throwIfAborted();
+  let stuck = null;
+  const onAbort = () => { stuck = setTimeout(() => onStuck(target), stuckMs); };
+  signal.addEventListener('abort', onAbort, {once: true});
+  try { return await dispatch(target, signal); } finally { signal.removeEventListener('abort', onAbort); clearTimeout(stuck); }
 }
 
 /** Splits a text stream into lines (MCP stdio: one JSON message per line); a line longer than `limit` gives null. */

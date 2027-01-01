@@ -177,7 +177,27 @@ try {
   assert.deepEqual(await client.names(), []);
   assert.match(client.text(await client.call('eevl_apps')), /administrators/);
   await client.stop();
-  pass('policy', '{"mcp": "off"} closes it whatever the person chose');
+  // Turned off in the file while a server runs and a run is under way: the run stops, the next call is refused; a file
+  // that cannot be read keeps it off.
+  await writeFile(policyFile, JSON.stringify({mcp: 'allowed'}));
+  client = mcp({profile, reportFile: join(work, 'policy-live.jsonl'), env: {EEVL_DESKTOP_POLICY: policyFile}});
+  await initialize(client);
+  assert.ok((await client.names()).includes('script-studio_run'), 'allowed by the policy and by the person');
+  const live = client.start('tools/call', {name: 'script-studio_run', arguments: {code: LONG}});
+  await sleep(800);
+  const revokedAt = Date.now();
+  await writeFile(policyFile, JSON.stringify({mcp: 'off'}));
+  const revoked = await Promise.race([live.answer, sleep(8000).then(() => null)]);
+  assert.ok(revoked, 'the run under way stopped when the administrators turned the access off');
+  assert.match(client.text(revoked.result), /administrators of this computer turned off/);
+  const revokeMs = Date.now() - revokedAt;
+  assert.match(client.text(await client.call('script-studio_run', {code: 'disp(1)'})), /administrators/);
+  assert.deepEqual(await client.names(), []);
+  await writeFile(policyFile, '{not json');
+  await sleep(700);
+  assert.match(client.text(await client.call('eevl_apps')), /administrators/, 'an unreadable policy keeps it off');
+  await client.stop();
+  pass('policy', `{"mcp": "off"} closes it whatever the person chose; set while a run was under way, it stopped the run in ${revokeMs} ms and refused the next call; an unreadable file keeps it closed`);
 
   // --- the official client (optional: only with --sdk)
   if (sdk) {

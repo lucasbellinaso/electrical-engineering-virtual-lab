@@ -102,7 +102,7 @@ test('arguments: unknown tools and fields, the web page folder, not an object', 
   assert.deepEqual(apps.result.structuredContent, {apps: all});
 });
 
-test('one run at a time; a cancelled run gets no answer and frees the slot; turning running off stops a run', async () => {
+test('one run at a time; a cancelled run gets no answer and frees the slot once stopped; turning running off stops a run', async () => {
   const pending = [];
   const h = harness({run: (id, input, signal) => new Promise((ok, fail) => {
     pending.push({id, signal});
@@ -113,7 +113,8 @@ test('one run at a time; a cancelled run gets no answer and frees the slot; turn
   assert.match(text(await h.ask('tools/call', {name: 'evlm_simulate', arguments: {text: 'x'}})), /Another EEVL run/);
   h.server.receive(JSON.stringify({jsonrpc: '2.0', method: 'notifications/cancelled', params: {requestId: first}}));
   assert.equal(pending[0].signal.aborted, true);
-  assert.equal(h.server.running(), 0, 'the slot is free at once');
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(h.server.running(), 0, 'the slot is free once the run has stopped');
   await new Promise(r => setTimeout(r, 20));
   assert.equal(h.sent.find(m => m.id === first), undefined, 'no answer to a cancelled request');
   const second = h.send('tools/call', {name: 'script-studio_run', arguments: {code: 'long'}});
@@ -155,4 +156,52 @@ test('client configuration: the installed runtime with --eevl-mcp; headless on L
   assert.equal(clientConfig("/home/ana's/eevl/runtime/eevl-desktop", {platform: 'linux'}).claudeCode.split(' -- ')[1].split(' ')[0], "'/home/ana'\\''s/eevl/runtime/eevl-desktop'");
   assert.deepEqual(JSON.parse(windows.json), {mcpServers: {eevl: {command: 'C:\\Program Files\\EEVL\\runtime\\eevl-desktop.exe', args: ['--eevl-mcp']}}});
   assert.throws(() => clientConfig('eevl-desktop'), /absolute/);
+});
+
+test('a cancelled run keeps its slot until the page has stopped it; a call meanwhile waits for that', async () => {
+  let release;
+  const h = harness({run: (id, input, signal) => new Promise((ok, fail) => {
+    if (input.code === 'slow-stop') signal.addEventListener('abort', () => { release = () => fail(Error('Cancelled')); });
+    else ok({protocol: 'eevl-tools/1', ok: true, result: {console: 'quick'}});
+  })});
+  const first = h.send('tools/call', {name: 'script-studio_run', arguments: {code: 'slow-stop'}});
+  await new Promise(r => setTimeout(r, 10));
+  h.server.receive(JSON.stringify({jsonrpc: '2.0', method: 'notifications/cancelled', params: {requestId: first}}));
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(h.server.running(), 1, 'the page has not stopped yet: the slot is still taken');
+  const quick = h.send('tools/call', {name: 'script-studio_run', arguments: {code: 'disp(1)'}});
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(h.sent.find(m => m.id === quick), undefined, 'the new call waits');
+  release();
+  const answer = await h.answer(quick);
+  assert.match(text(answer), /quick/);
+  assert.equal(h.sent.find(m => m.id === first), undefined, 'still no answer to the cancelled call');
+});
+
+test('a run cancelled while the tools window is still opening never starts; a page that does not stop is closed', async () => {
+  const {runAfterHost} = await import('../desktop/src/mcp.mjs');
+  let openWindow;
+  const host = () => new Promise(done => { openWindow = done; });
+  const controller = new AbortController();
+  let dispatched = 0;
+  const running = runAfterHost(host, controller.signal, async () => { dispatched++; return 'ran'; });
+  controller.abort(Object.assign(Error('cancelled'), {cancelled: true}));
+  await assert.rejects(running, /cancelled/);
+  openWindow({});
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(dispatched, 0, 'the runner was never invoked');
+  // Already stopped before it began: the window is not even waited for.
+  const early = new AbortController();
+  early.abort(Error('stopped'));
+  await assert.rejects(runAfterHost(() => { throw Error('host asked'); }, early.signal, async () => 'ran'), /stopped/);
+  // Dispatched, then cancelled, and the page never answers: after stuckMs the window is closed and the run ends.
+  const late = new AbortController();
+  let closed = null;
+  const stuckRun = runAfterHost(async () => ({name: 'window'}), late.signal, (win, signal) => new Promise((ok, fail) => {
+    win.close = () => fail(Error('the tools window was closed'));
+  }), {stuckMs: 30, onStuck: win => { closed = win; win.close(); }});
+  await new Promise(r => setTimeout(r, 5));
+  late.abort(Error('cancelled'));
+  await assert.rejects(stuckRun, /closed/);
+  assert.equal(closed?.name, 'window');
 });

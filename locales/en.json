@@ -386,6 +386,7 @@
   "desktopOtherTitle": "Other files",
   "desktopZip": "Windows folder with install.cmd (for IT, without the .exe)",
   "desktopLinux": "Linux x64 (folder with install.sh)",
+  "desktopOtherVerify": "These are checked the same way, before unpacking them and before running install.cmd or install.sh: SHA256SUMS and SHA256SUMS.sig of this same version, the signature with the key of your institution, then the line of the file you downloaded (only one of the two grep lines applies). If a command fails, do not unpack it.",
   "desktopAppsTitle": "What comes installed",
   "desktopAppsText": "FastSim, EEVL Scripts, SisoApp, MRAC Design and Lecture open from the disk, without internet. The other applications open online from the same Launcher.",
   "desktopRequirementsTitle": "Requirements",

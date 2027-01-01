@@ -1902,6 +1902,39 @@ function applyText() {
   say(msg); log(msg); reportLayout(v);
   return {ok: true, message: msg};
 }
+/**
+ * The text of the desktop's AI chat becomes the model, all or nothing: it is checked on the view of the new text before
+ * the document keeps it (syntax, a drawing that would break a hard rule, the model's own check), so a refusal leaves the
+ * document, its revisions and undo/redo, the Text tab, the netlist and the drawing exactly as they were.
+ */
+function applyTextStrict(text) {
+  if (refuseLocked()) return {ok: false, message: tr('lock.refusedLong')};
+  if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) return {ok: false, message: tr('text.oldForm')};
+  const drawn = doc.state.components.length > 0;
+  const problem = v => drawn && v.layout?.refused ? tr('layout.kept')
+    : v.stale || !v.model ? (v.problems.syntax[0] ? tr('text.item', v.problems.syntax[0]) : tr('text.staleDiagram'))
+      : (r => r.ok ? null : tr('run.invalid', {message: r.message}))(checkModel(v.model));
+  const previous = evlmDoc, wasGenerated = evlmGenerated;
+  const d = evlmDoc ?? createLayoutDocument(text, {lang});
+  let why = null;
+  const v = d.setText(text, {accept: next => !(why = problem(next))});
+  why ??= problem(v);   // the same text: nothing was drawn anew, check it as it is
+  if (why) { say(why); return {ok: false, message: why}; }
+  const r = checkModel(v.model);
+  evlmDoc = d; evlmGenerated = false;
+  try { loadModel(r.model, tr('file.openUndo')); }
+  catch (e) {
+    if (d === previous && d.canUndo && d.text === text) d.undo();
+    evlmDoc = previous; evlmGenerated = wasGenerated;
+    say(String(e?.message ?? e)); return {ok: false, message: String(e?.message ?? e)};
+  }
+  startScenarios();
+  if (d.view === v) try { writeDrawnWires(d, {lang}); } catch (e) { if (!(e instanceof EvlmEditError)) throw e; log(tr('text.notWritten', {message: e.message}), 'warn'); }
+  textEditor.setText(d.text); textDirty = false;
+  const msg = v.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: v.layout?.placed ?? 0, nets: v.layout?.netsRouted ?? 0});
+  say(msg); log(msg); reportLayout(v);
+  return {ok: true, message: msg};
+}
 /** What the automatic layout could not keep (docs/VISUAL-EDITOR.md, "Diagnósticos"), in the output and in the interface language. */
 function reportLayout(v) {
   if (devLayout) for (const {where, trial} of v.layout?.hierarchyTrials ?? []) {
@@ -3781,15 +3814,15 @@ async function boot() {
       const text = modelEvlmText({withDraft: false});
       return text === null ? {ok: false, message: tr('text.staleDiagram')} : {ok: true, text};
     },
-    applyModelText(text) {
+    // `base`: the text the person reviewed the differences against. If the model is not that text any more (an edit,
+    // another model opened), nothing changes ({code: 'changed'}). A draft not applied in the Text tab is never replaced.
+    applyModelText(text, {base = null} = {}) {
       if (typeof text !== 'string' || !text.trim() || text.length > 524288) return {ok: false, message: 'invalid text'};
       if (lock) return {ok: false, message: tr('lock.refusedLong')};
       if (path.length) return {ok: false, message: tr('text.inSubmodel')};
-      const before = textEditor.getText(), dirty = textDirty;
-      textEditor.setText(text);
-      const result = applyText() ?? {ok: false};
-      if (!result.ok) { textEditor.setText(before); textDirty = dirty; }   // nothing changed on the screen: the Text tab keeps what it had
-      return result;
+      if (textDirty) return {ok: false, code: 'draft', message: tr('text.draftPending')};
+      if (base !== null && modelEvlmText({withDraft: false}) !== base) return {ok: false, code: 'changed', message: tr('text.changedSinceReview')};
+      return applyTextStrict(text);
     },
   });
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});

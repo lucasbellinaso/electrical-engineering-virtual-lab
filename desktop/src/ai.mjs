@@ -13,7 +13,9 @@ export const PROVIDERS = {
 };
 export const DEFAULT_LOCAL_URL = 'http://127.0.0.1:11434/v1';
 export const MAX_TOKENS = 4096;
-export const MAX_TOOL_ROUNDS = 8;               // tool calls the model may chain for one message of the person
+export const MAX_TOOL_ROUNDS = 8;               // rounds of tool calls the model may chain for one message of the person
+export const MAX_TOOL_CALLS = 24;               // tool calls in all those rounds together
+export const MAX_APPROVAL_BYTES = 512 * 1024;   // a run larger than this cannot be reviewed in the panel: refused, not shown in part
 export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 export const MAX_TOOL_RESULT_CHARS = 60000;     // what of a tool's result goes back to the model (the person sees it all)
 export const MAX_ATTACHMENT_BYTES = 1024 * 1024;
@@ -44,6 +46,30 @@ export function localUrl(text) {
   return u.href.replace(/\/+$/, '');
 }
 /** Where the request of a provider goes. `base` replaces the address in the checks only (a server of this machine). */
+/**
+ * Where messages go, as one value: provider, model and address. A message is sent only if the panel showed this same
+ * destination, and a conversation started with one destination goes to another only when the person says so.
+ */
+export const destinationOf = (settings, base = null) => settings?.provider ? JSON.stringify([settings.provider, settings.model, endpoint(settings, base)]) : null;
+export const destinationHost = destination => { try { return new URL(JSON.parse(destination)[2]).host; } catch { return null; } };
+
+/** The body of a response as text, reading at most `limit` bytes: a larger one is cancelled, not read to the end. */
+export async function readLimited(response, limit) {
+  const declared = Number(response.headers?.get?.('content-length'));
+  if (Number.isFinite(declared) && declared > limit) { await response.body?.cancel?.().catch(() => {}); throw Error('the answer of the provider is too large'); }
+  if (!response.body) return '';
+  const reader = response.body.getReader(), chunks = [];
+  let bytes = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > limit) { await reader.cancel().catch(() => {}); throw Error('the answer of the provider is too large'); }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks.map(c => Buffer.from(c.buffer, c.byteOffset, c.byteLength))));
+}
+
 export function endpoint(settings, base = null) {
   if (settings.provider === 'local') return `${settings.url}/chat/completions`;
   const url = PROVIDERS[settings.provider].url;
@@ -132,26 +158,68 @@ export function toolResultText(envelope) {
   return text.length > MAX_TOOL_RESULT_CHARS ? `${text.slice(0, MAX_TOOL_RESULT_CHARS)}… [cut: ${text.length} characters in all]` : text;
 }
 
+export const MAX_DIFF_LINES = 20000;   // a model longer than this is not offered for review as differences
+export const MAX_DIFF_CELLS = 4e6;     // the changed middle (after the lines both texts share at the start and the end) compared line by line
+
 /**
  * The differences between two texts, line by line, for the person to review before a change is applied: '- ' removed,
- * '+ ' added, '  ' kept (two lines around each change), '…' for what is left out. Long texts are not compared.
+ * '+ ' added, '  ' kept (two lines around each change), '…' for unchanged lines left out. Every change is in it: when
+ * the texts are too long, or their changed middle too large, to compare in full, it returns null (and nothing is offered).
  */
-export function lineDiff(before, after, {context = 2, limit = 2000} = {}) {
+export function lineDiff(before, after, {context = 2, limit = MAX_DIFF_LINES, cells = MAX_DIFF_CELLS} = {}) {
   const a = String(before).split('\n'), b = String(after).split('\n');
   if (a.length > limit || b.length > limit) return null;
-  const n = a.length, m = b.length, lcs = Array.from({length: n + 1}, () => new Uint16Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
-  const ops = [];
-  let i = 0, j = 0;
-  while (i < n || j < m) {
-    if (i < n && j < m && a[i] === b[j]) { ops.push(['  ', a[i]]); i++; j++; }
-    else if (i < n && (j >= m || lcs[i + 1][j] >= lcs[i][j + 1])) { ops.push(['- ', a[i]]); i++; }
-    else { ops.push(['+ ', b[j]]); j++; }
-  }
-  const keep = ops.map((op, k) => op[0] !== '  ' || ops.slice(Math.max(0, k - context), k + context + 1).some(o => o[0] !== '  '));
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const x = a.slice(head, a.length - tail), y = b.slice(head, b.length - tail);
+  const middle = myers(x, y, cells);
+  if (!middle) return null;
+  const ops = [...a.slice(0, head).map(line => ['  ', line]), ...middle];
+  for (const line of a.slice(a.length - tail)) ops.push(['  ', line]);
+  const changed = ops.map(op => op[0] !== '  ');
+  const near = new Uint8Array(ops.length);
+  changed.forEach((c, k) => { if (c) for (let d = Math.max(0, k - context); d <= Math.min(ops.length - 1, k + context); d++) near[d] = 1; });
   const out = [];
-  ops.forEach((op, k) => { if (keep[k]) out.push(op.join('')); else if (out.at(-1) !== '…') out.push('…'); });
+  ops.forEach((op, k) => { if (near[k]) out.push(op.join('')); else if (out.at(-1) !== '…') out.push('…'); });
   return {text: out.join('\n'), added: ops.filter(o => o[0] === '+ ').length, removed: ops.filter(o => o[0] === '- ').length};
+}
+
+/** Myers' shortest edit script between two arrays of lines, or null when it would cost more than `budget` steps. */
+function myers(x, y, budget) {
+  const n = x.length, m = y.length, max = n + m, offset = max + 1;
+  let v = new Int32Array(2 * max + 3);
+  const trace = [];
+  let spent = 0;
+  for (let d = 0; d <= max; d++) {
+    trace.push(v.slice(offset - d - 1, offset + d + 2));
+    for (let k = -d; k <= d; k += 2) {
+      let i = k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1]) ? v[offset + k + 1] : v[offset + k - 1] + 1;
+      let j = i - k;
+      while (i < n && j < m && x[i] === y[j]) { i++; j++; }
+      v[offset + k] = i;
+      if (i >= n && j >= m) {
+        // Back through the trace: the steps of the script, from the end.
+        const ops = [];
+        let ci = n, cj = m;
+        for (let dd = d; dd > 0; dd--) {
+          const prev = trace[dd], at = kk => prev[kk + dd + 1 - 0];   // prev holds v[-dd-1 .. dd+1] of step dd-1's end
+          const kk = ci - cj;
+          const down = kk === -dd || (kk !== dd && at(kk - 1) < at(kk + 1));
+          const pk = down ? kk + 1 : kk - 1;
+          const pi = at(pk), pj = pi - pk;
+          while (ci > (down ? pi : pi + 1) && cj > (down ? pj + 1 : pj)) { ops.push(['  ', x[ci - 1]]); ci--; cj--; }
+          if (down) { ops.push(['+ ', y[cj - 1]]); cj--; } else { ops.push(['- ', x[ci - 1]]); ci--; }
+        }
+        while (ci > 0 && cj > 0) { ops.push(['  ', x[ci - 1]]); ci--; cj--; }
+        return ops.reverse();
+      }
+    }
+    spent += 2 * d + 1 + n + m;
+    if (spent > budget) return null;
+  }
+  return null;
 }
 
 /** Tools of the window the chat is beside (D8): the model open in FastSim, read or replaced with the person's approval. */

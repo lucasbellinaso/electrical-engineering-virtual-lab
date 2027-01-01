@@ -253,8 +253,8 @@ export async function applyUpdate({fetcher, policy, currentPolicy = null, trust,
     // Packages already installed at the signed version are not downloaded: install() checks them where they are.
     // Under the installation's lock, what is installed now is read again: a release installed meanwhile (the maintenance
     // command, another window) that is as new or newer stops this one. So does the policy as it is NOW in its file
-    // (`currentPolicy`, read again here; an unreadable file stops it): updates turned off, another channel or another
-    // pinned version since the check.
+    // (`currentPolicy`, read again here; an unreadable file stops it): updates turned off, another channel, another
+    // pinned version or another update address since the check.
     return await install({release, target, apps: found.apps, guard: async active => {
       if (serialOf(active) >= release.index.serial) throw Error(`a release as new or newer (${active.release?.version}) was installed meanwhile`);
       let now;
@@ -262,6 +262,10 @@ export async function applyUpdate({fetcher, policy, currentPolicy = null, trust,
       if (now.updates === 'off') throw Error('updates were turned off on this computer');
       if (now.channel && release.index.channel !== now.channel) throw Error(`the release is of the channel ${release.index.channel}, not ${now.channel}`);
       if (now.pin && release.index.version !== now.pin) throw Error(`this computer is pinned to ${now.pin}`);
+      // The files came from the address the policy named at the check; a policy that names another one now (a mirror
+      // the IT staff set meanwhile) stops it too.
+      // (fileUrl: the address in the policy file when it was read; policy.url can differ from it by --url or in the checks).
+      if (now.url !== (policy.fileUrl ?? policy.url)) throw Error(`the update address of this computer changed to ${now.url} since the check`);
     }});
   } finally {
     await rm(mirror, {recursive: true, force: true});

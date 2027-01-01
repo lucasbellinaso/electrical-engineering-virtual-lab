@@ -11,8 +11,9 @@ const TEXT = {
     dataNote: 'Only what you write, what you choose to add below and the results of the EEVL tools go to the provider. Nothing is sent by itself; the conversation is not saved.',
     attach: 'Attach a file', send: 'Send', stop: 'Stop', includeApp: 'Say which application is open ({name})', sends: 'Sent to {host}: your message{extra}.', sendsApp: ', the application\'s name', sendsFiles: ', {count} file(s) ({size})',
     configure: 'Choose a provider and a model in the settings (⚙) to start.', needKey: 'Keep an API key for {provider} in the settings (⚙).',
-    approve: 'Run', reject: 'Do not run', approval: 'The assistant asks to run {tool}. The result goes to {host}.', approveRead: 'Send the model', approvalRead: 'The assistant asks to read the model open in FastSim. Its text goes to {host}.', approveApply: 'Apply', approvalApply: 'The assistant proposes to change the model open in FastSim: {summary} (+{added} −{removed} lines). Ctrl+Z in FastSim takes it back.', diffNone: 'The differences could not be computed: the whole text is below.', approved: 'Approved: {tool}', rejected: 'Not run: {tool}',
+    approve: 'Run', reject: 'Do not run', approval: 'The assistant asks to run {tool}. The result goes to {host}.', approveRead: 'Send the model', approvalRead: 'The assistant asks to read the model open in FastSim. Its text goes to {host}.', approveApply: 'Apply', approvalApply: 'The assistant proposes to change the model open in FastSim: {summary} (+{added} −{removed} lines). Ctrl+Z in FastSim takes it back.', modelChanged: 'The model in FastSim changed while you reviewed: nothing was applied, and the differences with the model as it is now are shown again.', approved: 'Approved: {tool}', rejected: 'Not run: {tool}',
     running: 'Running {tool}…', toolOk: '{tool}: result', toolError: '{tool}: error', waiting: 'Waiting for the answer…', cancelled: 'Stopped.', rounds: 'Too many tool calls for one message: stopped.',
+    settingsChanged: 'The settings changed: your next message goes to {host}.', destinationChanged: 'The settings changed before sending: check where it goes and send again.', historyCard: 'This conversation so far ({count} messages, with the files and tool results in it) went to {old}. Your next message would send all of it to {host}.', historyNew: 'Start a new conversation', historyTransfer: 'Send all of it to {host}', tooLarge: '{tool} was not run: its input is too large to review here ({size}).',
     fileError: 'The file could not be attached ({reason}).', cleared: 'Conversation cleared.', error: 'Error: {message}'},
   'pt-BR': {title: 'Chat de IA', localShort: 'Modelo local', settings: 'Configurações', clear: 'Limpar a conversa', close: 'Fechar', provider: 'Provedor', none: 'Nenhum', local: 'Modelo deste computador (compatível com OpenAI, ex.: Ollama)',
     model: 'Modelo', url: 'Endereço do modelo local', save: 'Salvar', key: 'Chave da API', saveKey: 'Guardar a chave', forgetKey: 'Esquecer a chave',
@@ -22,8 +23,9 @@ const TEXT = {
     dataNote: 'Só vai ao provedor o que você escreve, o que você escolhe adicionar abaixo e os resultados das ferramentas do EEVL. Nada é enviado sozinho; a conversa não é salva.',
     attach: 'Anexar arquivo', send: 'Enviar', stop: 'Parar', includeApp: 'Dizer qual aplicativo está aberto ({name})', sends: 'Vai para {host}: sua mensagem{extra}.', sendsApp: ', o nome do aplicativo', sendsFiles: ', {count} arquivo(s) ({size})',
     configure: 'Escolha um provedor e um modelo nas configurações (⚙) para começar.', needKey: 'Guarde uma chave da API do {provider} nas configurações (⚙).',
-    approve: 'Executar', reject: 'Não executar', approval: 'O assistente pede para executar {tool}. O resultado vai para {host}.', approveRead: 'Enviar o modelo', approvalRead: 'O assistente pede para ler o modelo aberto no FastSim. O texto dele vai para {host}.', approveApply: 'Aplicar', approvalApply: 'O assistente propõe mudar o modelo aberto no FastSim: {summary} (+{added} −{removed} linhas). Ctrl+Z no FastSim desfaz.', diffNone: 'Não foi possível comparar: o texto completo está abaixo.', approved: 'Aprovado: {tool}', rejected: 'Não executado: {tool}',
+    approve: 'Executar', reject: 'Não executar', approval: 'O assistente pede para executar {tool}. O resultado vai para {host}.', approveRead: 'Enviar o modelo', approvalRead: 'O assistente pede para ler o modelo aberto no FastSim. O texto dele vai para {host}.', approveApply: 'Aplicar', approvalApply: 'O assistente propõe mudar o modelo aberto no FastSim: {summary} (+{added} −{removed} linhas). Ctrl+Z no FastSim desfaz.', modelChanged: 'O modelo no FastSim mudou enquanto você conferia: nada foi aplicado, e as diferenças com o modelo como está agora aparecem de novo.', approved: 'Aprovado: {tool}', rejected: 'Não executado: {tool}',
     running: 'Executando {tool}…', toolOk: '{tool}: resultado', toolError: '{tool}: erro', waiting: 'Aguardando a resposta…', cancelled: 'Interrompido.', rounds: 'Chamadas de ferramenta demais para uma mensagem: interrompido.',
+    settingsChanged: 'As configurações mudaram: sua próxima mensagem vai para {host}.', destinationChanged: 'As configurações mudaram antes do envio: confira para onde vai e envie de novo.', historyCard: 'Esta conversa até aqui ({count} mensagens, com os arquivos e resultados de ferramentas) foi para {old}. Sua próxima mensagem mandaria tudo isso para {host}.', historyNew: 'Começar uma conversa nova', historyTransfer: 'Mandar tudo para {host}', tooLarge: '{tool} não foi executado: a entrada é grande demais para conferir aqui ({size}).',
     fileError: 'Não foi possível anexar o arquivo ({reason}).', cleared: 'Conversa limpa.', error: 'Erro: {message}'},
   es: {title: 'Chat de IA', localShort: 'Modelo local', settings: 'Configuración', clear: 'Borrar la conversación', close: 'Cerrar', provider: 'Proveedor', none: 'Ninguno', local: 'Modelo de esta computadora (compatible con OpenAI, p. ej. Ollama)',
     model: 'Modelo', url: 'Dirección del modelo local', save: 'Guardar', key: 'Clave de la API', saveKey: 'Guardar la clave', forgetKey: 'Olvidar la clave',
@@ -33,8 +35,9 @@ const TEXT = {
     dataNote: 'Solo va al proveedor lo que usted escribe, lo que elige agregar abajo y los resultados de las herramientas del EEVL. Nada se envía solo; la conversación no se guarda.',
     attach: 'Adjuntar archivo', send: 'Enviar', stop: 'Detener', includeApp: 'Decir qué aplicación está abierta ({name})', sends: 'Va a {host}: su mensaje{extra}.', sendsApp: ', el nombre de la aplicación', sendsFiles: ', {count} archivo(s) ({size})',
     configure: 'Elija un proveedor y un modelo en la configuración (⚙) para empezar.', needKey: 'Guarde una clave de la API de {provider} en la configuración (⚙).',
-    approve: 'Ejecutar', reject: 'No ejecutar', approval: 'El asistente pide ejecutar {tool}. El resultado va a {host}.', approveRead: 'Enviar el modelo', approvalRead: 'El asistente pide leer el modelo abierto en FastSim. Su texto va a {host}.', approveApply: 'Aplicar', approvalApply: 'El asistente propone cambiar el modelo abierto en FastSim: {summary} (+{added} −{removed} líneas). Ctrl+Z en FastSim lo deshace.', diffNone: 'No se pudieron comparar: el texto completo está abajo.', approved: 'Aprobado: {tool}', rejected: 'No ejecutado: {tool}',
+    approve: 'Ejecutar', reject: 'No ejecutar', approval: 'El asistente pide ejecutar {tool}. El resultado va a {host}.', approveRead: 'Enviar el modelo', approvalRead: 'El asistente pide leer el modelo abierto en FastSim. Su texto va a {host}.', approveApply: 'Aplicar', approvalApply: 'El asistente propone cambiar el modelo abierto en FastSim: {summary} (+{added} −{removed} líneas). Ctrl+Z en FastSim lo deshace.', modelChanged: 'El modelo en FastSim cambió mientras usted revisaba: no se aplicó nada, y las diferencias con el modelo actual se muestran de nuevo.', approved: 'Aprobado: {tool}', rejected: 'No ejecutado: {tool}',
     running: 'Ejecutando {tool}…', toolOk: '{tool}: resultado', toolError: '{tool}: error', waiting: 'Esperando la respuesta…', cancelled: 'Detenido.', rounds: 'Demasiadas llamadas a herramientas para un mensaje: detenido.',
+    settingsChanged: 'La configuración cambió: su próximo mensaje va a {host}.', destinationChanged: 'La configuración cambió antes del envío: revise a dónde va y envíe de nuevo.', historyCard: 'Esta conversación hasta ahora ({count} mensajes, con los archivos y resultados de herramientas) fue a {old}. Su próximo mensaje enviaría todo eso a {host}.', historyNew: 'Empezar una conversación nueva', historyTransfer: 'Enviar todo a {host}', tooLarge: '{tool} no se ejecutó: su entrada es demasiado grande para revisarla aquí ({size}).',
     fileError: 'No se pudo adjuntar el archivo ({reason}).', cleared: 'Conversación borrada.', error: 'Error: {message}'},
 };
 let dict = TEXT.en, state = null, files = [], busy = false;
@@ -114,12 +117,12 @@ chat.onEvent(message => {
     card.dataset.tool = message.tool;
     const p = document.createElement('p');
     const apply = message.kind === 'fastsim.model.apply', read = message.kind === 'fastsim.model.read';
-    p.textContent = apply ? tx('approvalApply', {summary: String(message.input.summary ?? '').slice(0, 300), added: message.diff?.added ?? '?', removed: message.diff?.removed ?? '?'})
-      : read ? tx('approvalRead', {host: state.host}) : tx('approval', {tool: message.title ?? message.tool, host: state.host});
+    p.textContent = apply ? tx('approvalApply', {summary: String(message.input.summary ?? '').slice(0, 300), added: message.diff.added, removed: message.diff.removed})
+      : read ? tx('approvalRead', {host: message.host ?? state.host}) : tx('approval', {tool: message.title ?? message.tool, host: message.host ?? state.host});
     const pre = document.createElement('pre');
-    pre.className = apply ? 'diff' : '';
-    pre.textContent = apply ? (message.diff ? message.diff.text : `${tx('diffNone')}\n\n${message.input.text}`).slice(0, 20000)
-      : read ? '' : JSON.stringify(message.input, null, 2).slice(0, 4000);
+    pre.className = apply ? 'diff' : 'input';
+    // All of it: the box scrolls, nothing is cut (a change too large to show whole never gets a card).
+    pre.textContent = apply ? message.diff.text : read ? '' : message.inputText ?? JSON.stringify(message.input, null, 2);
     if (read) pre.hidden = true;
     const actions = document.createElement('div');
     actions.className = 'actions';
@@ -134,6 +137,9 @@ chat.onEvent(message => {
     $('messages').append(card);
     scroll();
   } else if (message.type === 'running') line('info', tx('running', {tool: message.tool}));
+  else if (message.type === 'too-large') line('error', tx('tooLarge', {tool: message.tool, size: size(message.bytes)}));
+  else if (message.type === 'changed') line('info', tx('modelChanged'));
+  else if (message.type === 'settings-changed') refresh().then(() => line('info', state.settings.provider ? tx('settingsChanged', {host: state.host}) : tx('configure')));
   else if (message.type === 'tool') {
     const details = document.createElement('details');
     details.className = 'tool';
@@ -152,7 +158,7 @@ $('provider-select').addEventListener('change', keyRow);
 $('save-settings').addEventListener('click', async () => {
   const provider = $('provider-select').value || null;
   try { await chat.saveSettings({provider, model: $('model').value, url: $('url').value || undefined}); await refresh(); }
-  catch (error) { line('error', tx('error', {message: String(error.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')})); }
+  catch (error) { line('error', tx('error', {message: reason(error)})); }
 });
 $('save-key').addEventListener('click', async () => {
   const provider = $('provider-select').value;
@@ -171,19 +177,52 @@ $('attach').addEventListener('click', async () => {
   files_(); ready();
 });
 $('stop').addEventListener('click', () => chat.cancel());
-async function send() {
-  const text = $('text').value.trim();
+const reason = error => String(error.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+async function send({transfer = false, text: again = null, files: againFiles = null} = {}) {
+  const text = again ?? $('text').value.trim();
   if (!text || busy) return;
+  const sent = againFiles ?? files;
   busy = true; ready();
-  line('user', text + (files.length ? `\n📎 ${files.map(f => f.name).join(', ')}` : ''));
+  const echo = line('user', text + (sent.length ? `\n📎 ${sent.map(f => f.name).join(', ')}` : ''));
   line('info waiting', tx('waiting'));
-  const message = {text, includeApp: $('include-app').checked, files: files.map(({name, text: content}) => ({name, text: content}))};
+  // The destination this panel shows goes with the message: the host refuses to send it anywhere else.
+  const message = {text, includeApp: $('include-app').checked, files: sent.map(({name, text: content}) => ({name, text: content})), destination: state.destination, transfer};
   $('text').value = ''; files = []; files_();
   try { await chat.send(message); }
-  catch (error) { document.querySelector('.msg.waiting')?.remove(); line('error', tx('error', {message: String(error.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')})); }
+  catch (error) {
+    document.querySelector('.msg.waiting')?.remove();
+    const why = reason(error);
+    if (/destination-changed/.test(why)) {
+      echo.remove(); $('text').value = text; files = sent; files_();
+      await refresh();
+      line('error', tx('destinationChanged'));
+    } else if (/history-destination/.test(why)) {
+      echo.remove();
+      await refresh();
+      historyCard(text, sent);
+    } else line('error', tx('error', {message: why}));
+  }
   finally { busy = false; document.querySelector('.msg.waiting')?.remove(); ready(); $('text').focus(); }
 }
-$('send').addEventListener('click', send);
+// The conversation so far was with another destination: nothing goes until the person chooses.
+function historyCard(text, sent) {
+  const card = document.createElement('div');
+  card.className = 'card history';
+  const p = document.createElement('p');
+  p.textContent = tx('historyCard', {count: state.history, old: state.historyHost ?? '?', host: state.host});
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  const fresh = document.createElement('button'), move = document.createElement('button');
+  fresh.type = move.type = 'button'; fresh.className = 'primary new'; move.className = 'transfer';
+  fresh.textContent = tx('historyNew'); move.textContent = tx('historyTransfer', {host: state.host});
+  fresh.addEventListener('click', async () => { card.remove(); await chat.clear(); $('messages').replaceChildren(); line('info', tx('cleared')); await refresh(); send({text, files: sent}); });
+  move.addEventListener('click', () => { card.remove(); send({text, files: sent, transfer: true}); });
+  actions.append(move, fresh);
+  card.append(p, actions);
+  $('messages').append(card);
+  scroll();
+}
+$('send').addEventListener('click', () => send());
 $('text').addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send(); } });
 document.addEventListener('keydown', event => { if (event.key === 'Escape') chat.close(); });
 

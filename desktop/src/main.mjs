@@ -18,10 +18,11 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store.mjs';
 import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, testSiteScope} from './catalog.mjs';
-import {activeVersions, loadTrust, openStore, takeLease} from './store.mjs';
+import {loadTrust, openForRuntime} from './store.mjs';
 import {applyUpdate, baseUrl, checkUpdate, readPolicy, systemPaths} from './online.mjs';
-import {READ_TOOLS, clientConfig, createServer, lineReader, readSettings, toolsFromCatalog, writeSettings} from './mcp.mjs';
-import {FASTSIM_TOOLS, MAX_ATTACHMENT_BYTES, MAX_RESPONSE_BYTES, MAX_TOOL_ROUNDS, PROVIDERS, REQUEST_TIMEOUT_MS, checkChatSettings, endpoint, lineDiff, parseResponse, readChatSettings, requestBody, requestHeaders, toolResultText} from './ai.mjs';
+import {READ_TOOLS, clientConfig, createServer, lineReader, readSettings, runAfterHost, toolsFromCatalog, writeSettings} from './mcp.mjs';
+import {FASTSIM_TOOLS, MAX_APPROVAL_BYTES, MAX_ATTACHMENT_BYTES, MAX_DIFF_LINES, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, MAX_TOOL_ROUNDS, PROVIDERS, REQUEST_TIMEOUT_MS, checkChatSettings, destinationHost,
+  destinationOf, endpoint, lineDiff, parseResponse, readChatSettings, readLimited, requestBody, requestHeaders, toolResultText} from './ai.mjs';
 import {MAX_LAUNCH_BYTES, allowFileSystemCheck, allowPermission, documentApp, launchFiles, readLaunchFile, rescueBounds} from './host-rules.mjs';
 
 const started = performance.now();
@@ -81,6 +82,14 @@ let pkg = null, catalog = [], site = null;
 let trust = null, policy = null, policyFile = null, allowLocalUpdates = false, foundUpdate = null;
 // The policy as it is now in its file (read again under the installation's lock before an update is installed).
 const currentPolicy = async () => readPolicy(await readFile(policyFile, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; }));
+// The policy as its file says now, for the AI agents' access (MCP): no file is the default; one that cannot be read or
+// is not valid turns the access off.
+function policyNow() {
+  if (!policyFile) return {...readPolicy(null), mcp: 'off'};
+  let text = null;
+  try { text = readFileSync(policyFile, 'utf8'); } catch (error) { if (error.code !== 'ENOENT') return {...readPolicy(null), updates: 'off', mcp: 'off'}; }
+  try { return readPolicy(text); } catch { return {...readPolicy(null), updates: 'off', mcp: 'off'}; }
+}
 // What each page is: 'local' (package) or 'online' (the site). Decided by the runtime when it creates the window, never by the page.
 const kinds = new WeakMap();
 
@@ -406,8 +415,9 @@ const toolHost = () => toolWindow ??= new Promise((ok, fail) => {
   win.on('closed', () => { toolWindow = null; });
   win.loadURL(`${ORIGIN}/${runnerPage}`);
 });
-async function runTool(id, input, signal) {
-  const win = await toolHost();
+// A run stopped before the window is ready never starts; a page that does not stop after an abort is closed
+// (runAfterHost in desktop/src/mcp.mjs).
+const runTool = (id, input, signal) => runAfterHost(toolHost, signal, async win => {
   const key = JSON.stringify(randomUUID());
   const stop = () => { win.webContents.executeJavaScript(`globalThis.__eevlMcp?.get(${key})?.abort()`).catch(() => {}); };
   signal.addEventListener('abort', stop, {once: true});
@@ -417,7 +427,7 @@ async function runTool(id, input, signal) {
       try { return JSON.stringify(await m.runRequest(${JSON.stringify({tool: id, input})}, {signal: c.signal})); } finally { calls.delete(${key}); } })()`;
     return JSON.parse(await win.webContents.executeJavaScript(code));
   } finally { signal.removeEventListener('abort', stop); }
-}
+}, {onStuck: win => { report('mcp-stuck', {}); toolWindow = null; if (!win.isDestroyed()) win.destroy(); }});
 const installedApps = () => {
   const names = new Map(catalog.map(entry => [entry.id, typeof entry.title === 'string' ? entry.title : entry.title?.en ?? entry.id]));
   return {release: pkg.info?.version ?? null, apps: pkg.apps.map(a => ({id: a.id, name: names.get(a.id) ?? a.id})),
@@ -427,11 +437,13 @@ const installedApps = () => {
 // The MCP server (D7): the tools above, offered over stdio to an agent of this computer (desktop/src/mcp.mjs).
 async function startMcp() {
   const tools = await catalogTools();
-  let current = readSettings(null, policy);
+  let current = readSettings(null, policyNow());
+  // The person's choice and the administrators' policy are both read again at every request (a policy that cannot be
+  // read turns the access off), and a change of either file stops at once what it no longer allows.
   const settings = () => {
     let text = null;
     try { text = readFileSync(mcpSettingsFile, 'utf8'); } catch {}
-    current = readSettings(text, policy);
+    current = readSettings(text, policyNow());
     return current;
   };
   const run = runTool;
@@ -440,12 +452,13 @@ async function startMcp() {
   const server = createServer({send, settings, run, apps, tools, version: app.getVersion(), log: (type, data) => report(`mcp-${type}`, data)});
   settings();
   report('mcp', {tools: tools.map(t => t.name), enabled: current.enabled, run: current.run, policyOff: current.policyOff});
-  // Turning access off in the Launcher stops what it no longer allows, now.
+  // Turning access off in the Launcher, or the administrators turning it off in policy.json, stops what is no longer allowed, now.
   watchFile(mcpSettingsFile, {interval: 500}, () => { settings(); server.enforce('The person withdrew the access in the EEVL Desktop Launcher.'); });
+  watchFile(policyFile, {interval: 500}, () => { settings(); server.enforce('The administrators of this computer turned off EEVL Desktop\'s access for AI agents (policy.json).'); });
   process.stdout.on('error', () => app.quit());
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', lineReader(line => server.receive(line)));
-  process.stdin.on('end', () => { unwatchFile(mcpSettingsFile); app.quit(); });
+  process.stdin.on('end', () => { unwatchFile(mcpSettingsFile); unwatchFile(policyFile); app.quit(); });
 }
 
 // AI chat (D8, desktop/src/ai.mjs): a panel beside a local window (a view of its own, with the host's own page, never a
@@ -501,7 +514,7 @@ function toggleChat(win) {
   }
   const view = new WebContentsView({webPreferences: {...secure, partition: 'eevl-chat', preload: chatPreload}});
   kinds.set(view.webContents, 'chat');
-  panel = {view, win, open: true, conversation: [], controller: null, approvals: new Map()};
+  panel = {view, win, open: true, conversation: [], destination: null, controller: null, approvals: new Map()};
   chats.set(win.id, panel);
   win.contentView.addChildView(view);
   layoutChat(win, panel);
@@ -530,7 +543,8 @@ ipcMain.handle('eevl-chat:state', async event => {
   return {settings: chatSettings(), providers: Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [id, {name: p.name, key: p.key}])),
     secure: secureNow || !!testAiKey, hasKey: Object.fromEntries(Object.keys(PROVIDERS).map(id => [id, !!testAiKey || (!!keys[id] && secureNow)])),
     app: appOf(panel.win), lang: await lang(panel.win), tools: (await catalogTools()).length > 1, history: panel.conversation.length,
-    host: (() => { const s = chatSettings(); return s.provider ? new URL(endpoint(s, testAiBase)).host : null; })(), busy: !!panel.controller};
+    destination: destinationOf(chatSettings(), testAiBase), host: destinationHost(destinationOf(chatSettings(), testAiBase)),
+    historyHost: panel.conversation.length ? destinationHost(panel.destination) : null, busy: !!panel.controller};
 });
 ipcMain.handle('eevl-chat:settings', async (event, value) => {
   chatOf(event);
@@ -540,6 +554,8 @@ ipcMain.handle('eevl-chat:settings', async (event, value) => {
   await writeFile(tmp, JSON.stringify(settings) + '\n');
   await rename(tmp, chatSettingsFile);
   report('chat-settings', {provider: settings.provider, local: settings.provider === 'local'});
+  // Every panel shows where its next message goes: all of them read it again.
+  for (const other of chats.values()) emit(other, {type: 'settings-changed'});
   return settings;
 });
 ipcMain.handle('eevl-chat:key', async (event, {provider, key} = {}) => {
@@ -583,26 +599,72 @@ ipcMain.handle('eevl-chat:clear', event => {
   const panel = chatOf(event);
   panel.controller?.abort(Error('cleared'));
   panel.conversation = [];
+  panel.destination = null;
   report('chat-clear');
   return true;
 });
 ipcMain.handle('eevl-chat:close', event => { const panel = chatOf(event); if (panel.open) toggleChat(panel.win); return true; });
-ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files = []} = {}) => {
+ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files = [], destination = null, transfer = false} = {}) => {
   const panel = chatOf(event);
   if (panel.controller) throw Error('busy');
   const settings = chatSettings();
   if (!settings.provider) throw Error('no provider');
+  // Only to the destination the panel showed when the person pressed Send; a conversation held with another one goes
+  // there only with the person's word (transfer), since it carries the earlier messages, files and tool results.
+  const current = destinationOf(settings, testAiBase);
+  if (destination !== current) { report('refused', {what: 'chat-destination'}); throw Error('destination-changed'); }
+  if (panel.conversation.length && panel.destination !== current && transfer !== true) throw Error('history-destination');
   const key = await providerKey(settings.provider);
   if (PROVIDERS[settings.provider].key && !key) throw Error('no key');
   if (typeof text !== 'string' || !text.trim() || text.length > 100000) throw Error('invalid message');
   const context = {app: includeApp ? appOf(panel.win) : null,
     files: (Array.isArray(files) ? files : []).slice(0, 4).filter(f => typeof f?.name === 'string' && typeof f?.text === 'string' && f.text.length <= MAX_ATTACHMENT_BYTES)};
   const controller = panel.controller = new AbortController();
+  if (panel.destination !== current) report('chat-transfer', {messages: panel.conversation.length});
+  panel.destination = current;
   panel.conversation.push({role: 'user', text, context});
+  let callsUsed = 0;
   // The tools of AI Connection, and those of the window the panel is beside when its application offers them (FastSim).
   const inFastSim = appOf(panel.win).id === 'fast-sim' && await panel.win.webContents.executeJavaScript("typeof window.eevlFastSim === 'object'").catch(() => false);
   const tools = [...await catalogTools(), ...(inFastSim ? FASTSIM_TOOLS : [])];
   const page = code => panel.win.webContents.executeJavaScript(code);
+  // One card, one answer of the person (or none: stopped).
+  const ask = async (tool, fields) => {
+    const id = randomUUID();
+    emit(panel, {type: 'approval', id, tool: tool.name, title: tool.title, host: destinationHost(current), ...fields});
+    report('chat-approval', {tool: tool.id});
+    const yes = await new Promise(decide => {
+      panel.approvals.set(id, decide);
+      controller.signal.addEventListener('abort', () => { panel.approvals.delete(id); decide(false); }, {once: true});
+    });
+    report('chat-decision', {tool: tool.id, approved: yes});
+    if (controller.signal.aborted) throw controller.signal.reason ?? Error('cancelled');
+    return yes;
+  };
+  // A change of the open model: shown as its complete differences with the text on the screen now, and applied only
+  // onto that same text. If the model changed while the card waited (an edit, another model opened), the card is
+  // dropped and the differences are shown again for a new answer; too large to show whole, it is not offered.
+  const applyModel = async (tool, input) => {
+    const proposed = String(input.text ?? '');
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const now = await page('window.eevlFastSim.getModelText()').catch(error => ({ok: false, message: String(error?.message ?? error)}));
+      if (!now?.ok) return {envelope: now ?? {ok: false, message: 'the model could not be read'}};
+      const diff = lineDiff(now.text, proposed, {limit: MAX_DIFF_LINES});
+      if (!diff) {
+        emit(panel, {type: 'too-large', tool: tool.name, bytes: Buffer.byteLength(proposed)});
+        return {result: {text: `Not applied: the change is too large to show the person in full (over ${MAX_DIFF_LINES} lines). Propose a smaller change.`, isError: true}};
+      }
+      if (!diff.added && !diff.removed) return {result: {text: 'Nothing to apply: the text is the model on the screen.', isError: false}};
+      if (!await ask(tool, {kind: tool.id, input: {summary: String(input.summary ?? '')}, diff, attempt})) return {result: {text: 'The person did not approve this change.', isError: true}};
+      emit(panel, {type: 'running', tool: tool.name});
+      const applied = await page(`window.eevlFastSim.applyModelText(${JSON.stringify(proposed)}, {base: ${JSON.stringify(now.text)}})`)
+        .catch(error => ({ok: false, message: String(error?.message ?? error)}));
+      if (applied?.code !== 'changed') return {envelope: applied};
+      emit(panel, {type: 'changed', tool: tool.name});
+      report('chat-model-changed', {attempt});
+    }
+    return {result: {text: 'Not applied: the model on the screen kept changing while the person reviewed the change.', isError: true}};
+  };
   const url = endpoint(settings, testAiBase);
   try {
     for (let round = 0; ; round++) {
@@ -610,8 +672,7 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
       report('ai-request', {host: new URL(url).host, provider: settings.provider, bytes: body.length, round});
       const response = await session.fromPartition('eevl-ai').fetch(url, {method: 'POST', headers: requestHeaders(settings, key), body, redirect: 'error',
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])});
-      const raw = await response.text();
-      if (raw.length > MAX_RESPONSE_BYTES) throw Error('the answer of the provider is too large');
+      const raw = await readLimited(response, MAX_RESPONSE_BYTES);   // bytes, read as they come: a larger answer is cancelled
       let parsed;
       try { parsed = JSON.parse(raw); } catch { throw Error(`the provider answered ${response.status} ${raw.slice(0, 200)}`); }
       if (!response.ok && !parsed?.error) throw Error(`the provider answered ${response.status}`);
@@ -619,7 +680,8 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
       panel.conversation.push({role: 'assistant', text: answer.text, calls: answer.calls});
       if (answer.text) emit(panel, {type: 'assistant', text: answer.text});
       if (!answer.calls.length) break;
-      if (round >= MAX_TOOL_ROUNDS) {
+      callsUsed += answer.calls.length;
+      if (round >= MAX_TOOL_ROUNDS || callsUsed > MAX_TOOL_CALLS) {
         for (const call of answer.calls) panel.conversation.push({role: 'tool', id: call.id, name: call.name, text: 'Limit of tool calls for one message reached.', isError: true});
         emit(panel, {type: 'error', code: 'rounds'});
         break;
@@ -630,31 +692,25 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
         if (!tool) result = {text: `Unknown tool ${call.name}`, isError: true};
         else if (Object.keys(call.input).some(k => !tool.fields.includes(k))) result = {text: `Fields not accepted by ${tool.name}: ${Object.keys(call.input).filter(k => !tool.fields.includes(k)).join(', ')}`, isError: true};
         else {
-          let approved = READ_TOOLS.has(tool.id);
-          if (!approved) {
-            const id = randomUUID();
-            // A change of the open model is shown as its differences with what is on the screen now.
-            let diff = null;
-            if (tool.id === 'fastsim.model.apply') {
-              const now = await page('window.eevlFastSim.getModelText()').catch(() => null);
-              diff = now?.ok ? lineDiff(now.text, String(call.input.text ?? '')) : null;
-            }
-            emit(panel, {type: 'approval', id, tool: tool.name, title: tool.title, input: call.input, kind: tool.id.startsWith('fastsim.model.') ? tool.id : 'run', diff});
-            report('chat-approval', {tool: tool.id});
-            approved = await new Promise(decide => {
-              panel.approvals.set(id, decide);
-              controller.signal.addEventListener('abort', () => { panel.approvals.delete(id); decide(false); }, {once: true});
-            });
-            report('chat-decision', {tool: tool.id, approved});
-            if (controller.signal.aborted) throw controller.signal.reason ?? Error('cancelled');
-          }
-          if (!approved) result = {text: 'The person did not approve this run.', isError: true};
-          else {
+          const inputText = JSON.stringify(call.input, null, 2);
+          if (tool.id === 'fastsim.model.apply') {
+            const done = await applyModel(tool, call.input);
+            if (done.envelope) {
+              result = {text: toolResultText(done.envelope), isError: done.envelope?.ok === false};
+              emit(panel, {type: 'tool', tool: tool.name, ok: done.envelope?.ok !== false, result: JSON.stringify(done.envelope).slice(0, 20000)});
+              report('chat-tool', {tool: tool.id, ok: done.envelope?.ok !== false});
+            } else result = done.result;
+          } else if (!READ_TOOLS.has(tool.id) && Buffer.byteLength(inputText) > MAX_APPROVAL_BYTES) {
+            // Never a card with part of what would run: too large to review is not run.
+            emit(panel, {type: 'too-large', tool: tool.name, bytes: Buffer.byteLength(inputText)});
+            result = {text: `Not run: the input is larger than ${MAX_APPROVAL_BYTES / 1024} KiB and cannot be reviewed by the person. Send a smaller one.`, isError: true};
+          } else if (!READ_TOOLS.has(tool.id) && !await ask(tool, {input: call.input, inputText, kind: tool.id === 'fastsim.model.read' ? tool.id : 'run'})) {
+            result = {text: 'The person did not approve this run.', isError: true};
+          } else {
             emit(panel, {type: 'running', tool: tool.name});
             const envelope = tool.id === 'eevl.apps' ? installedApps()
               : tool.id === 'fastsim.model.read' ? await page('window.eevlFastSim.getModelText()')
-                : tool.id === 'fastsim.model.apply' ? await page(`window.eevlFastSim.applyModelText(${JSON.stringify(String(call.input.text ?? ''))})`)
-                  : await runTool(tool.id, call.input, controller.signal);
+                : await runTool(tool.id, call.input, controller.signal);
             result = {text: toolResultText(envelope), isError: envelope?.ok === false};
             emit(panel, {type: 'tool', tool: tool.name, ok: envelope?.ok !== false, result: JSON.stringify(envelope).slice(0, 20000)});
             report('chat-tool', {tool: tool.id, ok: envelope?.ok !== false});
@@ -687,12 +743,12 @@ ipcMain.handle('eevl:mcp-get', event => {
   sender(event, {launcher: true});
   let text = null;
   try { text = readFileSync(mcpSettingsFile, 'utf8'); } catch {}
-  const s = readSettings(text, policy ?? {});
+  const s = readSettings(text, policyNow());
   return {...s, config: clientConfig(process.execPath, installed ? {} : {prefix: [resolve(app.getAppPath())]})};
 });
 ipcMain.handle('eevl:mcp-set', async (event, value) => {
   sender(event, {launcher: true});
-  if (policy?.mcp === 'off') throw Error('turned off by the administrators');
+  if (policyNow().mcp === 'off') throw Error('turned off by the administrators');
   const next = {enabled: value?.enabled === true, run: value?.enabled === true && value?.run === true};
   await mkdir(profile, {recursive: true});
   const tmp = `${mcpSettingsFile}.${process.pid}.tmp`;
@@ -735,19 +791,20 @@ else {
       policyFile = reportFile && process.env.EEVL_DESKTOP_POLICY ? resolve(process.env.EEVL_DESKTOP_POLICY) : system.policy;
       try { policy = readPolicy(await readFile(policyFile, 'utf8').catch(() => null)); }
       catch (error) { policy = {...readPolicy(null), updates: 'off', mcp: 'off'}; report('policy-error', {message: error.message}); }
+      policy.fileUrl = policy.url;   // what the file says, compared again before an update is installed
       if (reportFile && process.env.EEVL_DESKTOP_TEST_UPDATE_URL) { policy.url = baseUrl(process.env.EEVL_DESKTOP_TEST_UPDATE_URL, {allowLocal: true}); allowLocalUpdates = true; }
       // The versions this runtime reads stay on disk while it runs, even if an update installs newer ones (prune spares
-      // them): the active set is leased before it is opened, and the lease is then set to exactly what was opened.
-      let giveBack = null;
-      if (storeDir) giveBack = await takeLease(storeDir, await activeVersions(storeDir));
-      pkg = storeDir ? await openStore(storeDir, {trust: trust?.size ? trust : null}) : await openPackage(packageDir);
+      // them): one snapshot of the active set is leased and that same snapshot is opened, coordinated with a prune or a
+      // removal running meanwhile (openForRuntime in store.mjs).
+      let giveBack = null, leased = false;
+      if (storeDir) ({opened: pkg, giveBack, leased} = await openForRuntime(storeDir, {trust: trust?.size ? trust : null}));
+      else pkg = await openPackage(packageDir);
       catalog = (await readJson('data/simulators.json')) ?? [];
       site = siteScope((await readJson('data/citation.json'))?.platform?.siteUrl);
       // The checks point the online windows at a server of this machine (redirects, desktop/scripts/check-d2.mjs).
       if (reportFile && process.env.EEVL_DESKTOP_TEST_SITE) site = testSiteScope(process.env.EEVL_DESKTOP_TEST_SITE) ?? site;
       if (storeDir) {
-        giveBack = await takeLease(storeDir, pkg.packages.map(p => `${p.manifest.id}/${basename(p.root)}`));
-        if (!giveBack.held) report('lease-failed', {store: storeDir});   // read-only: prune only with EEVL closed (docs/EEVL-DESKTOP-D6.md)
+        if (!leased) report('lease-failed', {store: storeDir});   // read-only: prune and uninstall only with EEVL closed (docs/EEVL-DESKTOP-D6.md)
         app.on('will-quit', () => { giveBack(); });
       }
       report('package', {...pkg.info, source: storeDir ? 'store' : 'package', installed, verifyMs: Math.round(performance.now() - t0), chromiumSandbox: !app.commandLine.hasSwitch('no-sandbox'), site});

@@ -103,7 +103,43 @@ test('the differences shown before a change of the open model; the FastSim tools
   assert.match(diff.text, /^- {5}tStop=0\.1,\n\+ {5}tStop=0\.25,$/m);
   assert.match(diff.text, /^…$/m, 'far lines are left out');
   assert.equal(lineDiff(before, before).text.includes('+ '), false);
-  assert.equal(lineDiff('x\n'.repeat(3000), 'y'), null, 'long texts are not compared');
+  // A long model with one change: compared in full (only the changed middle line by line), every change in the text.
+  const long = Array.from({length: 15000}, (_, i) => `  R${i} = resistor(${i})`).join('\n');
+  const changed = long.replace('R7000 = resistor(7000)', 'R7000 = resistor(7001)').replace('R14000 = resistor(14000)', 'R14000 = resistor(1)');
+  const big = lineDiff(long, changed);
+  assert.deepEqual([big.added, big.removed], [2, 2]);
+  assert.match(big.text, /^- {3}R7000 = resistor\(7000\)\n\+ {3}R7000 = resistor\(7001\)$/m);
+  assert.match(big.text, /^\+ {3}R14000 = resistor\(1\)$/m);
+  assert.equal(lineDiff('x\n'.repeat(25000), 'y'), null, 'a text over the line limit is not offered');
+  assert.equal(lineDiff(Array.from({length: 3000}, (_, i) => `a${i}`).join('\n'), Array.from({length: 3000}, (_, i) => `b${i}`).join('\n')), null, 'a changed middle too large to compare in full is not offered, never a partial diff');
   assert.deepEqual(FASTSIM_TOOLS.map(t => t.name), ['fastsim_model_read', 'fastsim_model_apply']);
   for (const tool of FASTSIM_TOOLS) assert.match(tool.name, /^[a-zA-Z0-9_-]{1,64}$/);
+});
+
+test('an answer is read up to the limit in bytes, as it comes: no content-length and multibyte text do not get past it', async () => {
+  const {readLimited} = await import('../desktop/src/ai.mjs');
+  const stream = (parts, headers = {}) => new Response(new ReadableStream({start(c) { for (const p of parts) c.enqueue(new TextEncoder().encode(p)); c.close(); }}), {headers});
+  assert.equal(await readLimited(stream(['{"a":', '"çã"}']), 100), '{"a":"çã"}');
+  // 40 characters of 2 bytes: 80 bytes, over a limit of 60 that counting characters would pass.
+  await assert.rejects(readLimited(stream(['ç'.repeat(20), 'ç'.repeat(20)]), 60), /too large/);
+  let pulled = 0;
+  const endless = new Response(new ReadableStream({pull(c) { pulled++; c.enqueue(new Uint8Array(1024)); }}));
+  await assert.rejects(readLimited(endless, 10 * 1024), /too large/);
+  assert.ok(pulled < 20, `stopped reading after the limit (${pulled} chunks)`);
+  await assert.rejects(readLimited(stream(['x'], {'content-length': '999999'}), 1000), /too large/, 'a declared size over the limit is refused at once');
+  // A character split across two chunks is decoded whole.
+  const bytes = new TextEncoder().encode('ç');
+  const split = new Response(new ReadableStream({start(c) { c.enqueue(bytes.slice(0, 1)); c.enqueue(bytes.slice(1)); c.close(); }}));
+  assert.equal(await readLimited(split, 10), 'ç');
+});
+
+test('the destination of a message is provider, model and address; its host is shown', async () => {
+  const {destinationOf, destinationHost} = await import('../desktop/src/ai.mjs');
+  const a = destinationOf({provider: 'local', model: 'm1', url: 'http://127.0.0.1:11434/v1'});
+  assert.notEqual(a, destinationOf({provider: 'local', model: 'm2', url: 'http://127.0.0.1:11434/v1'}), 'another model');
+  assert.notEqual(a, destinationOf({provider: 'local', model: 'm1', url: 'http://192.168.0.9:11434/v1'}), 'another address');
+  assert.notEqual(destinationOf({provider: 'anthropic', model: 'x'}), destinationOf({provider: 'openai', model: 'x'}), 'another provider');
+  assert.equal(destinationHost(a), '127.0.0.1:11434');
+  assert.equal(destinationHost(destinationOf({provider: 'anthropic', model: 'x'})), 'api.anthropic.com');
+  assert.equal(destinationOf({provider: null}), null);
 });
