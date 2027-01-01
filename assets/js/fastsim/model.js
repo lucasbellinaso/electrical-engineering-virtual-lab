@@ -1599,13 +1599,15 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
   for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
-  for (const b of sorted) if (b.type === 'sample_hold' && b.params.domain !== 'discrete') {
-    warnings.push(`${b.id}: Sample and Hold contínuo captura na grade/cortes aceitos; a borda de trigger subpasso não é localizada (use o domínio discreto para um instante de amostragem definido)`);
+  const cutTrace = sim.switchingEvents ? traceTimerCuts(sorted) : null;
+  const why = sim.switchingEvents ? 'origem não rastreável' : 'eventos desligados';
+  for (const b of sorted) if (b.type === 'sample_hold' && b.params.domain !== 'discrete' && !cutTrace?.consumers.has(b.id)) {
+    warnings.push(`${b.id}: Sample and Hold contínuo captura na grade/cortes aceitos; a borda de trigger subpasso não é localizada (${why}; use o domínio discreto para um instante de amostragem definido)`);
   }
-  for (const b of sorted) if (b.type === 'latch' && b.params.mode && b.params.mode !== 'latch' && b.params.domain !== 'discrete') {
-    warnings.push(`${b.id}: flip-flop contínuo vê as bordas de clk na grade/cortes aceitos; bordas subpasso não são localizadas (use o domínio discreto para um instante de amostragem definido)`);
+  for (const b of sorted) if (b.type === 'latch' && b.params.mode && b.params.mode !== 'latch' && b.params.domain !== 'discrete' && !cutTrace?.consumers.has(b.id)) {
+    warnings.push(`${b.id}: flip-flop contínuo vê as bordas de clk na grade/cortes aceitos; bordas subpasso não são localizadas (${why}; use o domínio discreto para um instante de amostragem definido)`);
   }
-  const timerTrace = sim.switchingEvents ? traceTimerCuts(sorted).timers : new Set();
+  const timerTrace = cutTrace?.timers ?? new Set();
   for (const b of sorted) if (b.type === 'timer' && b.params.domain !== 'discrete' && !timerTrace.has(b.id)) {
     warnings.push(`${b.id}: Timer contínuo avaliado na grade/cortes aceitos; bordas e vencimentos subpasso não localizados (${sim.switchingEvents ? 'origem não rastreável' : 'eventos desligados'})`);
   }
