@@ -119,13 +119,14 @@ try {
   await launcher.ev("document.querySelector('.sim-card[data-desktop-id=fast-sim] .open-link').click(); true");
   const fast = await attachPage(app, url => url.startsWith('eevl://local/experiments/fast-sim/index.html'), 'FastSim');
   await fast.wait("!!document.querySelector('.desktop-chat-button')", 'chat button in the FastSim header', 60000);
-  const targetsBefore = (await app.cdp.send('Target.getTargets')).targetInfos.filter(t => t.url.endsWith('/chat/chat.html')).length;
+  // The panel opened here is the one that did not exist before: the target list is not in creation order.
+  const targetsBefore = new Set((await app.cdp.send('Target.getTargets')).targetInfos.filter(t => t.url.endsWith('/chat/chat.html')).map(t => t.targetId));
   await fast.ev("document.querySelector('.desktop-chat-button').click(); true");
   let fastChat;
   for (let i = 0; i < 100 && !fastChat; i++) {
     const targets = (await app.cdp.send('Target.getTargets')).targetInfos.filter(t => t.url.endsWith('/chat/chat.html'));
-    if (targets.length > targetsBefore) fastChat = targets.at(-1);
-    else await sleep(100);
+    fastChat = targets.find(t => !targetsBefore.has(t.targetId));
+    if (!fastChat) await sleep(100);
   }
   assert.ok(fastChat, 'a chat panel beside FastSim');
   const {sessionId} = await app.cdp.send('Target.attachToTarget', {targetId: fastChat.targetId, flatten: true});
