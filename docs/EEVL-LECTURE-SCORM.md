@@ -62,7 +62,7 @@ Dois arquivos, `imsmanifest.xml` e `index.html`. A página é a mesma que o edit
 - Num navegador que bloqueia o armazenamento, a nota é registrada, e nada fica na aba: se o Moodle não responder, o aviso diz para não sair da aula.
 - **A confirmação não é uma prova.** "Registrado" quer dizer que o Moodle aceitou o pedido naquele momento. A nota que vale é a do livro de notas.
 - A mesma tentativa aberta em duas abas ou dois computadores ao mesmo tempo: vale o último registro.
-- A dissertativa não entra na nota, e o texto não chega ao professor.
+- A dissertativa não entra na nota, e o texto não chega ao professor. A autoavaliação pelos critérios também não.
 - Aplicativos e simulações que abrem do site do EEVL precisam de internet, e o que o aluno faz neles não é registrado.
 - **Ainda necessário:** a UFSM validou o protótipo anterior, e não este pacote. Antes de usar com uma turma, repita o passo 3 no Moodle da instituição, também com um celular.
 - `passed` e `failed` foram testados só no LMS simulado.

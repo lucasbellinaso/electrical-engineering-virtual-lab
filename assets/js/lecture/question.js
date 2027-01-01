@@ -10,10 +10,12 @@ const NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const NUMBER = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
 /** A number of the file that the computer can hold: 1e999 would be infinite, and 1e-999 zero. */
 const isNumber = text => NUMBER.test(text) && Number.isFinite(Number(text)) && (Number(text) !== 0 || !/[1-9]/.test(text.split(/e/i)[0]));
+/** The points of a criterion: more than zero, up to 100, with up to two decimal places. */
+const POINTS = /^\d{1,3}(?:\.\d{1,2})?$/;
 const GRADE = /^-?\d{1,3}(?:\.\d{1,5})?$/;
 /** The name of a parameter is one of a variable of the script. */
 const VARIABLE = /^[A-Za-z][A-Za-z0-9_]{0,62}$/;
-const MOST = Object.freeze({ options: 20, answers: 50, pairs: 20, gaps: 30, units: 12, parameters: 12, fields: 10, script: 65536 });
+const MOST = Object.freeze({ options: 20, answers: 50, pairs: 20, gaps: 30, units: 12, parameters: 12, fields: 10, criteria: 20, script: 65536 });
 /** What the parts of each type are, beyond the common ones, and its own attributes. */
 const TYPES = {
   choice: { part: 'options', attrs: ['data-multiple', 'data-shuffle'] },
@@ -292,6 +294,18 @@ export function checkLectureQuestion(question, path, tools) {
     need(new Set(children.filter((_, index) => index % 2).map(({ children: item }) => JSON.stringify(item))).size > 1, at, 'A segunda coluna precisa de ao menos dois itens diferentes.');
   };
 
+  /** What an essay is evaluated by. The student reads it before writing. */
+  const rubric = (list, at) => {
+    element(list, ['ul'], at, ['data-part'], 'A rubrica é um ul com data-part="rubric".');
+    need(list.children.length >= 1 && list.children.length <= MOST.criteria, at, `Uma rubrica tem de 1 a ${MOST.criteria} critérios.`);
+    list.children.forEach((item, index) => {
+      const place = `${at}.children[${index}]`;
+      const { 'data-points': points = '' } = element(item, ['li'], place, ['data-points'], 'Cada critério é um li.');
+      need(POINTS.test(points) && Number(points) > 0 && Number(points) <= 100, `${place}.data-points`, 'Use os pontos do critério, maiores que 0 e até 100, com até duas casas decimais.');
+      texts(item.children, place);
+    });
+  };
+
   /** What a numeric or short question has as attributes, and a gap too. */
   const settings = (attrs, at) => {
     for (const name of ['data-multiple', 'data-shuffle', 'data-case']) flag(attrs, name, at);
@@ -352,6 +366,9 @@ export function checkLectureQuestion(question, path, tools) {
       if (name === 'solution') once(name, at, 'Uma questão tem uma única solução.');
       element(part, ['div'], at, ['data-part'], 'Uma pista e a solução são um div.');
       texts(part.children, at);
+    } else if (name === 'rubric' && open) {
+      once(name, at, 'Uma questão tem uma única rubrica.');
+      rubric(part, at);
     } else if (name === 'feedback' && !open) {
       const { 'data-when': moment } = element(part, ['div'], at, ['data-part', 'data-when'], 'Um comentário é um div.');
       need(when.includes(moment), `${at}.data-when`, `Use ${when.join(', ')}.`);

@@ -94,6 +94,7 @@
     "real2complex",
     "resistor",
     "rms_mean",
+    "sample_hold",
     "sampler",
     "saturation",
     "scope",

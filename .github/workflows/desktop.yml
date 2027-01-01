@@ -3,8 +3,8 @@ name: EEVL Desktop
 # (unshare -n), a fresh profile and Chromium's sandbox on: D1 (installed FastSim, desktop/scripts/check-d1.mjs) and
 # D2 (Launcher and hybrid catalogue, desktop/scripts/check-d2.mjs) and D3 (signed release with the runtime, installed by
 # its own offline installer and opened from the store, desktop/scripts/check-d3.mjs) and D4 (files given by the system,
-# presenter projection and permissions, desktop/scripts/check-d4.mjs) and D5 (Scripts, SisoApp, MRAC Design and Lecture
-# installed with FastSim, desktop/scripts/check-d5.mjs).
+# real save and open dialogs, presenter projection and permissions, desktop/scripts/check-d4.mjs) and D5 (Scripts,
+# SisoApp, MRAC Design and Lecture installed with FastSim, desktop/scripts/check-d5.mjs).
 # The web checks (checks.yml) never install Electron; this job runs only when the desktop host or what its package holds changes.
 on:
   pull_request:
@@ -51,16 +51,18 @@ jobs:
         run: |
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
             xvfb-run -a node desktop/scripts/check-d1.mjs --smoke --expect-no-network
+      # Only the loopback interface is brought up: the redirect part talks to a server of this machine.
       - name: Check D2 (Launcher) with the network removed
         run: |
-          sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
-            xvfb-run -a node desktop/scripts/check-d2.mjs --expect-no-network
+          sudo unshare -n -- sh -c 'ip link set lo up && exec sudo -u "$1" env "PATH=$2" "HOME=$3" xvfb-run -a node desktop/scripts/check-d2.mjs --expect-no-network' sh "$USER" "$PATH" "$HOME"
       - name: Check D3 (complete offline installer) with the network removed
         run: |
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
             xvfb-run -a node desktop/scripts/check-d3.mjs --expect-no-network
-      - name: Check D4 (files and presenter) with the network removed
+      # xdotool drives the real GTK save and open dialogs in the D4 check (only in this job's runner).
+      - name: Check D4 (files, dialogs and presenter) with the network removed
         run: |
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q xdotool >/dev/null
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
             xvfb-run -a node desktop/scripts/check-d4.mjs --expect-no-network
       - name: Check D5 (the other priority applications) with the network removed

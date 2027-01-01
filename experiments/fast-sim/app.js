@@ -3755,7 +3755,8 @@ async function boot() {
   // EEVL Desktop (desktop/): a model or library the system asked to open (file association), read by the host, opened as Open does.
   if (typeof globalThis.eevlDesktop?.launchFiles === 'function') globalThis.eevlDesktop.launchFiles().then((files) => {
     for (const f of files) {
-      if (f.error || f.size > MAX_FILE_BYTES) say(tr('file.error', {name: f.name, message: f.error === 'missing' ? 'not found' : tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576})}));
+      if (f.error === 'too-big' || (!f.error && f.size > MAX_FILE_BYTES)) say(tr('file.error', {name: f.name, message: tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576})}));
+      else if (f.error) say(tr('file.error', {name: f.name, message: {missing: 'not found', denied: 'permission denied'}[f.error] ?? 'could not be read'}));
       else openModelText(f.text, f.name);
     }
   }).catch(() => {});

@@ -7,10 +7,10 @@
  * (STAGE_UNSAFE); a `script` with Ts = 0 is called once per evaluation, so it must not keep `persistent` state if it sits in the loop.
  * @module fastsim/multistage
  */
-import { BLOCKS, integratorGate, integratorLimits, limitBy } from './blocks.js';
+import { BLOCKS, DOMAIN_TS, integratorGate, integratorLimits, limitBy } from './blocks.js';
 
 /** Types whose `output` has side effects (latches, events, internal state): never re-run inside a step. */
-const STAGE_UNSAFE = new Set(['timer', 'pwm', 'deadtime', 'compare', 'relay', 'gatedelay', 'backlash', 'rate_limiter', 'dynamic_saturation', 'zoh', 'sampler', 'delay', 'delayn', 'quantizer_s', 'circbuf', 'dtf', 'dss', 'dfilter', 'probe', 'to_file']);
+const STAGE_UNSAFE = new Set(['timer', 'sample_hold', 'pwm', 'deadtime', 'compare', 'relay', 'gatedelay', 'backlash', 'rate_limiter', 'dynamic_saturation', 'zoh', 'sampler', 'delay', 'delayn', 'quantizer_s', 'circbuf', 'dtf', 'dss', 'dfilter', 'probe', 'to_file']);
 const GAMMA = 1 + 1 / Math.SQRT2;   // ROS2 (Verwer): L-stable, order 2
 
 /** Solves A x = b (dense, partial pivoting); A is n*n row-major and is overwritten. */
@@ -37,7 +37,7 @@ export function createMultiStage(plan, inst, c, log = () => {}) {
   const method = (G.find((b) => b.type === 'integrator') ?? G[0]).state.ms;
   if (G.some((b) => b.state.ms !== method)) log(`aviso: integradores/blocos nlss com métodos diferentes; todos usam ${method}`);
   /* the loop: blocks on a path from a group output to a group input, through re-runnable blocks only */
-  const okBlock = (b) => !STAGE_UNSAFE.has(b.type) && !(Number(b.pb.params?.Ts ?? 0) > 0) && BLOCKS[b.type].sampleTime(b.pb.params) === 0;
+  const okBlock = (b) => !STAGE_UNSAFE.has(b.type) && (DOMAIN_TS.has(b.type) || !(Number(b.pb.params?.Ts ?? 0) > 0)) && BLOCKS[b.type].sampleTime(b.pb.params) === 0;
   const inG = new Set(G);
   const consumers = new Map(), driver = new Map();
   inst.forEach((b) => { b.pb.inSig.forEach((s) => { (consumers.get(s) ?? consumers.set(s, []).get(s)).push(b); }); b.pb.outSig.forEach((s) => driver.set(s, b)); });

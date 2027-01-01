@@ -225,10 +225,10 @@ export const BROWSER = Object.freeze({
       'simulators/signal-processing/image-compression-dct/index.html', 'experiments/lecture-l2/presenter.html',
     ],
     scripts: [
-      'scripts/check-lecture-calculated-browser.mjs', 'scripts/check-lecture-calculated-form-browser.mjs', 'scripts/check-lecture-score-browser.mjs', 'scripts/check-lecture-scorm-browser.mjs', 'scripts/lib/lecture-scorm.mjs', 'scripts/check-lecture-moodle-xml-browser.mjs',
+      'scripts/check-lecture-calculated-browser.mjs', 'scripts/check-lecture-calculated-form-browser.mjs', 'scripts/check-lecture-score-browser.mjs', 'scripts/check-lecture-rubric-browser.mjs', 'scripts/check-lecture-scorm-browser.mjs', 'scripts/lib/lecture-scorm.mjs', 'scripts/check-lecture-moodle-xml-browser.mjs',
       'scripts/check-lecture-lock-browser.mjs', 'scripts/check-lecture-password-browser.mjs',
       'scripts/check-lecture-algorithm-browser.mjs', 'scripts/check-lecture-narration-browser.mjs', 'scripts/check-lecture-notes-browser.mjs', 'scripts/check-lecture-guides-browser.mjs', 'scripts/check-lecture-pdf-browser.mjs', 'scripts/check-lecture-pdf-apps-browser.mjs',
-      'scripts/check-lecture-offline-browser.mjs', 'scripts/check-lecture-code-browser.mjs',
+      'scripts/check-lecture-offline-browser.mjs', 'scripts/check-lecture-code-browser.mjs', 'scripts/check-lecture-color-browser.mjs',
       'scripts/check-lecture-presenter-browser.mjs', 'scripts/check-lecture-presenter-apps-browser.mjs',
       'scripts/check-lecture-sim-parts-browser.mjs',
     ],

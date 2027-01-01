@@ -728,6 +728,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
           return args.some((a) => a.gate !== undefined || a.b) ? { gate: b.state.op, args, e, inv } : null;
         }
         case 'latch': {
+          if (pb.params.mode && pb.params.mode !== 'latch' || pb.params.domain === 'discrete') return null;   // flip-flop e latch discreto: bordas/ticks na grade
           const args = pb.inSig.map((i, n) => { const j = pb.inW[n] === 1 ? 0 : e; return trace(i, j, false, depth + 1) ?? { held: i, e: j, inv: false }; });
           return args.some((a) => a.gate !== undefined || a.b) ? { gate: 'latch', args, e, inv: inv !== (port === 1), state: b.state, q: 0, q0Sig: pb.outSig[0] } : null;
         }

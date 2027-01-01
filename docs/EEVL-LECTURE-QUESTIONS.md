@@ -30,6 +30,7 @@ Uma questão é um objeto do slide, como uma caixa de texto. O tipo está em `da
 | `options`, `answers`, `pairs`, `gap`, `parameters`, `script`, `starter` | Depende do [tipo](#tipos) | Conforme o tipo |
 | `hint` | Pista. Depois de cada erro aparece mais uma, na ordem | Várias |
 | `feedback` | Comentário. Dentro de uma alternativa ou resposta, vale para ela. Direto na questão, `data-when` diz quando: `correct`, `partial` ou `incorrect`. O de uma alternativa ou resposta fica no fim dela | Uma de cada |
+| `rubric` | [Critérios de avaliação](#critérios-de-avaliação), só na dissertativa | Uma, opcional |
 | `solution` | Resposta comentada | Uma. Obrigatória na dissertativa |
 
 - **`hidden`** está em toda parte que o aluno não vê de início, só no elemento mais externo. Assim, sem JavaScript, o arquivo mostra o enunciado e as alternativas, sem o gabarito. O serializador escreve o atributo, e o leitor aceita a falta dele.
@@ -58,7 +59,7 @@ Pedir a solução encerra a questão até o aluno recomeçar. Junto da solução
 | `numeric` | Numérica | `answers` | L11b |
 | `short` | Resposta curta | `answers` | L11b |
 | `matching` | Associação | `pairs` | L11b |
-| `essay` | Dissertativa | — | L11b |
+| `essay` | Dissertativa | `rubric`, opcional | L11b, L11m.0 |
 | `cloze` | Lacunas | `gap` | L11b |
 | `calculated` | Calculada | `parameters`, `script`, `answers` | L11f |
 | `calculated-choice` | Múltipla escolha calculada | `parameters`, `script` | L11f |
@@ -166,15 +167,27 @@ A segunda parcela é uma folga para o arredondamento do computador. Sem ela, 1,0
 
 Sem correção automática: o aluno escreve, pede a resposta comentada e compara. A solução é obrigatória. Pistas, comentários, `data-attempts`, `data-reveal`, `data-weight` e `data-penalty` são recusados. `data-lines`, de 2 a 40, é a altura do campo (padrão 5).
 
-**[Proposta, L11m]** A resposta comentada permanece e será possível definir uma rubrica
-estruturada opcional (critérios, máximos/pesos, níveis e descritores), com pontuação por
-critério, autoavaliação, correção humana ou sugestão por IA revisada pelo professor.
-A rubrica não está implementada e não altera a dissertativa atual. A primeira versão
-(L11m.0) será uma lista simples de critérios e pontos, com revisão manual; níveis avançados
-ficam para depois. Projetos iniciais (L11n.0) serão aulas normais com várias atividades
-avaliáveis, sem gerenciador de projetos próprio. Reutilizar o núcleo
-comum de scoring, com estado pendente distinto de zero. A mesma rubrica poderá avaliar
-etapas de projetos e critérios globais (L11n), sem duplicar notas. Ver [plano, seção 7.6.9](EEVL-LECTURE-PLAN.md#769-rubricas-e-projetos-multietapas-proposta-de-30122026).
+#### Critérios de avaliação
+
+Uma dissertativa pode ter uma rubrica, entre o enunciado e a solução. **[Verificado]** no Chrome em 01/01/2027 (L11m.0).
+
+```html
+<ul data-part="rubric">
+  <li data-points="2.5"><p>Explica o que acontece com uma componente acima de metade da taxa.</p></li>
+  <li data-points="1"><p>Escreve com clareza.</p></li>
+</ul>
+```
+
+- De 1 a 20 critérios. `data-points` é o máximo de cada um: maior que 0, até 100, com até duas casas decimais. O texto segue as regras dos outros blocos da questão.
+- **O aluno vê os critérios antes de responder**, e por isso a parte não tem `hidden`. Não escreva a resposta neles.
+- Depois da resposta comentada, ele dá os próprios pontos e, se quiser, um comentário em cada critério. A tela chama isso de **autoavaliação**.
+- **Pendente não é zero.** Um critério sem pontos, com um texto que não é número, fora do limite ou com mais de duas casas decimais fica fora da soma e é contado à parte. Zero é um valor como os outros.
+- **Nada é arredondado.** Os pontos do aluno seguem a regra dos critérios: até duas casas, com vírgula ou ponto. `1,500` vale 1,5; `0,004` e `1,005` são recusados, com um aviso.
+- **Não entra na nota.** A autoavaliação é do aluno, e a aula não tem como saber quem escreveu os pontos. Ela não muda a [nota da aula](EEVL-LECTURE-SCORE.md) nem vai ao Moodle.
+- **Correção pelo professor, sem serviço novo:** a impressão tem um espaço para os pontos dele em cada critério e no total. Imprima pelo modo leitura, que não corta o que passa do slide. Outro caminho é a [exportação para o Moodle](EEVL-LECTURE-MOODLE-XML.md), que leva os critérios.
+- Mudar um critério não apaga a resposta escrita pelo aluno. Apaga os pontos, que eram dos critérios antigos.
+
+Ficam para depois, como diz o [plano, seção 7.6.9](EEVL-LECTURE-PLAN.md#769-rubricas-e-projetos-multietapas-proposta-de-30122026): níveis de desempenho, modelos reutilizáveis, critérios ocultos até a entrega, registro da correção do professor na aula e sugestão por IA.
 
 ### Lacunas (Cloze)
 
@@ -401,9 +414,10 @@ A segunda linha é o caso dos aplicativos dentro da aula, e pode ser o do Moodle
 ## Respostas do aluno
 
 - **Identificador da aula.** Um atributo no `main`, `data-lesson-id`, com 32 algarismos hexadecimais. O editor o cria quando a aula ganha uma questão e não o muda mais. Uma cópia do arquivo tem o mesmo identificador. Sem ele, as respostas duram só enquanto a página está aberta. É necessário porque aulas diferentes podem dividir o mesmo armazenamento, no Moodle ou no computador.
-- **Versão da questão.** Não é escrita no arquivo: é um resumo curto do conteúdo, sem posição, fonte, tamanho, `data-title`, `data-show`, `data-appear`, `data-weight` e `data-penalty`. Mudou o conteúdo, a resposta guardada deixa de valer. Assim ninguém precisa lembrar de aumentar um número. O resumo não é criptográfico: só diz se a questão é a mesma, e funciona também onde o navegador não oferece a cifra.
+- **Versão da questão.** Não é escrita no arquivo: é um resumo curto do conteúdo, sem posição, fonte, tamanho, `data-title`, `data-show`, `data-appear`, `data-weight` e `data-penalty`. Mudou o conteúdo, a resposta guardada deixa de valer. Os critérios de uma dissertativa também ficam fora dele, e têm um resumo só deles. Assim ninguém precisa lembrar de aumentar um número. O resumo não é criptográfico: só diz se a questão é a mesma, e funciona também onde o navegador não oferece a cifra.
 - **Onde.** `localStorage`, na chave `eevl-lecture-answers/1/<identificador da aula>`, com um objeto JSON por questão: `hash`, `seed` (a ordem sorteada), `tries`, `answer`, `seen` (resumo da última resposta conferida), `checked` (a resposta já foi conferida), `done` e `grade`, a [nota](EEVL-LECTURE-SCORE.md#o-que-fica-guardado). O resultado é recalculado, e não guardado.
 - **`answer`:** posições das alternativas no arquivo (`choice`), `true` ou `false`, `{text, unit}` (`numeric`), texto (`short`, `essay`, `algorithm`), a posição escolhida em cada par ou `null` (`matching`), e um objeto por lacuna ou saída (`cloze`, `calculated`).
+- **`marks`**, só na dissertativa com critérios: `of`, o resumo dos critérios, e `list`, com `[pontos, comentário]` de cada um, como o aluno escreveu.
 - Slides e leitura mostram a mesma questão, com o mesmo estado.
 - **Recomeçar** existe na questão e, com ↺ na barra, na aula inteira. O segundo clique confirma quando há texto do aluno a perder.
 - **Sem armazenamento**, como num quadro isolado ou com o disco cheio, a aula funciona, e a questão avisa que as respostas não ficam guardadas. Ao apresentar no editor nada é guardado.
@@ -450,7 +464,7 @@ Ficam para depois os avisos sobre scripts (L11f) e sobre o que não tem equivale
 | Arquivo | O que faz |
 | --- | --- |
 | [`question.js`](../assets/js/lecture/question.js) | Partes, atributos e limites de cada tipo. Chamado por `validateLecture` |
-| [`question-answers.js`](../assets/js/lecture/question-answers.js) | `read(questão)` devolve a questão como dados, e `check(dados, resposta)` devolve `correct`, `partial`, `incorrect`, `open` (dissertativa), `empty` ou `unreadable` |
+| [`question-answers.js`](../assets/js/lecture/question-answers.js) | `read(questão)` devolve a questão como dados, e `check(dados, resposta)` devolve `correct`, `partial`, `incorrect`, `open` (dissertativa), `empty` ou `unreadable`. `rate(critérios, pontos)` soma a autoavaliação e conta o que está pendente |
 | [`question-score.js`](../assets/js/lecture/question-score.js) | A [nota da aula](EEVL-LECTURE-SCORE.md): melhor resposta, descontos e total |
 | [`question-view.js`](../assets/js/lecture/question-view.js) | A tela do aluno: campos, tentativas, pistas, solução, respostas guardadas e textos em português, inglês e espanhol |
 
@@ -480,7 +494,7 @@ A exportação seletiva Moodle XML será complementar à integração SCORM 1.2 
 | `numeric` | `numerical` | A tolerância é absoluta: exportar `T`, que é um número fixo para cada resposta |
 | `short` | `shortanswer`, com `usecase` | Apóstrofos curvos e retos são diferentes no Moodle: vão as duas formas. Espaços a mais no meio da resposta contam como erro lá |
 | `matching` | `matching` | Item sem par é uma pergunta vazia. A segunda coluna só mostra texto: com imagem ou equação, não vai |
-| `essay` | `essay` | A solução vai como comentário geral e como informação para avaliadores. Lá vale 1 ponto; aqui, nada |
+| `essay` | `essay` | A solução vai como comentário geral e como informação para avaliadores. Lá vale 1 ponto ou, com critérios, a soma deles; aqui, nada. Os critérios vão no enunciado e na informação para avaliadores |
 | `cloze` | `cloze` | `choice` só de texto vira `MULTICHOICE`, e com equação ou imagem vira `MULTICHOICE_V`. Lacuna não tem unidade. A questão vale a soma dos pesos das lacunas, e um número ilegível só zera a sua lacuna |
 | `calculated`, `calculated-choice` | Calculadas | [Só quando o script é uma fórmula](EEVL-LECTURE-MOODLE-XML.md#calculadas) |
 | `algorithm` | — | Sem equivalente |

@@ -134,19 +134,21 @@ function exactly(text) {
 
 const emptyOption = (right = false) => ({ text: '', right, grade: '', feedback: '' });
 const emptyAnswer = () => ({ value: '', tolerance: '', percent: '', grade: '100', feedback: '' });
+/** A criterion of an essay: what is evaluated, and its points. */
+const emptyCriterion = () => ({ text: '', points: '' });
 const emptyPair = () => ({ left: '', right: '' });
 const emptyUnits = () => ({ main: '', others: [] });
 const emptyParameter = () => ({ name: '', min: '', max: '', step: '' });
 /** `name` is the one of the file, and stays with its line. A new one takes the name that the output has in the script. */
 const emptyField = () => ({ name: '', label: '', tolerance: '', percent: '2', units: emptyUnits() });
-export const LECTURE_FORM_ROWS = Object.freeze({ options: emptyOption, answers: emptyAnswer, pairs: emptyPair, others: () => ({ name: '', value: '' }), hints: () => '', parameters: emptyParameter, fields: emptyField });
+export const LECTURE_FORM_ROWS = Object.freeze({ options: emptyOption, answers: emptyAnswer, pairs: emptyPair, others: () => ({ name: '', value: '' }), hints: () => '', parameters: emptyParameter, fields: emptyField, rubric: emptyCriterion });
 const emptyChoice = () => ({ multiple: false, graded: false, shuffle: true, options: [emptyOption(true), emptyOption(), emptyOption()] });
 export const emptyLectureGap = (type = 'short') => ({ type, weight: '1', ...emptyChoice(), matchCase: false, units: emptyUnits(), answers: [emptyAnswer()] });
 
 /** The fields of a new question. `gaps` has no prototype: a blank can be called constructor. */
 export const emptyLectureForm = (type = 'choice') => ({
   type, title: '', statement: '', ...emptyChoice(), answer: '', matchCase: false, units: emptyUnits(), answers: [emptyAnswer()],
-  pairs: [emptyPair(), emptyPair(), emptyPair()], lines: '5', gaps: Object.create(null), hints: [], feedback: { correct: '', partial: '', incorrect: '' }, solution: '',
+  pairs: [emptyPair(), emptyPair(), emptyPair()], lines: '5', rubric: [], gaps: Object.create(null), hints: [], feedback: { correct: '', partial: '', incorrect: '' }, solution: '',
   attempts: '', reveal: 'done', kept: {}, attrs: {},
   // Of the grade: 0 is a question for practice, and the discount of each mistake is a percentage.
   points: '1', penalty: '0',
@@ -233,6 +235,7 @@ export function lectureFormOf(content, { comma = false } = {}) {
     else if (name === 'hint') form.hints.push(text(part.children));
     else if (name === 'feedback') form.feedback[part.attrs['data-when']] = text(part.children);
     else if (name === 'solution') form.solution = text(part.children);
+    else if (name === 'rubric') form.rubric = part.children.map(({ attrs, children }) => ({ text: text(children), points: shown(attrs['data-points'], comma) }));
     else if (name === 'options') readChoice(content, form);
     else if (name === 'parameters') {
       form.parameters = part.children.map(({ attrs }) => ({ name: attrs['data-name'], min: shown(attrs['data-min'], comma), max: shown(attrs['data-max'], comma), step: shown(attrs['data-step'], comma) }));
@@ -448,6 +451,15 @@ export function lectureQuestionOf(form) {
   } else {
     const lines = number(form.lines, 'lines', 'lines', amount => Number.isInteger(amount) && amount >= 2 && amount <= 40) ?? '5';
     if (lines !== '5') attrs['data-lines'] = lines;
+    const rows = form.rubric.map((row, index) => ({ ...row, field: `rubric.${index}` })).filter(({ text, points }) => !blank(text, points));
+    if (rows.length > 20) wrong(`${rows[20].field}.text`, 'criteria');
+    const items = rows.map(({ text, points, field }) => {
+      if (blank(text)) wrong(`${field}.text`, 'criterion');
+      if (blank(points)) wrong(`${field}.points`, 'criterion-points');
+      const worth = number(points, `${field}.points`, 'criterion-points', amount => amount > 0 && amount <= 100 && lectureAnswers.isHundredths(amount));
+      return node('li', read(text), { 'data-points': worth ?? '1' });
+    });
+    if (items.length) parts.push(part('rubric', items, {}, 'ul'));
     if (blank(form.solution)) wrong('solution', 'solution');
   }
   Object.assign(attrs, settingsOf(form, type, ''));

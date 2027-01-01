@@ -1,0 +1,68 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sample_hold",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Muestreo y retención por disparo",
+  "summary": "Captura la entrada u en el flanco elegido del comando escalar trigger y mantiene el valor hasta el siguiente flanco. Un nivel constante no recaptura; el nivel inicial del trigger solo se observa (sin flanco en t=0) y x0 se mantiene hasta la primera captura.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "u",
+      "unit": "1",
+      "text": "Dato a capturar: real, int, bool o complejo; escalar o vector.",
+      "example": "u=sig"
+    },
+    {
+      "id": "trigger",
+      "kind": "signal (input)",
+      "var": "trigger",
+      "unit": "1",
+      "text": "Comando lógico escalar (distinto de cero es verdadero; NaN es falso).",
+      "example": "trigger=clk"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "y",
+      "unit": "1",
+      "text": "Valor retenido, con el mismo ancho y tipo que u.",
+      "example": "y=held"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "edge": "Flanco (rising o falling) del trigger que captura u.",
+      "domain": "Continuo: el flanco se ve en la malla del motor (pasos aceptados), con aviso; los flancos dentro del paso no se localizan. Discreto: trigger y u solo se observan en los ticks de Ts; un pulso de trigger enteramente entre ticks no se ve.",
+      "x0": "Valor retenido inicial: escalar (broadcast) o vector del ancho de u; real, con parte imaginaria nula si u es complejo.",
+      "Ts": "Período de muestreo positivo, o -1 para heredarlo de las entradas (la menor tasa resuelta).",
+      "offset": "Instante de la primera muestra en segundos; se hereda junto con Ts."
+    },
+    "equations": [
+      {
+        "tex": "y[k]=u[k_e]",
+        "text": "y[k]=u[k_e], donde k_e es el último tick en que se observó un flanco de trigger; y=x_0 antes de la primera captura."
+      }
+    ],
+    "notes": [
+      "El dato capturado es el u del mismo tick (o paso) en que se ve el flanco. El bloque no modifica zoh ni sampler y no es un latch transparente.",
+      "Entrada de datos: si u proviene del valor capturado de otro Sample and Hold (realimentación, cadena, anillo, intercambio mutuo), incluso a través de bloques sin estado, el bloque lee el valor del paso anterior (pre-flanco, como un registro): sin lazo algebraico, sin carrera y sin depender del orden de declaración. Cualquier otro u (fuente externa, lógica combinacional) se lee en el instante del flanco. trigger debe ser real, int o bool (el complejo se rechaza). En el dominio discreto Ts debe ser finito y > 0 tras la herencia; Ts = 0 o negativo es un error, no la malla dt."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Ejemplo: captura en el flanco de subida",
+      "text": "El dato capturado es el u del mismo tick (o paso) en que se ve el flanco. El bloque no modifica zoh ni sampler y no es un latch transparente.",
+      "code": "SH1 = sample_hold(u=ramp, trigger=clk, y=held, edge='rising', domain='discrete', Ts=10e-6)"
+    }
+  ],
+  "seeAlso": [
+    "sampler",
+    "zoh",
+    "latch"
+  ],
+  "todo": []
+}

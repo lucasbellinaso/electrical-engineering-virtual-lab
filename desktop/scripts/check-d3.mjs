@@ -1,8 +1,9 @@
 // Check of EEVL Desktop D3: the complete offline installer. With the network removed, a signed release with the runtime
 // of this platform (desktop/scripts/build-release.mjs --runtime) is installed by its own script (install.sh, the installer
 // on the Node inside the runtime), and the installed runtime, started as a packaged application, opens the Launcher and
-// FastSim from the store and simulates. Reinstalling keeps the user's data; uninstalling FastSim turns it back to
-// online; a changed installed file stops the start. An ephemeral key signs the test release (a real release is signed
+// FastSim from the store and simulates, checking the signatures at every start. The folder is checked with OpenSSL first.
+// A newer release is installed by the installed runtime (a changed script in it is refused), rollback goes back, data is
+// kept; uninstalling FastSim turns it back to online; a changed installed file stops the start. An ephemeral key signs the test release (a real release is signed
 // with the institution's key, docs/EEVL-DESKTOP-D3.md).
 // Usage: xvfb-run -a node desktop/scripts/check-d3.mjs [--expect-no-network]   (Linux; network removed as in check-d1.mjs)
 import assert from 'node:assert/strict';
@@ -40,6 +41,15 @@ try {
   summary.release = {version: index.version, packages: index.packages.map(p => ({id: p.id, files: p.fileCount, MiB: +(p.bytes / 1048576).toFixed(1)})), MiB: Math.round(await du(release) / 1048576)};
   pass('signed release with the runtime', summary.release.packages.map(p => `${p.id} ${p.MiB} MiB`).join(', '));
 
+  // --- the administrator checks the whole folder before running anything in it (OpenSSL, docs/EEVL-DESKTOP-D3.md)
+  if (process.platform !== 'win32' && spawnSync('openssl', ['version']).status === 0) {
+    const ssl = spawnSync('openssl', ['pkeyutl', '-verify', '-pubin', '-inkey', join(trust, 'check.pem'), '-rawin', '-in', join(release, 'SHA256SUMS'), '-sigfile', join(release, 'SHA256SUMS.sig')], {encoding: 'utf8'});
+    assert.equal(ssl.status, 0, ssl.stderr + ssl.stdout);
+    const sums = spawnSync('sha256sum', ['-c', '--quiet', 'SHA256SUMS'], {cwd: release, encoding: 'utf8'});
+    assert.equal(sums.status, 0, sums.stdout + sums.stderr);
+    pass('release folder checked with OpenSSL before running it', 'SHA256SUMS.sig verifies with the public key; sha256sum -c finds every file');
+  }
+
   // --- install with the release's own script (the Node inside the runtime), no network
   const installation = join(work, 'installation');
   const installer = process.platform === 'win32' ? ['cmd', ['/c', join(release, 'install.cmd')]] : [join(release, 'install.sh'), []];
@@ -57,7 +67,7 @@ try {
   const start = async reportFile => {
     reports.push(reportFile);
     await writeFile(reportFile, '');
-    app = launch({bin, appDir: null, pkg: null, profile, reportFile});
+    app = launch({bin, appDir: null, pkg: null, profile, reportFile, env: {EEVL_DESKTOP_TRUST: trust}});
     return attachPage(app, url => url === 'eevl://local/index.html', 'Launcher of the installed runtime', 30000);
   };
   const report1 = join(work, 'r1.jsonl');
@@ -70,6 +80,7 @@ try {
   assert.equal(started.installed, true);
   assert.equal(started.signed, true);
   assert.equal(started.keyId, 'check');
+  assert.equal(started.verification, 'signature', 'with a trust store the runtime checks the signatures at every start');
   await launcher.ev("document.querySelector('.sim-card[data-desktop-id=fast-sim] .open-link').click();true");
   const fast = await attachPage(app, url => url.startsWith('eevl://local/experiments/fast-sim/index.html'), 'FastSim');
   await fast.wait("document.documentElement.dataset.ready==='1'", 'FastSim ready', 60000);
@@ -90,18 +101,35 @@ try {
   app.child.kill(); await app.exited; app = null;
   pass('installed runtime opens the Launcher and FastSim from the store', `installed layout, signed by check; Launcher in ${summary.launcherMs} ms; rl-pi ${points} points; nothing missing, no network`);
 
-  // --- reinstalling (a newer complete release by pen drive is the same operation) keeps the user's data
-  const again = spawnSync(installer[0], [...installer[1], '--to', installation, '--trust', trust], {encoding: 'utf8'});
-  assert.equal(again.status, 0, again.stderr);
-  launcher = await start(join(work, 'r2.jsonl'));
-  await launcher.wait("document.querySelector('.sim-card[data-desktop-id=fast-sim]')?.dataset.desktopState==='local'", 'Launcher after reinstall');
-  assert.equal(await launcher.ev("localStorage.getItem('eevl-desktop-check')"), 'kept');
-  app.child.kill(); await app.exited; app = null;
-  pass('reinstalling keeps the user data', 'the same profile reads what FastSim saved before');
-
-  // --- uninstalling FastSim: the Launcher shows it online; common stays (the Launcher needs it)
+  // --- a newer release by pen drive, installed by the installer of the installed runtime: it checks every file of the
+  //     new folder (scripts and runtime included) before using any; runtime and packages switch in one transaction
   const run = (...a) => spawnSync(bin,
     [join(installation, 'runtime', 'resources', 'app', 'scripts', 'eevl-install.mjs'), ...a], {encoding: 'utf8', env: {...process.env, ELECTRON_RUN_AS_NODE: '1'}});
+  const release2 = join(work, 'release2');
+  execFileSync(process.execPath, [join(desktop, 'scripts/build-release.mjs'), 'fast-sim', '--runtime', '--out', release2, '--key', join(keys, 'private.pem'), '--key-id', 'check', '--channel', 'check'], {stdio: 'ignore'});
+  const script2 = join(release2, process.platform === 'win32' ? 'install.cmd' : 'install.sh');
+  const original = await readFile(script2);
+  await appendFile(script2, '\necho changed\n');
+  assert.match(run('verify', '--from', release2, '--trust', trust).stderr, /was changed/);
+  await writeFile(script2, original);
+  const again = run('install', '--from', release2, '--to', installation, '--trust', trust);
+  assert.equal(again.status, 0, again.stderr);
+  assert.ok(await stat(join(installation, 'runtime.prev')).then(() => true, () => false), 'the previous runtime is kept for rollback');
+  launcher = await start(join(work, 'r2.jsonl'));
+  await launcher.wait("document.querySelector('.sim-card[data-desktop-id=fast-sim]')?.dataset.desktopState==='local'", 'Launcher after the update');
+  assert.equal(await launcher.ev("localStorage.getItem('eevl-desktop-check')"), 'kept');
+  app.child.kill(); await app.exited; app = null;
+  pass('newer release installed by the installed runtime', 'a changed script in the new folder refused before use; update with the runtime in one transaction; user data kept');
+
+  // --- rollback to the version before (runtime and packages)
+  assert.equal(run('rollback', '--to', installation).status, 0);
+  launcher = await start(join(work, 'r2b.jsonl'));
+  await launcher.wait("document.querySelector('.sim-card[data-desktop-id=fast-sim]')?.dataset.desktopState==='local'", 'Launcher after rollback');
+  assert.equal(await launcher.ev("localStorage.getItem('eevl-desktop-check')"), 'kept');
+  app.child.kill(); await app.exited; app = null;
+  pass('rollback', 'the previous runtime and packages start; user data kept');
+
+  // --- uninstalling FastSim: the Launcher shows it online; common stays (the Launcher needs it)
   assert.match(run('uninstall', '--to', installation, 'common').stderr, /needed by fast-sim/);
   assert.equal(run('uninstall', '--to', installation, 'fast-sim').status, 0);
   launcher = await start(join(work, 'r3.jsonl'));
@@ -112,11 +140,11 @@ try {
 
   // --- a changed installed file stops the start
   const activeStore = JSON.parse(await readFile(join(installation, 'store', 'active.json'), 'utf8'));
-  const commonDir = join(installation, 'store', 'packages', 'common', activeStore.packages.common.packageHash);
+  const commonDir = join(installation, 'store', 'packages', 'common', activeStore.packages.common.manifestHash);
   await appendFile(join(commonDir, 'index.html'), '<!-- changed -->');
   const report4 = join(work, 'r4.jsonl');
   await writeFile(report4, '');
-  app = launch({bin, appDir: null, pkg: null, profile, reportFile: report4});
+  app = launch({bin, appDir: null, pkg: null, profile, reportFile: report4, env: {EEVL_DESKTOP_TRUST: trust}});
   const code = await Promise.race([app.exited, sleep(30000).then(() => 'timeout')]);
   if (code === 'timeout') app.child.kill();
   app = null;

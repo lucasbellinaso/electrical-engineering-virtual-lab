@@ -9,6 +9,7 @@ import { lectureAnswers } from './question-answers.js';
 const FRACTIONS = [0, 1, .9, .8333333, .8, .75, .7, .6666667, .6, .5, .4, .3333333, .3, .25, .2, .1666667, .1428571, .125, .1111111, .1, .05];
 const BLOCKS = ['p', 'li', 'h3', 'h4', 'h5', 'pre'];
 const ESSAY_LINES = [2, 3, 5, 10, 15, 20, 25, 30, 35, 40];
+const CRITERIA = { pt: ['Critérios de avaliação', 'ponto', 'pontos'], en: ['Evaluation criteria', 'point', 'points'], es: ['Criterios de evaluación', 'punto', 'puntos'] };
 const ANSWER_IN = { pt: 'Responda em', en: 'Answer in', es: 'Responda en' };
 
 // A character that XML 1.0 refuses would make the whole file unreadable.
@@ -119,7 +120,7 @@ function convert(object, lang, calculated) {
   let mark = null;
   const LEVELS = { algorithm: 'none', grades: 'none', 'image-path': 'none', 'gap-image': 'none', 'gap-units': 'none', 'units-scale': 'none', 'pairs-rich': 'none', 'pairs-long': 'none', 'pairs-same': 'none',
     ...Object.fromEntries(['sealed', 'fields', 'line', 'formula', 'run', 'differs', 'same'].map(name => [`calculated-${name}`, 'none'])),
-    all: 'near', negative: 'near', units: 'near', crop: 'near', spaces: 'near', 'gap-number': 'near', essay: 'near',
+    all: 'near', negative: 'near', units: 'near', crop: 'near', spaces: 'near', 'gap-number': 'near', essay: 'near', 'essay-rubric': 'near',
     // The same grade, of another total.
     practice: 'near', 'cloze-weight': 'near' };
   const note = (code, values = {}) => { if (!notes.some(item => item.code === code)) notes.push({ code, level: LEVELS[code] ?? 'info', values }); };
@@ -150,7 +151,7 @@ function convert(object, lang, calculated) {
   if (question.solution && !shown) note('never');
   // What the question is worth there. With gaps, it is the sum of their weights, that are whole numbers, whatever the question says: the weight of the question
   // goes in them when it can be divided in that way.
-  const total = type === 'cloze' ? question.gaps.reduce((sum, { weight }) => sum + weight, 0) : 1;
+  const total = type === 'cloze' ? question.gaps.reduce((sum, { weight }) => sum + weight, 0) : question.rubric ? lectureAnswers.rate(question.rubric, []).total : 1;
   const split = type === 'cloze' ? question.gaps.map(({ weight }) => question.weight * weight / total) : [], fits = split.every(weight => weight > 0 && Number.isInteger(weight));
   mark = question.weight && fits ? question.weight : total;
   if (question.weight === 0) note('practice', { there: mark });
@@ -164,7 +165,7 @@ function convert(object, lang, calculated) {
   // In a name, Moodle takes out what looks like an element.
   const wrap = (kind, statement, inner) => `<question type="${kind}"><name><text>${escaped(title.replace(/<(?=\S)/g, '< '))}</text></name><questiontext format="html">${statement}</questiontext>${field('generalfeedback', shown)}`
     + `<defaultgrade>${mark}</defaultgrade><penalty>${question.penalty / 100}</penalty><hidden>0</hidden>${object.id.length <= 100 ? `<idnumber>${escaped(object.id)}</idnumber>` : ''}${inner}${hints}</question>`;
-  const statement = after => body(question.statement, after);
+  const statement = (after, more = []) => body([...question.statement, ...more], after);
 
   if (type === 'choice') {
     const { options, multiple, shuffle } = question;
@@ -240,9 +241,13 @@ function convert(object, lang, calculated) {
       .map(([nodes, text]) => `<subquestion format="html">${body(nodes)}<answer>${raw(text)}</answer></subquestion>`).join('')}`));
   }
   if (type === 'essay') {
-    note('essay');
+    // Moodle has no field for criteria in a question: the student reads them in the statement, and who grades it, beside the sample answer.
+    const [name, one, many] = CRITERIA[lang.split('-')[0]] ?? CRITERIA.en, element = (tag, children) => ({ tag, attrs: {}, children });
+    const worth = points => `${lang.startsWith('en') ? points : String(points).replace('.', ',')} ${points === 1 ? one : many}`;
+    const rubric = question.rubric ? [element('p', [element('strong', [`${name} (${worth(mark)})`])]), element('ul', question.rubric.map(({ content, points }) => element('li', [...content, element('p', [worth(points)])])))] : [];
+    if (question.rubric) note('essay-rubric', { there: mark }); else note('essay');
     const lines = ESSAY_LINES.find(count => count >= question.lines);
-    return done(wrap('essay', statement(), `<responseformat>editor</responseformat><responserequired>1</responserequired><responsefieldlines>${lines}</responsefieldlines><attachments>0</attachments><attachmentsrequired>0</attachmentsrequired>${field('graderinfo', question.solution)}<responsetemplate format="html"><text></text></responsetemplate>`));
+    return done(wrap('essay', statement('', rubric), `<responseformat>editor</responseformat><responserequired>1</responserequired><responsefieldlines>${lines}</responsefieldlines><attachments>0</attachments><attachmentsrequired>0</attachmentsrequired>${field('graderinfo', [...rubric, ...question.solution])}<responsetemplate format="html"><text></text></responsetemplate>`));
   }
 
   // Cloze: each gap is written in the statement.
