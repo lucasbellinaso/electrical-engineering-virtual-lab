@@ -3,9 +3,9 @@
 # machine (Program Files or -InstallDir, %ProgramData%\EEVL\trust, HKLM\Software\Classes): run it only on a test machine.
 # Steps: without a trusted key the installer fails and installs nothing; with it, a silent install (runtime, store,
 # Start menu, the uninstall entry, .evlm associated, the existing association of .evlib kept); an upgrade to serial 2;
-# uninstalling refused while a runtime holds a lease; a partial uninstall blocks installing until uninstalling again;
-# a damaged installation (no runtime, no marker) is not removed while an installation holds the lock
-# finishes it; uninstalling removes only what it installed.
+# uninstalling refused while a runtime holds a lease; a partial uninstall blocks installing until uninstalling again
+# finishes it; a damaged installation (no runtime, no marker) is not removed while an installation holds the lock;
+# uninstalling removes only what it installed.
 # Usage (PowerShell as administrator): .\check-d6-windows.ps1 -Setup1 <serial 1 .exe> -Setup2 <serial 2 .exe> -Key <public .pem> [-InstallDir <folder>]
 param(
   [Parameter(Mandatory = $true)][string]$Setup1,
