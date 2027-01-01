@@ -99,3 +99,16 @@ test('pré-carga → energização → operação → falha → reconexão (exem
 test('entrada complexa e largura vetorial são recusadas', async () => {
   await assert.rejects(run([C('K', 'constant', {y: 'v'}, {value: '[1 2]'}), fsm({c1: 'v', c2: 'v', reset: 'v'}, {...T, Ts: 1e-4})]), /devem ser escalares/);
 });
+
+test('auto-transição (origem = destino) não reinicia a permanência; a permanência só conta desde a entrada no estado, com eventos intermediários', async () => {
+  // a>a: c1 is a self-transition (it keeps the state and the dwell), a>b after 3 ticks still fires at the 4th tick
+  const p = {stateTrans: 'a>a: c1; a>b: after 3e-4'};
+  assert.deepEqual(vals(await go([0, 1, 0, 1, 0, 0, 0], Array(7).fill(0), p)), [0, 0, 0, 0, 1, 1, 1]);
+  // intermediate events of the other guards do not restart it either
+  assert.deepEqual(vals(await go([0, 1, 0, 1, 0, 0, 0], Array(7).fill(0), {stateTrans: 'a>b: c2 & c1 after 3e-4'})), [0, 0, 0, 0, 0, 0, 0]);
+});
+test('discreto com offset não nulo: só avalia nos ticks deslocados e mantém o estado entre eles', async () => {
+  const r = await run([C('K1', 'constant', {y: 'one'}, {value: 1}), C('K0', 'constant', {y: 'zero'}, {value: 0}),
+    C('X', 'fsm', {c1: 'one', c2: 'zero', reset: 'zero', st: 'st'}, {...T, stateTrans: 'a>b: c1; b>c: c1', domain: 'discrete', Ts: 2e-4, offset: 1e-4})], {tStop: 7e-4, dt: 1e-4});
+  assert.deepEqual(vals(r), [1, 2, 2, 2]);                                   // recorded at the shifted ticks 1, 3, 5, 7 (x 100 µs): a>b, then b>c, c has no outgoing transition
+});

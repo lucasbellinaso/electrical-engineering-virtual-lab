@@ -57,7 +57,8 @@
     "notes": [
       "At most ONE change per instant: the destination is not re-evaluated at the same instant, so an immediate cycle (a>b: 1; b>a: 1) alternates one state per tick instead of looping at zero time.",
       "Guards are levels, not edges: to react to an event use the edge detector and feed its pulse to a guard.",
-      "A state without outgoing transitions is terminal until the reset."
+      "A state without outgoing transitions is terminal until the reset.",
+      "A transition whose origin and destination are the same state is allowed and does NOT restart the dwell time (only entering a different state, or the reset, does)."
     ]
   },
   "examples": [

@@ -57,7 +57,8 @@
     "notes": [
       "Como máximo UN cambio por instante: el destino no se reevalúa en el mismo instante, así que un ciclo inmediato (a>b: 1; b>a: 1) alterna un estado por tick en lugar de girar en tiempo cero.",
       "Las guardas son niveles, no flancos: para reaccionar a un evento use el detector de flancos y conecte su pulso a una guarda.",
-      "Un estado sin transición de salida es terminal hasta el reset."
+      "Un estado sin transición de salida es terminal hasta el reset.",
+      "Una transición con origen y destino iguales está permitida y NO reinicia el tiempo de permanencia (solo la entrada en otro estado, o el reset, lo reinicia)."
     ]
   },
   "examples": [

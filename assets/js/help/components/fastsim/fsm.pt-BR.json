@@ -57,7 +57,8 @@
     "notes": [
       "No máximo UMA mudança por instante: o destino não é reavaliado no mesmo instante, então um ciclo imediato (a>b: 1; b>a: 1) alterna um estado por tick em vez de girar em tempo zero.",
       "As guardas são níveis, não bordas: para reagir a um evento use o detector de bordas e ligue o pulso a uma guarda.",
-      "Um estado sem transição de saída é terminal até o reset."
+      "Um estado sem transição de saída é terminal até o reset.",
+      "Uma transição com origem e destino iguais é permitida e NÃO reinicia o tempo de permanência (só a entrada em outro estado, ou o reset, reinicia)."
     ]
   },
   "examples": [
