@@ -1,7 +1,7 @@
 // Check of EEVL Desktop D5: the other priority applications installed with FastSim, in the real Electron runtime, with a
 // fresh profile and no network. Each opens from the package and does a known small case:
 //   EEVL Scripts   a script runs (translator, Worker) and prints its answer
-//   SisoApp        a plant through its API gives finite margins
+//   SisoApp        a plant through its API gives the gain margin, crossover and final value known analytically
 //   MRAC Design    a run finishes and its results are exported
 //   EEVL Lecture   the example lesson opens, an equation is drawn (KaTeX and its fonts) and the lesson is presented;
 //                  FastSim simulates inside a slide frame and Scripts opens inside another
@@ -63,11 +63,18 @@ try {
   await timed('SisoApp', async () => {
     await navigate('eevl://local/simulators/control-systems/siso/index.html');
     await wait('!!window.siso', 'SisoApp API', 30000);
-    const r = await ev("(()=>{window.siso.setPlant({num:'1',den:'(s + 1)^3'});window.siso.setGain(2);const r=window.siso.getResults();return JSON.parse(JSON.stringify(r))})()");
-    const numbers = JSON.stringify(r).match(/-?\d+(\.\d+)?(e[-+]?\d+)?/g) ?? [];
-    assert.ok(numbers.length > 3, 'results with numbers');
-    summary.apps.siso = {keys: Object.keys(r)};
-    return `plant 1/(s+1)^3 with gain 2: results ${Object.keys(r).slice(0, 5).join(', ')}`;
+    const r = await ev("(()=>{window.siso.setPlant({num:'1',den:'(s + 1)^3'});window.siso.setGain(1);const r=window.siso.getResults();return JSON.parse(JSON.stringify(r))})()");
+    // The default controller is a PI K (s+1)/s; with the plant 1/(s+1)^3 and K = 1, L(s) = 1/(s (s+1)^2). The phase is -180 degrees at w = 1,
+    // where |L| = 1/2: a gain margin of 20 log10(2) dB. Type 1 with Kv = 1, so the step settles at 1.
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.controller.den, [1, 0], 'the default PI controller');
+    assert.equal(r.stability, 'stable');
+    assert.ok(Math.abs(r.margins.phaseCrossover - 1) < 0.005, `phase crossover ${r.margins.phaseCrossover}`);
+    assert.ok(Math.abs(r.margins.gainDb - 20 * Math.log10(2)) < 0.05, `gain margin ${r.margins.gainDb} dB`);
+    assert.ok(Math.abs(r.steadyState.kv - 1) < 1e-9, `Kv ${r.steadyState.kv}`);
+    assert.ok(Math.abs(r.step.finalValue - 1) < 0.01, `final value ${r.step.finalValue}`);
+    summary.apps.siso = {gainMarginDb: r.margins.gainDb, phaseCrossover: r.margins.phaseCrossover, finalValue: r.step.finalValue};
+    return `plant 1/(s+1)^3 with the default PI and K = 1: gain margin ${r.margins.gainDb.toFixed(2)} dB at ${r.margins.phaseCrossover.toFixed(3)} rad/s (exact 6.02 at 1), step settles at ${r.step.finalValue.toFixed(3)}`;
   });
 
   await timed('MRAC Design', async () => {
@@ -112,6 +119,31 @@ try {
   assert.deepEqual(summary.misses, [], 'files the applications asked for that the package lacks');
   assert.deepEqual(summary.blocked, [], 'requests to the network');
   pass('nothing outside the package was needed', `${manifest.files.length} files, ${summary.packageMiB} MiB for the five applications`);
+
+  // Unsaved changes: the page that asks before leaving gets the question; answered "stay" it stays, "leave" it goes.
+  // The checks answer through EEVL_DESKTOP_UNLOAD (honoured only in report mode); a person gets the system dialog.
+  const unloadCase = async (answer, name) => {
+    const file = join(work, `${name}.jsonl`);
+    await writeFile(file, '');
+    // A runtime answering "stay" refuses to quit while a page asks (that is the point), so it is stopped hard.
+    app.child.kill('SIGKILL'); await app.exited;
+    app = launch({profile: join(work, `profile-${name}`), reportFile: file, unload: answer, extra: ['--eevl-app=fast-sim']});
+    const fast = await attachPage(app, url => url.startsWith('eevl://local/experiments/fast-sim/index.html'), `FastSim (${answer})`);
+    await fast.wait("document.documentElement.dataset.ready==='1'", 'FastSim ready', 60000);
+    await fast.ev("window.addEventListener('beforeunload',e=>{e.preventDefault();e.returnValue=''});document.body.click();true");
+    await fast.ev("setTimeout(()=>{location.href='help.html'},0);true");
+    await sleep(1500);
+    const url = (await app.cdp.send('Target.getTargets')).targetInfos.find(t => t.targetId === fast.target.targetId)?.url ?? '';
+    const asked = (await readReport(file)).filter(e => e.type === 'unload-question');
+    return {url, asked};
+  };
+  const stay = await unloadCase('stay', 'unload-stay');
+  assert.deepEqual(stay.asked.map(e => e.leave), [false], 'asked once, answered stay');
+  assert.match(stay.url, /fast-sim\/index\.html/, 'the page stayed');
+  const leave = await unloadCase('leave', 'unload-leave');
+  assert.deepEqual(leave.asked.map(e => e.leave), [true], 'asked once, answered leave');
+  assert.match(leave.url, /fast-sim\/help\.html/, 'the page left');
+  pass('unsaved changes question', 'answered stay, FastSim stayed; answered leave, it went to the help page');
   summary.ok = true;
 } catch (error) {
   summary.ok = false;
