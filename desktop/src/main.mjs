@@ -125,8 +125,9 @@ app.on('web-contents-created', (_event, contents) => {
   // Unsaved changes: a page that asks before it leaves (beforeunload) gets the system's question, in the language of the
   // system, as a browser would show it. Electron alone would keep the page silently, and the window would not close.
   contents.on('will-prevent-unload', event => {
-    const answer = process.env.EEVL_DESKTOP_UNLOAD;   // checks only: 'leave' or 'stay', no dialog
-    const leave = answer ? answer === 'leave' : dialog.showMessageBoxSync(BrowserWindow.fromWebContents(contents) ?? undefined, unloadQuestion()) === 0;
+    // The checks answer without a dialog ('leave' or 'stay'); only in the checks' report mode, never for a person.
+    const answer = reportFile ? process.env.EEVL_DESKTOP_UNLOAD : undefined;
+    const leave = answer === 'leave' || answer === 'stay' ? answer === 'leave' : dialog.showMessageBoxSync(BrowserWindow.fromWebContents(contents) ?? undefined, unloadQuestion()) === 0;
     report('unload-question', {leave});
     if (leave) event.preventDefault();
   });

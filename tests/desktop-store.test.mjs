@@ -4,10 +4,10 @@
 // the switch with the runtime, rollback, uninstalling with dependents. The installed runtime is checked by check-d3.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {execFileSync, spawnSync} from 'node:child_process';
+import {execFileSync, spawn, spawnSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
 import {cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {hostname, tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {PACKAGE_MANIFEST, packageHashOf, resolveRequest, sha256} from '../desktop/src/package-store.mjs';
@@ -150,7 +150,7 @@ test('changed, missing, linked or malicious files and changed metadata are refus
   if (process.platform !== 'win32') await attempt(async dir => {
     await rm(join(dir, 'apps/b/index.html'));
     await symlink('/etc/hostname', join(dir, 'apps/b/index.html'));
-  }, /points outside the package/);
+  }, /is a link/);
   const rewrite = async (dir, change) => {
     const manifest = JSON.parse(await readFile(join(dir, PACKAGE_MANIFEST), 'utf8'));
     change(manifest);
@@ -224,17 +224,22 @@ test('one transaction with the runtime: a failure or a power cut at any phase le
   await rollback(target);
   assert.equal(await marker(), 'runtime v2');
   const v2active = await activeOf(target);
-  // The rollback is journaled too: stopped before the swap finished it is undone, after it it is finished.
-  for (const phase of ['journal', 'runtime']) {
-    await assert.rejects(rollback(target, {fail: p => { if (p === phase) throw Error('cut'); }}), /cut/);
+  // The rollback is journaled too: the process stopped between any two of its steps, the next run leaves the runtime and
+  // the active set of one version, whole: before the previous runtime is in place it is undone, after that it is finished.
+  const cutRollback = phase => spawnSync(process.execPath, ['--input-type=module', '-e', `import {rollback} from ${JSON.stringify(pathToFileURL(join(repo, 'desktop/src/store.mjs')).href)};
+    await rollback(${JSON.stringify(target)}, {fail: p => { if (p === ${JSON.stringify(phase)}) process.exit(9); }});`]).status;
+  for (const [phase, after] of [['journal', 'v2'], ['runtime', 'v2'], ['runtime-2', 'v1'], ['runtime-3', 'v1'], ['swapped', 'v1']]) {
+    assert.equal(cutRollback(phase), 9);
+    assert.ok((await readdir(target)).includes('transaction.json'), `journal left by the cut at ${phase}`);
     assert.equal(await recover(target), true);
-    assert.equal(await marker(), 'runtime v2', `runtime after a rollback cut at ${phase}`);
-    assert.equal(await activeOf(target), v2active);
+    assert.equal(await marker(), `runtime ${after}`, `runtime after a rollback cut at ${phase}`);
+    assert.equal(await activeOf(target), after === 'v2' ? v2active : v1, `active after a rollback cut at ${phase}`);
+    assert.ok(!(await readdir(target)).includes('runtime.swap'));
+    if (after === 'v1') await rollback(target);   // back to v2 for the next cut
+    assert.equal(await marker(), 'runtime v2');
   }
-  await assert.rejects(rollback(target, {fail: p => { if (p === 'swapped') throw Error('cut'); }}), /cut/);
-  assert.equal(await recover(target), true);
+  await rollback(target);
   assert.equal(await marker(), 'runtime v1');
-  assert.equal(await activeOf(target), v1);
   await rollback(target);
   // An installation that does not bring the runtime leaves it alone, and so does its rollback.
   await writeFile(join(source, 'apps/a/index.html'), 'A v3'); git('commit', '-qam', 'a v3');
@@ -263,6 +268,8 @@ test('the installer: trust never from the release, whole folder checked, fingerp
   await cp(lab.trustDir, join(dir, 'trust'), {recursive: true});
   assert.match(run('install', '--from', dir, '--to', target, '--trust', join(dir, 'trust')).stderr, /cannot come from the release itself/);
   assert.match(run('install', '--from', dir, '--to', target).stderr, /untrusted key/);
+  assert.match(run('verify', '--from', dir, '--trust', lab.trustDir).stderr, /holds what its signed list does not: trust\/lab\.pem is not in the signed list/, 'a file added to the folder');
+  await rm(join(dir, 'trust'), {recursive: true});
   assert.match(run('verify', '--from', dir, '--trust', lab.trustDir).stdout, /every file of the folder checked/);
   const ok = run('install', '--from', dir, '--to', target, '--trust', lab.trustDir, '--apps', 'b');
   assert.equal(ok.status, 0, ok.stderr);
@@ -273,4 +280,54 @@ test('the installer: trust never from the release, whole folder checked, fingerp
   assert.equal(run('uninstall', '--to', target, 'b').status, 0);
   assert.equal(run('rollback', '--to', target).status, 0);
   assert.match(run('install', '--from', buildRelease(), '--to', target, '--trust', lab.trustDir).stderr, /not signed/);
+});
+
+test('nothing but the signed files: a file added to the runtime, to the folder or as a link is refused; so is one added to an installed package', async () => {
+  const dir = withRuntime(['a']);
+  const runtimeDir = `packages/${runtimeId}`;
+  for (const [victim, link] of [[`${runtimeDir}/resources/app/src/extra.mjs`, false], ['README-extra.txt', false], [`${runtimeDir}/extra-link`, true]]) {
+    const copy = join(work, `extra-${count++}`);
+    await cp(dir, copy, {recursive: true, verbatimSymlinks: true});
+    if (link) { if (process.platform === 'win32') continue; await symlink('/etc/hostname', join(copy, victim)); }
+    else await writeFile(join(copy, victim), 'not signed');
+    await assert.rejects(open(copy), /holds what its signed list does not/, victim);
+    if (victim.startsWith(runtimeDir)) {
+      // Without the folder check (an installer that only reads the index), the package check refuses it too.
+      await assert.rejects(install({release: await openRelease(copy, {trust}), target: newTarget(), apps: ['a'], runtime: true}), /holds what its signed manifest does not/);
+    }
+  }
+  const target = newTarget();
+  await install({release: await open(dir), target, apps: ['a']});
+  const active = JSON.parse(await activeOf(target));
+  await writeFile(join(target, 'store', 'packages', 'a', active.packages.a.manifestHash, 'extra.js'), 'x');
+  await assert.rejects(openStore(join(target, 'store'), {trust}), /extra\.js is not in the signed list/);
+});
+
+test('one installation at a time: a second process is refused while the first holds the folder; a stale lock is taken over', async () => {
+  const release = await open(signed(['a']));
+  const target = newTarget();
+  await mkdir(target, {recursive: true});
+  const holder = spawn(process.execPath, ['--input-type=module', '-e', `import {withLock} from ${JSON.stringify(pathToFileURL(join(repo, 'desktop/src/store.mjs')).href)};
+    await withLock(${JSON.stringify(target)}, async () => { console.log('held'); await new Promise(r => setTimeout(r, 4000)); });`]);
+  await new Promise(ok => holder.stdout.once('data', ok));
+  await assert.rejects(install({release, target, apps: ['a']}), /another installation is running/);
+  await assert.rejects(rollback(target), /another installation is running/);
+  await new Promise(ok => holder.on('close', ok));
+  assert.deepEqual(await install({release, target, apps: ['a']}), ['common', 'a']);
+  // A lock left by a process that ended without removing it.
+  const dead = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], {encoding: 'utf8'}).stdout.trim();
+  await writeFile(join(target, 'install.lock'), JSON.stringify({pid: Number(dead), host: hostname()}));
+  await uninstall({target, id: 'a'}).catch(error => assert.match(error.message, /nothing|needed/));
+  assert.ok(!(await readdir(target)).includes('install.lock'));
+});
+
+test('with the trust store, dependencies come from the signed index, not from active.json alone', async () => {
+  const target = newTarget();
+  await install({release: await open(signed(['a'])), target, apps: ['a']});
+  const path = join(target, 'store', 'active.json');
+  const active = JSON.parse(await readFile(path, 'utf8'));
+  delete active.packages.a.dependsOn.common;
+  await writeFile(path, JSON.stringify(active));
+  await openStore(join(target, 'store'));   // integrity only: active.json is self-consistent
+  await assert.rejects(openStore(join(target, 'store'), {trust}), /dependencies of a are not the signed ones/);
 });
