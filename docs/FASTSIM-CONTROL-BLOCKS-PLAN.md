@@ -109,8 +109,9 @@ Reaproveitar `interp2` em `core/numeric.js`, que hoje valida malhas a cada chama
 | C5 | Detector de bordas e passagem por zero | Detector de borda compartilhado de C2/C3 e agenda de eventos |
 | C6 | Contador crescente/decrescente com reset, limites e modo circular | C5, infraestrutura de relógios e estados discretos |
 | C7 | Sequenciador/máquina de estados com transições condicionais e temporizadas | C1, C5, C6 e agenda de eventos; reaproveitar sem duplicar mecanismos |
+| C8 | Subsistemas habilitados/disparados e sincronismo por portadora/PWM (C8a–C8c; etapa 13 do EVLM) | C1–C7, hierarquia, agenda e resolutores de relógio existentes |
 
-**Diretriz geral:** C1–C4 são a primeira aplicação da [diretriz de domínios, taxas e execução da biblioteca de controle](FAST-SIM.md#diretriz-geral-da-biblioteca-de-controle-domínios-taxas-e-execução-evolução-planejada). Os blocos algébricos puros devem preferir a herança automática de taxa sem exigir Ts individual; a revisão dos demais e as otimizações da agenda/motor serão incrementais, em PRs próprias, com prova de equivalência e benchmark. Manter C1–C4 com os escopos originais; C5–C7 são entregas incrementais próprias, com os mesmos critérios transversais de domínios, taxas, compatibilidade e validação.
+**Diretriz geral:** C1–C4 são a primeira aplicação da [diretriz de domínios, taxas e execução da biblioteca de controle](FAST-SIM.md#diretriz-geral-da-biblioteca-de-controle-domínios-taxas-e-execução-evolução-planejada). Os blocos algébricos puros devem preferir a herança automática de taxa sem exigir Ts individual; a revisão dos demais e as otimizações da agenda/motor serão incrementais, em PRs próprias, com prova de equivalência e benchmark. Manter C1–C4 com os escopos originais; C5–C8 são entregas incrementais próprias, com os mesmos critérios transversais de domínios, taxas, compatibilidade e validação.
 
 **Contrato transversal de tempo discreto (C1–C4):** usar os seletores e a infraestrutura já existentes de domínio e herança, não adicionar tipos duplicados. No domínio contínuo não há Ts próprio; no discreto exigir `Ts > 0` finito (número/expressão) ou `Ts = -1` para herdar via `inheritSampleTimes`. Reusar a caixa Herdar e estimativa no inspetor, mostrando a taxa efetiva e a origem, e respeitar offset, múltiplas taxas e erros do contrato existente. Para blocos com múltiplas entradas, constantes não contam; usar a menor taxa resolvida entre entradas discretas conforme a política do FastSim (inclusive offset conforme o resolvedor), rejeitando configuração de herança inválida em vez de assumir dt ou a taxa de uma entrada arbitrária; com Ts explícito podem receber entradas contínuas e amostrá-las nos ticks. A saída dos modos discretos tem a taxa do bloco e permanece retida entre amostras. Respeitar agenda com eventos e restrições da grade sem eventos. Não adicionar atraso extra de Ts onde a avaliação do mesmo tick é requerida, nem atualizar estado duas vezes em um tick. Preservar modelos antigos sem parâmetros novos, com domínio contínuo/legado. A regra de arredondamento de duração T é exclusiva do Timer (os demais não têm duração T a quantizar).
 
@@ -151,5 +152,42 @@ Proposta de um componente configurável, não uma coleção de sequenciadores r�
 - Se o editor de diagrama de estados exigir infraestrutura nova, entregar motor/contrato e editor tabular em uma primeira PR e visualização gráfica em outra; não bloquear a função essencial pela UI avançada.
 
 C5–C7 devem seguir as traduções PT/EN/ES, ajuda por componente, catálogo, exemplos, offline, validação temporal analítica, testes de regressão e compatibilidade RMS conforme seção 6. Os parâmetros e convenções propostas acima serão confirmados na implementação. Nenhuma mudança de código é feita por este adendo.
+
+## 8. C8 — Subsistemas condicionados (habilitados e disparados por eventos)
+
+Complemento de alta prioridade do mesmo planejamento, concretizando a [etapa 13 do EVLM](evlm/PLANO.md). O subsistema hierárquico existente passa a poder definir **quando executa**, sem criar um novo tipo de subsistema, uma segunda fila de eventos ou um motor paralelo. O comportamento de subsistemas existentes sem configuração nova permanece inalterado. C8 depende da estabilização dos contratos de tempo, relógios, bordas e eventos de C1–C7, especialmente da entrega de eventos de C5 sem fundir duas bordas no mesmo dt.
+
+### C8a — Subsistema habilitado (Enable)
+
+- No editor de submodelos, configuração opcional de habilitação, com pino externo escalar de sinal `enable`. Quando habilitado, o subsistema segue seu domínio e relógio efetivo; quando desabilitado, não avança seus estados condicionados.
+- Modos explícitos, independentes e documentados para saídas e estados: reter último valor ou restaurar condição inicial/valor configurado. Ao reabilitar, retomar ou reinicializar conforme o modo selecionado; não reintegrar o período em que esteve suspenso.
+- Reutilizar os componentes, portas, inspector e hierarquia atuais. Manter saída inicial definida mesmo se nunca habilitado. Delimitar a primeira entrega a subsistemas de sinais/controle; não suspender arbitrariamente redes elétricas, térmicas, mecânicas ou SEP com estados físicos acoplados. Recusar com diagnóstico os casos não suportados.
+
+### C8b — Subsistema disparado (Trigger) e combinação Enable + Trigger
+
+- Configuração opcional de pino `trigger`, borda de subida, descida ou ambas e opção explícita `runAtStart` (padrão não executar apenas por nível inicial). Cada disparo aceito executa a lógica interna exatamente uma vez, retendo as saídas entre disparos. O mesmo nível mantido não reexecuta.
+- Definir contrato de tempo disparado: com relógio periódico conhecido, propagar período e offset efetivos; com disparos não periódicos, informar tempo entre eventos quando aplicável e não inventar Ts fixo. Blocos internos que exigem relógio periódico incompatível serão diagnosticados; estudar a semântica de integração discreta com tempo variável em PR própria, sem flexibilizar silenciosamente os contratos existentes.
+- Usar agenda central, consumidores de borda, eventos localizados e relógios já existentes. Em modelo contínuo, localizar disparos rastreáveis, tratar múltiplos eventos dentro de dt em ordem causal e avisar sobre a aproximação na grade para origens sem localização. Não atualizar estado em avaliações provisórias. Em modo discreto, não prometer detecção de pulsos que não alcancem observações.
+- Combinação proposta: `enable` habilita a execução de `trigger`; disparos enquanto desabilitado são descartados (sem fila retroativa), com política explícita para coincidência de habilitação/reset/disparo e para inicialização. Definir ordem determinística para subsistemas aninhados e múltiplos consumidores; rejeitar ciclos de disparo de tempo zero e realimentações algébricas sem causalidade.
+- Garantir leitura coerente das entradas no evento, atualização sincronizada das saídas, retenção e propagação a consumidores no mesmo instante conforme a causalidade definida. Separar preparo, avaliação e commit de estado, sem depender da ordem de declaração.
+- EVLM: aproveitar as formas propostas na etapa 13, `enable(outputs=, states=)`, `trigger(edge=, runAtStart=)` e `output(initial=)`; validar sintaxe final junto aos contratos de portas, JSON e round-trip, sem duplicar estrutura textual e visual.
+
+### C8c — Sincronização por portadora/PWM e exemplo de DSP
+
+- Expor evento de sincronismo da portadora (proposta `carrier(..., sync=tick)` no EVLM), em instantes configuráveis conforme a forma de onda/relógio. O sincronismo deve existir mesmo com duty cycle de 0% e 100%; não depender exclusivamente de uma borda da saída PWM.
+- Exemplo de aceitação: planta chaveada contínua, portadora PWM, aquisição/ADC no instante de sincronismo, subsistema de controle digital disparado (por exemplo PI), retenção da atuação e atualização de duty cycle conforme a política explícita do relógio. Distinguir instante de aquisição, execução e atualização das saídas; avaliar atraso computacional em evolução própria, sem introduzir atraso artificial na primeira entrega.
+- Reutilizar blocos, agenda e resolutores existentes; não implementar um simulador completo de microcontrolador nesta etapa.
+
+### Evidências, testes e ordem de entrega
+
+Implementar C8a, C8b e C8c em PRs pequenas, com dependências explícitas e integração incremental; o plano continua exclusivamente documental. Testar:
+
+1. Enable ativo/inativo, nunca habilitado, retenção/reset de estados e saídas, reabilitação após período longo, relógios e offsets.
+2. Trigger em cada borda, sinal mantido, `runAtStart`, duas ou mais bordas dentro de dt, eventos simultâneos, execução em cascata e subsistemas aninhados; uma execução por evento e independência da ordem declarada.
+3. Enable + Trigger com coincidências, descarte de eventos inativos, transição/reinício, estados discretos, saídas vetoriais e tipos suportados.
+4. Portadora/PWM a 0%, 50% e 100% de duty, ADC e controlador digital, frequência/offset, erros de tempo analíticos e efeito no comando de chave física.
+5. Regressão de submodelos e modelos antigos, equivalência entre Canvas e EVLM/JSON, runner/Scripts/Worker, tradução PT/EN/ES, ajuda, catálogo, exemplos, offline e desempenho. Validar domínio RMS quando aplicável ou emitir recusa explícita.
+
+Os testes devem medir as instâncias reais de execução, estados e saídas nos cortes/ticks, e não apenas os pontos gravados na grade. Manter custo proporcional aos eventos efetivamente aceitos, sem histórico ilimitado. Nomes de parâmetros e detalhes de simultaneidade marcados como propostas serão confirmados na implementação.
 
 Referências: [FAST-SIM](FAST-SIM.md), [SHARED-COMPONENTS](SHARED-COMPONENTS.md), [VISUAL-EDITOR](VISUAL-EDITOR.md), [VALIDATION](VALIDATION.md), [ROADMAP](../ROADMAP.md), [CONTRIBUTING](../CONTRIBUTING.md).
