@@ -303,6 +303,60 @@ test('the policy is read again from its file under the lock: turned off, another
     await assert.rejects(applyUpdate({...options, currentPolicy, target, found}), refused);
     assert.equal((await activeOf(target)).release.serial, 100, 'nothing changed');
   }
+  // The update address: the file named none (the default) at the check and names a mirror now.
+  const {DEFAULT_UPDATE_URL} = await import('../desktop/src/online.mjs');
+  const fromFile = {...options, policy: {...policy, fileUrl: DEFAULT_UPDATE_URL}};
+  for (const [value, refused] of [[{url: 'https://mirror.example.edu/eevl'}, /update address of this computer changed to https:\/\/mirror\.example\.edu\/eevl/], [null, null]]) {
+    const target = join(work, `install-${count++}`);
+    await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+    await rm(policyFile, {force: true});
+    const found = await checkUpdate({...fromFile, active: await activeOf(target)});
+    if (value) await writeFile(policyFile, JSON.stringify(value));
+    if (refused) await assert.rejects(applyUpdate({...fromFile, currentPolicy, target, found}), refused);
+    else await applyUpdate({...fromFile, currentPolicy, target, found});
+    assert.equal((await activeOf(target)).release.serial, refused ? 100 : 200);
+  }
+});
+
+test('a runtime that leases while a prune runs waits for it, finds its snapshot gone, and opens the current one', async () => {
+  const {openForRuntime} = await import('../desktop/src/store.mjs');
+  const target = join(work, `install-${count++}`), store = join(target, 'store');
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  const gate = () => { let open; const shut = new Promise(done => { open = done; }); return {shut, open}; };
+  const snapshot = gate(), lease = gate(), leased = gate();
+  const attempts = [];
+  // The runtime reads the active set (v1) and stops before writing its lease.
+  const runtime = openForRuntime(store, {trust, hooks: {
+    afterSnapshot: async attempt => { attempts.push(attempt); if (attempt === 0) { snapshot.open(); await lease.shut; } },
+    afterLease: async attempt => { if (attempt === 0) leased.open(); }}});
+  await snapshot.shut;
+  for (const release of [v2, v3]) {   // meanwhile two updates: v1 is now neither active nor previous
+    served = join(release, 'online');
+    await applyUpdate({...options, target, found: await checkUpdate({...options, active: await activeOf(target)})});
+  }
+  // A prune reads the leases (the runtime's is not written yet), then lets the runtime write it and check, then removes.
+  const pruning = prune(target, {afterLeases: async () => { lease.open(); await leased.shut; await new Promise(done => setTimeout(done, 150)); }});
+  const [{opened, giveBack, leased: held}, removed] = await Promise.all([runtime, pruning]);
+  assert.ok(removed.some(r => r.startsWith('a/')), 'prune removed the v1 version of a, which its lease list did not have');
+  assert.deepEqual(attempts, [0, 1], 'the runtime waited for the prune, found its snapshot gone and read the active set again');
+  assert.equal(held, true);
+  assert.equal((await readVerified(resolveRequest(opened, '/apps/a/index.html').file)).toString(), 'A v3');
+  const leases = await readdir(join(store, 'leases'));
+  assert.equal(leases.length, 1);
+  const leasedVersions = JSON.parse(await readFile(join(store, 'leases', leases[0]), 'utf8')).packages.sort();
+  assert.deepEqual(leasedVersions, opened.packages.map(p => `${p.manifest.id}/${p.root.split(/[\\/]/).pop()}`).sort(), 'the lease is exactly what was opened');
+  await giveBack();
+});
+
+test('while the installation is being removed, no runtime opens it and no installation runs in it', async () => {
+  const {openForRuntime, REMOVING} = await import('../desktop/src/store.mjs');
+  const target = join(work, `install-${count++}`), store = join(target, 'store');
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  await writeFile(join(target, REMOVING), JSON.stringify({pid: process.pid}));
+  await assert.rejects(openForRuntime(store, {trust}), /being uninstalled/);
+  await assert.rejects(install({release: await openRelease(v2, {trust}), target, apps: ['a', 'b']}), /being uninstalled .*finish it/);
+  await assert.rejects(prune(target), /being uninstalled/);
+  assert.deepEqual(await readdir(join(store, 'leases')).catch(() => []), [], 'no lease left behind');
 });
 
 test('removing the whole installation (the Windows uninstaller) is refused while EEVL is open, then takes store and previous runtime', async () => {
@@ -318,15 +372,23 @@ test('removing the whole installation (the Windows uninstaller) is refused while
     await writeFile(lease, JSON.stringify({pid: runtime.pid, host: hostname(), at: new Date().toISOString(), packages: []}));
     await assert.rejects(removeInstallation(target), /EEVL Desktop is open \(process \d+\)/);
     assert.ok((await readdir(target)).includes('store'), 'nothing removed while it is open');
+    assert.ok(!(await readdir(target)).includes('removing.json'), 'refused: no marker left, EEVL stays usable');
     const other = join(store, 'leases', 'lab-pc-7-42.json');   // a lease of another computer on a shared installation
     await writeFile(other, JSON.stringify({pid: 42, host: 'lab-pc-7', packages: []}));
     runtime.kill();
     await new Promise(done => runtime.once('exit', done));
     await assert.rejects(removeInstallation(target), /computer lab-pc-7/);
     await rm(other);
-    assert.deepEqual(await removeInstallation(target), ['store', 'runtime.prev'], 'the lease of an ended process does not stop it');
+    // A runtime that starts once the marker is written does not open the installation.
+    const {openForRuntime} = await import('../desktop/src/store.mjs');
+    let late;
+    assert.deepEqual(await removeInstallation(target, {afterMarker: async () => { late = await openForRuntime(store, {trust}).catch(error => error); }}),
+      ['store', 'runtime.prev'], 'the lease of an ended process does not stop it');
+    assert.match(String(late?.message), /being uninstalled/);
     const left = await readdir(target);
-    assert.ok(!left.includes('store') && !left.includes('runtime.prev') && left.includes('runtime'), left.join(' '));
-    assert.deepEqual(await removeInstallation(target), [], 'a second try changes nothing');
+    assert.ok(!left.includes('store') && !left.includes('runtime.prev') && left.includes('runtime') && left.includes('removing.json'), left.join(' '));
+    // Until the uninstaller deletes the marker (after the last file), nothing installs here; removing again resumes.
+    await assert.rejects(install({release: await openRelease(v2, {trust}), target, apps: ['a', 'b']}), /being uninstalled/);
+    assert.deepEqual(await removeInstallation(target), [], 'a second try resumes and changes nothing');
   } finally { runtime.kill(); }
 });

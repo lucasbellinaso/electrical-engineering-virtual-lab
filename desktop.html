@@ -19,7 +19,10 @@
 <h2 data-i18n="desktopVerifyTitle"></h2><p class="desktop-verify" data-i18n="desktopVerifyFirst"></p><ol><li><a class="button primary" id="desktop-windows" data-file="eevl-desktop-setup-win32-x64.exe" data-i18n="desktopDownloadWindows"></a></li><li><a data-file="SHA256SUMS">SHA256SUMS</a> · <a data-file="SHA256SUMS.sig">SHA256SUMS.sig</a></li></ol>
 <p data-i18n="desktopVerifyCommands"></p><pre><code>openssl pkeyutl -verify -pubin -inkey &lt;key&gt;.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
 grep -x '[0-9a-f]\{64\}  eevl-desktop-setup-win32-x64.exe' SHA256SUMS | sha256sum -c --strict -</code></pre><p class="desktop-verify" data-i18n="desktopVerifyFail"></p><p data-i18n="desktopSmartScreen"></p>
-<h2 data-i18n="desktopOtherTitle"></h2><ul><li><a data-file="eevl-desktop-win32-x64.zip" data-i18n="desktopZip"></a></li><li><a data-file="eevl-desktop-linux-x64.tar.gz" data-i18n="desktopLinux"></a></li></ul></div>
+<h2 data-i18n="desktopOtherTitle"></h2><ul><li><a data-file="eevl-desktop-win32-x64.zip" data-i18n="desktopZip"></a></li><li><a data-file="eevl-desktop-linux-x64.tar.gz" data-i18n="desktopLinux"></a></li></ul>
+<p class="desktop-verify" data-i18n="desktopOtherVerify"></p><pre><code>openssl pkeyutl -verify -pubin -inkey &lt;key&gt;.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+grep -x '[0-9a-f]\{64\}  eevl-desktop-win32-x64.zip' SHA256SUMS | sha256sum -c --strict -
+grep -x '[0-9a-f]\{64\}  eevl-desktop-linux-x64.tar.gz' SHA256SUMS | sha256sum -c --strict -</code></pre></div>
 <div class="info-grid"><div class="info-box"><h3 data-i18n="desktopAppsTitle"></h3><p data-i18n="desktopAppsText"></p></div><div class="info-box"><h3 data-i18n="desktopRequirementsTitle"></h3><p data-i18n="desktopRequirementsText"></p></div></div>
 <h2 data-i18n="desktopItTitle"></h2><p data-i18n="desktopItText"></p><pre><code>mkdir "%ProgramData%\EEVL\trust"
 copy &lt;key&gt;.pem "%ProgramData%\EEVL\trust\"

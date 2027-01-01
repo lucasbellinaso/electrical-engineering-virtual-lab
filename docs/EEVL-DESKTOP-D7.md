@@ -16,11 +16,11 @@
   - "Permitir que agentes de IA deste computador usem o EEVL": libera a leitura (catálogos, ajuda, conferir um modelo);
   - "Também executar scripts e simulações".
 
-  A escolha fica no perfil da pessoa (`mcp.json`) e é lida de novo a cada pedido. Desligar no Launcher interrompe uma execução em andamento. A TI pode fechar para o computador inteiro com `{"mcp": "off"}` no `policy.json` (D6). Um `policy.json` inválido também fecha.
+  A escolha fica no perfil da pessoa (`mcp.json`) e é lida de novo a cada pedido. Desligar no Launcher interrompe uma execução em andamento. A TI pode fechar para o computador inteiro com `{"mcp": "off"}` no `policy.json` (D6). O arquivo também é lido de novo a cada pedido e vigiado enquanto o servidor roda: fechar nele interrompe uma execução em andamento e recusa as próximas, sem reiniciar nada. Um `policy.json` inválido ou que não pode ser lido também fecha. Os botões do Launcher leem o arquivo na hora.
 - **Como conectar:** a seção mostra o comando do Claude Code (`claude mcp add eevl -- <runtime> --eevl-mcp`) e o JSON para os outros clientes, com o caminho do runtime instalado. No Linux vai junto `--ozone-platform=headless`, para funcionar sem tela (num terminal ou num servidor).
 - **Limites:**
   - uma execução por vez: uma segunda recebe "outra execução em andamento";
-  - cancelamento pelo cliente (`notifications/cancelled`): a execução para, o Worker termina e não há resposta, como o protocolo pede;
+  - cancelamento pelo cliente (`notifications/cancelled`): a execução para, o Worker termina e não há resposta, como o protocolo pede. Cancelada enquanto a janela de ferramentas ainda abre, a execução nunca começa. A vaga só fica livre quando a página parou de fato; um pedido que chega nesse meio tempo espera (até 15 s) em vez de ser recusado. Se a página não parar em 10 s, a janela é fechada;
   - 120 s por pedido, além dos prazos do próprio runner (30 s para scripts, 60 s para simulações);
   - 48 MiB por mensagem (arquivos em `input.files`) e 8 MiB de resultado.
 - **Nenhuma pasta do computador é lida.** O campo `folder` da página web (a pasta de projeto escolhida no navegador) não existe aqui e é recusado com explicação. Os arquivos vão dentro do pedido, no formato `eevl-files/1`. Uma pasta autorizada pela pessoa fica para a D8.
@@ -36,13 +36,14 @@ Linux x64 na nuvem, Xvfb, rede da máquina removida com `unshare -n` (`desktop/s
 | Chaves do Launcher | com o Launcher aberto ao mesmo tempo: a leitura dá 4 ferramentas (um script é recusado); executar dá 8; a configuração do agente aparece para copiar |
 | Ferramentas | `A*A` certo; o exemplo do catálogo de cada uma das 7 ferramentas roda e responde `ok` |
 | Cancelar, uma por vez, revogar | a execução cancelada não recebe resposta e a próxima responde em menos de 1 s; uma segunda execução simultânea é recusada; desmarcar "executar" no Launcher interrompe a execução em andamento; desligar tudo esvazia a lista |
+| Política alterada com o servidor rodando | `{"mcp": "off"}` gravado no arquivo durante uma execução: ela para (cerca de 0,2 s), a próxima chamada é recusada com o motivo da TI e a lista fica vazia; arquivo inválido mantém fechado |
 | Mensagens recusadas | texto que não é JSON, método desconhecido, a pasta da página web, ferramenta e campo desconhecidos |
 | Rede e saída | nenhum pedido saiu da sessão local; toda linha da saída padrão é uma mensagem JSON; fechar a entrada encerra o processo com código 0 |
 | Política | `{"mcp": "off"}` fecha, qualquer que seja a escolha da pessoa |
 | Release instalada | o runtime da loja com `--eevl-mcp` (release assinada com FastSim, Scripts e AI Connection): 7 ferramentas, sem a do MRAC Design, que não estava instalado; um script roda |
 | Cliente oficial | o cliente do SDK oficial do MCP (`@modelcontextprotocol/sdk` 1.32) lista as ferramentas e roda um script (na nuvem, com `--sdk`; o SDK não entra no repositório) |
 | Claude Code | `claude mcp add` e `claude mcp list` (Claude Code 2.1): "eevl … Connected" |
-| Testes de Node (`tests/desktop-mcp.test.mjs`) | configurações e política; ferramentas do catálogo (nomes MCP, esquema, pasta fora, só as testadas e instaladas); versão do protocolo, ping, métodos desconhecidos, JSON inválido, lote, id inválido, mensagem grande; permissões; argumentos; uma por vez, cancelamento sem resposta liberando a vaga, revogação; erro da ferramenta e resultado grande; divisão em linhas; configuração do cliente no Linux e no Windows, com aspas |
+| Testes de Node (`tests/desktop-mcp.test.mjs`) | configurações e política; ferramentas do catálogo (nomes MCP, esquema, pasta fora, só as testadas e instaladas); versão do protocolo, ping, métodos desconhecidos, JSON inválido, lote, id inválido, mensagem grande; permissões; argumentos; uma por vez, cancelamento sem resposta liberando a vaga só quando a página parou (um pedido no meio espera), cancelamento com a janela ainda abrindo (o executor nunca é chamado), página que não para (janela fechada), revogação; erro da ferramenta e resultado grande; divisão em linhas; configuração do cliente no Linux e no Windows, com aspas |
 
 ## O que só você consegue testar
 

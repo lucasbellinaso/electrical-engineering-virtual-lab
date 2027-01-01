@@ -18,9 +18,9 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store.mjs';
 import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, testSiteScope} from './catalog.mjs';
-import {activeVersions, loadTrust, openStore, takeLease} from './store.mjs';
+import {loadTrust, openForRuntime} from './store.mjs';
 import {applyUpdate, baseUrl, checkUpdate, readPolicy, systemPaths} from './online.mjs';
-import {READ_TOOLS, clientConfig, createServer, lineReader, readSettings, toolsFromCatalog, writeSettings} from './mcp.mjs';
+import {READ_TOOLS, clientConfig, createServer, lineReader, readSettings, runAfterHost, toolsFromCatalog, writeSettings} from './mcp.mjs';
 import {MAX_ATTACHMENT_BYTES, MAX_RESPONSE_BYTES, MAX_TOOL_ROUNDS, PROVIDERS, REQUEST_TIMEOUT_MS, checkChatSettings, endpoint, parseResponse, readChatSettings, requestBody, requestHeaders, toolResultText} from './ai.mjs';
 import {MAX_LAUNCH_BYTES, allowFileSystemCheck, allowPermission, documentApp, launchFiles, readLaunchFile, rescueBounds} from './host-rules.mjs';
 
@@ -81,6 +81,14 @@ let pkg = null, catalog = [], site = null;
 let trust = null, policy = null, policyFile = null, allowLocalUpdates = false, foundUpdate = null;
 // The policy as it is now in its file (read again under the installation's lock before an update is installed).
 const currentPolicy = async () => readPolicy(await readFile(policyFile, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; }));
+// The policy as its file says now, for the AI agents' access (MCP): no file is the default; one that cannot be read or
+// is not valid turns the access off.
+function policyNow() {
+  if (!policyFile) return {...readPolicy(null), mcp: 'off'};
+  let text = null;
+  try { text = readFileSync(policyFile, 'utf8'); } catch (error) { if (error.code !== 'ENOENT') return {...readPolicy(null), updates: 'off', mcp: 'off'}; }
+  try { return readPolicy(text); } catch { return {...readPolicy(null), updates: 'off', mcp: 'off'}; }
+}
 // What each page is: 'local' (package) or 'online' (the site). Decided by the runtime when it creates the window, never by the page.
 const kinds = new WeakMap();
 
@@ -406,8 +414,9 @@ const toolHost = () => toolWindow ??= new Promise((ok, fail) => {
   win.on('closed', () => { toolWindow = null; });
   win.loadURL(`${ORIGIN}/${runnerPage}`);
 });
-async function runTool(id, input, signal) {
-  const win = await toolHost();
+// A run stopped before the window is ready never starts; a page that does not stop after an abort is closed
+// (runAfterHost in desktop/src/mcp.mjs).
+const runTool = (id, input, signal) => runAfterHost(toolHost, signal, async win => {
   const key = JSON.stringify(randomUUID());
   const stop = () => { win.webContents.executeJavaScript(`globalThis.__eevlMcp?.get(${key})?.abort()`).catch(() => {}); };
   signal.addEventListener('abort', stop, {once: true});
@@ -417,7 +426,7 @@ async function runTool(id, input, signal) {
       try { return JSON.stringify(await m.runRequest(${JSON.stringify({tool: id, input})}, {signal: c.signal})); } finally { calls.delete(${key}); } })()`;
     return JSON.parse(await win.webContents.executeJavaScript(code));
   } finally { signal.removeEventListener('abort', stop); }
-}
+}, {onStuck: win => { report('mcp-stuck', {}); toolWindow = null; if (!win.isDestroyed()) win.destroy(); }});
 const installedApps = () => {
   const names = new Map(catalog.map(entry => [entry.id, typeof entry.title === 'string' ? entry.title : entry.title?.en ?? entry.id]));
   return {release: pkg.info?.version ?? null, apps: pkg.apps.map(a => ({id: a.id, name: names.get(a.id) ?? a.id})),
@@ -427,11 +436,13 @@ const installedApps = () => {
 // The MCP server (D7): the tools above, offered over stdio to an agent of this computer (desktop/src/mcp.mjs).
 async function startMcp() {
   const tools = await catalogTools();
-  let current = readSettings(null, policy);
+  let current = readSettings(null, policyNow());
+  // The person's choice and the administrators' policy are both read again at every request (a policy that cannot be
+  // read turns the access off), and a change of either file stops at once what it no longer allows.
   const settings = () => {
     let text = null;
     try { text = readFileSync(mcpSettingsFile, 'utf8'); } catch {}
-    current = readSettings(text, policy);
+    current = readSettings(text, policyNow());
     return current;
   };
   const run = runTool;
@@ -440,12 +451,13 @@ async function startMcp() {
   const server = createServer({send, settings, run, apps, tools, version: app.getVersion(), log: (type, data) => report(`mcp-${type}`, data)});
   settings();
   report('mcp', {tools: tools.map(t => t.name), enabled: current.enabled, run: current.run, policyOff: current.policyOff});
-  // Turning access off in the Launcher stops what it no longer allows, now.
+  // Turning access off in the Launcher, or the administrators turning it off in policy.json, stops what is no longer allowed, now.
   watchFile(mcpSettingsFile, {interval: 500}, () => { settings(); server.enforce('The person withdrew the access in the EEVL Desktop Launcher.'); });
+  watchFile(policyFile, {interval: 500}, () => { settings(); server.enforce('The administrators of this computer turned off EEVL Desktop\'s access for AI agents (policy.json).'); });
   process.stdout.on('error', () => app.quit());
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', lineReader(line => server.receive(line)));
-  process.stdin.on('end', () => { unwatchFile(mcpSettingsFile); app.quit(); });
+  process.stdin.on('end', () => { unwatchFile(mcpSettingsFile); unwatchFile(policyFile); app.quit(); });
 }
 
 // AI chat (D8, desktop/src/ai.mjs): a panel beside a local window (a view of its own, with the host's own page, never a
@@ -675,12 +687,12 @@ ipcMain.handle('eevl:mcp-get', event => {
   sender(event, {launcher: true});
   let text = null;
   try { text = readFileSync(mcpSettingsFile, 'utf8'); } catch {}
-  const s = readSettings(text, policy ?? {});
+  const s = readSettings(text, policyNow());
   return {...s, config: clientConfig(process.execPath, installed ? {} : {prefix: [resolve(app.getAppPath())]})};
 });
 ipcMain.handle('eevl:mcp-set', async (event, value) => {
   sender(event, {launcher: true});
-  if (policy?.mcp === 'off') throw Error('turned off by the administrators');
+  if (policyNow().mcp === 'off') throw Error('turned off by the administrators');
   const next = {enabled: value?.enabled === true, run: value?.enabled === true && value?.run === true};
   await mkdir(profile, {recursive: true});
   const tmp = `${mcpSettingsFile}.${process.pid}.tmp`;
@@ -723,19 +735,20 @@ else {
       policyFile = reportFile && process.env.EEVL_DESKTOP_POLICY ? resolve(process.env.EEVL_DESKTOP_POLICY) : system.policy;
       try { policy = readPolicy(await readFile(policyFile, 'utf8').catch(() => null)); }
       catch (error) { policy = {...readPolicy(null), updates: 'off', mcp: 'off'}; report('policy-error', {message: error.message}); }
+      policy.fileUrl = policy.url;   // what the file says, compared again before an update is installed
       if (reportFile && process.env.EEVL_DESKTOP_TEST_UPDATE_URL) { policy.url = baseUrl(process.env.EEVL_DESKTOP_TEST_UPDATE_URL, {allowLocal: true}); allowLocalUpdates = true; }
       // The versions this runtime reads stay on disk while it runs, even if an update installs newer ones (prune spares
-      // them): the active set is leased before it is opened, and the lease is then set to exactly what was opened.
-      let giveBack = null;
-      if (storeDir) giveBack = await takeLease(storeDir, await activeVersions(storeDir));
-      pkg = storeDir ? await openStore(storeDir, {trust: trust?.size ? trust : null}) : await openPackage(packageDir);
+      // them): one snapshot of the active set is leased and that same snapshot is opened, coordinated with a prune or a
+      // removal running meanwhile (openForRuntime in store.mjs).
+      let giveBack = null, leased = false;
+      if (storeDir) ({opened: pkg, giveBack, leased} = await openForRuntime(storeDir, {trust: trust?.size ? trust : null}));
+      else pkg = await openPackage(packageDir);
       catalog = (await readJson('data/simulators.json')) ?? [];
       site = siteScope((await readJson('data/citation.json'))?.platform?.siteUrl);
       // The checks point the online windows at a server of this machine (redirects, desktop/scripts/check-d2.mjs).
       if (reportFile && process.env.EEVL_DESKTOP_TEST_SITE) site = testSiteScope(process.env.EEVL_DESKTOP_TEST_SITE) ?? site;
       if (storeDir) {
-        giveBack = await takeLease(storeDir, pkg.packages.map(p => `${p.manifest.id}/${basename(p.root)}`));
-        if (!giveBack.held) report('lease-failed', {store: storeDir});   // read-only: prune only with EEVL closed (docs/EEVL-DESKTOP-D6.md)
+        if (!leased) report('lease-failed', {store: storeDir});   // read-only: prune and uninstall only with EEVL closed (docs/EEVL-DESKTOP-D6.md)
         app.on('will-quit', () => { giveBack(); });
       }
       report('package', {...pkg.info, source: storeDir ? 'store' : 'package', installed, verifyMs: Math.round(performance.now() - t0), chromiumSandbox: !app.commandLine.hasSwitch('no-sandbox'), site});
