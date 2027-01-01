@@ -2,7 +2,7 @@
 // apenas números, pi, + - * / ^ e as constantes/parâmetros numéricos do modelo (como min-ts.js, estimateMinTs). Um Ts que depende de scripts fica
 // desconhecido ("definido ao simular"); o motor dá o valor exato. Sem DOM.
 import { flattenModel, portSpecs } from './model.js';
-import { BLOCKS, inheritsTs, sampleRate } from './blocks.js';
+import { BLOCKS, inheritsTs, sampleRate, carriesRate } from './blocks.js';
 import { evalConstant } from './sample-rate.js';
 import { resolveInheritedTs, isInheritTs } from './inherit-ts.js';
 
@@ -53,12 +53,12 @@ export function estimateInheritedTs(model, library) {
       const type = c.type === 'expression' ? 'script' : c.type;
       const raw = (c.type === 'timer' || c.type === 'sample_hold') && p.domain !== 'discrete' ? undefined : p.Ts;
       const Ts = raw === undefined || raw === '' ? 0 : ev(raw);
-      if (Ts === null || Ts === undefined || !Number.isFinite(Ts)) kind = BLOCKS[type]?.sampleTime ? 'unknown' : BLOCKS[type]?.pure && ins.length ? 'pure' : 'continuous';
+      if (Ts === null || Ts === undefined || !Number.isFinite(Ts)) kind = BLOCKS[type]?.sampleTime ? 'unknown' : carriesRate(type) && ins.length ? 'pure' : 'continuous';
       else {
         const off = p.offset === undefined || p.offset === '' ? 0 : ev(p.offset);
         const r = sampleRate(type, { ...p, Ts, offset: Number.isFinite(off) ? off : 0 });
         if (r) { kind = 'sampled'; rate = r; }
-        else if (BLOCKS[type]?.pure && ins.length) kind = 'pure';
+        else if (carriesRate(type) && ins.length) kind = 'pure';
       }
     } else continue;   // componente físico: não produz sinal de bloco (sensores ficam fora de `nodes` e contam como contínuos)
     nodes.push({ id: c.id, kind, ...(rate ? { rate } : {}), ins });
