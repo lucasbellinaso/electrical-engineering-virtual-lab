@@ -52,7 +52,7 @@
   "common": {
     "params": {
       "mode": "`up`, `down` ou `updown` (pinos `up` e `down` no lugar de `clk`).",
-      "edge": "Subida (padrão), descida ou ambas.",
+      "edge": "Subida (padrão) ou descida.",
       "step": "Incremento inteiro por evento (>= 1).",
       "min": "Limite inferior (inteiro, padrão 0).",
       "max": "Limite superior (inteiro, padrão 255).",
@@ -64,7 +64,7 @@
     },
     "equations": [],
     "notes": [
-      "O reset é por nível e registrado: age no passo seguinte ao que foi visto, nunca na mesma passagem algébrica.",
+      "Um reset externo age no mesmo passo; só o reset que depende da saída de um registrador (inclusive deste contador) lê o passo anterior, sem laço algébrico.",
       "Contador módulo N: compare a saída com N − 1 e ligue o resultado em `reset`, ou use `limit='wrap'` com `max = N − 1`."
     ]
   },
