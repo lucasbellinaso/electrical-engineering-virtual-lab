@@ -44,3 +44,29 @@ test('a delay that inherits its period through a Park block gets the period of t
   const r = await run([...phases(true), bus(true), C('TH', 'constant', {y: 'th'}, {value: 0}), C('PK', 'abc2dq', {abc: 'abc', theta: 'th', dq: 'dq'}, {}), C('DL', 'delay', {u: 'dq', y: 'dqd'}, {Ts: -1, n: 1})], ['dqd']);
   assert.deepEqual(r.rates.dqd, {Ts, offset: 0});
 });
+
+// ---- review of #1078 (P3): offset, different discrete rates, editor estimate ----
+test('offset of the inputs is carried; phases and angle with different discrete rates keep the contract (no silent fastest rate); a continuous input makes the output continuous', async () => {
+  const off = (o, ts = Ts) => [...phases(false), C('M', 'mux', {u1: 'da', u2: 'db', u3: 'dc', y: 'abc'}, {n: 3}), ...['a', 'b', 'c'].map((k) => C('D' + k, 'sampler', {u: 's' + k, y: 'd' + k}, {Ts: ts, offset: o}))];
+  const withOffset = await run([...off(1e-4), C('TH', 'constant', {y: 'th'}, {value: 0}), C('PK', 'abc2dq', {abc: 'abc', theta: 'th', dq: 'dq'}, {})], ['dq']);
+  assert.deepEqual(withOffset.rates.dq, {Ts, offset: 1e-4});
+  // angle sampled with another period: the block is not given the rate of an arbitrary input (nor the fastest)
+  const angle = (tsA) => [C('RA', 'ramp', {y: 'ra'}, {slope: w}), C('SA', 'sampler', {u: 'ra', y: 'th'}, {Ts: tsA})];
+  const mixed = await run([...off(0), ...angle(2 * Ts), C('PK', 'abc2dq', {abc: 'abc', theta: 'th', dq: 'dq'}, {})], ['dq']);
+  assert.equal(mixed.rates.dq ?? null, null);
+  const mixedOffset = await run([...off(0), ...angle(Ts).map((c) => (c.id === 'SA' ? {...c, params: {...c.params, offset: 1e-4}} : c)), C('PK', 'abc2dq', {abc: 'abc', theta: 'th', dq: 'dq'}, {})], ['dq']);
+  assert.equal(mixedOffset.rates.dq ?? null, null);                              // same Ts, different offset: not one common rate
+  const same = await run([...off(0), ...angle(Ts), C('PK', 'abc2dq', {abc: 'abc', theta: 'th', dq: 'dq'}, {})], ['dq']);
+  assert.deepEqual(same.rates.dq, {Ts, offset: 0});
+});
+test('editor estimate: a Ts = -1 block behind Clarke/Park gets the rate of the sampled phases, and the error of a continuous angle', async () => {
+  const {estimateInheritedTs} = await import('../assets/js/fastsim/inherit-ts-estimate.js');
+  const est = (components) => estimateInheritedTs({format: 'eevl-fastsim-model', version: 1, name: 'e', netlist: {components}, simulation: {tStop: 1e-3, dt: 1e-5}});
+  const base = [...phases(true), C('M', 'mux', {u1: 'da', u2: 'db', u3: 'dc', y: 'abc'}, {n: 3})];
+  const ok = est([...base, C('TH', 'constant', {y: 'th'}, {value: 0}), C('PK', 'abc2dq', {abc: 'abc', theta: 'th', dq: 'dq'}, {}), C('DL', 'delay', {u: 'dq', y: 'o'}, {Ts: -1, n: 1})]);
+  assert.deepEqual([ok.get('DL').Ts, ok.get('DL').offset], [Ts, 0]);
+  const bad = est([...base, C('TH', 'ramp', {y: 'th'}, {slope: w}), C('PK', 'abc2dq', {abc: 'abc', theta: 'th', dq: 'dq'}, {}), C('DL', 'delay', {u: 'dq', y: 'o'}, {Ts: -1, n: 1})]);
+  assert.equal(bad.get('DL').error, 'continuous');
+  const clarke = est([...base, C('CL', 'abc2ab', {abc: 'abc', ab: 'ab'}, {}), C('DL', 'delay', {u: 'ab', y: 'o'}, {Ts: -1, n: 1})]);
+  assert.deepEqual([clarke.get('DL').Ts, clarke.get('DL').offset], [Ts, 0]);
+});
