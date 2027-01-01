@@ -18,7 +18,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store.mjs';
 import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, testSiteScope} from './catalog.mjs';
-import {activeVersions, loadTrust, openStore, takeLease} from './store.mjs';
+import {loadTrust, openForRuntime} from './store.mjs';
 import {applyUpdate, baseUrl, checkUpdate, readPolicy, systemPaths} from './online.mjs';
 import {clientConfig, createServer, lineReader, readSettings, toolsFromCatalog, writeSettings} from './mcp.mjs';
 import {MAX_LAUNCH_BYTES, allowFileSystemCheck, allowPermission, documentApp, launchFiles, readLaunchFile, rescueBounds} from './host-rules.mjs';
@@ -468,19 +468,20 @@ else {
       policyFile = reportFile && process.env.EEVL_DESKTOP_POLICY ? resolve(process.env.EEVL_DESKTOP_POLICY) : system.policy;
       try { policy = readPolicy(await readFile(policyFile, 'utf8').catch(() => null)); }
       catch (error) { policy = {...readPolicy(null), updates: 'off', mcp: 'off'}; report('policy-error', {message: error.message}); }
+      policy.fileUrl = policy.url;   // what the file says, compared again before an update is installed
       if (reportFile && process.env.EEVL_DESKTOP_TEST_UPDATE_URL) { policy.url = baseUrl(process.env.EEVL_DESKTOP_TEST_UPDATE_URL, {allowLocal: true}); allowLocalUpdates = true; }
       // The versions this runtime reads stay on disk while it runs, even if an update installs newer ones (prune spares
-      // them): the active set is leased before it is opened, and the lease is then set to exactly what was opened.
-      let giveBack = null;
-      if (storeDir) giveBack = await takeLease(storeDir, await activeVersions(storeDir));
-      pkg = storeDir ? await openStore(storeDir, {trust: trust?.size ? trust : null}) : await openPackage(packageDir);
+      // them): one snapshot of the active set is leased and that same snapshot is opened, coordinated with a prune or a
+      // removal running meanwhile (openForRuntime in store.mjs).
+      let giveBack = null, leased = false;
+      if (storeDir) ({opened: pkg, giveBack, leased} = await openForRuntime(storeDir, {trust: trust?.size ? trust : null}));
+      else pkg = await openPackage(packageDir);
       catalog = (await readJson('data/simulators.json')) ?? [];
       site = siteScope((await readJson('data/citation.json'))?.platform?.siteUrl);
       // The checks point the online windows at a server of this machine (redirects, desktop/scripts/check-d2.mjs).
       if (reportFile && process.env.EEVL_DESKTOP_TEST_SITE) site = testSiteScope(process.env.EEVL_DESKTOP_TEST_SITE) ?? site;
       if (storeDir) {
-        giveBack = await takeLease(storeDir, pkg.packages.map(p => `${p.manifest.id}/${basename(p.root)}`));
-        if (!giveBack.held) report('lease-failed', {store: storeDir});   // read-only: prune only with EEVL closed (docs/EEVL-DESKTOP-D6.md)
+        if (!leased) report('lease-failed', {store: storeDir});   // read-only: prune and uninstall only with EEVL closed (docs/EEVL-DESKTOP-D6.md)
         app.on('will-quit', () => { giveBack(); });
       }
       report('package', {...pkg.info, source: storeDir ? 'store' : 'package', installed, verifyMs: Math.round(performance.now() - t0), chromiumSandbox: !app.commandLine.hasSwitch('no-sandbox'), site});

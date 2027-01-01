@@ -100,12 +100,13 @@ SectionEnd
 
 ; Uninstalling removes the program and the installed packages, never the projects or the users' data (they are in each
 ; user's profile), nor the administrators' keys and policy. It is refused while EEVL is open or an installation runs: the
-; release's installer removes the store under the installation's lock first (eevl-install remove). The registry entries
-; go only once every file is gone; otherwise the entry stays, for a second try.
+; release's installer first marks the installation as being removed (removing.json: from then on no EEVL opens it and
+; nothing installs in it) and removes the store, under the installation's lock (eevl-install remove). The registry
+; entries and the marker go only once every file is gone; otherwise they stay, and uninstalling again resumes.
 Section "Uninstall"
   SetShellVarContext all
   SetRegView 64
-  IfFileExists "$INSTDIR\runtime\eevl-desktop.exe" 0 removeFiles
+  IfFileExists "$INSTDIR\runtime\eevl-desktop.exe" 0 noRuntime
   System::Call 'Kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", t "1")i'
   nsExec::ExecToLog '"$INSTDIR\runtime\eevl-desktop.exe" "$INSTDIR\runtime\resources\app\scripts\eevl-install.mjs" remove --to "$INSTDIR"'
   Pop $0
@@ -113,13 +114,24 @@ Section "Uninstall"
   StrCmp $0 "0" removeFiles 0
     MessageBox MB_ICONSTOP "EEVL Desktop could not be uninstalled (code $0): close every EEVL window and try again. Nothing was removed." /SD IDOK
     Abort "EEVL Desktop is open"
+  ; No runtime left: a removal that stopped half way (its marker is there), or a damaged installation. Nothing can open
+  ; it, so the rest goes here, unless an installation holds the lock right now.
+  noRuntime:
+  IfFileExists "$INSTDIR\install.lock" 0 +3
+    MessageBox MB_ICONSTOP "An installation of EEVL Desktop is running in $INSTDIR. Try again when it ends." /SD IDOK
+    Abort "An installation is running"
+  RMDir /r "$INSTDIR\store"
+  RMDir /r "$INSTDIR\runtime.prev"
   removeFiles:
   ClearErrors
   RMDir /r "$INSTDIR\runtime"
-  IfFileExists "$INSTDIR\runtime\*.*" 0 filesGone
-    MessageBox MB_ICONSTOP "Some files of $INSTDIR\runtime could not be removed (in use?). Close EEVL Desktop and uninstall again." /SD IDOK
+  IfFileExists "$INSTDIR\runtime\*.*" filesLeft 0
+  IfFileExists "$INSTDIR\store\*.*" filesLeft filesGone
+  filesLeft:
+    MessageBox MB_ICONSTOP "Some files in $INSTDIR could not be removed (in use?). Close EEVL Desktop and uninstall again." /SD IDOK
     Abort "Files in use"
   filesGone:
+  Delete "$INSTDIR\removing.json"
   Delete "$SMPROGRAMS\${PRODUCT}.lnk"
   !insertmacro UNASSOCIATE ".evlm" "EEVL.Model"
   !insertmacro UNASSOCIATE ".evlib" "EEVL.Library"

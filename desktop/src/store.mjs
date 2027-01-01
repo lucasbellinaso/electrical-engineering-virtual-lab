@@ -38,6 +38,10 @@ export const RELEASE_INDEX = 'eevl-release.json';
 export const RELEASE_SIGNATURE = 'eevl-release.sig';
 export const SUMS = 'SHA256SUMS';
 export const SUMS_SIGNATURE = 'SHA256SUMS.sig';
+// Markers of the two steps that remove files a runtime may be about to open (see openForRuntime): `removing.json` in the
+// installation folder while the whole installation is being removed (from eevl-install remove until the uninstaller has
+// deleted the last file), `pruning.json` in the store while prune runs.
+export const REMOVING = 'removing.json', PRUNING = 'pruning.json';
 export const DOWNLOAD_OWNER = 'owner.json';   // in store/downloads/<id>: the process whose update this is (desktop/src/online.mjs)
 export const ID = /^[a-z0-9-]{1,64}$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -76,7 +80,7 @@ export function indexProblems(index) {
   return problems;
 }
 
-function checkSignature(bytes, signature, trust, what) {
+export function checkSignature(bytes, signature, trust, what) {
   const key = signature && typeof signature.keyId === 'string' ? trust.get(signature.keyId) : null;
   if (!key) throw Error(`${what} signed by an untrusted key (${String(signature?.keyId).slice(0, 40)})`);
   const raw = typeof signature.signature === 'string' ? Buffer.from(signature.signature, 'base64') : signature.signature;
@@ -327,14 +331,21 @@ export async function takeLease(store, packages) {
 }
 /**
  * Before the whole installation is removed (the Windows uninstaller, desktop/installer/eevl-desktop.nsi): under the
- * installation's lock, refuse while a runtime of this computer holds a lease (EEVL is open) or a lease of another
- * computer exists, then take the store and the previous runtime away. The runtime folder itself is left to the caller,
- * which runs from it. Returns what was removed.
+ * installation's lock, mark the installation as being removed (REMOVING), refuse while a runtime of this computer holds
+ * a lease (EEVL is open) or a lease of another computer exists, then take the store and the previous runtime away. The
+ * runtime folder and the marker are left to the caller, which runs from that folder and deletes the marker once every
+ * file is gone; until then nothing opens or installs here, and running this again resumes. Returns what was removed.
  */
-export async function removeInstallation(target) {
+export async function removeInstallation(target, {afterMarker = null} = {}) {
   return withLock(target, async () => {
     const store = join(target, 'store');
     await recoverUnlocked(target);
+    // The marker comes first and stays until the uninstaller has removed the last file (it deletes it): from here on no
+    // runtime opens this installation and no installation, update or prune runs in it (withLock, openForRuntime). A
+    // runtime that leased before the marker is found below; one that leases after it sees the marker and gives up.
+    const hadMarker = await exists(join(target, REMOVING));
+    await writeJsonAtomic(join(target, REMOVING), {pid: process.pid, host: hostname(), at: new Date().toISOString()});
+    if (afterMarker) await afterMarker();   // the tests start a runtime here
     const open = [];
     for (const name of await readdir(join(store, 'leases')).catch(() => [])) {
       const lease = await readJson(join(store, 'leases', name), null);
@@ -342,7 +353,10 @@ export async function removeInstallation(target) {
       if (lease.host === hostname() && Number.isSafeInteger(lease.pid) && !alive(lease.pid)) continue;
       open.push(lease.host === hostname() ? `process ${lease.pid}` : `computer ${String(lease.host).slice(0, 64)}`);
     }
-    if (open.length) throw Error(`EEVL Desktop is open (${open.join(', ')}): close it and try again`);
+    if (open.length) {
+      if (!hadMarker) await rm(join(target, REMOVING), {force: true});   // nothing was removed: EEVL stays usable
+      throw Error(`EEVL Desktop is open (${open.join(', ')}): close it and try again`);
+    }
     // Renamed first, then removed: a failure leaves a folder no runtime opens, never half a store that one would.
     const removed = [];
     for (const name of ['store', 'runtime.prev']) {
@@ -354,7 +368,7 @@ export async function removeInstallation(target) {
       removed.push(name);
     }
     return removed;
-  });
+  }, {removal: true});
 }
 
 /** The versions of the active set of a store as "id/manifestHash", to lease them before they are opened. */
@@ -370,9 +384,18 @@ export async function activeVersions(store) {
  * installation or an update by itself: this is a maintenance step (eevl-install prune), best done with EEVL closed,
  * because a runtime on a read-only installation cannot leave a lease.
  */
-export async function prune(target) {
+export async function prune(target, {afterLeases = null} = {}) {
   return withLock(target, async () => {
     const store = join(target, 'store');
+    // Written before the leases are read: a runtime that leases a version after this point waits for the marker to go
+    // and then checks that its versions are still there (openForRuntime), so a lease prune did not see costs no files.
+    await mkdir(store, {recursive: true});
+    await writeJsonAtomic(join(store, PRUNING), {pid: process.pid, host: hostname(), at: new Date().toISOString()});
+    try { return await pruneUnlocked(store, afterLeases); } finally { await rm(join(store, PRUNING), {force: true}); }
+  });
+}
+async function pruneUnlocked(store, afterLeases) {
+  {
     const active = await readJson(join(store, 'active.json'), emptyActive());
     const previous = await readJson(join(store, 'active.prev.json'), emptyActive());
     const keep = new Set([...Object.entries(active.packages), ...Object.entries(previous.packages)].map(([id, p]) => `${id}/${p.manifestHash}`));
@@ -381,6 +404,7 @@ export async function prune(target) {
       if (lease && lease.host === hostname() && Number.isSafeInteger(lease.pid) && !alive(lease.pid)) { await rm(join(store, 'leases', name), {force: true}); continue; }
       for (const version of Array.isArray(lease?.packages) ? lease.packages : []) keep.add(String(version));
     }
+    if (afterLeases) await afterLeases();   // the tests start a runtime here
     const removed = [];
     for (const id of await readdir(join(store, 'packages')).catch(() => [])) {
       for (const version of await readdir(join(store, 'packages', id)).catch(() => []))
@@ -395,7 +419,47 @@ export async function prune(target) {
       if (gone) { await rm(dir, {recursive: true, force: true}); removed.push(`downloads/${name}`); }
     }
     return removed;
-  });
+  }
+}
+
+/**
+ * How a runtime opens an installed store: the active set is read once, that exact set is leased, and that same snapshot
+ * is opened (openStore with `active`), so the lease always covers what is read. A prune or a removal that was already
+ * running when the lease was written may not have seen it, so after writing it the runtime waits while a prune runs
+ * (its marker, with a live process) and then checks that every version of the snapshot is still on disk; if one is
+ * gone, it drops the lease and starts again from a fresh snapshot. While the installation is being removed (its
+ * marker), nothing is opened. A lease that cannot be written (a read-only installation) cannot take part in this: there,
+ * maintenance that removes files (prune, uninstalling) must run with every EEVL closed (docs/EEVL-DESKTOP-D6.md).
+ * Returns {opened, giveBack, leased}; `hooks` let the tests stop it between the steps.
+ */
+export async function openForRuntime(store, {trust = null, hooks = {}, wait = 60000} = {}) {
+  const target = dirname(store);
+  const removing = () => exists(join(target, REMOVING));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (await removing()) throw Error('EEVL Desktop is being uninstalled from this computer');
+    const active = await readJson(join(store, 'active.json'), emptyActive());
+    if (hooks.afterSnapshot) await hooks.afterSnapshot(attempt);
+    const giveBack = await takeLease(store, Object.entries(active.packages).map(([id, p]) => `${id}/${p.manifestHash}`));
+    if (hooks.afterLease) await hooks.afterLease(attempt);
+    if (giveBack.held) {
+      if (await removing()) { await giveBack(); throw Error('EEVL Desktop is being uninstalled from this computer'); }
+      await whilePruning(store, wait);
+      const present = await Promise.all(Object.entries(active.packages).map(([id, p]) => exists(join(store, 'packages', id, String(p.manifestHash)))));
+      if (!present.every(Boolean)) { await giveBack(); continue; }
+    }
+    try { return {opened: await openStore(store, {trust, active}), giveBack, leased: giveBack.held}; }
+    catch (error) { await giveBack(); throw error; }
+  }
+  throw Error('the installation kept changing while it was being opened: open EEVL again');
+}
+async function whilePruning(store, wait) {
+  const end = Date.now() + wait;
+  for (;;) {
+    const marker = await readJson(join(store, PRUNING), null);
+    const running = marker && (marker.host === hostname() ? Number.isSafeInteger(marker.pid) && alive(marker.pid) : Date.now() - Date.parse(marker.at) < 600000);
+    if (!running || Date.now() > end) return;
+    await new Promise(done => setTimeout(done, 50));
+  }
 }
 
 /** The signed manifest of the runtime in a folder (the runtime package keeps it), or null. */
@@ -416,7 +480,7 @@ async function createExclusive(path, content) {
   const handle = await open(path, 'wx');
   try { await handle.writeFile(content); await handle.sync(); } finally { await handle.close(); }
 }
-export async function withLock(target, work, {afterRead = null} = {}) {
+export async function withLock(target, work, {afterRead = null, removal = false} = {}) {
   await mkdir(target, {recursive: true});
   const path = join(target, LOCK), breakPath = join(target, BREAK);
   const mine = JSON.stringify({pid: process.pid, host: hostname(), at: new Date().toISOString(), id: randomUUID()});
@@ -439,7 +503,11 @@ export async function withLock(target, work, {afterRead = null} = {}) {
     } finally { await rm(breakPath, {force: true}); }
   }
   if (!taken) throw Error(`another installation is running in ${target}`);
-  try { return await work(); } finally {
+  try {
+    // A removal of the whole installation that has begun is finished, never undone by another step (uninstall again).
+    if (!removal && await exists(join(target, REMOVING))) throw Error(`EEVL Desktop is being uninstalled from ${target}: finish it (uninstall again) before installing`);
+    return await work();
+  } finally {
     // Only our own lock is removed.
     if (await readFile(path, 'utf8').catch(() => null) === mine) await rm(path, {force: true});
   }
@@ -545,8 +613,8 @@ async function uninstallUnlocked({target, id}) {
  * never a folder the users can write): also the signed index each package comes from, so the check at every start is
  * cryptographic and not only an integrity check. Returns an object shaped like openPackage's.
  */
-export async function openStore(store, {trust = null} = {}) {
-  const active = await readJson(join(store, 'active.json'), emptyActive());
+export async function openStore(store, {trust = null, active = null} = {}) {
+  active ??= await readJson(join(store, 'active.json'), emptyActive());
   const ids = Object.keys(active.packages).sort();
   if (!ids.length) throw Error(`nothing is installed in ${store}`);
   const files = new Map(), apps = [], packages = [], indexes = new Map();

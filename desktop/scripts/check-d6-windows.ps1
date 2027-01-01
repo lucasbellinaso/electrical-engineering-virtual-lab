@@ -3,7 +3,8 @@
 # machine (Program Files or -InstallDir, %ProgramData%\EEVL\trust, HKLM\Software\Classes): run it only on a test machine.
 # Steps: without a trusted key the installer fails and installs nothing; with it, a silent install (runtime, store,
 # Start menu, the uninstall entry, .evlm associated, the existing association of .evlib kept); an upgrade to serial 2;
-# uninstalling refused while a runtime holds a lease; uninstalling removes only what it installed.
+# uninstalling refused while a runtime holds a lease; a partial uninstall blocks installing until uninstalling again
+# finishes it; uninstalling removes only what it installed.
 # Usage (PowerShell as administrator): .\check-d6-windows.ps1 -Setup1 <serial 1 .exe> -Setup2 <serial 2 .exe> -Key <public .pem> [-InstallDir <folder>]
 param(
   [Parameter(Mandatory = $true)][string]$Setup1,
@@ -99,10 +100,22 @@ try {
   Check ((Test-Path $runtime) -and (Test-Path (Join-Path $InstallDir 'store')) -and (Test-Path $uninstallKey)) 'something was removed while EEVL was open'
   Step "uninstalling while EEVL is open is refused (code $code); nothing removed"
 
-  # 5. Uninstall: only what the installer wrote goes.
+  # 5. An uninstall that stops half way (a file held open): the entry and the marker stay, nothing installs over it,
+  #    and uninstalling again finishes.
   $open.WaitForExit()
+  $held = [IO.File]::Open((Join-Path $InstallDir 'runtime\LICENSES.chromium.html'), 'Open', 'Read', 'None')
+  try { $code = Run $uninstaller @('/S', "_?=$InstallDir") } finally { $held.Dispose() }
+  Check ($code -ne 0) 'the uninstaller did not report the file it could not remove'
+  Check ((Test-Path $uninstallKey) -and (Test-Path (Join-Path $InstallDir 'removing.json'))) 'entry or marker gone after a partial uninstall'
+  Check (-not (Test-Path (Join-Path $InstallDir 'store'))) 'the store stayed after the partial uninstall'
+  $code = Run $Setup2 @('/S', "/D=$InstallDir")
+  Check ($code -ne 0) 'installed over an unfinished uninstall'
+  Step "a partial uninstall (code $code for the install tried over it) keeps the entry and the marker; nothing installs over it"
+
+  # 6. Uninstall again: it resumes, and only what the installer wrote goes.
   $code = Run $uninstaller @('/S', "_?=$InstallDir")
   Check ($code -eq 0) "uninstall failed (code $code)"
+  Check (-not (Test-Path (Join-Path $InstallDir 'removing.json'))) 'marker left'
   Check (-not (Test-Path (Join-Path $InstallDir 'runtime')) -and -not (Test-Path (Join-Path $InstallDir 'store'))) 'runtime or store left'
   Check (-not (Test-Path $uninstallKey)) 'uninstall entry left'
   Check (-not (Test-Path $shortcut)) 'shortcut left'
