@@ -119,6 +119,9 @@ export const INHERITS_TS = Object.freeze(new Set(['latch', 'zoh', 'delay', 'dela
 /** Tipos cujo Ts só existe no domínio discreto (`domain`): no contínuo o Ts é ignorado. */
 export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
+/** Blocks whose `domain` accepts 'auto': discrete, with the rate of the inputs, when all of them share one discrete rate; continuous otherwise (resolved at compile time, `inheritSampleTimes`). */
+export const AUTO_DOMAIN = Object.freeze(new Set(['sample_hold', 'latch']));
+export const autoDomain = (type, p) => AUTO_DOMAIN.has(type) && String(p?.domain ?? '').toLowerCase() === 'auto';
 export function inheritsTs(type, p) {
   if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts)) return false;
   return !DOMAIN_TS.has(type) || String(p.domain ?? 'continuous').toLowerCase() === 'discrete';
@@ -593,7 +596,7 @@ BLOCKS.latch = {
     const w = c.outW[0], priority = p.priority ?? 'reset', q0 = String(p.q0 ?? '0'), mode = latchMode(p);
     const domain = String(p.domain ?? 'continuous').toLowerCase();
     if (!LATCH_MODES[mode]) throw new Error(`fastsim: ${c.id}.mode deve ser latch, srff, dff ou jkff (recebido '${p.mode}')`);
-    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}.domain deve ser continuous ou discrete`);
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}.domain deve ser continuous, discrete ou auto`);
     if (domain === 'discrete') requireDiscreteTs(p, c.id);
     if (priority !== 'reset' && priority !== 'set') throw new Error(`fastsim: ${c.id}.priority deve ser reset ou set`);
     if (q0 !== '0' && q0 !== '1') throw new Error(`fastsim: ${c.id}.q0 deve ser 0 ou 1`);
@@ -702,7 +705,7 @@ BLOCKS.sample_hold = {
   complex: true,
   init: (p, c) => {
     const domain = String(p.domain ?? 'continuous').toLowerCase();
-    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous ou discrete`);
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous, discrete ou auto`);
     if (domain === 'discrete') requireDiscreteTs(p, c.id);
     const w = c.inW[0], type = c.inT?.[0], cx = isCx(type), edge = edgeKind(p.edge, c.id);
     const v = toVec(p.x0 ?? 0);

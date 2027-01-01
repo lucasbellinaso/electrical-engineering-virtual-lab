@@ -7,6 +7,8 @@
 //  - a taxa de um sinal vem do bloco que o produz: bloco amostrado (Ts > 0: dtf, delay, zoh, amostrador…) dá o seu {Ts, offset};
 //    `constant` não conta; bloco puro (ganho, soma, mux…) passa adiante a taxa das suas entradas (a menor, se forem várias);
 //    outro bloco que herda passa adiante o Ts que herdou; os demais (fontes no tempo, tf contínua, integrador, sensores) são de tempo contínuo;
+//  - `auto` (domain = 'auto' do Sample and Hold e dos flip-flops): discreto só se todas as entradas não constantes têm UMA mesma taxa {Ts, offset}; entrada contínua,
+//    só constantes, taxas diferentes ou laço sem taxa: o bloco é contínuo, sem erro.
 //  - entrada de tempo contínuo: erro (não há período para herdar); só constantes: erro; laço sem nenhum bloco com Ts definido: erro.
 //  - em laço de realimentação (atraso que herda, cuja entrada depende da própria saída), a entrada que volta pelo laço é ignorada e valem as demais.
 //  - o editor, que só avalia expressões constantes, pode ter blocos amostrados de Ts desconhecido ('unknown'): o Ts herdado fica desconhecido até simular.
@@ -41,8 +43,8 @@ export function resolveInheritedTs(nodes) {
   const PENDING = Symbol('pending');
 
   /** Combinação das entradas de um nó (puro ou que herda): a menor taxa discreta; contínua vence; só constantes -> 'const'; só laço -> null. */
-  const combine = (node) => {
-    let best = null, unknown = null, constant = false, pending = false;
+  const combine = (node, strict = false) => {
+    let best = null, unknown = null, constant = false, pending = false, mixed = false;
     for (let k = 0; k < (node.ins ?? []).length; k++) {
       const src = node.ins[k];
       if (src === undefined || src === null) continue;
@@ -51,9 +53,11 @@ export function resolveInheritedTs(nodes) {
       if (r === 'const') { constant = true; continue; }
       if (r.continuous) return { continuous: r.continuous, input: k };
       if (r.unknown) { unknown ??= r; continue; }
+      if (strict && best && !(same(r.Ts, best.Ts) && same(r.offset ?? 0, best.offset ?? 0))) mixed = true;
       if (!best || r.Ts < best.Ts && !same(r.Ts, best.Ts)) best = r;
     }
     if (unknown) return unknown;
+    if (mixed) return { mixed: true };
     if (best) return best;
     if (pending) return null;
     return constant ? 'const' : null;
@@ -71,8 +75,12 @@ export function resolveInheritedTs(nodes) {
     else if (node.kind === 'continuous') r = { continuous: id };
     else {
       visiting.add(id);
-      r = combine(node);
+      r = combine(node, node.kind === 'auto');
       visiting.delete(id);
+      if (node.kind === 'auto') {   // automatic domain: discrete only when every non-constant input has one and the same rate; otherwise the block is continuous (never an error)
+        if (r === null && hasPendingLoop(node)) return null;
+        r = r && r !== 'const' && r.continuous === undefined && !r.mixed ? r : { continuous: id };
+      }
       if (node.kind === 'inherit' && r && r.continuous) r = { continuous: r.continuous };   // a saída de quem falhou não propaga outra mensagem
       if (r && r.input !== undefined) r = { continuous: r.continuous };
       if (r === null && hasPendingLoop(node)) return null;   // dentro de um laço ainda em resolução: não fixa
@@ -84,6 +92,11 @@ export function resolveInheritedTs(nodes) {
 
   const rates = new Map(), errors = [];
   for (const node of byId.values()) {
+    if (node.kind === 'auto') {
+      const r = rateOf(node.id);
+      if (r && r.continuous === undefined) rates.set(node.id, { Ts: r.Ts, offset: r.offset ?? 0, from: r.from, ...(r.unknown ? { unknown: true } : {}) });
+      continue;
+    }
     if (node.kind !== 'inherit') continue;
     visiting.add(node.id);
     const r = combine(node);

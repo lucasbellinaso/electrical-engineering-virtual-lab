@@ -19,7 +19,7 @@ import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctio
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { widgetSignalNames } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
-import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig, DOMAIN_TS, LATCH_MODES } from './blocks.js';
+import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig, DOMAIN_TS, LATCH_MODES, autoDomain } from './blocks.js';
 import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
 import {traceTimerCuts} from './timer.js';
 import { createNetwork } from './network.js';
@@ -2132,11 +2132,12 @@ function inheritSampleTimes(blocks, signals) {
   for (const b of blocks) {
     if (b.type === 'sampler' && isInheritTs(b.params?.Ts)) throw new Error(`fastsim: ${b.id}: o amostrador define o período de amostragem e não herda; defina o Ts dele`);
   }
-  if (!blocks.some((b) => inheritsTs(b.type, b.params))) return;
+  if (!blocks.some((b) => inheritsTs(b.type, b.params) || autoDomain(b.type, b.params))) return;
   const driver = new Map();
   for (const b of blocks) for (const sg of b.outSig) driver.set(sg, b.id);
   const nodes = blocks.map((b) => {
     const ins = b.inSig.map((sg) => driver.get(sg) ?? signals[sg]?.name ?? `#${sg}`);
+    if (autoDomain(b.type, b.params)) return { id: b.id, kind: 'auto', ins };
     if (inheritsTs(b.type, b.params)) return { id: b.id, kind: 'inherit', ins };
     if (b.type === 'constant') return { id: b.id, kind: 'const', ins };
     const r = sampleRate(b.type, b.params);   // zoh incluso: a saída muda só nos seus instantes
@@ -2147,7 +2148,8 @@ function inheritSampleTimes(blocks, signals) {
   if (errors.length) throw new Error(`fastsim: ${inheritErrorText(errors[0])}`);
   for (const b of blocks) {
     const r = rates.get(b.id);
-    if (r) b.params = { ...b.params, Ts: r.Ts, offset: r.offset };
+    if (autoDomain(b.type, b.params)) b.params = r ? { ...b.params, domain: 'discrete', Ts: r.Ts, offset: r.offset } : { ...b.params, domain: 'continuous' };   // the automatic domain is decided here, once
+    else if (r) b.params = { ...b.params, Ts: r.Ts, offset: r.offset };
   }
 }
 /**

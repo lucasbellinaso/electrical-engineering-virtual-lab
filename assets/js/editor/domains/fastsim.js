@@ -1216,7 +1216,7 @@ resizableBlock('dss', ['u'], ['y'], {prefix: 'DSS', cat: '_engine', params: {A: 
 // Triggered Sample and Hold (C2): captures u on an edge of the scalar command `trigger`, holds until the next edge. Continuous or discrete (Ts or -1 = inherit).
 block('sample_hold', ['u', 'trigger'], ['y'], {prefix: 'SH', cat: 'discrete', W: 80, params: {
   edge: {type: 'enum', options: ['rising', 'falling'], default: 'rising', segmented: true},
-  domain: {type: 'enum', options: ['continuous', 'discrete'], default: 'continuous', segmented: true},
+  domain: {type: 'enum', options: ['continuous', 'discrete', 'auto'], default: 'continuous', segmented: true},
   x0: txt('0'),
   Ts: {...num('1e-4', 's'), when: {domain: ['discrete']}}, offset: {...OFFSET, when: {domain: ['discrete']}},
 }});
@@ -1261,7 +1261,7 @@ const latchPorts = (p) => {
     priority: {type: 'enum', options: ['reset', 'set'], default: 'reset', when: {mode: ['latch', 'srff']}},
     edge: {type: 'enum', options: ['rising', 'falling'], default: 'rising', segmented: true, since: true, when: {mode: ['srff', 'dff', 'jkff']}},
     q0: {type: 'enum', options: ['0', '1'], default: '0'},
-    domain: {type: 'enum', options: ['continuous', 'discrete'], default: 'continuous', segmented: true, since: true},
+    domain: {type: 'enum', options: ['continuous', 'discrete', 'auto'], default: 'continuous', segmented: true, since: true},
     Ts: {...num('1e-4', 's'), since: true, when: {domain: ['discrete']}}, offset: {...OFFSET, when: {domain: ['discrete']}}}});
 }
 const pairTiming = {timingMode: {...MODE(['dead', 'overlap'], 'dead'), since: true}, deadTime: num('0', 's')};

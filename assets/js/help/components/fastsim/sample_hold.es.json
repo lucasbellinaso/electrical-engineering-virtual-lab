@@ -36,7 +36,7 @@
   "common": {
     "params": {
       "edge": "Flanco (rising o falling) del trigger que captura u.",
-      "domain": "Continuo: el flanco se ve en la malla del motor (pasos aceptados), con aviso; los flancos dentro del paso no se localizan. Discreto: trigger y u solo se observan en los ticks de Ts; un pulso de trigger enteramente entre ticks no se ve.",
+      "domain": "Continuo: el flanco se ve en la malla del motor (pasos aceptados), con aviso; los flancos dentro del paso no se localizan. Discreto: trigger y u solo se observan en los ticks de Ts; un pulso de trigger enteramente entre ticks no se ve. Automático (`auto`, valor de los bloques nuevos insertados en el editor): discreto, con el Ts y el offset de las entradas, cuando todas las entradas no constantes son discretas y comparten una misma tasa; continuo (sin error) si alguna entrada es continua, las tasas difieren o solo hay constantes. No elige por sí solo la tasa más rápida.",
       "x0": "Valor retenido inicial: escalar (broadcast) o vector del ancho de u; real, con parte imaginaria nula si u es complejo.",
       "Ts": "Período de muestreo positivo, o -1 para heredarlo de las entradas (la menor tasa resuelta).",
       "offset": "Instante de la primera muestra en segundos; se hereda junto con Ts."

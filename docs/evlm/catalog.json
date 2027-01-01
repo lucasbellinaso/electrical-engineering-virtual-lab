@@ -9594,7 +9594,8 @@
      "default": "continuous",
      "choices": [
       "continuous",
-      "discrete"
+      "discrete",
+      "auto"
      ],
      "label": {
       "pt-BR": "Domínio",
@@ -15117,7 +15118,8 @@
      "default": "continuous",
      "choices": [
       "continuous",
-      "discrete"
+      "discrete",
+      "auto"
      ],
      "label": {
       "pt-BR": "Domínio",

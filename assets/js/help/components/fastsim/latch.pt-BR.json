@@ -79,7 +79,7 @@
       "priority": "O que vale quando S e R estão ativos ao mesmo tempo: «Reset vence» (padrão) leva q a 0; «Set vence» leva q a 1.",
       "q0": "Estado de q antes do primeiro passo (0 ou 1). Vale para todos os elementos de um latch vetorial.",
       "edge": "Borda do clock que atualiza q nos modos flip-flop: rising (subida) ou falling (descida). O nível inicial de clk só é observado: não há borda na partida.",
-      "domain": "Contínuo (padrão) ou discreto. Contínuo: o latch por nível responde a eventos como descrito; os flip-flops veem as bordas de clk na grade do motor (passos aceitos), com aviso de compilação. Discreto: o bloco lê clk e as entradas só nos ticks de Ts e mantém q entre eles; um pulso de clk inteiramente entre ticks não é visto.",
+      "domain": "Contínuo (padrão) ou discreto. Contínuo: o latch por nível responde a eventos como descrito; os flip-flops veem as bordas de clk na grade do motor (passos aceitos), com aviso de compilação. Discreto: o bloco lê clk e as entradas só nos ticks de Ts e mantém q entre eles; um pulso de clk inteiramente entre ticks não é visto. Automático (`auto`, padrão nos blocos novos inseridos no editor): discreto, com o Ts e o offset das entradas, quando todas as entradas não constantes são discretas e têm uma mesma taxa; contínuo (sem erro) se alguma entrada for contínua, as taxas diferirem ou só houver constantes. Não escolhe a taxa mais rápida sozinho.",
       "Ts": "Período de amostragem positivo, ou -1 para herdá-lo das entradas.",
       "offset": "Instante da primeira amostra em segundos; herdado junto com Ts."
     },

@@ -36,7 +36,7 @@
   "common": {
     "params": {
       "edge": "Borda (rising ou falling) do trigger que captura u.",
-      "domain": "Contínuo: a borda é vista na grade do motor (passos aceitos), com aviso; bordas subpasso não são localizadas. Discreto: trigger e u só são observados nos ticks de Ts; um pulso de trigger inteiramente entre ticks não é visto.",
+      "domain": "Contínuo: a borda é vista na grade do motor (passos aceitos), com aviso; bordas subpasso não são localizadas. Discreto: trigger e u só são observados nos ticks de Ts; um pulso de trigger inteiramente entre ticks não é visto. Automático (`auto`, padrão nos blocos novos inseridos no editor): discreto, com o Ts e o offset das entradas, quando todas as entradas não constantes são discretas e têm uma mesma taxa; contínuo (sem erro) se alguma entrada for contínua, as taxas diferirem ou só houver constantes. Não escolhe a taxa mais rápida sozinho.",
       "x0": "Valor retido inicial: escalar (broadcast) ou vetor da largura de u; real, com parte imaginária nula se u for complexo.",
       "Ts": "Período de amostragem positivo, ou -1 para herdá-lo das entradas (a menor taxa resolvida).",
       "offset": "Instante da primeira amostra em segundos; herdado junto com Ts."
