@@ -170,7 +170,10 @@
         "y0": {
           "text": "Initial output: the initial state is that of `yon` or `yoff` closest to this value.",
           "example": "0"
-        }
+        },
+        "domain": "Continuous (default): evaluated at every simulation step. Discrete: evaluated only at the ticks of Ts, with the output held in between. Automatic (`auto`, the default of new blocks inserted in the editor): discrete, with the Ts and offset of the input, when it is discrete; continuous otherwise.",
+        "Ts": "Positive sampling period, or -1 to inherit it from the input.",
+        "offset": "First sample time in seconds; inherited together with Ts."
       },
       "equations": [
         {
@@ -194,7 +197,10 @@
         "y0": {
           "text": "Initial output.",
           "example": "0"
-        }
+        },
+        "domain": "Continuous (default): evaluated at every simulation step. Discrete: evaluated only at the ticks of Ts, with the output held in between. Automatic (`auto`, the default of new blocks inserted in the editor): discrete, with the Ts and offset of the input, when it is discrete; continuous otherwise.",
+        "Ts": "Positive sampling period, or -1 to inherit it from the input.",
+        "offset": "First sample time in seconds; inherited together with Ts."
       },
       "equations": [
         {

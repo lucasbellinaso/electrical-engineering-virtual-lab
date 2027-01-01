@@ -170,7 +170,10 @@
         "y0": {
           "text": "Salida inicial: el estado inicial es el de `yon` o `yoff` más cercano a este valor.",
           "example": "0"
-        }
+        },
+        "domain": "Continuo (valor por defecto): se evalúa en cada paso de la simulación. Discreto: se evalúa solo en los instantes de Ts, con la salida mantenida entre ellos. Automático (`auto`, valor de los bloques nuevos insertados en el editor): discreto, con el Ts y el offset de la entrada, cuando esta es discreta; continuo en los demás casos.",
+        "Ts": "Período de muestreo positivo, o -1 para heredarlo de la entrada.",
+        "offset": "Instante de la primera muestra en segundos; se hereda junto con Ts."
       },
       "equations": [
         {
@@ -194,7 +197,10 @@
         "y0": {
           "text": "Salida inicial.",
           "example": "0"
-        }
+        },
+        "domain": "Continuo (valor por defecto): se evalúa en cada paso de la simulación. Discreto: se evalúa solo en los instantes de Ts, con la salida mantenida entre ellos. Automático (`auto`, valor de los bloques nuevos insertados en el editor): discreto, con el Ts y el offset de la entrada, cuando esta es discreta; continuo en los demás casos.",
+        "Ts": "Período de muestreo positivo, o -1 para heredarlo de la entrada.",
+        "offset": "Instante de la primera muestra en segundos; se hereda junto con Ts."
       },
       "equations": [
         {

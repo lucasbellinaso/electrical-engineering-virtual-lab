@@ -170,7 +170,10 @@
         "y0": {
           "text": "Saída inicial: o estado inicial é o de `yon` ou `yoff` mais próximo deste valor.",
           "example": "0"
-        }
+        },
+        "domain": "Contínuo (padrão): avaliado a cada passo da simulação. Discreto: avaliado só nos instantes de Ts, com a saída mantida entre eles. Automático (`auto`, padrão dos blocos novos inseridos no editor): discreto, com o Ts e o offset da entrada, quando ela é discreta; contínuo nos demais casos.",
+        "Ts": "Período de amostragem positivo, ou -1 para herdá-lo da entrada.",
+        "offset": "Instante da primeira amostra em segundos; herdado junto com o Ts."
       },
       "equations": [
         {
@@ -194,7 +197,10 @@
         "y0": {
           "text": "Saída inicial.",
           "example": "0"
-        }
+        },
+        "domain": "Contínuo (padrão): avaliado a cada passo da simulação. Discreto: avaliado só nos instantes de Ts, com a saída mantida entre eles. Automático (`auto`, padrão dos blocos novos inseridos no editor): discreto, com o Ts e o offset da entrada, quando ela é discreta; contínuo nos demais casos.",
+        "Ts": "Período de amostragem positivo, ou -1 para herdá-lo da entrada.",
+        "offset": "Instante da primeira amostra em segundos; herdado junto com o Ts."
       },
       "equations": [
         {
