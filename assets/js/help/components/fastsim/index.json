@@ -39,6 +39,7 @@
     "divide",
     "drawing",
     "edge_detect",
+    "counter",
     "equivalent_grid",
     "expression",
     "fault",

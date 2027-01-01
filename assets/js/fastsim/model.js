@@ -19,7 +19,7 @@ import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctio
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { widgetSignalNames } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
-import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig, DOMAIN_TS, LATCH_MODES, autoDomain } from './blocks.js';
+import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig, DOMAIN_TS, LATCH_MODES, COUNTER_MODES, autoDomain } from './blocks.js';
 import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
 import {traceTimerCuts} from './timer.js';
 import { createNetwork } from './network.js';
@@ -106,6 +106,7 @@ function portSpecsOf(type, params = {}) {
     case 'pid': { const meas = params.derivOn === 'measurement' && params.entry !== 'tf', on = (v) => v === true || v === 'true'; return [...(meas ? [I('r'), I('m')] : [I('e')]), ...(on(params.awin) ? [I('aw')] : []), ...(on(params.hold) ? [I('h')] : []), O('y')]; }   // e (ou r e m: derivativo sobre a medida), aw: anti-windup externo, h: hold
     case 'tf': case 'ss': case 'dtf': case 'dss': case 'zpk': case 'rpk': return [I('u'), O('y')];   // resizable boxes (cols x rows): the pins do not change
     case 'lut': return [I('u'), ...(String(params.dimension ?? 1) === '2' ? [I('v')] : []), O('y')];
+    case 'counter': return [...(COUNTER_MODES[params.mode ?? 'up'] ?? COUNTER_MODES.up).map(I), O('y')];
     case 'latch': return [...(LATCH_MODES[params.mode ?? 'latch'] ?? LATCH_MODES.latch).map(I), O('q'), O('qn')];
     case 'mathfn': return [I('u'), ...(params.fn === 'atan2' || params.fn === 'mod' ? [I('v')] : []), O('y')];
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
@@ -1606,6 +1607,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const b of sorted) if (b.type === 'latch' && b.params.mode && b.params.mode !== 'latch' && b.params.domain !== 'discrete' && !cutTrace?.consumers.has(b.id)) {
     warnings.push(`${b.id}: flip-flop contínuo vê as bordas de clk na grade/cortes aceitos; bordas subpasso não são localizadas (${why}; use o domínio discreto para um instante de amostragem definido)`);
+  }
+  for (const b of sorted) if ((b.type === 'edge_detect' || b.type === 'counter') && b.params.domain !== 'discrete' && !cutTrace?.consumers.has(b.id)) {
+    warnings.push(`${b.id}: ${b.type === 'counter' ? 'contador' : 'detector de bordas'} contínuo vê as bordas na grade/cortes aceitos; bordas subpasso não são localizadas (${why}; use o domínio discreto para um instante de amostragem definido)`);
   }
   const timerTrace = cutTrace?.timers ?? new Set();
   for (const b of sorted) if (b.type === 'timer' && b.params.domain !== 'discrete' && !timerTrace.has(b.id)) {

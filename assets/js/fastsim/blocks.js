@@ -115,12 +115,12 @@ export function dspOffset(p) {
  * O `nlss` só herda no domínio discreto.
  */
 export const INHERITS_TS = Object.freeze(new Set(['lut', 'latch', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'pid', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
-  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold', 'edge_detect']));
+  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold', 'edge_detect', 'counter']));
 /** Tipos cujo Ts só existe no domínio discreto (`domain`): no contínuo o Ts é ignorado. */
-export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect']));
+export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect', 'counter']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 /** Blocks whose `domain` accepts 'auto': discrete, with the rate of the inputs, when all of them share one discrete rate; continuous otherwise (resolved at compile time, `inheritSampleTimes`). */
-export const AUTO_DOMAIN = Object.freeze(new Set(['sample_hold', 'latch', 'edge_detect']));
+export const AUTO_DOMAIN = Object.freeze(new Set(['sample_hold', 'latch', 'edge_detect', 'counter']));
 export const autoDomain = (type, p) => AUTO_DOMAIN.has(type) && String(p?.domain ?? '').toLowerCase() === 'auto';
 export function inheritsTs(type, p) {
   if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts)) return false;
@@ -800,6 +800,80 @@ BLOCKS.edge_detect = {
     if (!s.discrete && ev !== 0) { s.evVal = ev; s.evEnd = Math.ceil(c.t / s.dt - 1e-9) * s.dt + 1e-9 * s.dt; }
   },
 };
+/**
+ * counter (C6): contador de eventos inteiro, com passo, limites e reset. `mode`: `up` (pinos reset, clk), `down` (reset, clk) ou `updown` (reset, up, down: eventos
+ * independentes). Cada evento é uma borda (`edge`) do pino de contagem, vista uma única vez: nível alto mantido e reavaliações do mesmo instante não contam; a 1ª observação
+ * só registra o nível. `reset` é por nível e prevalece: enquanto verdadeiro a contagem fica em `y0` e os eventos são ignorados. Em `updown`, um incremento e um decremento
+ * no mesmo instante se cancelam. Limites inteiros `min` <= `max`; `limit` = `saturate` (trava) ou `wrap` (módulo max − min + 1, qualquer passo e quantas voltas forem, sem erro
+ * de uma unidade). Estado O(1): só o valor atual e o último nível de cada pino. O `reset` que depende da saída de um registrador (inclusive a do próprio contador) lê o passo
+ * anterior (`regIn`, como no S/H): sem laço algébrico. Domínio contínuo (instante aceito; cortado na borda como no S/H) ou discreto (só nos ticks de Ts, saída mantida entre eles).
+ * `output` não altera estado; só `update` avança.
+ */
+export const COUNTER_MODES = Object.freeze({up: ['reset', 'clk'], down: ['reset', 'clk'], updown: ['reset', 'up', 'down']});
+export const counterMode = (p) => String(p?.mode ?? 'up');
+const counterIns = (p) => COUNTER_MODES[counterMode(p)] ?? COUNTER_MODES.up;
+const safeInt = (v, name, id) => {
+  const x = Number(v);
+  if (!Number.isSafeInteger(x)) throw new Error(`fastsim: ${id}: ${name} deve ser um inteiro (recebido ${v})`);
+  return x;
+};
+/** Valor depois de somar `delta` (inteiro, pode ser negativo) dentro de [lo, hi]: trava ou dá a volta (módulo), sem perder precisão em passos grandes. */
+export function counterApply(v, delta, lo, hi, wrap) {
+  if (delta === 0) return v;
+  if (!wrap) return Math.min(hi, Math.max(lo, v + delta));
+  const R = hi - lo + 1;
+  const m = ((v - lo) % R + (delta % R)) % R;
+  return lo + (m < 0 ? m + R : m);
+}
+BLOCKS.counter = {
+  feedthrough: () => true, defaultWidth: 1,
+  // reset (pin 0) that depends on a register (its own output included) reads the previous step (`regIn`, model.js): it leaves the direct path
+  dataInputs: () => 1,
+  feedIns: (p) => [...(p.regIn?.[0] ? [] : [0]), ...counterIns(p).map((_, k) => k).slice(1)],
+  sampleTime: (p) => (String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
+  widths: (p, inW, c) => {
+    if (!COUNTER_MODES[counterMode(p)]) throw new Error(`fastsim: ${c.id}.mode deve ser up, down ou updown (recebido '${p.mode}')`);
+    for (const w of inW) if (w !== undefined && w !== 1) throw new Error(`fastsim: ${c.id}: as entradas do contador devem ser escalares (largura ${w})`);
+    return [1];
+  },
+  types: (p, inT, c) => {
+    if (inT.some((t) => t === 'complex')) throw new Error(`fastsim: ${c.id}: as entradas do contador devem ser reais, int ou bool (recebeu complexo)`);
+    return ['int'];
+  },
+  init: (p, c) => {
+    const mode = counterMode(p), edge = edgeKind(p.edge, c.id), limit = String(p.limit ?? 'saturate').toLowerCase(), domain = String(p.domain ?? 'continuous').toLowerCase();
+    if (!COUNTER_MODES[mode]) throw new Error(`fastsim: ${c.id}.mode deve ser up, down ou updown (recebido '${p.mode}')`);
+    if (limit !== 'saturate' && limit !== 'wrap') throw new Error(`fastsim: ${c.id}: limit deve ser saturate ou wrap (recebido '${p.limit}')`);
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous, discrete ou auto`);
+    const step = safeInt(p.step ?? 1, 'step', c.id), lo = safeInt(p.min ?? 0, 'min', c.id), hi = safeInt(p.max ?? 255, 'max', c.id), y0 = safeInt(p.y0 ?? 0, 'y0', c.id);
+    if (step < 1) throw new Error(`fastsim: ${c.id}: step deve ser >= 1 (recebido ${step})`);
+    if (lo > hi) throw new Error(`fastsim: ${c.id}: min (${lo}) não pode ser maior que max (${hi})`);
+    if (y0 < lo || y0 > hi) throw new Error(`fastsim: ${c.id}: y0 (${y0}) deve estar em [${lo}, ${hi}]`);
+    if (!Number.isSafeInteger(hi - lo + 1)) throw new Error(`fastsim: ${c.id}: a faixa [min, max] é grande demais`);
+    if (domain === 'discrete') requireDiscreteTs(p, c.id);
+    return { mode, edge, inc: step, lo, hi, y0, wrap: limit === 'wrap', v: y0, refs: new Float64Array(mode === 'updown' ? 2 : 1).fill(NO_LEVEL), reg: !!p.regIn?.[0], lastReset: 0,
+      discrete: domain === 'discrete', ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {}) };
+  },
+  output: (s, ins, outs, c) => {
+    if (c.stage || (s.discrete && !hit(s, c.k))) { outs[0][0] = s.v; return; }
+    outs[0][0] = counterNext(s, ins);
+  },
+  update: (s, ins, c) => {
+    if (c?.dry || c?.stage) return;
+    if (!s.discrete || hit(s, c.k)) {
+      const v = counterNext(s, ins);
+      for (let i = 0; i < s.refs.length; i++) s.refs[i] = levelOf(ins[1 + i][0]);
+      s.v = v;
+    }
+    s.lastReset = levelOf(ins[0][0]);
+  },
+};
+function counterNext(s, ins) {
+  if (s.reg ? s.lastReset : levelOf(ins[0][0])) return s.y0;
+  const ev = (i) => isEdge(s.refs[i], levelOf(ins[1 + i][0]), s.edge);
+  const delta = s.mode === 'updown' ? (ev(0) ? s.inc : 0) - (ev(1) ? s.inc : 0) : ev(0) ? (s.mode === 'down' ? -s.inc : s.inc) : 0;
+  return counterApply(s.v, delta, s.lo, s.hi, s.wrap);
+}
 /** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */
 BLOCKS.backlash = {
   feedthrough: () => true, sampleTime: () => 0,

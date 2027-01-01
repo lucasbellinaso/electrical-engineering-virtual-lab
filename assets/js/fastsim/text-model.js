@@ -46,7 +46,7 @@ const EXTRA_PARAMS = { quantizer: ['dtype'] };
 const STRUCTURAL = ['signs', 'n', 'nin', 'nout'];
 const COUNTS = ['n', 'nin', 'nout'];
 /** Non-count parameters that also decide the ports of one type (selector.mode adds `idx`; mathfn.fn adds `v`; voltmeter.grounded=1 drops `n`; transformer3ph.windings=3 adds t1 t2 t3 tn; gearbox.angle=split/planetary adds q). */
-const PORT_PARAMS = { latch: ['mode'], lut: ['dimension'], power_meter: POWER_METER_PORT_PARAMS, power_split: POWER_SPLIT_PORT_PARAMS, harmonic_meter: HARMONIC_METER_PORT_PARAMS, rms_mean: RMS_MEAN_PORT_PARAMS, pll: PLL_PORT_PARAMS, selector: ['mode'], sigswitch: ['criterion'], mathfn: ['fn'], voltmeter: ['grounded'], integrator: ['layout'], dintegrator: ['layout'], transformer3ph: ['windings'], gearbox: ['angle'], filter: ['kind', 'hold'], dfilter: ['kind', 'hold'], pid: ['entry', 'derivOn', 'awin', 'hold'] };
+const PORT_PARAMS = { latch: ['mode'], counter: ['mode'], lut: ['dimension'], power_meter: POWER_METER_PORT_PARAMS, power_split: POWER_SPLIT_PORT_PARAMS, harmonic_meter: HARMONIC_METER_PORT_PARAMS, rms_mean: RMS_MEAN_PORT_PARAMS, pll: PLL_PORT_PARAMS, selector: ['mode'], sigswitch: ['criterion'], mathfn: ['fn'], voltmeter: ['grounded'], integrator: ['layout'], dintegrator: ['layout'], transformer3ph: ['windings'], gearbox: ['angle'], filter: ['kind', 'hold'], dfilter: ['kind', 'hold'], pid: ['entry', 'derivOn', 'awin', 'hold'] };
 const structKeys = (type) => (PORT_PARAMS[type] ? [...STRUCTURAL, ...PORT_PARAMS[type]] : STRUCTURAL);
 
 /* ----------------------------- messages (en, pt-BR, es) ----------------------------- */
@@ -1188,7 +1188,7 @@ function topologySignature(nl) {
   for (const c of nl.components) {
     if (GR[c.type]) continue;   // ground symbols only mark reference nets (the diagram draws one per pin), they are not part of the signature
     const id = c.type === 'port' ? `port:${c.params?.name}` : c.id;
-    const sv = (k) => c.params?.[k] ?? (k === 'layout' ? 'normal' : k === 'mode' && c.type === 'latch' ? 'latch' : k === 'dimension' && c.type === 'lut' ? '1' : undefined);   // the integrator's layout decides its pins; absent = normal (the latch's mode: absent = latch)
+    const sv = (k) => c.params?.[k] ?? (k === 'layout' ? 'normal' : k === 'mode' && c.type === 'latch' ? 'latch' : k === 'mode' && c.type === 'counter' ? 'up' : k === 'dimension' && c.type === 'lut' ? '1' : undefined);   // the integrator's layout decides its pins; absent = normal (the latch's mode: absent = latch)
     const sp = structKeys(c.type).filter((k) => sv(k) !== undefined && c.type !== 'port').map((k) => `${k}=${k === 'signs' ? String(c.params[k]).length : String(sv(k))}`).join(',');
     comps.set(id, `${canonType(c.type)}${c.type === 'port' ? `/${c.params?.portKind ?? 'e'}` : ''}|${sp}`);
     for (const [p, net] of Object.entries(c.ports ?? {})) pin.set(`${id}.${c.type === 'port' ? 'p' : p}`, GROUND_ALIASES.has(String(net)) ? '@0' : (groundOf.get(String(net)) ?? String(net)));

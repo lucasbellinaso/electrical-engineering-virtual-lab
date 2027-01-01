@@ -12,6 +12,7 @@ export const EXAMPLES = Object.freeze([
   {id: 'rectifier-12-pulse-scr', category: 'power-electronics', path: 'examples/rectifier-12-pulse-scr.json'},
   {id: 'pendulum-observer', category: 'control', path: 'examples/pendulum-observer.evlm', format: 'text'},   // nonlinear continuous plant script + discrete controller/observer script
   {id: 'anti-windup', category: 'control', path: 'examples/anti-windup.evlm', format: 'text'},   // integrator pause input: conditional integration
+  {id: 'contador-cruzamentos', category: 'control', path: 'examples/contador-cruzamentos.evlm', format: 'text'},   // edge/zero-crossing detector feeding the event counter
   {id: 'filtros-medicao', category: 'control', path: 'examples/filtros-medicao.evlm', format: 'text'},   // Filtros block: 60 Hz notch, 2nd-order low-pass and the low-pass pause input
   {id: 'nlss-pendulum', category: 'models', path: 'examples/nlss-pendulum.evlm', format: 'text'},   // Non-linear state space block (S-Function style): f(x,u,t), g(x,u,t) in the functions script
   {id: 'nlss-van-der-pol', category: 'models', path: 'examples/nlss-van-der-pol.evlm', format: 'text'},

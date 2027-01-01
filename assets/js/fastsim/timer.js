@@ -192,21 +192,22 @@ export function timerPreview(s, t, command, tick) {
  * -1 for every other block, for the discrete domain (its ticks are already on the agenda) and for the level latch (no clock).
  */
 const CLOCK_PIN = {srff: 2, dff: 1, jkff: 2};   // pin of `clk` in LATCH_MODES (blocks.js; not imported here: blocks.js imports this module)
-const clockPin = b => {
-  if ((b.params.domain ?? 'continuous') !== 'continuous') return -1;
-  if (b.type === 'sample_hold') return 1;
-  if (b.type === 'edge_detect') return 0;
-  return b.type === 'latch' ? CLOCK_PIN[b.params.mode] ?? -1 : -1;
+const clockPins = b => {
+  if ((b.params.domain ?? 'continuous') !== 'continuous') return [];
+  if (b.type === 'sample_hold') return [1];
+  if (b.type === 'edge_detect') return [0];
+  if (b.type === 'counter') return b.params.mode === 'updown' ? [1, 2] : [1];   // pin 0 is the level reset
+  const pin = b.type === 'latch' ? CLOCK_PIN[b.params.mode] : undefined;
+  return pin === undefined ? [] : [pin];
 };
 export function traceTimerCuts(blocks) {
-  if (!blocks.some(b => (b.type === 'timer' && b.params.domain === 'continuous') || clockPin(b) >= 0))
+  if (!blocks.some(b => (b.type === 'timer' && b.params.domain === 'continuous') || clockPins(b).length))
     return {stages: [], timers: new Set(), consumers: new Set(), edges: new Map()};
   const staticTypes = new Set(['constant','step','gain','sum','product','compare','logic','not','datatype','mux','demux']);
   const known = new Set(), sources = new Map(), trace = [], timers = new Set(), consumers = new Set(), roots = [], edges = new Map();
   for (const b of blocks) {
     // A continuous Sample and Hold / flip-flop whose trigger path is predictable: its edge is located (the step is cut at it) instead of seen on the next grid point.
-    const pin = clockPin(b);
-    if (pin >= 0 && known.has(b.inSig[pin])) { consumers.add(b.id); roots.push(b.inSig[pin]); }
+    for (const pin of clockPins(b)) if (known.has(b.inSig[pin])) { consumers.add(b.id); roots.push(b.inSig[pin]); }
     const timer = b.type === 'timer' && b.params.domain === 'continuous';
     const held = b.inSig.every(i => known.has(i));
     const direct = ['ramp','carrier','sine'].includes(b.type) && b.outW[0] === 1;

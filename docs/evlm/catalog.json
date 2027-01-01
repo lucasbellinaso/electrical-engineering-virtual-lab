@@ -2314,6 +2314,146 @@
     }
    }
   },
+  "counter": {
+   "category": "logic",
+   "palette": true,
+   "prefix": "CNT",
+   "name": {
+    "pt-BR": "Contador",
+    "en": "Counter",
+    "es": "Contador"
+   },
+   "ports": [
+    {
+     "id": "reset",
+     "kind": "in"
+    },
+    {
+     "id": "clk",
+     "kind": "in"
+    },
+    {
+     "id": "y",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "mode"
+   ],
+   "params": {
+    "mode": {
+     "kind": "choice",
+     "default": "up",
+     "choices": [
+      "up",
+      "down",
+      "updown"
+     ],
+     "label": {
+      "pt-BR": "Modo",
+      "en": "Mode",
+      "es": "Modo"
+     }
+    },
+    "edge": {
+     "kind": "choice",
+     "default": "rising",
+     "choices": [
+      "rising",
+      "falling"
+     ],
+     "label": {
+      "pt-BR": "Borda de contagem",
+      "en": "Counting edge",
+      "es": "Flanco de conteo"
+     }
+    },
+    "step": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Passo",
+      "en": "Step",
+      "es": "Paso"
+     }
+    },
+    "min": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Limite inferior",
+      "en": "Lower limit",
+      "es": "Límite inferior"
+     }
+    },
+    "max": {
+     "kind": "number",
+     "default": "255",
+     "label": {
+      "pt-BR": "Limite superior",
+      "en": "Upper limit",
+      "es": "Límite superior"
+     }
+    },
+    "y0": {
+     "kind": "number",
+     "default": "0",
+     "label": {
+      "pt-BR": "Valor inicial (y0)",
+      "en": "Initial value (y0)",
+      "es": "Valor inicial (y0)"
+     }
+    },
+    "limit": {
+     "kind": "choice",
+     "default": "saturate",
+     "choices": [
+      "saturate",
+      "wrap"
+     ],
+     "label": {
+      "pt-BR": "Ao atingir o limite",
+      "en": "At the limit",
+      "es": "Al llegar al límite"
+     }
+    },
+    "domain": {
+     "kind": "choice",
+     "default": "continuous",
+     "choices": [
+      "continuous",
+      "discrete",
+      "auto"
+     ],
+     "label": {
+      "pt-BR": "Domínio",
+      "en": "Domain",
+      "es": "Dominio"
+     }
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     }
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     },
+     "hidden": true
+    }
+   }
+  },
   "cpl_ac1": {
    "category": null,
    "palette": false,

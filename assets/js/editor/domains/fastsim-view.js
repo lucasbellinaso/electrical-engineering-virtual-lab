@@ -633,6 +633,14 @@ const BLOCK = {
     path(`M${W / 2 - 22} 26h14l14-8M${W / 2 + 6} 26h16M${W / 2 + 22} 26v8M${W / 2 + 14} 34h16`);
     path(p.edge === 'falling' ? 'M8 36h8v10h8' : 'M8 46h8v-10h8');
   },
+  counter: ({path, text, p, W}) => {
+    const mode = p.mode ?? 'up', mark = mode === 'down' ? '−1' : mode === 'updown' ? '±1' : '+1';
+    text('CNT', 'mid', 14, 12);
+    text(mark, 'mid', 28, 11);
+    // staircase going up, down, or both ways
+    const x = W / 2 - 16;
+    path(mode === 'down' ? `M${x} 40h8v4h8v4h8v4h8` : mode === 'updown' ? `M${x} 50h8v-4h8v-4h8v4h8v4` : `M${x} 52h8v-4h8v-4h8v-4h8`);
+  },
   edge_detect: ({path, text, p, W}) => {
     text(p.kind === 'zero' ? '0×' : '⇅', 'mid', 14, 13);
     const x = W / 2 - 22, up = p.edge !== 'falling', down = p.edge !== 'rising';
