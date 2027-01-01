@@ -20,7 +20,7 @@ import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store
 import {catalogStates, isLauncherUrl, navigationAllowed, onlineUrl, siteScope, testSiteScope} from './catalog.mjs';
 import {loadTrust, openForRuntime} from './store.mjs';
 import {applyUpdate, baseUrl, checkUpdate, readPolicy, systemPaths} from './online.mjs';
-import {clientConfig, createServer, lineReader, readSettings, toolsFromCatalog, writeSettings} from './mcp.mjs';
+import {clientConfig, createServer, lineReader, readSettings, runAfterHost, toolsFromCatalog, writeSettings} from './mcp.mjs';
 import {MAX_LAUNCH_BYTES, allowFileSystemCheck, allowPermission, documentApp, launchFiles, readLaunchFile, rescueBounds} from './host-rules.mjs';
 
 const started = performance.now();
@@ -78,6 +78,14 @@ let pkg = null, catalog = [], site = null;
 let trust = null, policy = null, policyFile = null, allowLocalUpdates = false, foundUpdate = null;
 // The policy as it is now in its file (read again under the installation's lock before an update is installed).
 const currentPolicy = async () => readPolicy(await readFile(policyFile, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; }));
+// The policy as its file says now, for the AI agents' access (MCP): no file is the default; one that cannot be read or
+// is not valid turns the access off.
+function policyNow() {
+  if (!policyFile) return {...readPolicy(null), mcp: 'off'};
+  let text = null;
+  try { text = readFileSync(policyFile, 'utf8'); } catch (error) { if (error.code !== 'ENOENT') return {...readPolicy(null), updates: 'off', mcp: 'off'}; }
+  try { return readPolicy(text); } catch { return {...readPolicy(null), updates: 'off', mcp: 'off'}; }
+}
 // What each page is: 'local' (package) or 'online' (the site). Decided by the runtime when it creates the window, never by the page.
 const kinds = new WeakMap();
 
@@ -377,11 +385,13 @@ async function startMcp() {
   const runnerPage = 'experiments/ai-connection/index.html', runnerModule = 'experiments/ai-connection/runner.js';
   const hasRunner = pkg.files.has(runnerPage) && pkg.files.has(runnerModule);
   const tools = toolsFromCatalog(hasRunner ? await readJson('experiments/ai-connection/tools.json') : null, hasRunner ? pkg.apps.map(a => a.id) : []);
-  let current = readSettings(null, policy);
+  let current = readSettings(null, policyNow());
+  // The person's choice and the administrators' policy are both read again at every request (a policy that cannot be
+  // read turns the access off), and a change of either file stops at once what it no longer allows.
   const settings = () => {
     let text = null;
     try { text = readFileSync(mcpSettingsFile, 'utf8'); } catch {}
-    current = readSettings(text, policy);
+    current = readSettings(text, policyNow());
     return current;
   };
   let hostWindow = null;
@@ -393,8 +403,7 @@ async function startMcp() {
     win.webContents.on('render-process-gone', () => { hostWindow = null; });
     win.loadURL(`${ORIGIN}/${runnerPage}`);
   });
-  const run = async (id, input, signal) => {
-    const win = await host();
+  const run = (id, input, signal) => runAfterHost(host, signal, async win => {
     const key = JSON.stringify(randomUUID());
     const stop = () => { win.webContents.executeJavaScript(`globalThis.__eevlMcp?.get(${key})?.abort()`).catch(() => {}); };
     signal.addEventListener('abort', stop, {once: true});
@@ -404,7 +413,7 @@ async function startMcp() {
         try { return JSON.stringify(await m.runRequest(${JSON.stringify({tool: id, input})}, {signal: c.signal})); } finally { calls.delete(${key}); } })()`;
       return JSON.parse(await win.webContents.executeJavaScript(code));
     } finally { signal.removeEventListener('abort', stop); }
-  };
+  }, {onStuck: win => { report('mcp-stuck', {}); hostWindow = null; if (!win.isDestroyed()) win.destroy(); }});
   const names = new Map(catalog.map(entry => [entry.id, typeof entry.title === 'string' ? entry.title : entry.title?.en ?? entry.id]));
   const apps = () => ({release: pkg.info?.version ?? null, apps: pkg.apps.map(a => ({id: a.id, name: names.get(a.id) ?? a.id})),
     tools: hasRunner ? 'installed' : 'the AI Connection package is not installed: only eevl_apps is available'});
@@ -412,24 +421,25 @@ async function startMcp() {
   const server = createServer({send, settings, run, apps, tools, version: app.getVersion(), log: (type, data) => report(`mcp-${type}`, data)});
   settings();
   report('mcp', {tools: tools.map(t => t.name), enabled: current.enabled, run: current.run, policyOff: current.policyOff});
-  // Turning access off in the Launcher stops what it no longer allows, now.
+  // Turning access off in the Launcher, or the administrators turning it off in policy.json, stops what is no longer allowed, now.
   watchFile(mcpSettingsFile, {interval: 500}, () => { settings(); server.enforce('The person withdrew the access in the EEVL Desktop Launcher.'); });
+  watchFile(policyFile, {interval: 500}, () => { settings(); server.enforce('The administrators of this computer turned off EEVL Desktop\'s access for AI agents (policy.json).'); });
   process.stdout.on('error', () => app.quit());
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', lineReader(line => server.receive(line)));
-  process.stdin.on('end', () => { unwatchFile(mcpSettingsFile); app.quit(); });
+  process.stdin.on('end', () => { unwatchFile(mcpSettingsFile); unwatchFile(policyFile); app.quit(); });
 }
 // The Launcher's switches for AI agents: the person's choice, in their profile (no page writes it).
 ipcMain.handle('eevl:mcp-get', event => {
   sender(event, {launcher: true});
   let text = null;
   try { text = readFileSync(mcpSettingsFile, 'utf8'); } catch {}
-  const s = readSettings(text, policy ?? {});
+  const s = readSettings(text, policyNow());
   return {...s, config: clientConfig(process.execPath, installed ? {} : {prefix: [resolve(app.getAppPath())]})};
 });
 ipcMain.handle('eevl:mcp-set', async (event, value) => {
   sender(event, {launcher: true});
-  if (policy?.mcp === 'off') throw Error('turned off by the administrators');
+  if (policyNow().mcp === 'off') throw Error('turned off by the administrators');
   const next = {enabled: value?.enabled === true, run: value?.enabled === true && value?.run === true};
   await mkdir(profile, {recursive: true});
   const tmp = `${mcpSettingsFile}.${process.pid}.tmp`;
