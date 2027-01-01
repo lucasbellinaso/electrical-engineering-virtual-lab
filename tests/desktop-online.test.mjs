@@ -348,6 +348,42 @@ test('a runtime that leases while a prune runs waits for it, finds its snapshot 
   await giveBack();
 });
 
+test('a prune still running when the wait is over: the runtime drops its lease and does not open its snapshot', async () => {
+  const {openForRuntime} = await import('../desktop/src/store.mjs');
+  const target = join(work, `install-${count++}`), store = join(target, 'store');
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  const gate = () => { let open; const shut = new Promise(done => { open = done; }); return {shut, open}; };
+  const snapshot = gate(), lease = gate(), refused = gate();
+  const attempts = [];
+  const runtime = openForRuntime(store, {trust, wait: 200, hooks: {
+    afterSnapshot: async attempt => { attempts.push(attempt); if (attempt === 0) { snapshot.open(); await lease.shut; } }}});
+  await snapshot.shut;
+  for (const release of [v2, v3]) {
+    served = join(release, 'online');
+    await applyUpdate({...options, target, found: await checkUpdate({...options, active: await activeOf(target)})});
+  }
+  // The prune has read the leases (the runtime's is not written yet) and is held past the runtime's wait.
+  const pruning = prune(target, {afterLeases: async () => { lease.open(); await refused.shut; }});
+  await assert.rejects(runtime, /maintenance of this installation is still running .*pruning\.json/);
+  assert.deepEqual(attempts, [0], 'no retry on a snapshot that a running prune may remove');
+  assert.deepEqual(await readdir(join(store, 'leases')).catch(() => []), [], 'the lease was given back');
+  refused.open();
+  const removed = await pruning;
+  assert.ok(removed.some(r => r.startsWith('a/')), 'the prune went on and removed v1');
+});
+
+test('a prune marker of another computer holds a runtime back whatever its age', async () => {
+  const {openForRuntime, PRUNING} = await import('../desktop/src/store.mjs');
+  const target = join(work, `install-${count++}`), store = join(target, 'store');
+  await install({release: await openRelease(v1, {trust}), target, apps: ['a', 'b']});
+  await writeFile(join(store, PRUNING), JSON.stringify({pid: 1, host: 'another-computer.example', at: '2020-01-01T00:00:00.000Z'}));
+  await assert.rejects(openForRuntime(store, {trust, wait: 100}), /still running .*an administrator can remove that file/);
+  assert.deepEqual(await readdir(join(store, 'leases')).catch(() => []), []);
+  await rm(join(store, PRUNING));
+  const {giveBack} = await openForRuntime(store, {trust, wait: 100});
+  await giveBack();
+});
+
 test('while the installation is being removed, no runtime opens it and no installation runs in it', async () => {
   const {openForRuntime, REMOVING} = await import('../desktop/src/store.mjs');
   const target = join(work, `install-${count++}`), store = join(target, 'store');
