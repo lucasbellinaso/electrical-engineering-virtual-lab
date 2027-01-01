@@ -122,7 +122,7 @@ export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 
 /** Blocks whose `domain` accepts 'auto': discrete, with the rate of the inputs, when all of them share one discrete rate; continuous otherwise (resolved at compile time, `inheritSampleTimes`). */
 export const AUTO_DOMAIN = Object.freeze(new Set(['sample_hold', 'latch', 'unwrap', 'rate_limiter', 'relay', 'backlash']));
 /** `unwrap` in `wrap` mode has no state: its `domain` is ignored (it stays algebraic, with no rate of its own). */
-const wrapOnly = (type, p) => type === 'unwrap' && String(p?.mode ?? 'unwrap').toLowerCase() === 'wrap';
+export const wrapOnly = (type, p) => type === 'unwrap' && String(p?.mode ?? 'unwrap').toLowerCase() === 'wrap';
 export const autoDomain = (type, p) => AUTO_DOMAIN.has(type) && !wrapOnly(type, p) && String(p?.domain ?? '').toLowerCase() === 'auto';
 export function inheritsTs(type, p) {
   if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts) || wrapOnly(type, p)) return false;

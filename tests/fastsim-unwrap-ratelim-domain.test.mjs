@@ -95,4 +95,23 @@ test('relay e backlash: auto com entrada contínua e sem domain são contínuos 
     const base = await run([...rampSrc(), mk({})]), c = await run([...rampSrc(), mk({domain: 'continuous'})]), a = await run([...rampSrc(), mk({domain: 'auto'})]);
     assert.deepEqual(series(base, 'o'), series(c, 'o')); assert.deepEqual(series(a, 'o'), series(c, 'o')); assert.equal(a.rates.o ?? null, null);
   }
+// ---- review of #1081: wrap ignores domain, Ts and offset whatever is stored ----
+test('unwrap wrap com domain/Ts/offset obsoletos (expressão inválida, offset, Ts minúsculo) é igual ao wrap sem eles e não tem taxa própria', async () => {
+  const base = await run([...angle(), uw({mode: 'wrap'})]);
+  for (const stale of [{domain: 'discrete', Ts: 'obsolete_Ts'}, {domain: 'discrete', Ts: 1e-8}, {domain: 'discrete', Ts: 8e-4, offset: 'obsolete_off'}, {domain: 'auto', Ts: 'obsolete_Ts', offset: 1e-4}, {domain: 'weekly', Ts: -5}]) {
+    const r = await run([...angle(), uw({mode: 'wrap', ...stale})]);
+    assert.deepEqual(series(r, 'o'), series(base, 'o'), JSON.stringify(stale));
+    assert.deepEqual(r.rates.o ?? null, base.rates.o ?? null, JSON.stringify(stale));
+  }
+  const {periodOf} = await import('../assets/js/fastsim/min-ts.js');
+  assert.equal(periodOf('unwrap', {mode: 'wrap', domain: 'discrete', Ts: 1e-8}), null);
+  assert.deepEqual(periodOf('unwrap', {mode: 'unwrap', domain: 'discrete', Ts: 1e-8}), {Ts: 1e-8, kind: 'sampled'});
+  const {estimateInheritedTs} = await import('../assets/js/fastsim/inherit-ts-estimate.js');
+  const e = estimateInheritedTs({format: 'eevl-fastsim-model', version: 1, name: 'e', netlist: {components: [C('R', 'ramp', {y: 'th'}, {slope: W}), uw({mode: 'wrap', domain: 'discrete', Ts: 'obsolete_Ts'}, {u: 'th', y: 'o'}), C('Y', 'delay', {u: 'o', y: 'd'}, {Ts: -1, n: 1})]}, simulation: {tStop: 1e-3, dt: 1e-5}});
+  assert.notEqual(e.get('Y')?.unknown, true);
+});
+test('rate_limiter discreto: offset não nulo e entrada vetorial', async () => {
+  const r = await run([C('K', 'constant', {y: 'k'}, {value: '[5 -5]'}), rl({domain: 'discrete', Ts, offset: 2e-4}, {u: 'k', y: 'o'})]);
+  assert.deepEqual(r.rates.o, {Ts, offset: 2e-4});
+  near(Array.from(r.signals.o[0]), r.signals.o[0].map((_, k) => 0.4 * k)); near(Array.from(r.signals.o[1]), r.signals.o[1].map((_, k) => -0.4 * k));   // each element limited by rate·Ts from y0 = 0
 });
