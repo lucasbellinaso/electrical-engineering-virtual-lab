@@ -86,6 +86,14 @@ if ($OtherSetup) {
     Check ((Get-ItemProperty $uninstallKey).Architecture -eq 'x64') 'the uninstall entry no longer names x64'
     Check ((RunNode @($archScript)).Trim() -eq 'x64') 'the installed runtime is no longer the x64 one'
     $code = Run (Join-Path $InstallDir 'uninstall.exe') @('/S', "_?=$InstallDir")
+    if ($code -ne 0) {
+      # What is left says which step stopped: the store still there and no marker is eevl-install remove refusing; the
+      # marker with files left is a file Windows would not delete.
+      Write-Host "left in ${InstallDir}: marker=$(Test-Path (Join-Path $InstallDir 'removing.json')) store=$(Test-Path (Join-Path $InstallDir 'store')) lock=$(Test-Path (Join-Path $InstallDir 'install.lock'))"
+      Get-ChildItem -Recurse -Force $InstallDir -ErrorAction SilentlyContinue | Select-Object -First 25 | ForEach-Object { Write-Host "  $($_.FullName)" }
+      Get-Process | Where-Object { $_.Path -like "$InstallDir*" } | ForEach-Object { Write-Host "  running: $($_.Id) $($_.Path)" }
+      if (Test-Path (Join-Path $InstallDir 'store')) { $env:ELECTRON_RUN_AS_NODE = '1'; & $runtime $script remove --to $InstallDir 2>&1 | ForEach-Object { Write-Host "  remove: $_" }; Remove-Item Env:ELECTRON_RUN_AS_NODE }
+    }
     Check ($code -eq 0) "uninstalling the x64 installation failed (code $code)"
     Check (-not (Test-Path $uninstallKey) -and -not (Test-Path $runtime)) 'the x64 installation was not removed'
     Remove-Item -LiteralPath $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
