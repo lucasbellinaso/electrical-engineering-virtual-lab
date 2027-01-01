@@ -33,6 +33,7 @@
 2. **Pôr a chave pública no repositório** em `desktop/keys/eevl-lab-2027.pem` (posso abrir a PR quando você me mandar o arquivo `.pem` público).
 3. **Criar o ambiente** em Settings → Environments → `desktop-release`: revisor obrigatório (você), o segredo `EEVL_RELEASE_KEY` com o conteúdo da chave privada, a variável `EEVL_RELEASE_KEY_ID` com o nome (`eevl-lab-2027`) e, em "Deployment branches and tags", só a `main` e as tags `desktop-v*` (o workflow já recusa outras referências; a regra do ambiente é a segunda barreira).
 4. **Rodar o workflow**, aprovar a execução, baixar o `.exe` do rascunho, conferir como no guia abaixo e instalar num Windows. Se tudo estiver bem, publicar a release **sem** marcar "Set as the latest release". Ao publicar, o canal `desktop-stable` é atualizado.
+5. **Pôr a tag da release no site:** em `data/desktop.json`, `"tag": "desktop-v…"` (a tag da release publicada). A página `desktop.html` passa a mostrar os downloads daquela release (`/releases/download/<tag>/<arquivo>`), sempre os três arquivos da mesma versão. Posso abrir a PR quando você publicar.
 
 ## Guia para a TI (Windows)
 

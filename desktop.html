@@ -15,12 +15,14 @@
   </div></header>
 <main id="main" class="document desktop-page"><a class="back" href="./index.html#catalog" data-i18n="back"></a><div class="eyebrow" style="margin-top:28px">EEVL / DESKTOP</div><h1 data-i18n="desktopPageTitle">EEVL Desktop</h1><p data-i18n="desktopIntro"></p>
 <p class="notice" id="desktop-pending" data-i18n="desktopPending"></p>
-<div id="desktop-downloads" hidden><p class="desktop-primary"><a class="button primary" id="desktop-windows" data-file="eevl-desktop-setup-win32-x64.exe" data-i18n="desktopDownloadWindows"></a></p><p class="desktop-smartscreen" data-i18n="desktopSmartScreen"></p>
-<h2 data-i18n="desktopOtherTitle"></h2><ul><li><a data-file="eevl-desktop-win32-x64.zip" data-i18n="desktopZip"></a></li><li><a data-file="eevl-desktop-linux-x64.tar.gz" data-i18n="desktopLinux"></a></li><li><a data-file="SHA256SUMS" data-i18n="desktopSums"></a> · <a data-file="SHA256SUMS.sig">SHA256SUMS.sig</a></li><li><a id="desktop-releases" data-i18n="desktopAll"></a></li></ul></div>
+<div id="desktop-downloads" hidden><p><span data-i18n="desktopVersion"></span> <a id="desktop-release"></a></p>
+<h2 data-i18n="desktopVerifyTitle"></h2><p class="desktop-verify" data-i18n="desktopVerifyFirst"></p><ol><li><a class="button primary" id="desktop-windows" data-file="eevl-desktop-setup-win32-x64.exe" data-i18n="desktopDownloadWindows"></a></li><li><a data-file="SHA256SUMS">SHA256SUMS</a> · <a data-file="SHA256SUMS.sig">SHA256SUMS.sig</a></li></ol>
+<p data-i18n="desktopVerifyCommands"></p><pre><code>openssl pkeyutl -verify -pubin -inkey &lt;key&gt;.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+grep -x '[0-9a-f]\{64\}  eevl-desktop-setup-win32-x64.exe' SHA256SUMS | sha256sum -c --strict -</code></pre><p class="desktop-verify" data-i18n="desktopVerifyFail"></p><p data-i18n="desktopSmartScreen"></p>
+<h2 data-i18n="desktopOtherTitle"></h2><ul><li><a data-file="eevl-desktop-win32-x64.zip" data-i18n="desktopZip"></a></li><li><a data-file="eevl-desktop-linux-x64.tar.gz" data-i18n="desktopLinux"></a></li></ul></div>
 <div class="info-grid"><div class="info-box"><h3 data-i18n="desktopAppsTitle"></h3><p data-i18n="desktopAppsText"></p></div><div class="info-box"><h3 data-i18n="desktopRequirementsTitle"></h3><p data-i18n="desktopRequirementsText"></p></div></div>
 <h2 data-i18n="desktopItTitle"></h2><p data-i18n="desktopItText"></p><pre><code>mkdir "%ProgramData%\EEVL\trust"
 copy &lt;key&gt;.pem "%ProgramData%\EEVL\trust\"
-eevl-desktop-setup-win32-x64.exe /S</code></pre><p data-i18n="desktopCheckText"></p><pre><code>openssl pkeyutl -verify -pubin -inkey &lt;key&gt;.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
-sha256sum -c --ignore-missing SHA256SUMS</code></pre><p><a id="desktop-guide" data-i18n="desktopGuide"></a></p>
+eevl-desktop-setup-win32-x64.exe /S</code></pre><p><a id="desktop-guide" data-i18n="desktopGuide"></a></p>
 <h2 data-i18n="privacyTitle"></h2><p data-i18n="desktopPrivacyText"></p></main><footer><a class="footer-brand" href="./index.html">EEVL<span data-i18n="tagline">Explore. Simulate. Understand.</span></a><span data-i18n="footer">An open project for electrical engineering education.</span><span>MIT · <a data-repository>GitHub ↗</a></span><span class="credits" data-i18n="credits">Conceived by Prof. Dr. Lucas Vizzotto Bellinaso · Universidade Federal de Santa Maria, RS, Brazil</span></footer><div class="update-bar" id="update" hidden role="status"><span data-i18n="updateReady">A new version is available.</span><button id="update-button" data-i18n="update">Update</button></div>
 </body></html>
