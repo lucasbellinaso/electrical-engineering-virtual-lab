@@ -42,15 +42,15 @@ Linux x64 na nuvem, Xvfb, rede da máquina removida com `unshare -n`, usuário c
 
 ## Limites e o que fica para depois
 
-- **Instalador do sistema operacional** (`.exe`/`.msi` no Windows, AppImage/`.deb` no Linux) ainda não existe: a pasta com `install.sh`/`install.cmd` faz a instalação, mas não cria atalhos no menu nem entrada de desinstalação do sistema (decisão 2).
+- **Instalador do sistema operacional** (`.exe`/`.msi` no Windows, AppImage/`.deb` no Linux) ainda não existe: a pasta com `install.sh`/`install.cmd` faz a instalação (decisão 2), mas não cria atalhos no menu nem entrada de desinstalação do sistema.
 - O runtime confere os hashes ao iniciar, mas não verifica de novo a assinatura da release. Quem pode escrever na pasta de instalação pode trocá-la, por isso no laboratório a instalação deve ficar somente leitura para os alunos. A verificação da assinatura na atualização online vem na D6.
 - No Linux com restrição de user namespaces (Ubuntu 24.04 ou mais novo), o sandbox do Chromium precisa do auxiliar `chrome-sandbox` com setuid de root ou de um perfil do AppArmor. A instalação por máquina deve fazer isso com privilégio de administrador. Ainda não faz: fica junto com o instalador do sistema (decisão 2).
 - O estado **Instalável** no Launcher depende de um índice de pacotes disponível para o computador (atualização online, D6).
 - macOS (estrutura `.app`, links no runtime) fica para a D9.
 - Só testado em Linux x64; Windows é a próxima prova que só você pode fazer.
 
-## Decisões para o Lucas (com a recomendação seguida até a resposta)
+## Decisões
 
-1. **Chave institucional de assinatura.** Recomendo uma chave Ed25519 criada por você, com a parte privada fora do repositório (num ambiente protegido do GitHub com aprovação manual, usado só para releases) e a pública publicada com a impressão digital e entregue à TI para a pasta de confiança. Até lá, as releases de teste usam chaves efêmeras.
-2. **Instalador do sistema.** Recomendo o piloto no laboratório com a pasta + `install.cmd` (já funciona e é fácil de auditar) e, na D6, empacotar a mesma pasta com electron-builder (MIT) gerando NSIS com instalação silenciosa e por máquina no Windows e AppImage/`.deb` no Linux, depois de auditar as dependências.
-3. **Pasta padrão.** Recomendo `C:\Program Files\EEVL` (por máquina, pela TI) e `%LOCALAPPDATA%\EEVL` (por usuário); no Linux, `/opt/eevl` e `~/.local/share/eevl`.
+1. **Chave institucional de assinatura (decidido pelo Lucas em 01/01/2027).** Uma chave Ed25519 criada pelo Lucas, com a parte privada fora do repositório ; a proposta é guardá-la num ambiente protegido do GitHub com aprovação manual, usado só para releases, a detalhar na D6. A parte pública é publicada com a impressão digital e entregue à TI para a pasta de confiança. Até a chave existir, as releases de teste usam chaves efêmeras.
+2. **Instalador do sistema (decidido pelo Lucas em 01/01/2027).** Por enquanto, a pasta com `install.cmd`/`install.sh`. O `.exe` fica para a D6: a proposta é empacotar a mesma pasta com electron-builder (MIT), gerando NSIS com instalação silenciosa e por máquina no Windows e AppImage/`.deb` no Linux, depois de auditar as dependências.
+3. **Pasta padrão (ainda aberta; sigo com esta recomendação).** Recomendo `C:\Program Files\EEVL` (por máquina, pela TI) e `%LOCALAPPDATA%\EEVL` (por usuário); no Linux, `/opt/eevl` e `~/.local/share/eevl`.
