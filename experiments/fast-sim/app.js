@@ -3752,6 +3752,13 @@ async function boot() {
     if (f.size > MAX_FILE_BYTES) { say(tr('file.error', {name: f.name, message: tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576})})); return; }
     openModelText(await f.text(), f.name);
   });
+  // EEVL Desktop (desktop/): a model or library the system asked to open (file association), read by the host, opened as Open does.
+  if (typeof globalThis.eevlDesktop?.launchFiles === 'function') globalThis.eevlDesktop.launchFiles().then((files) => {
+    for (const f of files) {
+      if (f.error || f.size > MAX_FILE_BYTES) say(tr('file.error', {name: f.name, message: f.error === 'missing' ? 'not found' : tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576})}));
+      else openModelText(f.text, f.name);
+    }
+  }).catch(() => {});
   window.addEventListener('keydown', (e) => {
     if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); runSimulation(); return; }   // as in EEVL Scripts
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;

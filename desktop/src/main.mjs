@@ -8,13 +8,16 @@
 // of the local session is refused and recorded, so a missing dependency shows up as a failure, never as a silent download.
 // Online windows: the site itself, in a session of its own (cookies and storage apart from the local ones), without
 // preload and without any privileged channel; it is the only place that reaches the network.
-import {app, BrowserWindow, dialog, ipcMain, protocol, session, shell} from 'electron';
+import {app, BrowserWindow, dialog, ipcMain, protocol, screen, session, shell} from 'electron';
 import {appendFileSync} from 'node:fs';
+import {readFile, stat} from 'node:fs/promises';
+import {basename} from 'node:path';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mimeOf, openPackage, readVerified, resolveRequest} from './package-store.mjs';
 import {catalogStates, isLauncherUrl, onlineUrl, siteScope} from './catalog.mjs';
 import {openStore} from './store.mjs';
+import {MAX_LAUNCH_BYTES, allowPermission, launchFiles, rescueBounds} from './host-rules.mjs';
 
 const started = performance.now();
 const SCHEME = 'eevl', HOST = 'local', ORIGIN = `${SCHEME}://${HOST}`;
@@ -104,8 +107,9 @@ app.on('web-contents-created', (_event, contents) => {
     report('refused', {what: 'frame-navigation', url: details.url});
   });
   contents.setWindowOpenHandler(({url}) => {
-    if (kind() === 'local' && isLocal(url)) return {action: 'allow', overrideBrowserWindowOptions: localOptions()};
-    if (kind() === 'online' && allowedTop(url)) return {action: 'allow', overrideBrowserWindowOptions: onlineOptions()};
+    // Only the security options are imposed: size and position asked by the page (the presenter's projection) are kept.
+    if (kind() === 'local' && isLocal(url)) return {action: 'allow', overrideBrowserWindowOptions: {show: !process.env.EEVL_DESKTOP_HIDDEN, webPreferences: localOptions().webPreferences}};
+    if (kind() === 'online' && allowedTop(url)) return {action: 'allow', overrideBrowserWindowOptions: {show: !process.env.EEVL_DESKTOP_HIDDEN, webPreferences: onlineOptions().webPreferences}};
     toBrowser(url);
     return {action: 'deny'};
   });
@@ -120,9 +124,7 @@ function setupSessions() {
     report('blocked', {url: details.url, resourceType: details.resourceType, session: 'default'});
     callback({cancel: true});
   });
-  // No camera, microphone, location, notifications, devices. Full screen (presentation) and writing to the clipboard stay,
-  // for the local origin only; the online windows get nothing.
-  const allowed = new Set(['fullscreen', 'clipboard-sanitized-write']);
+  // Permissions: desktop/src/host-rules.mjs (allowPermission). The online windows get nothing.
   const local = session.fromPartition(LOCAL);
   local.setSpellCheckerEnabled(false);
   // Network: nothing from the local session reaches it (the checks also run with the machine's network removed).
@@ -131,11 +133,14 @@ function setupSessions() {
     callback({cancel: true});
   });
   local.setPermissionRequestHandler((contents, permission, callback, details) => {
-    const ok = allowed.has(permission) && isLocal(details.requestingUrl || contents.getURL());
-    if (!ok) report('refused', {what: 'permission', permission});
+    const ok = allowPermission({kind: kinds.get(contents) ?? 'local', permission, local: isLocal(details.requestingUrl || contents.getURL()), details});
+    report(ok ? 'permission' : 'refused', {what: 'permission', permission, ...(permission === 'fileSystem' ? {access: details.fileAccessType, directory: details.isDirectory} : {})});
     callback(ok);
   });
-  local.setPermissionCheckHandler((_contents, permission, origin) => allowed.has(permission) && isLocal(origin));
+  local.setPermissionCheckHandler((contents, permission, origin, details) => permission !== 'fileSystem'
+    && allowPermission({kind: contents ? kinds.get(contents) ?? 'local' : 'local', permission, local: isLocal(origin), details}));
+  // Folders the system protects (the system's own, the profile's root) stay closed, as in Chrome.
+  local.on('file-system-access-restricted', (_event, details, callback) => { report('refused', {what: 'restricted-folder'}); callback('deny'); });
   local.setDevicePermissionHandler(() => false);
   local.protocol.handle(SCHEME, async request => {
     const url = new URL(request.url);
@@ -198,6 +203,32 @@ ipcMain.handle('eevl:open-online', (event, id) => {
   return true;
 });
 
+// Files given by the system (a file association or a shortcut): each one opens in a window of the application of its
+// format, which takes it once with launchFiles(). The path comes from the command line, never from a page.
+const pendingFiles = new Map();   // webContents id -> [{path}]
+function openFiles(files) {
+  for (const f of files) {
+    const target = pkg.apps.find(a => a.id === f.app);
+    if (!target) { report('refused', {what: 'launch-file', app: f.app}); continue; }
+    const win = openLocal(target.entry);
+    pendingFiles.set(win.webContents.id, [f]);
+    report('launch-file', {app: f.app, name: basename(f.path)});
+  }
+}
+ipcMain.handle('eevl:launch-files', async event => {
+  sender(event);
+  const files = pendingFiles.get(event.sender.id) ?? [];
+  pendingFiles.delete(event.sender.id);
+  const out = [];
+  for (const f of files) {
+    const info = await stat(f.path).catch(() => null);
+    if (!info?.isFile()) { out.push({name: basename(f.path), error: 'missing'}); continue; }
+    if (info.size > MAX_LAUNCH_BYTES) { out.push({name: basename(f.path), size: info.size, error: 'too-big'}); continue; }
+    out.push({name: basename(f.path), size: info.size, text: await readFile(f.path, 'utf8')});
+  }
+  return out;
+});
+
 async function readJson(path) {
   const file = pkg.files.get(path);
   return file ? JSON.parse((await readVerified(file)).toString('utf8')) : null;
@@ -205,7 +236,11 @@ async function readJson(path) {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (pkg) openLauncher(); });
+  app.on('second-instance', (_event, argv) => {
+    if (!pkg) return;
+    const files = launchFiles(argv);
+    files.length ? openFiles(files) : openLauncher();
+  });
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(async () => {
     try {
@@ -223,7 +258,20 @@ else {
     setupSessions();
     const direct = directApp && pkg.apps.find(a => a.id === directApp);
     if (directApp && !direct) report('refused', {what: 'open-app', id: directApp});
-    direct ? openLocal(direct.entry) : openLauncher();
+    const files = launchFiles(process.argv.slice(1));
+    if (files.length) openFiles(files);
+    else direct ? openLocal(direct.entry) : openLauncher();
+    // A screen removed during a class (projector unplugged): windows left outside every screen come back to the main one.
+    screen.on('display-removed', () => {
+      const displays = screen.getAllDisplays(), primary = screen.getPrimaryDisplay();
+      for (const win of BrowserWindow.getAllWindows()) {
+        const bounds = rescueBounds(win.getBounds(), displays, primary);
+        if (!bounds) continue;
+        if (win.isFullScreen()) win.setFullScreen(false);
+        win.setBounds(bounds);
+        report('rescued-window', {url: win.webContents.getURL()});
+      }
+    });
     if (reportFile) {
       // Memory of the whole runtime (main, renderers, GPU, utility), for the measurements.
       let peak = 0;

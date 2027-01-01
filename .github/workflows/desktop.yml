@@ -2,18 +2,19 @@ name: EEVL Desktop
 # Stages of docs/EEVL-DESKTOP-PLAN.md checked in the real Electron runtime with the network of the machine removed
 # (unshare -n), a fresh profile and Chromium's sandbox on: D1 (installed FastSim, desktop/scripts/check-d1.mjs) and
 # D2 (Launcher and hybrid catalogue, desktop/scripts/check-d2.mjs) and D3 (signed release with the runtime, installed by
-# its own offline installer and opened from the store, desktop/scripts/check-d3.mjs).
+# its own offline installer and opened from the store, desktop/scripts/check-d3.mjs) and D4 (files given by the system,
+# presenter projection and permissions, desktop/scripts/check-d4.mjs).
 # The web checks (checks.yml) never install Electron; this job runs only when the desktop host or what its package holds changes.
 on:
   pull_request:
     paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'assets/js/fastsim/**', 'assets/js/evlm/**',
-      'assets/js/c-compiler/**', 'assets/vendor/wcc/**', 'assets/js/offline.js', 'assets/js/common.js', 'assets/js/app.js', 'assets/js/desktop-catalog.js', 'index.html',
+      'assets/js/c-compiler/**', 'assets/vendor/wcc/**', 'assets/js/offline.js', 'assets/js/presenter/**', 'assets/presenter/**', 'assets/js/common.js', 'assets/js/app.js', 'assets/js/desktop-catalog.js', 'index.html',
       'data/simulators.json', 'scripts/build-offline-manifest.mjs', 'locales/**',
       'tests/desktop-*', '.github/workflows/desktop.yml']
   push:
     branches: [main]
     paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'assets/js/fastsim/**', 'assets/js/evlm/**',
-      'assets/js/c-compiler/**', 'assets/vendor/wcc/**', 'assets/js/offline.js', 'assets/js/common.js', 'assets/js/app.js', 'assets/js/desktop-catalog.js', 'index.html',
+      'assets/js/c-compiler/**', 'assets/vendor/wcc/**', 'assets/js/offline.js', 'assets/js/presenter/**', 'assets/presenter/**', 'assets/js/common.js', 'assets/js/app.js', 'assets/js/desktop-catalog.js', 'index.html',
       'data/simulators.json', 'scripts/build-offline-manifest.mjs', 'locales/**',
       'tests/desktop-*', '.github/workflows/desktop.yml']
   workflow_dispatch:
@@ -24,7 +25,7 @@ permissions:
   contents: read
 jobs:
   d1:
-    name: D1 to D3 in Electron, offline (Linux x64)
+    name: D1 to D4 in Electron, offline (Linux x64)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -55,6 +56,10 @@ jobs:
         run: |
           sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
             xvfb-run -a node desktop/scripts/check-d3.mjs --expect-no-network
+      - name: Check D4 (files and presenter) with the network removed
+        run: |
+          sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            xvfb-run -a node desktop/scripts/check-d4.mjs --expect-no-network
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -8,10 +8,12 @@ const {contextBridge, ipcRenderer} = require('electron');
 
 contextBridge.exposeInMainWorld('eevlDesktop', Object.freeze({
   host: 'electron',
-  apiVersion: 2,
+  apiVersion: 3,
   installed: true,
   info: () => ipcRenderer.invoke('eevl:info'),
   catalog: () => ipcRenderer.invoke('eevl:catalog'),
   openApp: id => ipcRenderer.invoke('eevl:open-app', String(id)),
   openOnline: id => ipcRenderer.invoke('eevl:open-online', String(id)),
+  // Files the system asked this window to open (file association or shortcut), given once: [{name, size, text} | {name, error}].
+  launchFiles: () => ipcRenderer.invoke('eevl:launch-files'),
 }));
