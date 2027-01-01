@@ -6,87 +6,28 @@
 // Usage (Linux, needs a display: xvfb-run):
 //   node desktop/scripts/build-package.mjs fast-sim
 //   xvfb-run -a node desktop/scripts/check-d1.mjs [--smoke|--full]
-// With the network really removed (root only; the runtime then runs as the user named by EEVL_DESKTOP_USER, because
+// With the network really removed (Linux; unshare needs root, and Electron then runs as an ordinary user because
 // Chromium's sandbox does not run as root):
-//   sudo unshare -n -- sudo -u "$USER" env DISPLAY=$DISPLAY node desktop/scripts/check-d1.mjs --smoke --expect-no-network
+//   sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" xvfb-run -a node desktop/scripts/check-d1.mjs --smoke --expect-no-network
 // The DevTools protocol runs over a pipe (--remote-debugging-pipe), so the check needs no socket, not even the loopback.
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import {cp, mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
+import {cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {attachPage, defaultPackage as packageDir, electronBin, launch, networkReachable, readReport, repo, sleep} from './lib/harness.mjs';
 
-const desktop = resolve(fileURLToPath(new URL('../', import.meta.url)));
-const repo = resolve(desktop, '..');
 const args = process.argv.slice(2);
 const full = args.includes('--full');
 const expectNoNetwork = args.includes('--expect-no-network');
-const packageDir = resolve(repo, 'artifacts/desktop/packages/fast-sim');
-const electronBin = process.env.ELECTRON_BIN || resolve(desktop, 'node_modules/electron/dist', process.platform === 'win32' ? 'electron.exe' : 'electron');
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const results = [];
 const pass = (name, detail = '') => { results.push({name, ok: true, detail}); console.log(`PASS  ${name}${detail ? `: ${detail}` : ''}`); };
-
-// The network of this process: with --expect-no-network the check refuses to run while the machine can still reach the internet.
-async function networkReachable() {
-  const {connect} = await import('node:net');
-  return new Promise(done => {
-    const socket = connect({host: '1.1.1.1', port: 443, timeout: 3000});
-    socket.once('connect', () => { socket.destroy(); done(true); });
-    socket.once('error', () => done(false));
-    socket.once('timeout', () => { socket.destroy(); done(false); });
-  });
-}
-
-function launch({pkg = packageDir, profile, reportFile}) {
-  const env = {...process.env, NODE_OPTIONS: '', EEVL_DESKTOP_REPORT: reportFile, EEVL_DESKTOP_HIDDEN: '1', EEVL_DESKTOP_NO_EXTERNAL: '1'};
-  for (const k of ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'NO_PROXY', 'no_proxy']) delete env[k];
-  const child = spawn(electronBin, [`--user-data-dir=${profile}`, `--eevl-package=${pkg}`, '--remote-debugging-pipe', desktop],
-    {stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'], env});
-  let log = '';
-  child.stdout.on('data', d => { log += d; });
-  child.stderr.on('data', d => { log += d; });
-  const exited = new Promise(done => child.once('exit', code => done(code)));
-  return {child, exited, log: () => log};
-}
-
-// A minimal DevTools client over the pipe (messages separated by NUL), with flat sessions for the page.
-function devtools(child) {
-  const write = child.stdio[3], read = child.stdio[4];
-  let id = 0, buffer = '';
-  const pending = new Map(), listeners = new Set();
-  read.setEncoding('utf8');
-  read.on('data', chunk => {
-    buffer += chunk;
-    const parts = buffer.split('\0');
-    buffer = parts.pop();
-    for (const part of parts) {
-      const message = JSON.parse(part);
-      if (message.id && pending.has(message.id)) {
-        const {resolve: ok, reject} = pending.get(message.id);
-        pending.delete(message.id);
-        message.error ? reject(Error(message.error.message)) : ok(message.result);
-      } else for (const listener of listeners) listener(message);
-    }
-  });
-  const send = (method, params = {}, sessionId) => new Promise((ok, reject) => {
-    const requestId = ++id;
-    pending.set(requestId, {resolve: ok, reject});
-    write.write(JSON.stringify({id: requestId, method, params, ...(sessionId ? {sessionId} : {})}) + '\0');
-  });
-  return {send, on: listener => listeners.add(listener)};
-}
-
-async function readReport(file) {
-  const text = await readFile(file, 'utf8').catch(() => '');
-  return text.split('\n').filter(Boolean).map(line => JSON.parse(line));
-}
 
 const work = await mkdtemp(join(tmpdir(), 'eevl-desktop-d1-'));
 const reportFile = join(work, 'report.jsonl');
 const profile = join(work, 'profile');
 const manifest = JSON.parse(await readFile(join(packageDir, 'eevl-package.json'), 'utf8'));
+const fastSim = (manifest.apps ?? [{id: manifest.app}]).find(a => a.id === 'fast-sim');
+assert.ok(fastSim, 'the package holds FastSim: node desktop/scripts/build-package.mjs fast-sim');
 const summary = {date: new Date().toISOString(), mode: full ? 'full' : 'smoke', package: {app: manifest.app, commit: manifest.commit,
   worktreeClean: manifest.worktreeClean, packageHash: manifest.packageHash, files: manifest.files.length,
   bytes: manifest.files.reduce((s, f) => s + f.size, 0)}, platform: `${process.platform}-${process.arch}`, network: null, checks: results};
@@ -97,37 +38,10 @@ try {
   console.log(`Network of the machine: ${summary.network}`);
   await writeFile(reportFile, '');
   const launchedAt = performance.now();
-  app = launch({profile, reportFile});
-  const cdp = devtools(app.child);
-  const runtimeErrors = [];
-  let sessionId = null;
-  cdp.on(message => {
-    if (message.sessionId !== sessionId) return;
-    if (message.method === 'Runtime.exceptionThrown') runtimeErrors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
-    if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') runtimeErrors.push(message.params.args.map(a => a.value || a.description || '').join(' '));
-  });
-  let target;
-  for (let i = 0; i < 200 && !target; i++) {
-    if (app.child.exitCode !== null) throw Error(`runtime exited (${app.child.exitCode})\n${app.log()}`);
-    target = (await cdp.send('Target.getTargets').catch(() => ({targetInfos: []}))).targetInfos.find(t => t.type === 'page' && t.url.startsWith('eevl://local/'));
-    if (!target) await sleep(100);
-  }
-  assert.ok(target, 'the window of the installed FastSim');
-  ({sessionId} = await cdp.send('Target.attachToTarget', {targetId: target.targetId, flatten: true}));
-  const send = (method, params) => cdp.send(method, params, sessionId);
-  const ev = async expression => {
-    const r = await send('Runtime.evaluate', {expression, returnByValue: true, awaitPromise: true, userGesture: true});
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  const wait = async (expression, label, ms = 30000) => {
-    const end = Date.now() + ms;
-    while (Date.now() < end) { try { if (await ev(expression)) return; } catch {} await sleep(50); }
-    throw Error(`${label}: timed out${runtimeErrors.length ? `\n${runtimeErrors.join('\n')}` : ''}`);
-  };
-  await send('Runtime.enable');
-  await send('Page.enable');
-  const navigate = async url => { await send('Page.navigate', {url}); };
+  app = launch({profile, reportFile, extra: ['--eevl-app=fast-sim']});
+  const page = await attachPage(app, url => url.startsWith('eevl://local/experiments/fast-sim/'), 'the window of the installed FastSim');
+  const {send, ev, wait, navigate, errors: runtimeErrors} = page;
+  const cdp = app.cdp;
   const T = 'window.__fastSimTest';
   await wait("document.documentElement.dataset.ready==='1'", 'first start of the installed FastSim', 60000);
   summary.startupMs = Math.round(performance.now() - launchedAt);
@@ -148,7 +62,10 @@ try {
 
   // --- boundaries of the page
   assert.deepEqual(await ev("[typeof require,typeof process,typeof module,typeof Buffer]"), ['undefined', 'undefined', 'undefined', 'undefined']);
-  assert.deepEqual(await ev('Object.keys(window.eevlDesktop).sort()'), ['apiVersion', 'host', 'info', 'installed']);
+  assert.deepEqual(await ev('Object.keys(window.eevlDesktop).sort()'), ['apiVersion', 'catalog', 'host', 'info', 'installed', 'openApp', 'openOnline']);
+  // An application window may ask what is running, not open windows or read the catalogue (only the Launcher may).
+  assert.equal(await ev("window.eevlDesktop.openApp('fast-sim').then(()=>'opened',()=>'refused')"), 'refused');
+  assert.equal(await ev("window.eevlDesktop.catalog().then(()=>'read',()=>'refused')"), 'refused');
   assert.equal(await ev("(async()=>{try{await fetch('https://desktop-check.invalid/x');return 'reached'}catch{return 'blocked'}})()"), 'blocked');
   for (const path of ['/desktop/src/main.mjs', '/eevl-package.json', '/%2e%2e/%2e%2e/etc/passwd', '/..%2f..%2fetc%2fpasswd', '/assets/..%5c..%5cetc']) {
     const status = await ev(`fetch(${JSON.stringify(path)}).then(r=>r.status)`);
@@ -291,7 +208,7 @@ try {
   await writeFile(victim, (await readFile(victim, 'utf8')) + '<!-- changed -->');
   const damagedReport = join(work, 'damaged.jsonl');
   await writeFile(damagedReport, '');
-  const second = launch({pkg: damaged, profile: join(work, 'profile-2'), reportFile: damagedReport});
+  const second = launch({pkg: damaged, profile: join(work, 'profile-2'), reportFile: damagedReport, extra: ['--eevl-app=fast-sim']});
   const code = await Promise.race([second.exited, sleep(30000).then(() => 'timeout')]);
   if (code === 'timeout') second.child.kill();
   assert.equal(code, 3, 'exit code of a damaged package');
@@ -299,7 +216,7 @@ try {
   pass('damaged package refused', 'a changed file stops the start, nothing is served');
 
   const runtimeDir = resolve(electronBin, '..');
-  const du = async dir => { const {readdir} = await import('node:fs/promises'); let n = 0; for (const e of await readdir(dir, {withFileTypes: true})) { const p = join(dir, e.name); n += e.isDirectory() ? await du(p) : (await stat(p)).size; } return n; };
+  const du = async dir => { let n = 0; for (const e of await readdir(dir, {withFileTypes: true})) { const p = join(dir, e.name); n += e.isDirectory() ? await du(p) : (await stat(p)).size; } return n; };
   summary.runtimeMiB = Math.round(await du(runtimeDir) / 1048576);
   summary.ok = true;
 } catch (error) {

@@ -6,6 +6,7 @@
   "description": "EEVL Desktop (D1): Electron host that runs the installed FastSim package offline",
   "main": "src/main.mjs",
   "scripts": {
+    "postinstall": "node node_modules/electron/install.js",
     "package:fast-sim": "node scripts/build-package.mjs fast-sim",
     "start": "electron .",
     "check:d1": "node scripts/check-d1.mjs"

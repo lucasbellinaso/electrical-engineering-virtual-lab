@@ -4,7 +4,9 @@
 //
 // A package is a folder that mirrors the repository tree (relative paths of the web application keep working) with a
 // manifest, `eevl-package.json`, built by desktop/scripts/build-package.mjs from data/offline-manifest.json:
-//   {format: 1, app, entry, commit, version, files: [{path, size, sha256}], packageHash}
+//   {format: 1, app, entry, apps: [{id, entry, files}], commit, version, files: [{path, size, sha256}], packageHash}
+// `apps` lists every application installed in the package (D2: a coherent snapshot of several applications); a package
+// without it holds only `app` (D1). `files` of an application are the listed paths it needs (they may be shared).
 // Only the files listed there are ever served, and each one is served only if its bytes still have the listed hash.
 import {createHash} from 'node:crypto';
 import {readFile, realpath, stat} from 'node:fs/promises';
@@ -60,6 +62,14 @@ export function manifestProblems(manifest) {
     if (typeof f.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(f.sha256)) problems.push(`invalid hash for ${f.path}`);
   }
   if (!seen.has(manifest.entry)) problems.push('entry is not in the package');
+  if (manifest.apps !== undefined) {
+    if (!Array.isArray(manifest.apps) || !manifest.apps.length) problems.push('invalid apps');
+    else for (const a of manifest.apps) {
+      if (!a || typeof a.id !== 'string' || !/^[a-z0-9-]+$/.test(a.id)) { problems.push('invalid app in apps'); continue; }
+      if (!isSafeRelativePath(a.entry) || !seen.has(a.entry)) problems.push(`entry of ${a.id} is not in the package`);
+      if (a.files !== undefined && (!Array.isArray(a.files) || a.files.some(f => !seen.has(f)))) problems.push(`files of ${a.id} are not in the package`);
+    }
+  }
   if (problems.length === 0 && manifest.packageHash !== packageHashOf(manifest.files)) problems.push('package hash does not match the file list');
   return problems;
 }
@@ -85,7 +95,11 @@ export async function openPackage(dir) {
     files.set(f.path, {...f, full});
   }
   if (problems.length) throw Error(`Damaged package ${root}: ${problems.slice(0, 20).join('; ')}${problems.length > 20 ? ` (+${problems.length - 20})` : ''}`);
-  return {root, manifest, files, info: {app: manifest.app, entry: manifest.entry, commit: manifest.commit, version: manifest.version ?? null, packageHash: manifest.packageHash, fileCount: manifest.files.length}};
+  const apps = (manifest.apps ?? [{id: manifest.app, entry: manifest.entry}]).map(a => {
+    const list = a.files ?? manifest.files.map(f => f.path);
+    return {id: a.id, entry: a.entry, fileCount: list.length, bytes: list.reduce((sum, p) => sum + (files.get(p)?.size ?? 0), 0)};
+  });
+  return {root, manifest, files, apps, info: {app: manifest.app, entry: manifest.entry, apps: apps.map(a => a.id), commit: manifest.commit, version: manifest.version ?? null, packageHash: manifest.packageHash, fileCount: manifest.files.length}};
 }
 
 /**

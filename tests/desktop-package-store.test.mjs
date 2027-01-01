@@ -44,6 +44,10 @@ test('manifest: shape, duplicated or unsafe paths, entry, hashes and package has
   broken.format = 2;
   const problems = manifestProblems(broken).join('\n');
   for (const expected of ['unsupported package format', 'duplicate path', 'invalid path', 'entry is not in the package']) assert.match(problems, new RegExp(expected));
+  const withApps = structuredClone(manifest);
+  withApps.apps = [{id: 'demo', entry: 'app/index.html', files: ['app/index.html']}, {id: 'Bad Id', entry: 'x'}, {id: 'other', entry: 'nowhere.html', files: ['missing.js']}];
+  const appProblems = manifestProblems(withApps).join('\n');
+  for (const expected of ['invalid app in apps', 'entry of other is not in the package', 'files of other are not in the package']) assert.match(appProblems, new RegExp(expected));
   const renamed = structuredClone(manifest);
   renamed.files[1].path = 'assets/b.js';
   assert.match(manifestProblems(renamed).join(), /package hash does not match/);
@@ -104,13 +108,17 @@ test('the builder copies what the offline inventory lists, with commit and hashe
   for (const [path, text] of Object.entries(files)) { await mkdir(join(source, path, '..'), {recursive: true}); await writeFile(join(source, path), text); }
   const listed = ['apps/demo/worker.js', 'index.html', 'apps/demo/index.html', 'assets/x.wasm'];
   await mkdir(join(source, 'data'), {recursive: true});
-  await writeFile(join(source, 'data/offline-manifest.json'), JSON.stringify({version: 1, simulators: {demo: {path: 'apps/demo/index.html', files: listed}}, integrations: {}}));
+  await writeFile(join(source, 'data/offline-manifest.json'), JSON.stringify({version: 1, simulators: {demo: {path: 'apps/demo/index.html', files: listed}, other: {path: 'apps/other/index.html', files: ['index.html', 'apps/other/index.html']}}, integrations: {}}));
+  // The catalogue's thumbnails go with the portal (the Launcher), also for applications that are only online.
+  await writeFile(join(source, 'data/simulators.json'), JSON.stringify([{id: 'demo', thumbnail: 'assets/demo.webp'}, {id: 'web-only', thumbnail: 'assets/web.webp'}, {id: 'bad', thumbnail: '../x.webp'}]));
+  for (const [path, text] of [['apps/other/index.html', 'other'], ['assets/demo.webp', 'img'], ['assets/web.webp', 'img']]) { await mkdir(join(source, path, '..'), {recursive: true}); await writeFile(join(source, path), text); }
   const git = (...a) => execFileSync('git', ['-c', 'user.email=t@example.invalid', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], {cwd: source, stdio: 'ignore'});
   git('init', '-q'); git('add', '.'); git('commit', '-qm', 'x');
   const out = join(work, 'built');
   execFileSync(process.execPath, [join(repo, 'desktop/scripts/build-package.mjs'), 'demo', '--root', source, '--out', out], {stdio: 'ignore'});
   const pkg = await openPackage(out);
-  assert.deepEqual(pkg.manifest.files.map(f => f.path), [...listed].sort());
+  assert.deepEqual(pkg.manifest.files.map(f => f.path), [...listed, 'assets/demo.webp', 'assets/web.webp'].sort());
+  assert.deepEqual(pkg.apps.map(a => a.id), ['demo']);
   assert.equal(pkg.manifest.entry, 'apps/demo/index.html');
   assert.match(pkg.manifest.commit, /^[0-9a-f]{40}$/);
   assert.equal(pkg.manifest.worktreeClean, true);
@@ -119,5 +127,12 @@ test('the builder copies what the offline inventory lists, with commit and hashe
   await writeFile(join(source, 'index.html'), 'changed');
   execFileSync(process.execPath, [join(repo, 'desktop/scripts/build-package.mjs'), 'demo', '--root', source, '--out', out], {stdio: 'ignore'});
   assert.equal((await openPackage(out)).manifest.worktreeClean, false);
+  // Several applications in one coherent snapshot: shared files once, each application with its own entry and size.
+  const both = join(work, 'both');
+  execFileSync(process.execPath, [join(repo, 'desktop/scripts/build-package.mjs'), 'demo', 'other', '--root', source, '--out', both], {stdio: 'ignore'});
+  const two = await openPackage(both);
+  assert.deepEqual(two.apps.map(a => [a.id, a.entry, a.fileCount]), [['demo', 'apps/demo/index.html', 4], ['other', 'apps/other/index.html', 2]]);
+  assert.equal(two.manifest.files.filter(f => f.path === 'index.html').length, 1);
+  assert.equal(two.apps[1].bytes, 'changed'.length + 'other'.length);
   assert.throws(() => execFileSync(process.execPath, [join(repo, 'desktop/scripts/build-package.mjs'), 'missing', '--root', source, '--out', join(work, 'none')], {stdio: 'ignore'}));
 });

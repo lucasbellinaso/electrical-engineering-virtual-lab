@@ -5,7 +5,7 @@
 ## O que a D1 entrega
 
 - **Runtime:** [desktop/](../desktop/README.md), um app Electron (MIT) com versão fixada em `desktop/package-lock.json` (Electron 45.8.3, Chromium 156). O código do FastSim é o mesmo da web e da PWA, sem cópia nem adaptação; a web continua igual e não depende do desktop.
-- **Pacote instalado:** `desktop/scripts/build-package.mjs` copia para `artifacts/desktop/packages/fast-sim/` exatamente os arquivos que `data/offline-manifest.json` lista para o FastSim (a mesma lista da PWA, sem segunda lista manual) e grava `eevl-package.json` com o commit, tamanho e SHA-256 de cada arquivo e um hash do pacote inteiro.
+- **Pacote instalado:** `desktop/scripts/build-package.mjs` copia para `artifacts/desktop/packages/local/` (desde a D2; na D1 era `packages/fast-sim/`) exatamente os arquivos que `data/offline-manifest.json` lista para o FastSim (a mesma lista da PWA, sem segunda lista manual) e grava `eevl-package.json` com o commit, tamanho e SHA-256 de cada arquivo e um hash do pacote inteiro.
 - **Origem local:** `eevl://local/`, protocolo próprio do Electron (padrão, seguro, com fetch e código em cache; sem service worker). Serve somente os arquivos listados no pacote e confere o hash de cada um antes de servir. Ao abrir, o runtime verifica o pacote inteiro; um arquivo alterado, ausente ou que seja um link para fora impede a abertura.
 - **Sem rede no caminho local:** toda requisição http(s)/ws da sessão local é recusada e registrada, e o corretor ortográfico (que baixaria dicionários) fica desligado. Uma dependência que faltasse apareceria como falha, nunca como download silencioso.
 - **Estado no app:** o botão de offline passa a mostrar "Instalado neste computador" (`offlineDesktop`, pt-BR/en/es) quando a página vem do pacote instalado; a PWA segue com o comportamento atual.
@@ -23,7 +23,7 @@
 ```sh
 cd desktop && npm ci && cd ..                 # instala o Electron fixado (só na pasta desktop)
 node desktop/scripts/build-package.mjs fast-sim
-npm --prefix desktop start                     # abre o FastSim instalado
+npm --prefix desktop start -- --eevl-app=fast-sim # abre o FastSim instalado (sem a opção, abre o Launcher: D2)
 xvfb-run -a node desktop/scripts/check-d1.mjs --smoke   # ou --full (Linux sem tela)
 # com a rede da máquina removida de verdade (Linux, root; o Electron roda como usuário comum por causa do sandbox):
 sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" xvfb-run -a node desktop/scripts/check-d1.mjs --smoke --expect-no-network
@@ -45,7 +45,7 @@ Ambiente: contêiner Linux x64 na nuvem, Xvfb (renderização por software), Nod
 | C para WASM | bloco Simple C compilado e executado sem rede (3·2+1 = 7), com o compilador do pacote |
 | Workers | simulação, compilador e Worker por Blob URL funcionam na origem local |
 | Nada fora do pacote | nenhuma requisição à rede e nenhum arquivo pedido que o pacote não tenha (só os caminhos das verificações negativas) |
-| Fronteiras | página sem `require`/`process`/`module`/`Buffer`; API do preload só com as 4 chaves; fetch externo, `window.open` externo, iframe externo e navegação externa recusados; `eevl-package.json`, código do desktop e caminhos com `..`/`%2e%2e`/`%5c` recusados; service worker recusado; iframe da mesma origem sem acesso ao preload; segunda janela do pacote abre |
+| Fronteiras | página sem `require`/`process`/`module`/`Buffer`; API do preload só com as chaves previstas (4 na D1, 7 desde a D2); fetch externo, `window.open` externo, iframe externo e navegação externa recusados; `eevl-package.json`, código do desktop e caminhos com `..`/`%2e%2e`/`%5c` recusados; service worker recusado; iframe da mesma origem sem acesso ao preload; segunda janela do pacote abre |
 | Pacote alterado | um byte a mais no arquivo de entrada: o runtime não abre (código 3) e registra o arquivo alterado |
 
 **Medidas** (Linux x64, Xvfb, valores deste ambiente): runtime Electron 273 MiB em disco, pacote FastSim 20,2 MiB, verificação do pacote na abertura ~0,35 s. Memória somada de todos os processos (main, renderizador, GPU, utilitários): ~580 MiB com o FastSim aberto e ~1,2 a 1,5 GiB de pico depois de rodar os exemplos; a soma conta a memória compartilhada mais de uma vez, então é um limite superior.
