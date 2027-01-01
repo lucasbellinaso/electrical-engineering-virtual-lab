@@ -215,6 +215,25 @@
     }
    ]
   },
+  "contador-cruzamentos": {
+   "version": 1,
+   "sha256": "1f2d9d8317a22184845bfd43627016aeb2df1a6c1a25b51fc7bd76ff2deea580",
+   "tolerance": 0.000001,
+   "points": 3001,
+   "signals": {
+    "count": { "min": 0, "max": 5, "mean": 1.497834055, "rms": 2.196222257, "last": 0, "windows": [ 0, 0.9306666667, 1.864, 2.797333333, 3.730666667, 2.664, 0, 0 ] },
+    "ev": { "min": 0, "max": 1, "mean": 0.002332555815, "rms": 0.0482965404, "last": 0, "windows": [ 0, 0.002666666667, 0.002666666667, 0.002666666667, 0.002666666667, 0.002666666667, 0.002666666667, 0.002659574468 ] },
+    "s": { "min": -1, "max": 1, "mean": 0.04242630339, "rms": 0.7069889595, "last": 5.389683878e-15, "windows": [ 0.01343259078, 0.03723229301, 0.05536371614, 0.06506651536, 0.06486352745, 0.05478565547, 0.03636716408, 0.01237909072 ] }
+   },
+   "history": [
+    {
+     "version": 1,
+     "date": "2027-01-01",
+     "sha256": "1f2d9d8317a22184845bfd43627016aeb2df1a6c1a25b51fc7bd76ff2deea580",
+     "reason": "exemplo novo: detector de passagem por zero alimentando o contador de eventos (C5+C6)"
+    }
+   ]
+  },
   "filtros-medicao": {
    "version": 3,
    "sha256": "e6bd00546ad2f0123a8d73b0ad61a37d8517cd0f67032ed818e19da0b22e3613",
