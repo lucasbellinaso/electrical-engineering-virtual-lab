@@ -156,7 +156,7 @@ test('the stage writes the lesson again in the same page and keeps the applicati
   assert.match(presentation, /typeof page\.body\?\.moveBefore !== 'function'\) return renderLecturePresentation\(/);
   // An application is the same when its slide and its setup, as written in the page, are; a part of a simulation, also its start.
   assert.match(presentation, /`\$\{source\.closest\('section'\)\?\.id \?\? ''\}\\n\$\{source\.outerHTML\}\$\{start\}`/);
-  assert.match(presentation, /const start = source\.hasAttribute\('data-sim'\) \? `\\n\$\{source\.ownerDocument\.getElementById\(source\.dataset\.sim\)\?\.textContent \?\? ''\}` : '';/);
+  assert.match(presentation, /const start = source\.hasAttribute\('data-sim'\) \? `\\n\$\{source\.getRootNode\(\)\.getElementById\(source\.dataset\.sim\)\?\.textContent \?\? ''\}` : '';/);
   // The old player stops listening to the page before the new one starts.
   assert.match(presentation, /player\.destroy\(\);/);
   for (const listener of ["document.addEventListener('keydown', onKey, { signal })", "window.addEventListener('afterprint', endPrint, { signal })"]) assert.ok(player.includes(listener), listener);
