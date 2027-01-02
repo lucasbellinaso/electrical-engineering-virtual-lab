@@ -1467,6 +1467,7 @@ function applyEnableGates(flat, comps, blocks, sigOfNet, sim, warnings) {
     const src = blocks.find((o) => o.outSig.includes(g.sig));
     if (src?.type === 'carrier' && src.outSig[1] === g.sig) {   // the sync pulse lasts one step: it needs at least two steps per period to have an edge
       const f = Number(src.params.f), dt = Number(sim.dt);
+      if (f > 0 && dt > 0 && 1 / f >= 2 * dt * (1 - 1e-9) && Math.abs(1 / (f * dt) - Math.round(1 / (f * dt))) > 1e-6) warnings.push(`${src.id}: o período da portadora (${Number((1 / f).toPrecision(4))} s) não é múltiplo de dt=${dt}: o pulso sync cai na grade de passos e os disparos alternam entre ${Math.floor(1 / (f * dt))} e ${Math.ceil(1 / (f * dt))} passos; o Ts herdado é o período nominal`);
       if (f > 0 && dt > 0 && 1 / f < 2 * dt * (1 - 1e-9)) warnings.push(`${src.id}: o período da portadora (${Number((1 / f).toPrecision(4))} s) tem menos de 2 passos de dt=${dt}: o pulso sync não tem borda e o subsistema disparado não roda`);
       continue;
     }

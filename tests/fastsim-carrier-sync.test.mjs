@@ -104,3 +104,17 @@ test('the editor estimate: the carrier sync gives 1/f; a pulse with levels from 
   assert.equal(est(pulse('v2=1')).get('S/I').Ts, 2e-4, 'levels 0 and 1: periodic');
   assert.equal(est(pulse('v2=Q')).get('S/I').Ts, 2e-4, 'a resolvable parameter: periodic');
 });
+
+test('the sync pulse is on the step grid whatever the phase and the ratio period/dt: one pulse per period', async () => {
+  // f = 5 kHz, dt = 20 us, phase 36 deg: the phases on the grid are never zero, the pulse must still come once per 10 steps
+  const a = ones((await run(carrier(', phase=36'))).signals.tk);
+  assert.ok(a.length >= 9); a.slice(1).forEach((x, i) => assert.equal(x - a[i], 10));
+  // f = 30 kHz, dt = 10 us: a period of 3.33 steps; pulses alternate 3 and 4 steps, a pulse at 0 and one per period up to 200 us
+  const text = carrier('', 'sync=tk, ').replace('f=5000', 'f=30000').replace('dt=2e-5', 'dt=1e-5').replace('tStop=0.002', 'tStop=0.0002');
+  const b = ones((await run(text)).signals.tk), logs = [];
+  await run(sampled().replace('f=5000', 'f=30000').replace('dt=2e-5', 'dt=1e-5'), logs);   // with a triggered subsystem the compiler says it
+  assert.equal(b.length, 7, JSON.stringify(b));
+  b.slice(1).forEach((x, i) => assert.ok([3, 4].includes(x - b[i]), JSON.stringify(b)));
+  assert.ok(logs.some((l) => /não é múltiplo de dt/.test(String(l?.message ?? l))), JSON.stringify(logs).slice(0, 300));
+  for (const duty of [0, 1]) { const c = ones((await run(carrier(`, phase=36, duty=${duty}`))).signals.tk); assert.ok(c.length >= 9); }
+});

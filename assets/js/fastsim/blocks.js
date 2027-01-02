@@ -229,12 +229,15 @@ BLOCKS.carrier = {
   init: (p, c) => {
     const d = scalar(p.duty ?? 0.5, 'duty', c.id);
     if (!(d >= 0 && d <= 1)) throw new Error(`fastsim: ${c.id}.duty deve estar entre 0 e 1`);
-    return { tick: p.tickOut === true || p.tickOut === 'true', f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d, marks: phaseMarks([0, d]) };
+    return { tick: p.tickOut === true || p.tickOut === 'true', dt: c.dt, f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d, marks: phaseMarks([0, d]) };
   },
   output: (s, ins, outs, c) => {
     let x = s.f * c.t + s.ph; x -= Math.floor(x);
     if (x > 1 - 1e-9) x = 0;
-    if (s.tick) outs[1][0] = !c.left && x < 1e-9 ? 1 : 0;   // sync pulse (C8c): one step at the start of each period, also with duty 0 or 1; never in the left limit
+    if (s.tick) {   // sync pulse (C8c): one step in the step grid that crosses the start of a period, whatever the phase, the ratio period/dt or the duty (0 or 1 included); never in the left limit
+      const x1 = s.f * c.t + s.ph, e = 1e-9;
+      outs[1][0] = !c.left && Math.floor(x1 + e) > Math.floor(x1 - s.f * s.dt + e) ? 1 : 0;
+    }
     if (c.left && x < 1e-9 && s.d === 1) x = 1;   // left limit of the sawtooth jump
     if (c.left && x < 1e-9 && s.d === 0) { outs[0][0] = s.lo; return; }
     const y = x < s.d ? x / s.d : s.d >= 1 ? 1 : 1 - (x - s.d) / (1 - s.d);
