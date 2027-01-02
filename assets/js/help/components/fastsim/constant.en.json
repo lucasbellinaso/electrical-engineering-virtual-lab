@@ -219,6 +219,10 @@
         "duty": {
           "text": "Fraction of the period spent rising, from 0 to 1: 0.5 = symmetric triangular, 1 = rising sawtooth, 0 = falling sawtooth. The inspector chooses triangular or sawtooth through icons.",
           "example": "0.5"
+        },
+        "tickOut": {
+          "text": "Adds the pin `sync` (on the symbol, the second output): a pulse of one step at the start of each period. In text you write `sync=tick` in the pins instead of the parameter.",
+          "example": "true"
         }
       },
       "equations": [
@@ -234,7 +238,8 @@
       "notes": [
         "Output is always scalar.",
         "The carrier tells the engine the instants at which it changes slope (peaks, valleys and the sawtooth jump), and the comparison and PWM blocks compute the exact crossing within the step.",
-        "The PWM block also has an internal carrier (triangular or sawtooth); use this block when you want to see the carrier or share it."
+        "The PWM block also has an internal carrier (triangular or sawtooth); use this block when you want to see the carrier or share it.",
+        "The `sync` pin (tick): enabled by the checkbox in the inspector (`sync=tick` in the text). It is 1 for one step at the start of each period (the valley of the triangular carrier), also with `duty` 0 or 1, and 0 otherwise. Connected to the trigger port of a subsystem, it makes the subsystem run once per carrier period; the sampling period of the discrete blocks inside (Ts = -1) is then the period 1/f of the carrier. With a period shorter than two steps the pulse has no edge and the simulator warns."
       ]
     },
     "points": {

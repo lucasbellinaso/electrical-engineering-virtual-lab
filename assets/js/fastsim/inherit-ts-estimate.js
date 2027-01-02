@@ -52,9 +52,9 @@ export function estimateInheritedTs(model, library) {
   /** The period of the origin of the trigger of a block (`triggerPeriod`, the rule of the compiler), or null when it cannot be shown from the model. */
   const originOf = (c) => {
     const trs = triggersOf(c), src = trs.length === 1 ? byId.get(driver.get(String(trs[0].net))) : null;
-    const num = (v, d) => (v === undefined || v === '' ? d : ev(v));
+    const num = (v, d) => { if (v === undefined || v === '') return d; const r = ev(v); return r === null || r === undefined ? NaN : r; };   // present but not resolvable: unknown (NaN), never the default
     const p = src?.params ?? {};
-    return triggerPeriod(trs.map((t) => t.edge), src ? { type: src.type, params: { timing: p.timing ?? 'freq', f: num(p.f), duty: num(p.duty, 0.5), v1: num(p.v1, 0), v2: num(p.v2, 1) } } : null);
+    return triggerPeriod(trs.map((t) => t.edge), src ? { type: src.type, sync: src.type === 'carrier' && String(src.ports?.sync) === String(trs[0].net), params: { timing: p.timing ?? 'freq', f: num(p.f), duty: num(p.duty, 0.5), v1: num(p.v1, 0), v2: num(p.v2, 1) } } : null);
   };
   const nodes = [], obsOf = new Map();
   for (const { c, specs } of comps) {

@@ -1,0 +1,158 @@
+evlm 1
+% EEVL FastSim model in .evlm (docs/evlm/README.md): buck converter with digital voltage control (PWM, ADC and PI triggered by the carrier tick).
+model buck_pi_sync
+  title = text(
+    en='Buck converter with digital PI triggered by the PWM tick',
+    pt_BR='Conversor buck com PI digital disparado pelo tick da PWM',
+    es='Convertidor buck con PI digital disparado por el tick del PWM',
+  )
+  description = text(
+    en='The carrier (20 kHz) emits a one-step pulse at the start of each period on its sync pin. That pulse triggers the subsystem that reads the output voltage (ADC, a zero-order hold) and runs the PI: the sampling period is the carrier period, inherited from the trigger origin, and the new duty takes effect in the next PWM period. The output settles at the 12 V reference; change Vref, Kp and Ki to see the response.',
+    pt_BR='A portadora (20 kHz) emite um pulso de um passo no início de cada período no pino sync. Esse pulso dispara o subsistema que lê a tensão de saída (ADC, um retentor de ordem zero) e executa o PI: o período de amostragem é o da portadora, herdado da origem do disparo, e a nova razão cíclica vale no período seguinte da PWM. A saída se estabiliza na referência de 12 V; altere Vref, Kp e Ki para ver a resposta.',
+    es='La portadora (20 kHz) emite un pulso de un paso al inicio de cada período en el pin sync. Ese pulso dispara el subsistema que lee la tensión de salida (ADC, un retenedor de orden cero) y ejecuta el PI: el período de muestreo es el de la portadora, heredado del origen del disparo, y el nuevo ciclo de trabajo vale en el período siguiente del PWM. La salida se estabiliza en la referencia de 12 V; cambie Vref, Kp y Ki para ver la respuesta.',
+  )
+  parameters
+    Vin = param(48, unit='V', label='input voltage', open=true)
+    Vref = param(12, unit='V', label='reference', open=true)
+    L = param(0.0004, unit='H', label='inductance', open=true)
+    C = param(0.0001, unit='F', label='output capacitance', open=true)
+    Rload = param(5, unit='ohm', label='load', open=true)
+    fsw = param(20000, unit='Hz', label='switching frequency', open=true)
+    Kp = param(0.0005, label='PI proportional gain (duty per volt)', open=true)
+    Ki = param(10, label='PI integral gain', open=true)
+  end
+  netlist
+    V1 = vdc(p=vin, n=gnd, V=Vin)
+    Q1 = mosfet(d=vin, s=n1, g=gate, Ron=0.02)
+    D1 = diode(a=gnd, k=n1, Ron=0.02, Vf=0.5)
+    L1 = inductor(p=n1, n=vo, L=L)
+    C1 = capacitor(p=vo, n=gnd, C=C)
+    R1 = resistor(p=vo, n=gnd, R=Rload)
+    VM1 = voltmeter(p=vo, v=vout, grounded=1)
+    CAR = carrier(y=car, sync=tick, f=fsw, min=0)
+    PW1 = pwm(m=duty, c=car, g=gate, min=0)
+    REF = constant(y=vr, value=Vref)
+    ISR = isr(vmeas=vout, sync=tick, duty=duty, vref=vr, Kp=Kp, Ki=Ki)
+    P1 = probe(u=vout, name='vo')
+    P2 = probe(u=duty, name='duty')
+    P3 = probe(u=car, name='car')
+    P4 = probe(u=tick, name='tick')
+    P5 = probe(u=gate, name='gate')
+    GND1 = ground(p=gnd)
+    GND2 = ground(p=gnd)
+    GND3 = ground(p=gnd)
+    GND4 = ground(p=gnd)
+  end
+  simulation = transient(tStop=0.05, dt=2e-7, decimation=25)
+  layout
+    V1 = place(x=50, y=320)
+    Q1 = place(x=270, y=420)
+    D1 = place(x=480, y=460)
+    L1 = place(x=480, y=580)
+    C1 = place(x=690, y=580)
+    R1 = place(x=690, y=700)
+    VM1 = place(x=690, y=820)
+    CAR = place(x=40, y=180)
+    PW1 = place(x=1130, y=270)
+    REF = place(x=40, y=60)
+    ISR = place(x=900, y=320)
+    P1 = place(x=910, y=830)
+    P2 = place(x=1140, y=410)
+    P3 = place(x=270, y=180)
+    P4 = place(x=270, y=300)
+    P5 = place(x=1360, y=350)
+    GND1 = place(x=130, y=360, rot=270)
+    GND2 = place(x=460, y=460, rot=90)
+    GND3 = place(x=770, y=620, rot=270)
+    GND4 = place(x=770, y=740, rot=270)
+  end
+  wires
+    NL1 = net_label('duty', x=1110, y=280, mirror=true)
+    NL2 = net_label('duty', x=1000, y=330)
+    NL3 = net_label('duty', x=1120, y=420, mirror=true)
+    NL4 = net_label('vout', x=770, y=840)
+    NL5 = net_label('vout', x=880, y=330, mirror=true)
+    NL6 = net_label('vout', x=900, y=870, rot=90)
+    NL7 = net_label('tick', x=140, y=210)
+    NL8 = net_label('tick', x=930, y=400, rot=90)
+    NL9 = net_label('tick', x=250, y=310, mirror=true)
+    NL10 = net_label('vr', x=140, y=70)
+    NL11 = net_label('vr', x=890, y=380, rot=90)
+    NL12 = net_label('car', x=130, y=180, rot=270)
+    NL13 = net_label('car', x=1120, y=330, rot=90)
+    NL14 = net_label('car', x=260, y=220, rot=90)
+    NL15 = net_label('gate', x=250, y=440, mirror=true)
+    NL16 = net_label('gate', x=1230, y=280)
+    NL17 = net_label('gate', x=1340, y=360, mirror=true)
+    J1 = junction(x=460, y=520)
+    J2 = junction(x=670, y=600)
+    J3 = junction(x=670, y=720)
+    W1 = wire(V1.n, GND1.p)
+    W2 = wire(D1.a, GND2.p)
+    W3 = wire(C1.n, GND3.p)
+    W4 = wire(R1.n, GND4.p)
+    W5 = wire(V1.p, Q1.d, via=[50 420])
+    W6 = wire(Q1.s, J1, via=[300 520])
+    W7 = wire(D1.k, J1, via=[540 520])
+    W8 = wire(L1.p, J1, via=[460 600])
+    W9 = wire(L1.n, J2)
+    W10 = wire(C1.p, J2)
+    W11 = wire(R1.p, J3)
+    W12 = wire(VM1.p, J3, via=[670 820])
+    W13 = wire(J2, J3)
+    W14 = wire(PW1.m, NL1.p)
+    W15 = wire(ISR.duty, NL2.p)
+    W16 = wire(P2.u, NL3.p)
+    W17 = wire(VM1.v, NL4.p)
+    W18 = wire(ISR.vmeas, NL5.p)
+    W19 = wire(P1.u, NL6.p, via=[890 850])
+    W20 = wire(CAR.sync, NL7.p)
+    W21 = wire(ISR.sync, NL8.p)
+    W22 = wire(P4.u, NL9.p)
+    W23 = wire(REF.y, NL10.p)
+    W24 = wire(ISR.vref, NL11.p, via=[880 360])
+    W25 = wire(CAR.y, NL12.p, via=[140 200])
+    W26 = wire(PW1.c, NL13.p, via=[1110 310])
+    W27 = wire(P3.u, NL14.p, via=[250 200])
+    W28 = wire(Q1.g, NL15.p)
+    W29 = wire(PW1.g, NL16.p)
+    W30 = wire(P5.u, NL17.p)
+  end
+
+  model isr
+    ports
+      vmeas = input()
+      vref = input()
+      duty = output()
+      sync = trigger(edge=rising, runAtStart=true)
+    end
+    parameters
+      Kp = param(0.0005)
+      Ki = param(10)
+    end
+    netlist
+      ADC = zoh(u=vmeas, y=vadc, Ts=inherit)
+      E = sum(u1=vref, u2=vadc, y=err)
+      PI = pid(e=err, y=duty, Kp=Kp, Ki=Ki, lower=0, upper=0.95, Ts=inherit, dmethod='tustin')
+    end
+    layout
+      ADC = place(x=250, y=180)
+      E = place(x=480, y=100)
+      PI = place(x=690, y=110)
+      vmeas = place(x=40, y=180)
+      vref = place(x=40, y=60)
+      duty = place(x=920, y=110)
+      sync = place(x=40, y=300)
+    end
+    wires
+      NL3 = net_label('vref', x=460, y=120, mirror=true)
+      NL4 = net_label('vref', x=120, y=70)
+      W1 = wire(vmeas, ADC.u)
+      W2 = wire(E.y, PI.e)
+      W3 = wire(PI.y, duty)
+      W4 = wire(ADC.y, E.u2, via=[510 200])
+      W5 = wire(E.u1, NL3.p)
+      W6 = wire(vref, NL4.p)
+    end
+  end
+end

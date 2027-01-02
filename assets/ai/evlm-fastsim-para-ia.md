@@ -212,7 +212,7 @@ zoh(u:in, y:out | Ts="1e-4" s, offset="0" s)
 ### logic
 
 ```
-carrier(y:out | f="10e3" Hz, min="-1", max="1", phase="0" °, duty="0.5")
+carrier(y:out | f="10e3" Hz, min="-1", max="1", phase="0" °, duty="0.5", tickOut=false)
 compare(a:in, b:in, y:out | op=">" {>|<|>=|<=})
 counter(reset:in, clk:in, y:out | mode="up" {up|down|updown}, edge="rising" {rising|falling}, step="1", min="0", max="255", y0="0", limit="saturate" {saturate|wrap}, domain="continuous" {continuous|discrete|auto}, Ts="1e-4" s, offset="0" s)
 deadtime(u?:in, g:out, gn:out | timingMode="dead" {dead|overlap}, deadTime="0" s)

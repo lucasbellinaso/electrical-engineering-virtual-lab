@@ -12,6 +12,7 @@ export const EXAMPLES = Object.freeze([
   {id: 'rectifier-12-pulse-scr', category: 'power-electronics', path: 'examples/rectifier-12-pulse-scr.json'},
   {id: 'pendulum-observer', category: 'control', path: 'examples/pendulum-observer.evlm', format: 'text'},   // nonlinear continuous plant script + discrete controller/observer script
   {id: 'anti-windup', category: 'control', path: 'examples/anti-windup.evlm', format: 'text'},   // integrator pause input: conditional integration
+  {id: 'buck-pi-sync', category: 'power-electronics', path: 'examples/buck-pi-sync.evlm', format: 'text'},   // PWM carrier sync pin triggering the ADC + discrete PI subsystem
   {id: 'contador-cruzamentos', category: 'control', path: 'examples/contador-cruzamentos.evlm', format: 'text'},   // edge/zero-crossing detector feeding the event counter
   {id: 'sequenciador-reconexao', category: 'control', path: 'examples/sequenciador-reconexao.evlm', format: 'text'},   // sequencer (FSM): pre-charge, energization, operation, fault and reconnection
   {id: 'filtros-medicao', category: 'control', path: 'examples/filtros-medicao.evlm', format: 'text'},   // Filtros block: 60 Hz notch, 2nd-order low-pass and the low-pass pause input

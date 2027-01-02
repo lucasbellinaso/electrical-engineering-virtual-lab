@@ -214,7 +214,7 @@ BLOCKS.ramp = {
 // Triangular carrier with a duty cycle: rises from `min` to `max` in the fraction `duty` of the period and falls in the rest (0.5 = symmetric; 1 = rising sawtooth, 0 = falling).
 BLOCKS.carrier = {
   feedthrough: () => false, sampleTime: () => 0, pure: true,
-  widths: () => [1],
+  widths: (p) => (p?.tickOut === true || p?.tickOut === 'true' ? [1, 1] : [1]),   // `tick` (C8c): 1 in the step that starts a period, else 0
   /** instantes (dentro de (0,dt) após t) em que a triangular troca de inclinação: início do período e fase `duty` */
   breaks: (s, t, dt) => {
     const x0 = s.f * t + s.ph, out = periodicBreaks(s.marks, x0, s.f, dt);
@@ -229,11 +229,18 @@ BLOCKS.carrier = {
   init: (p, c) => {
     const d = scalar(p.duty ?? 0.5, 'duty', c.id);
     if (!(d >= 0 && d <= 1)) throw new Error(`fastsim: ${c.id}.duty deve estar entre 0 e 1`);
-    return { f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d, marks: phaseMarks([0, d]) };
+    return { tick: p.tickOut === true || p.tickOut === 'true', dt: c.dt, f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d, marks: phaseMarks([0, d]) };
   },
   output: (s, ins, outs, c) => {
     let x = s.f * c.t + s.ph; x -= Math.floor(x);
     if (x > 1 - 1e-9) x = 0;
+    if (s.tick) {   // sync pulse (C8c): a zero-order hold of the nominal step grid. The level of grid point n*dt is 1 when a period starts in (n*dt - dt, n*dt] (whatever the phase, the ratio period/dt or the duty), and it holds until the next grid point, so instants of another clock between two grid points (cuts) see the same pulse, both edges included
+      const e = 1e-9;
+      let n = Math.floor(c.t / s.dt + e);
+      if (c.left && Math.abs(c.t - n * s.dt) <= e * s.dt) n -= 1;   // the left limit at a grid point is the level of the previous one
+      const x1 = s.f * n * s.dt + s.ph;
+      outs[1][0] = n >= 0 && Math.floor(x1 + e) > Math.floor(x1 - s.f * s.dt + e) ? 1 : 0;
+    }
     if (c.left && x < 1e-9 && s.d === 1) x = 1;   // left limit of the sawtooth jump
     if (c.left && x < 1e-9 && s.d === 0) { outs[0][0] = s.lo; return; }
     const y = x < s.d ? x / s.d : s.d >= 1 ? 1 : 1 - (x - s.d) / (1 - s.d);
