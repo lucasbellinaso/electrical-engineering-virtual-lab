@@ -208,16 +208,16 @@ class Compiler {
     // bypass=true: in the model, drawn and written; in the circuit that runs, the output is the input (toNetlist `live`)
     { const through = new Set(m.components.filter((c) => c.bypass).map((c) => idOfName.get(c.name))); for (const c of comps) if (through.has(c.id)) c.bypass = true; }
     { const of = new Map(m.components.filter((c) => c.group).map((c) => [idOfName.get(c.name), c.group])); for (const c of comps) if (of.has(c.id)) c.group = of.get(c.id); }
-    const portKinds = {};
+    const portKinds = {}, controls = {}, extra = {};
     for (const p of m.ports) {
       let kind = PORT_KIND[p.kind];
       if (p.kind === 'ph') { this.block(p.source, 'phasor', { name: p.name }); kind = 'e'; }
-      else if (p.kind === 'enable' && !out.enable) {   // runs while the pin is on (fastsim/model.js flattenModel); drawn and joined like an input
+      else if (p.kind === 'enable' && !controls.enable) {   // runs while the pin is on (fastsim/model.js flattenModel); drawn and joined like an input, with its settings on the port (fastsim/sub-controls.js)
         kind = 'in';
-        out.enable = { port: p.name, outputs: p.outputs ?? 'hold', states: p.states ?? 'hold' };
-      } else if (p.kind === 'trigger' && !out.trigger) {   // runs once at each edge of the pin (fastsim/model.js flattenModel)
+        controls.enable = { control: 'enable', outputs: p.outputs ?? 'hold', states: p.states ?? 'hold' }; extra[p.name] = controls.enable;
+      } else if (p.kind === 'trigger' && !controls.trigger) {   // runs once at each edge of the pin (fastsim/model.js flattenModel)
         kind = 'in';
-        out.trigger = { port: p.name, edge: p.edge ?? 'rising', runAtStart: p.runAtStart === true || p.runAtStart === 'true' };
+        controls.trigger = { control: 'trigger', edge: p.edge ?? 'rising', ...(p.runAtStart === true || p.runAtStart === 'true' ? { runAtStart: true } : {}) }; extra[p.name] = controls.trigger;
       } else if (!kind) { this.block(p.source, 'port', { name: p.name, kind: p.kind }); kind = 'in'; }   // a second enable or trigger: drawn as an input
       else if (typeof p.size === 'number' && p.size > 1 && p.kind === 'e' && p.conductors && p.conductors.length === p.size) {
         // a grouped port with named conductors: one port component with `conductors` on the bundle net `hv` (D12); its conductors are the nets `hv.A`, ... (the names `hv.A` gives a pin inside the model)
@@ -228,7 +228,7 @@ class Compiler {
       } else if (typeof p.size === 'number' && p.size > 1 && ['e', 'm', 'th'].includes(p.kind)) this.block(p.source, 'size', { name: p.name, size: p.size });
       portKinds[p.name] = kind;
       sources[`PORT_${p.name}`] = p.source;
-      comps.push({ id: `PORT_${p.name}`, type: 'port', params: { name: p.name, portKind: kind }, ports: { [PORT_PIN[kind]]: p.net } });
+      comps.push({ id: `PORT_${p.name}`, type: 'port', params: { name: p.name, portKind: kind, ...(extra[p.name] ?? {}) }, ports: { [PORT_PIN[kind]]: p.net } });
     }
     { const when = m.ports.filter((p) => p.when).flatMap((p) => Object.keys(portKinds).filter((n) => n === p.name || n.startsWith(`${p.name}.`)).map((n) => [n, p.when])); if (when.length) {
       out.portWhen = Object.fromEntries(when);

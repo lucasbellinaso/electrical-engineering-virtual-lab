@@ -886,9 +886,12 @@ function subSymbol(component, baseSpec, doc, {drawings = true} = {}) {
   for (const q of spec.ports) {
     const {x, y} = q.offset, inward = q.side === 'l' ? [1, 0] : q.side === 'r' ? [-1, 0] : q.side === 't' ? [0, 1] : [0, -1];
     g.appendChild(mk(doc, 'path', {d: `M${x} ${y}L${x + inward[0] * 8} ${y + inward[1] * 8}`, fill: 'none'}));
-    g.appendChild(mk(doc, 'circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.domain}`, 'data-pin': q.id}));
+    // the control pins of a conditioned submodel (C8): a square for enable and a triangle for trigger, each with its tag, so they never pass for data pins
+    if (q.control === 'enable') g.appendChild(mk(doc, 'rect', {x: x - 3.4, y: y - 3.4, width: 6.8, height: 6.8, class: `fs-port fs-ctl fs-dom-${q.domain}`, 'data-pin': q.id, 'data-control': 'enable'}));
+    else if (q.control === 'trigger') g.appendChild(mk(doc, 'path', {d: `M${x - 3.6} ${y + 3} L${x + 3.6} ${y + 3} L${x} ${y - 3.6} Z`, class: `fs-port fs-ctl fs-dom-${q.domain}`, 'data-pin': q.id, 'data-control': 'trigger'}));
+    else g.appendChild(mk(doc, 'circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.domain}`, 'data-pin': q.id}));
     const lx = x + inward[0] * 11, ly = y + inward[1] * 11;
-    txt(short(q.label ?? q.id, 5), lx, ly, 8.5, q.side === 'l' ? 'start' : q.side === 'r' ? 'end' : 'middle', 500);
+    txt(q.control === 'enable' ? 'EN' : q.control === 'trigger' ? 'TRIG' : short(q.label ?? q.id, 5), lx, ly, 8.5, q.side === 'l' ? 'start' : q.side === 'r' ? 'end' : 'middle', 500);
   }
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: '', internalDisplayText: !!custom};
 }

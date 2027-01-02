@@ -39,7 +39,12 @@
         "text": "Nome da porta: é o id do pino da instância no pai e o rótulo escrito ao lado dele. Precisa começar com letra e ter só letras, dígitos e «_»; dois nomes iguais no mesmo submodelo não valem: a segunda conexão fica fora dos pinos da instância e é relatada como problema do submodelo.",
         "example": "vin"
       },
-      "portKind": "«Tipo da conexão»: «Porta elétrica» (e), «Porta mecânica rotacional» (m), «Porta térmica» (th), «Sinal de entrada» (in) ou «Sinal de saída» (out). Decide o pino da conexão (p, y ou u) e o tipo do pino na instância. Trocar o tipo troca o pino (o id passa a ser p, y ou u)."
+      "portKind": "«Tipo da conexão»: «Porta elétrica» (e), «Porta mecânica rotacional» (m), «Porta térmica» (th), «Sinal de entrada» (in) ou «Sinal de saída» (out). Decide o pino da conexão (p, y ou u) e o tipo do pino na instância. Trocar o tipo troca o pino (o id passa a ser p, y ou u).",
+      "control": "“Pino de controle” (só para entrada de sinal): “Enable” faz desta entrada a chave que executa o submodelo enquanto ela está ligada; “Trigger” o executa uma vez a cada borda. No símbolo da instância o pino vai para a face inferior, com um quadrado (EN) ou um triângulo (TRIG). Só vale a primeira porta de cada controle; a segunda continua uma entrada comum.",
+      "outputs": "Com Enable, o que as saídas fazem enquanto o submodelo está desligado: “hold” mantém o último valor, “reset” zera.",
+      "states": "Com Enable, o que os estados internos fazem enquanto o submodelo está desligado: “hold” mantém, “reset” reinicia no valor inicial.",
+      "edge": "Com Trigger, qual borda do pino executa o submodelo: “rising”, “falling” ou “both”. A borda é vista na grade nominal do passo da simulação.",
+      "runAtStart": "Com Trigger, executa o submodelo uma vez no início da simulação, mesmo sem borda."
     },
     "equations": [
       {

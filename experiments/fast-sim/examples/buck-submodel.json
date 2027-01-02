@@ -788,7 +788,12 @@
             "params": {
               "name": "vin",
               "portKind": "e",
-              "conductors": ""
+              "conductors": "",
+              "control": "",
+              "outputs": "hold",
+              "states": "hold",
+              "edge": "rising",
+              "runAtStart": false
             }
           },
           {
@@ -804,7 +809,12 @@
             "params": {
               "name": "g",
               "portKind": "in",
-              "conductors": ""
+              "conductors": "",
+              "control": "",
+              "outputs": "hold",
+              "states": "hold",
+              "edge": "rising",
+              "runAtStart": false
             }
           },
           {
@@ -958,7 +968,12 @@
             "params": {
               "name": "vout",
               "portKind": "e",
-              "conductors": ""
+              "conductors": "",
+              "control": "",
+              "outputs": "hold",
+              "states": "hold",
+              "edge": "rising",
+              "runAtStart": false
             }
           },
           {
@@ -974,7 +989,12 @@
             "params": {
               "name": "iL",
               "portKind": "out",
-              "conductors": ""
+              "conductors": "",
+              "control": "",
+              "outputs": "hold",
+              "states": "hold",
+              "edge": "rising",
+              "runAtStart": false
             }
           },
           {
@@ -990,7 +1010,12 @@
             "params": {
               "name": "gnd",
               "portKind": "e",
-              "conductors": ""
+              "conductors": "",
+              "control": "",
+              "outputs": "hold",
+              "states": "hold",
+              "edge": "rising",
+              "runAtStart": false
             }
           }
         ],

@@ -13289,6 +13289,81 @@
       "en": "Conductors (grouped port)",
       "es": "Conductores (puerto agrupado)"
      }
+    },
+    "control": {
+     "kind": "choice",
+     "default": "",
+     "choices": [
+      "",
+      "enable",
+      "trigger"
+     ],
+     "when": {
+      "portKind": [
+       "in"
+      ]
+     }
+    },
+    "outputs": {
+     "kind": "choice",
+     "default": "hold",
+     "choices": [
+      "hold",
+      "reset"
+     ],
+     "when": {
+      "portKind": [
+       "in"
+      ],
+      "control": [
+       "enable"
+      ]
+     }
+    },
+    "states": {
+     "kind": "choice",
+     "default": "hold",
+     "choices": [
+      "hold",
+      "reset"
+     ],
+     "when": {
+      "portKind": [
+       "in"
+      ],
+      "control": [
+       "enable"
+      ]
+     }
+    },
+    "edge": {
+     "kind": "choice",
+     "default": "rising",
+     "choices": [
+      "rising",
+      "falling",
+      "both"
+     ],
+     "when": {
+      "portKind": [
+       "in"
+      ],
+      "control": [
+       "trigger"
+      ]
+     }
+    },
+    "runAtStart": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "portKind": [
+       "in"
+      ],
+      "control": [
+       "trigger"
+      ]
+     }
     }
    }
   },

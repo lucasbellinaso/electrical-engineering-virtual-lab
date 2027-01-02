@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {evlmView} from '../assets/js/evlm/fastsim-view.js';
 import {printEvlmModel} from '../assets/js/evlm/fastsim-print.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
+import {subControls} from '../assets/js/fastsim/sub-controls.js';
 import {gateBlock} from '../assets/js/fastsim/enable-gate.js';
 import {makeLoader} from './helpers/harness.mjs';
 
@@ -73,12 +74,12 @@ test('enable não conectado: o subsistema fica sempre habilitado', async () => {
 
 test('o texto impresso do modelo mantém enable(outputs=, states=) e volta igual', () => {
   const v = view(text({port: 'en = enable(outputs=reset, states=reset)'}));
-  assert.deepEqual(v.model.submodels.acc.enable, {port: 'en', outputs: 'reset', states: 'reset'});
+  assert.deepEqual(subControls(v.model.submodels.acc).enable, {port: 'en', outputs: 'reset', states: 'reset'});
   const {text: out} = printEvlmModel(v.model);
   assert.match(out, /en = enable\(outputs=reset, states=reset\)/);
   const again = view(out);
   assert.deepEqual(errors(again), []);
-  assert.deepEqual(again.model.submodels.acc.enable, {port: 'en', outputs: 'reset', states: 'reset'});
+  assert.deepEqual(subControls(again.model.submodels.acc).enable, {port: 'en', outputs: 'reset', states: 'reset'});
 });
 
 test('recusa, com o nome do bloco, o que o enable ainda não segura: componente físico, relógio próprio e integração de vários estágios', async () => {

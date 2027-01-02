@@ -39,7 +39,12 @@
         "text": "Nombre del puerto: es el id del pin de la instancia en el padre y la etiqueta escrita junto a él. Debe empezar con letra y contener solo letras, dígitos y «_»; dos nombres iguales en el mismo submodelo no son válidos: la segunda conexión queda fuera de los pines de la instancia y se informa como problema del submodelo.",
         "example": "vin"
       },
-      "portKind": "«Tipo de conexión»: «Puerto eléctrico» (e), «Puerto mecánico rotacional» (m), «Puerto térmico» (th), «Señal de entrada» (in) o «Señal de salida» (out). Decide el pin de la conexión (p, y o u) y el tipo del pin en la instancia. Cambiar el tipo cambia el pin (el id pasa a ser p, y o u)."
+      "portKind": "«Tipo de conexión»: «Puerto eléctrico» (e), «Puerto mecánico rotacional» (m), «Puerto térmico» (th), «Señal de entrada» (in) o «Señal de salida» (out). Decide el pin de la conexión (p, y o u) y el tipo del pin en la instancia. Cambiar el tipo cambia el pin (el id pasa a ser p, y o u).",
+      "control": "“Pin de control” (solo para entrada de señal): “Enable” hace de esta entrada el interruptor que ejecuta el submodelo mientras está encendida; “Trigger” lo ejecuta una vez en cada flanco. En el símbolo de la instancia el pin pasa a la cara inferior, con un cuadrado (EN) o un triángulo (TRIG). Solo cuenta el primer puerto de cada control; el segundo sigue siendo una entrada común.",
+      "outputs": "Con Enable, qué hacen las salidas mientras el submodelo está apagado: “hold” mantiene el último valor, “reset” las pone a cero.",
+      "states": "Con Enable, qué hacen los estados internos mientras el submodelo está apagado: “hold” los mantiene, “reset” los reinicia al valor inicial.",
+      "edge": "Con Trigger, qué flanco del pin ejecuta el submodelo: “rising”, “falling” o “both”. El flanco se ve en la malla nominal del paso de la simulación.",
+      "runAtStart": "Con Trigger, ejecuta el submodelo una vez al inicio de la simulación, incluso sin flanco."
     },
     "equations": [
       {

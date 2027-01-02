@@ -1206,7 +1206,7 @@ Referência 12 V (D ≈ 0,25). O `init` do submodelo roda por instância e impri
 
 ### Subsistema habilitado (`enable`, C8a)
 
-Um submodelo pode ter uma porta `enable` (`en = enable(outputs=hold, states=hold)` no texto; `enable: {port, outputs, states}` no JSON do submodelo). Enquanto o
+Um submodelo pode ter uma porta `enable` (`en = enable(outputs=hold, states=hold)` no texto; `control = enable`, `outputs` e `states` na porta de entrada do submodelo; ver "Pinos de controle no Canvas"). Enquanto o
 sinal ligado ao pino da instância vale ≤ 0,5, cada bloco do subsistema **não roda e não avança o estado**: as saídas mantêm o último valor (`outputs=hold`) ou valem 0
 (`reset`), e o estado fica (`states=hold`) ou volta à condição inicial (`reset`, no fim do passo desligado). Ao religar o bloco retoma a partir do estado
 que tinha, sem integrar o período suspenso, e os blocos amostrados continuam na grade do seu relógio, sem recuperar os instantes perdidos. Pino sem ligação:
@@ -1218,12 +1218,18 @@ externo, integração de vários estágios e `nlss`; `states=reset` não vale pa
 
 ### Subsistema disparado (`trigger`, C8b, primeira entrega)
 
-Um submodelo pode ter uma porta `trigger` (`sync = trigger(edge=rising, runAtStart=false)`; JSON `trigger: {port, edge, runAtStart}`). A cada borda aceita do sinal ligado ao pino
+Um submodelo pode ter uma porta `trigger` (`sync = trigger(edge=rising, runAtStart=false)`; `control = trigger`, `edge` e `runAtStart` na porta de entrada do submodelo). A cada borda aceita do sinal ligado ao pino
 os blocos do subsistema rodam **uma vez**, no mesmo passo (saídas e estados), e entre disparos retêm as saídas (0 antes do primeiro disparo). O disparo é decidido a partir do nível
 confirmado no passo anterior da grade e do nível atual (`commitTriggers`, `enable-gate.js`). Só os passos que **começam na grade nominal** `dt` observam e confirmam o disparo (`c.onGrid`); os cortes do passo por relógios desalinhados ou por temporizadores não executam o subsistema nem confirmam o nível, e duas bordas dentro do mesmo `dt` contam uma só vez; o compilador avisa a aproximação. Um bloco que fica com período próprio por herança (`Ts` herdado, `domain=auto`) também é recusado, depois da resolução da herança. Com `enable` (mesmo
 subsistema ou acima) o disparo com o subsistema desligado é descartado, sem fila. Só entram blocos de lógica algébrica e de eventos (`TRIGGER_TYPES` em `model.js`) e
 os que só registram; os que dependem do passo de tempo ou têm período próprio são recusados com o nome do bloco: o contrato de `Ts` efetivo pela origem do disparo, a localização do
 instante da borda e a portadora (`sync=tick`) ficam para as próximas entregas do C8. Testes: `tests/fastsim-trigger.test.mjs`.
+
+### Pinos de controle no Canvas (Enable e Trigger)
+
+No Canvas, um submodelo condicionado mostra os pinos de controle na **face inferior** do símbolo, lado a lado (Enable primeiro, depois Trigger); as entradas de dados ficam à esquerda e as saídas à direita. O Enable é um **quadrado** com o rótulo `EN` e o Trigger um **triângulo** com o rótulo `TRIG`, para não passarem por entradas de dados. Escala, rotação, espelhamento, seleção e fios seguem as regras dos outros pinos; um lado escrito em `external` (`pin(...)`) ainda vale para o pino de controle.
+
+A configuração está na **porta de conexão** de dentro do submodelo (componente `port` com `portKind = in`): o parâmetro `control` (`Enable` ou `Trigger`) e, conforme o controle, `outputs` e `states` (Enable) ou `edge` e `runAtStart` (Trigger); o inspetor mostra só os que valem (`when`). Trocar `control` não muda o nome nem a identificação da porta, então os fios dos outros pinos ficam como estão. Só pode haver uma porta de cada controle por submodelo. Enable sem fio segue sempre ativo e Trigger sem fio é recusado pelo motor com diagnóstico, como antes. O texto `en = enable(...)` / `sync = trigger(...)` e o Canvas escrevem a mesma coisa (`fastsim/sub-controls.js`), e a **porta é o único lugar onde o controle é escrito**: os campos `enable` / `trigger` do JSON do submodelo deixaram de existir e o motor recusa um deles pelo nome, apontando a porta. Duas portas com o mesmo controle **não são escolhidas em silêncio**: o submodelo mostra o problema e o motor recusa, com os nomes das portas. Testes: `tests/fastsim-control-pins.test.mjs`.
 
 ## DAB com controle digital de corrente da bateria
 

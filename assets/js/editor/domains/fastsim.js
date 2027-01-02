@@ -1450,7 +1450,13 @@ const PORT_KINDS_FS = ['e', 'm', 'th', 'in', 'out'];
   };
   const first = lay({portKind: 'e'});
   def('port', {prefix: 'P', cat: 'routing', W: 60, H: 40, sym: 'port', layout: lay, ports: first.ports, params: {...portName, portKind: {type: 'enum', options: PORT_KINDS_FS, default: 'e'},
-    conductors: {type: 'enum', options: ['', 'ABC', 'ABCN', 'AB', 'BC', 'AC', ...DC_LINE_SETS], default: '', since: true, when: {portKind: ['e']}}}, val: ['name', '']});
+    conductors: {type: 'enum', options: ['', 'ABC', 'ABCN', 'AB', 'BC', 'AC', ...DC_LINE_SETS], default: '', since: true, when: {portKind: ['e']}},
+    // control pin (C8): a signal input that turns the submodel on (enable) or runs it once at each edge (trigger); drawn on the bottom face of the instance (fastsim/sub-controls.js)
+    control: {type: 'enum', options: ['', 'enable', 'trigger'], default: '', since: true, when: {portKind: ['in']}},
+    outputs: {type: 'enum', options: ['hold', 'reset'], default: 'hold', since: true, when: {portKind: ['in'], control: ['enable']}},
+    states: {type: 'enum', options: ['hold', 'reset'], default: 'hold', since: true, when: {portKind: ['in'], control: ['enable']}},
+    edge: {type: 'enum', options: ['rising', 'falling', 'both'], default: 'rising', since: true, when: {portKind: ['in'], control: ['trigger']}},
+    runAtStart: {type: 'boolean', default: false, since: true, when: {portKind: ['in'], control: ['trigger']}}}, val: ['name', '']});
 }
 // scripts: fn(u1..unin, t, S) -> [y1..ynout, S]
 dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),

@@ -12,6 +12,7 @@ import { portConductors } from '../editor/port-profile.js?v=1.1.183';
 import { bundleDomain } from '../editor/conductors.js?v=1.1.183';
 import { tokenize } from '../script/lexer.js';
 import { paramControl, orderByGroup } from './param-window.js';
+import { controlOf, controlConflicts, conflictText } from './sub-controls.js';
 
 export const SUB_PACKAGE_ID = 'fastsim-sub';
 export const SUB_PREFIX = 'sub.';
@@ -50,7 +51,7 @@ export const setPortCondition = (fn) => { portActive = fn; };
 /** Portas externas de um submodelo (componentes `port_*` do diagrama ou `port` do netlist): `{ports:[{name,dir,componentId}], issues:[string]}`. */
 export function listSubPorts(sub) {
   const comps = sub?.diagram?.components ?? sub?.netlist?.components ?? [];
-  const ports = [], issues = [], seen = new Set();
+  const ports = [], issues = controlConflicts(sub).map((x) => `porta de controle: ${conflictText(x)}`), seen = new Set();
   for (const c of comps) {
     const dir = portDirOf(c);
     if (!dir) continue;
@@ -59,7 +60,8 @@ export function listSubPorts(sub) {
     if (seen.has(name)) { issues.push(`porta '${c.id}': nome duplicado '${name}'`); continue; }
     seen.add(name);
     const set = dir === 'e' && c.type === 'port' ? portConductors(c.params) : null;   // a grouped port (D12): one bundle pin on the instance
-    ports.push({ name, dir, componentId: c.id, ...(set ? { conductors: set } : {}) });
+    const control = controlOf(sub, c);   // the enable or trigger pin of the submodel (C8): drawn on the bottom face
+    ports.push({ name, dir, componentId: c.id, ...(set ? { conductors: set } : {}), ...(control ? { control } : {}) });
   }
   return { ports, issues };
 }
@@ -82,8 +84,8 @@ export function deriveSubSpec(key, sub) {
   let alt = 0;
   const placed = ports.map((p, i) => {
     const e = ext.get(p.name);
-    const side = ['l', 'r', 't', 'b'].includes(e?.side) ? e.side : p.dir === 'in' ? 'l' : p.dir === 'out' ? 'r' : (alt++ % 2 === 0 ? 'l' : 'r');
-    return { ...p, side, order: Number.isFinite(e?.order) ? e.order : i, index: i, ...(Number.isFinite(e?.at) ? { at: e.at } : {}) };
+    const side = ['l', 'r', 't', 'b'].includes(e?.side) ? e.side : p.control ? 'b' : p.dir === 'in' ? 'l' : p.dir === 'out' ? 'r' : (alt++ % 2 === 0 ? 'l' : 'r');
+    return { ...p, side, order: Number.isFinite(e?.order) ? e.order : p.control ? (p.control === 'enable' ? -2 : -1) : i, index: i, ...(Number.isFinite(e?.at) ? { at: e.at } : {}) };
   });
   const bySide = { l: [], r: [], t: [], b: [] };
   for (const p of placed) bySide[p.side].push(p);
@@ -127,7 +129,7 @@ export function deriveSubSpec(key, sub) {
       list.forEach((p) => {
         const a = along.get(p), offset = side === 'l' ? { x: 0, y: a } : side === 'r' ? { x: W, y: a } : side === 't' ? { x: a, y: 0 } : { x: a, y: H };
         const [kind, domain] = p.conductors ? ['bundle', bundleDomain(p.conductors).domain] : INSTANCE_KIND[p.dir];
-        out.push({ id: p.name, kind, domain, side, offset, label: p.name, dir: p.dir, ...(p.conductors ? { conductors: p.conductors } : {}) });
+        out.push({ id: p.name, kind, domain, side, offset, label: p.name, dir: p.dir, ...(p.control ? { control: p.control } : {}), ...(p.conductors ? { conductors: p.conductors } : {}) });
       });
     }
     const order = new Map(ports.map((p, i) => [p.name, i]));
@@ -163,7 +165,7 @@ export function buildSubPackage(submodels = {}) {
       ...(s.single ? { singleFrame: true } : {}),   // the instances have the hidden `view` of their frame (D13): the marker the editor reads, never a parameter of the model   // grouped pins (D12): port-profile.js groupsOf reads them from this registry
       displayMaxWidth: () => subDisplayMaxWidth(s),
       fitDisplay: (params, text, metrics) => fitSubDisplay(s, params, text, metrics),
-      ports: params => sizedSubSpec(s, params).ports.map(({ id, kind, domain, side, offset, label }) => ({ id, kind, domain, side, offset, label })),
+      ports: params => sizedSubSpec(s, params).ports.map(({ id, kind, domain, side, offset, label, control }) => ({ id, kind, domain, side, offset, label, ...(control ? { control } : {}) })),
       params: {...s.params,
         // the representation of the instance (D13), only for a submodel with a one-line frame: 'uni' draws `single = box(...)`, as `view` does for a native component
         ...(s.single ? { view: {type:'enum', options:['conv','uni'], default:'conv', hidden:true, since:true} } : {}),
