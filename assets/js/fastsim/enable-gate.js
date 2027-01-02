@@ -45,15 +45,18 @@ export function gateBlock(B, pb, outs, sigs, reinit, triggers = new Map()) {
   /** An accepted edge at this step on every trigger above the block, from the level committed at the end of the last step (the first step: only runAtStart). */
   const fires = () => trigs.every((g) => (g.trigger.prev === undefined ? g.runAtStart : edgeOf(g.edge, g.trigger.prev, g.s[0])));
   const W = { ...B };
+  // a gated block is not pure: the prediction and localization paths would evaluate it ahead in shadow buffers, with the gates read from the real signals
+  delete W.pure; delete W.breaks; delete W.extrap;
+  // `held` is the committed value: it is taken when the step is accepted (update), never in a provisional evaluation (dry pass, stage of a multi-stage rule, look-ahead)
   W.output = (state, ins, o, c) => {
     const off = down();
-    if (!off.length && (!trigs.length || fires())) { B.output(state, ins, o, c); for (let i = 0; i < o.length; i++) held[i].set(o[i]); return; }
+    if (!off.length && (!trigs.length || fires())) { B.output(state, ins, o, c); return; }
     const zero = off.some((g) => g.outputs === 'reset');
     for (let i = 0; i < o.length; i++) { if (zero) o[i].fill(0); else o[i].set(held[i]); }
   };
   W.update = (state, ins, c) => {
     const off = down();
-    if (!off.length && (!trigs.length || fires())) { B.update?.(state, ins, c); return; }
+    if (!off.length && (!trigs.length || fires())) { B.update?.(state, ins, c); for (let i = 0; i < outs.length; i++) held[i].set(outs[i]); return; }
     if (off.some((g) => g.states === 'reset')) reinit(state);
   };
   if (B.events) W.events = (state, samples, c, emit) => { if (!down().length && (!trigs.length || fires())) B.events(state, samples, c, emit); };

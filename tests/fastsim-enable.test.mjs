@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {evlmView} from '../assets/js/evlm/fastsim-view.js';
 import {printEvlmModel} from '../assets/js/evlm/fastsim-print.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
+import {gateBlock} from '../assets/js/fastsim/enable-gate.js';
 import {makeLoader} from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-enable-')), loader = makeLoader(dir);
@@ -138,4 +139,23 @@ test('discreto: o bloco amostrado só avança nos instantes da sua grade que cae
   const all = await run(text({inner: 'I1 = dintegrator(u=u, y=y, Ts=1e-3)', conn: ''}));
   assert.deepEqual(all, Array.from({length: all.length}, (_, k) => 1000 * k));   // one step of 1000 per tick of 1 ms
   assert.deepEqual(on, [0, 1000, 2000, ...new Array(all.length - 3).fill(2000)]);   // off from 3 ms: kept, and the lost ticks are not caught up
+});
+
+test('uma saída ligada direto à entrada (alias) ou produzida fora do subsistema é recusada: não há bloco dentro dele para reter ou zerar', async () => {
+  const alias = view(text({port: 'en = enable(outputs=hold, states=hold)', inner: 'I1 = integrator(u=u, y=z)'}).replace('      y = output()', '      y = output(net=u)'));
+  await assert.rejects(() => runModel(alias.model, {}, {loader}), /saída 'y' de S\/ vem direto de uma entrada ou de fora/);
+});
+
+test('a retenção guarda o valor do passo aceito: uma avaliação provisória (seca, por estágio ou antecipada) não entra na memória', () => {
+  const sig = (...v) => Float64Array.from(v), en = sig(1), out = sig(0), ins = [sig(5)];
+  const outs = [out];
+  const W = gateBlock({output: (s, i, o) => { o[0][0] = s.v; }, update: () => {}, pure: true, breaks: () => []}, {gate: [{sig: 0, outputs: 'hold', states: 'hold'}]}, outs, [en], () => {});
+  assert.equal(W.pure, undefined, 'não é puro: caminhos de previsão não o avaliam à frente');
+  const st = {v: 1};
+  W.output(st, ins, outs, {});            // accepted step: the output is 1
+  W.update(st, ins, {});                  // committed
+  st.v = 99; W.output(st, ins, outs, {dry: true});   // a provisional evaluation writes 99 and never commits
+  en[0] = 0;                              // the gate goes off
+  W.output(st, ins, outs, {});
+  assert.equal(out[0], 1, 'retém o valor comprometido, não o provisório');
 });
