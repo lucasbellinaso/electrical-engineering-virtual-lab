@@ -1042,6 +1042,7 @@ export function flattenModel(model, library) {
     }
     (flat.instancePins ??= {})[ref] = pin;
   }
+  globalThis.__eevlFlattenTrace?.(flat.components);   // validation only: scripts/validation/mode-trace/ records which modes the tests run
   return flat;
 }
 function structuredCloneSafe(o) { return JSON.parse(JSON.stringify(o)); }
