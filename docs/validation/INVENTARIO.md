@@ -1392,13 +1392,12 @@ Observações gerais:
 
 - **Referência:** Solução algébrica dq em regime (com Ld, Lq e Rc), λ·ωe e 1,5·p·λ·iq escritas no teste (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
 - **Método:** Fonte trifásica, J = 1e6 (velocidade fixa), médias nos últimos 20 % de 0,3 s; dt 1e-5, 2e-4 e 5× o limite antigo de estabilidade; modo preditivo.
-- **Tolerância:** id, iq 1 %; Te 2 %; dt grande 1 %; 5× o limite 5 %; Pfe e balanço 2 %; fem e torque 0,5 %.
+- **Tolerância:** id, iq e Te a 0,1 % da solução dq algébrica (também com dt grande, ωe·dt = 0,063, e no acoplamento preditivo); erro de Te caindo mais de 3× a cada dt/2; 5× o limite de passo 5 %; Pfe e balanço 2 %; fem e torque 0,5 %.
 - **Escopo:** Velocidade constante; Ld < Lq e Ld > Lq; Rc = 60 Ω; linha π nos terminais.
-- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Resultado registrado:** Medido em 02/01/2027 (motor sem mudança): até 8,2e-5 no torque com ωe·dt = 0,063, segunda ordem (≈4× a cada dt/2), e ≈2e-5 de corrente vindos do rpar de 1 MΩ da máquina; os limites do teste eram 1 % e 2 % desde a criação (4bcb7072) e passaram a 0,1 %.
 - **Nível e estado:** analitico; regressão passou.
 - **Lacunas:**
   - "Hipóteses: indutâncias constantes (sem saturação nem saturação cruzada), sem harmônicas de espaço, sem amortecimento."
-  - Inferido: o relatório declara "dentro de 0,1 % da solução dq algébrica" e o teste aceita 1 % (id, iq) e 2 % (Te).
   - Inferido: sem transitório contra referência independente, sem referência externa (OpenModelica etc.) e sem ensaio da pmsm com inversor/FOC.
 - **Ação proposta:** ampliar (P2). Regime verificado analiticamente; falta transitório e acionamento com referência externa (tabela V3).
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-phase2.test.mjs](../../tests/fastsim-phase2.test.mjs), [tests/fastsim-components.test.mjs](../../tests/fastsim-components.test.mjs)

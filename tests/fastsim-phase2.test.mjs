@@ -26,12 +26,12 @@ const rel = (x, ref) => Math.abs(x - ref) / Math.abs(ref);
 
 const f0 = 50, we0 = 2 * Math.PI * f0, P = 4, LAM = 0.1;
 /** PMSM a velocidade mecânica constante (J enorme) alimentado por fonte trifásica; devolve as séries medidas e a solução dq em regime. */
-async function pmsmRun({ physicalCoupling = 'explicit', Rs = 0.5, Ld, Lq, Ls = 0.012, f = f0, Vll = 173.2, ph = 10, dt = 1e-5, tStop = 0.3, Rc = 0 }) {
+async function pmsmRun({ physicalCoupling = 'explicit', Rs = 0.5, Ld, Lq, Ls = 0.012, f = f0, Vll = 173.2, ph = 10, dt = 1e-5, tStop = 0.3, Rc = 0, J = 1e6, rpar }) {
   const we = 2 * Math.PI * f, wm = we / P, Vp = Vll * Math.sqrt(2 / 3);
   const r = await run(model([
     C('S', 'vsine3', { a: 'na', b: 'nb', c: 'nc', n: '0' }, { Vll, f, phase: 0 }),
     ...['a', 'b', 'c'].map((x) => C('A' + x, 'ammeter', { p: 'n' + x, n: 'm' + x, i: 'i' + x })),
-    C('M', 'pmsm', { a: 'ma', b: 'mb', c: 'mc', shaft: 'sh', theta: 'th' }, { Rs, Ls, lambda: LAM, p: P, theta0: -ph, J: 1e6, B: 0, w0: wm, ...(Ld ? { Ld } : {}), ...(Lq ? { Lq } : {}), ...(Rc ? { Rc } : {}) }),
+    C('M', 'pmsm', { a: 'ma', b: 'mb', c: 'mc', shaft: 'sh', theta: 'th' }, { Rs, Ls, lambda: LAM, p: P, theta0: -ph, J, B: 0, w0: wm, ...(rpar ? { rpar } : {}), ...(Ld ? { Ld } : {}), ...(Lq ? { Lq } : {}), ...(Rc ? { Rc } : {}) }),
     C('PT', 'probe', { u: 'th' }, { name: 'theta' })], { tStop, dt, decimation: 1, physicalCoupling }));
   const n = r.t.length, k0 = Math.floor(n * 0.8);
   const m = { id: 0, iq: 0, Te: 0, Pfe: 0, ia: 0, c: 0 };
@@ -57,24 +57,34 @@ function dqSteady({ Rs, Ld, Lq, we, vd, vq, Rc = 0 }) {
     ids: id + (Rc ? ed / Rc : 0), iqs: iq + (Rc ? eq / Rc : 0) };
 }
 
-test('PMSM saliente: torque Te = 1,5p[λ iq + (Ld−Lq) id iq] e correntes dq em regime, Ld<Lq e Ld>Lq, dentro de 2 %', async () => {
+// Precisão declarada em docs/FAST-SIM.md (PMSM, «Precisão em regime»): Te, id e iq dentro de 0,1 % da solução dq algébrica com ωe·dt até 0,06.
+// Medido (2027-01): erro ≤ 8·10⁻⁵ nestes casos; o que sobra com dt → 0 (~3·10⁻⁵) vem do ensaio (rpar = 1 MΩ da máquina, transitório e desaceleração com J finito), não do passo.
+test('PMSM saliente: torque Te = 1,5p[λ iq + (Ld−Lq) id iq] e correntes dq em regime, Ld<Lq e Ld>Lq, dentro de 0,1 %', async () => {
   for (const [Ld, Lq, ph] of [[0.008, 0.016, 10], [0.016, 0.008, -20]]) {
     const { m, we, vd, vq } = await pmsmRun({ Ld, Lq, ph });
     const ref = dqSteady({ Rs: 0.5, Ld, Lq, we, vd, vq });
-    assert.ok(rel(m.id, ref.id) < 0.01 && rel(m.iq, ref.iq) < 0.01, `id ${m.id} vs ${ref.id}, iq ${m.iq} vs ${ref.iq}`);
-    assert.ok(rel(m.Te, ref.Te) < 0.02, `Te ${m.Te} vs ${ref.Te}`);
+    assert.ok(rel(m.id, ref.id) < 1e-3 && rel(m.iq, ref.iq) < 1e-3, `id ${m.id} vs ${ref.id}, iq ${m.iq} vs ${ref.iq}`);
+    assert.ok(rel(m.Te, ref.Te) < 1e-3, `Te ${m.Te} vs ${ref.Te}`);
     // o torque medido é a fórmula aplicada às correntes medidas
     const fromI = 1.5 * P * (LAM * m.iq + (Ld - Lq) * m.id * m.iq);
-    assert.ok(rel(m.Te, fromI) < 0.02, `Te ${m.Te} vs fórmula ${fromI}`);
+    assert.ok(rel(m.Te, fromI) < 1e-3, `Te ${m.Te} vs fórmula ${fromI}`);
     // sem o termo de saliência o torque seria outro (o teste não passa por acaso)
     assert.ok(Math.abs(1.5 * P * (Ld - Lq) * m.id * m.iq) > 0.15 * Math.abs(m.Te));
   }
 });
 
-test('PMSM saliente: o erro de regime cai com dt (passo grande mantém < 1 % com ωe·dt = 0,06) e Ld = Lq reproduz o modelo de polos lisos', async () => {
+test('PMSM saliente: o erro de regime cai com dt² (passo grande mantém < 0,1 % com ωe·dt = 0,06) e Ld = Lq reproduz o modelo de polos lisos', async () => {
   const big = await pmsmRun({ Ld: 0.008, Lq: 0.016, dt: 2e-4, tStop: 0.3 });
   const ref = dqSteady({ Rs: 0.5, Ld: 0.008, Lq: 0.016, we: big.we, vd: big.vd, vq: big.vq });
-  assert.ok(rel(big.m.Te, ref.Te) < 0.01 && rel(big.m.iq, ref.iq) < 0.01, `Te ${big.m.Te} vs ${ref.Te}`);
+  assert.ok(rel(big.m.id, ref.id) < 1e-3 && rel(big.m.Te, ref.Te) < 1e-3 && rel(big.m.iq, ref.iq) < 1e-3, `id ${big.m.id} vs ${ref.id}, iq ${big.m.iq} vs ${ref.iq}, Te ${big.m.Te} vs ${ref.Te}`);
+  // ordem do erro de discretização: sem o que não depende do passo (rpar quase infinito, J enorme, transitório extinto em 1,2 s), o erro do torque cai ~4× a cada dt/2.
+  // Medido: 9,6·10⁻⁵, 2,4·10⁻⁵ e 6,4·10⁻⁶ com ωe·dt = 0,063, 0,031 e 0,016 (razões 4,1 e 3,7).
+  const errTe = [];
+  for (const dt of [2e-4, 1e-4, 5e-5]) {
+    const q = await pmsmRun({ Ld: 0.008, Lq: 0.016, dt, tStop: 1.2, J: 1e12, rpar: 1e10 });
+    errTe.push(rel(q.m.Te, dqSteady({ Rs: 0.5, Ld: 0.008, Lq: 0.016, we: q.we, vd: q.vd, vq: q.vq }).Te));
+  }
+  assert.ok(errTe[0] < 2e-4 && errTe[0] / errTe[1] > 3 && errTe[1] / errTe[2] > 3, `erro de Te por dt: ${errTe.map((e) => e.toExponential(2)).join(', ')}`);
   const a = await pmsmRun({ Ls: 0.012 }), b = await pmsmRun({ Ld: 0.012, Lq: 0.012, Ls: 0.001 });
   assert.deepEqual(Array.from(a.r.signals['M.Te']), Array.from(b.r.signals['M.Te']));   // Ld = Lq: nenhuma fonte de saliência, mesma rede
 });
@@ -84,7 +94,7 @@ test('PMSM saliente: sem o limite de passo h < Rs/(2 L0 ωe² r²) que as deriva
   const bound = Rs / (2 * L0 * we * we * r * r);   // ≈ 4,4e-5 s
   const ok = await pmsmRun({ Rs, Ld, Lq, f, Vll: 150, ph: 10, dt: bound / 3, tStop: 0.2 });
   const ref = dqSteady({ Rs, Ld, Lq, we, vd: ok.vd, vq: ok.vq });
-  assert.ok(rel(ok.m.Te, ref.Te) < 0.02 && rel(ok.m.iq, ref.iq) < 0.02, `Te ${ok.m.Te} vs ${ref.Te}`);
+  assert.ok(rel(ok.m.Te, ref.Te) < 1e-3 && rel(ok.m.iq, ref.iq) < 1e-3 && rel(ok.m.id, ref.id) < 1e-3, `Te ${ok.m.Te} vs ${ref.Te}, iq ${ok.m.iq} vs ${ref.iq}, id ${ok.m.id} vs ${ref.id}`);   // ωe·dt = 0,018: dentro da precisão declarada
   const wide = await pmsmRun({ Rs, Ld, Lq, f, Vll: 150, ph: 10, dt: bound * 5, tStop: 0.2 }), at = dqSteady({ Rs, Ld, Lq, we, vd: wide.vd, vq: wide.vq });
   assert.ok(rel(wide.m.Te, at.Te) < 0.05 && rel(wide.m.iq, at.iq) < 0.05, `dt = 5·limite: Te ${wide.m.Te} vs ${at.Te}, iq ${wide.m.iq} vs ${at.iq}`);   // ωe·dt = 0,28
   assert.ok(bound > 1e-5 && bound < 1e-4);
@@ -361,6 +371,6 @@ test('PMSM preditiva mantém correntes dq e torque da solução em regime', asyn
   const Ld = 0.008, Lq = 0.016;
   const { m, we, vd, vq } = await pmsmRun({ Ld, Lq, physicalCoupling: 'predictive' });
   const ref = dqSteady({ Rs: 0.5, Ld, Lq, we, vd, vq });
-  assert.ok(rel(m.id, ref.id) < 0.01 && rel(m.iq, ref.iq) < 0.01);
-  assert.ok(rel(m.Te, ref.Te) < 0.02);
+  assert.ok(rel(m.id, ref.id) < 1e-3 && rel(m.iq, ref.iq) < 1e-3, `id ${m.id} vs ${ref.id}, iq ${m.iq} vs ${ref.iq}`);
+  assert.ok(rel(m.Te, ref.Te) < 1e-3, `Te ${m.Te} vs ${ref.Te}`);
 });
