@@ -2573,13 +2573,18 @@
           "arquivo": "tests/fastsim-shaft.test.mjs",
           "linha": 32,
           "oraculo": "leitura de ω = 1 rad/s em 1 s (T/J), erro < 0,5 %"
+        },
+        {
+          "arquivo": "tests/fastsim-gearbox-speed-timing.test.mjs",
+          "linha": 32,
+          "oraculo": "eixo com duas inércias e engrenagem: ω(t_k) à mão, amostra a amostra desde t = 0"
         }
       ],
       "inventario": [],
       "exemplos": 5,
       "proposta": "",
       "prioridade": "",
-      "nota": ""
+      "nota": "Em 02/01/2027 corrigida a leitura um passo adiantada em eixo rígido com duas ou mais inércias."
     },
     {
       "tipo": "speed_sensor",
@@ -2589,13 +2594,18 @@
           "arquivo": "tests/fastsim-engine-domains.test.mjs",
           "linha": 141,
           "oraculo": "ω = T·t/J analítico (T = 1, J = 1) no relógio mecânico, erro < 1e-12"
+        },
+        {
+          "arquivo": "tests/fastsim-gearbox-speed-timing.test.mjs",
+          "linha": 32,
+          "oraculo": "eixo com duas inércias e engrenagem: ω(t_k) à mão, amostra a amostra desde t = 0"
         }
       ],
       "inventario": [],
       "exemplos": 0,
       "proposta": "",
       "prioridade": "",
-      "nota": "Tipo legado; o sensor só lê a velocidade do nó mecânico."
+      "nota": "Tipo legado; o sensor só lê a velocidade do nó mecânico. Em 02/01/2027 corrigida a leitura um passo adiantada em eixo rígido com duas ou mais inércias."
     },
     {
       "tipo": "ss",

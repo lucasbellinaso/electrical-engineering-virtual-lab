@@ -52,6 +52,7 @@
     "notes": [
       "Siempre mide respecto a la carcasa. Para la velocidad relativa entre dos ejes, use dos medidores y un sumador.",
       "También se puede grabar la velocidad sin dibujar el medidor: la opción «Medición» = w de la inercia, la fricción y el gearbox, o la Sonda en un cable mecánico.",
+      "En un eje rígido con dos o más inercias (regularización descrita en la página de la inercia), la lectura sigue siendo $\\omega(t_k)$, también a través de engranajes: es la velocidad de las inercias en el instante de la muestra, no la del nodo del acoplamiento, que queda un paso de aceleración por delante. Si las velocidades iniciales `w0` de las inercias no concuerdan con los engranajes, en $t = 0$ el medidor lee la velocidad común ponderada por las inercias (se conserva el momento angular).",
       "Sustituye al antiguo «Sensor de velocidad» (`speed_sensor`), que tenía solo un pin de eje."
     ]
   },

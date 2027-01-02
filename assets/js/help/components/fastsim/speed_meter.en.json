@@ -52,6 +52,7 @@
     "notes": [
       "It always measures relative to the housing. For the relative speed between two shafts, use two meters and an adder.",
       "The speed can also be recorded without drawing the meter: the option “Measurement” = w of the inertia, the friction and the gearbox, or the Probe on a mechanical wire.",
+      "On a rigid shaft with two or more inertias (regularization described on the inertia page), the reading is still $\\omega(t_k)$, also through gears: it is the speed of the inertias at the sample instant, not that of the coupling node, which is one acceleration step ahead. If the initial speeds `w0` of the inertias do not agree with the gears, at $t = 0$ the meter reads the common speed weighted by the inertias (angular momentum is kept).",
       "Replaces the old “Speed sensor” (`speed_sensor`), which had only one shaft pin."
     ]
   },

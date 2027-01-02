@@ -85,6 +85,18 @@ ambiente entra por fonte de "tensão" `Tamb`.
 A coluna L do mecânico (mola, 1/k) é só a analogia: ainda não há componente de mola, de atrito de Coulomb nem rendimento na engrenagem
 (`gearbox` é ideal, com atrito viscoso `B` opcional). `B = 0` no `bearing`/`friction` vale como sem atrito (eixo livre).
 
+**Eixo rígido com duas ou mais inércias.** Inércias no mesmo eixo rígido (mesmo nó, ou ligadas por `p2`, mancal, medidor de torque ou engrenagens) dariam
+uma rede singular (dois estados para uma velocidade). `stiffShafts` (`model.js`) põe então em série com cada uma delas `rser = h_m/J` (constante de tempo de
+um passo mecânico `h_m`). O nó do eixo fica `ω + h_m·α` (a queda `rser·i = h_m·α` em cada acoplamento), um passo de aceleração à frente das inércias. Os
+medidores de velocidade (`speed_meter`, `speed_sensor`, a medida «w» e a Sonda num fio mecânico) leem por isso a velocidade que os estados das inércias
+dão ao seu nó (`shaftSpeedProbes`, sonda `type:'state'`): a tensão do nó na rede só do eixo (as inércias como fontes `x_k` em série com `h_m/J_k`, as
+ligações e as engrenagens, sem torques nem atrito), isto é, a projeção dos estados nas restrições cinemáticas ponderada pelas inércias
+(`Σ J_k r_k x_k / Σ J_k r_k²` num eixo de um grau de liberdade, `r_k` a relação do nó à inércia `k`). Com estados compatíveis é a velocidade comum no
+instante da amostra, `w[k] = ω(t_k)`, com ou sem engrenagens; com `w0` incompatíveis, em `t = 0` é a velocidade logo após o acoplamento (momento
+angular conservado). Torques, medidor de torque e dinâmica não mudam. Limitação da regularização (não da leitura): com atrito viscoso no eixo, o
+acoplamento soma `B·h_m` à inércia efetiva (constante de tempo `(J + B·h_m)/B` em vez de `J/B`), um atraso de primeira ordem em `h_m`. A velocidade
+`<id>.w` de uma máquina elétrica continua sendo a do nó do seu eixo. Teste: `tests/fastsim-gearbox-speed-timing.test.mjs`.
+
 ## 3. Formato do modelo (`eevl-fastsim-model`, versão 1)
 
 ```js
@@ -457,6 +469,8 @@ compartilhados; `high`/`low`/`vth`/`vs`/`tpd` não se aplicam (saídas booleanas
   Para um indutor `L`, `type:'i'` lê a corrente da indutância ideal `iL` (o estado), que pode diferir da corrente nos terminais quando há `rpar`; a corrente
   nos terminais, de `a` para `b`, é a saída automática `<id>.iTerminal = iL + vL/rpar` (igual a `iL` sem `rpar`). A medida «i» do componente continua sendo a corrente
   nos terminais, lida por um amperímetro em série (ver [validação](validation/fastsim-corrente-terminal-indutor.md)).
+  `addProbe({id, type:'state', terms:[{element, gain}]})` lê a combinação linear `Σ gain·x` dos estados de capacitores (`v_C`, sem a queda no `rser`) e
+  indutores (`i_L`); é a leitura dos medidores de velocidade num eixo com inércias regularizadas (seção 2).
 - Retorna `{nx, nu, ny, x0(), switchIds, diodeIds, stateNames, inputNames, outputNames,
   stepper(dt, {cacheLimit, maxSwitchIter, tauQuant, eventCacheLimit})}`.
 - `stepper.step(x, u, switchStates:Uint8Array, out?:Float64Array)` → atualiza `x` in place,

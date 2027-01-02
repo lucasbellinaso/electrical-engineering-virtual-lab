@@ -738,15 +738,46 @@ const OPTIONAL_SHAFT = { inertia: ['p2'], speed_meter: ['p2'], shaft_torque: ['p
  * A rigid shaft that carries two or more inertias through its own links (the far side of a wheel, a torque meter, a gear pair) or in parallel is singular for the network
  * solver (two states, one speed). Each of those inertias gets a torsional compliance whose time constant is one mechanical step: the speeds differ by less
  * than one step of acceleration and the meter reads the true torque.
+ * Returns `find` (node -> its rigid shaft) and `compliant`, the shafts whose inertias got that compliance (see `shaftSpeedProbes`).
  */
 function stiffShafts(elements, step) {
   const parent = new Map();
   const find = (n) => { while (parent.has(n)) n = parent.get(n); return n; };
   const link = (x, y) => { if (x === '0' || y === '0') return; const a = find(x), b = find(y); if (a !== b) parent.set(a, b); };
   for (const e of elements) { if (e.kind === 'V' && e.gain === 0) link(e.a, e.b); if (e.kind === 'XF') { if (e.b === '0') link(e.a, e.sa); else { link(e.a, e.b); link(e.sa, e.b); } } }   // shaft links, gear pairs and planetary sets
-  const groups = new Map();
+  const groups = new Map(), compliant = new Set();
   for (const e of elements) if (e.kind === 'C') { const g = find(e.a); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
-  for (const inertias of groups.values()) if (inertias.length > 1) for (const e of inertias) if (!e.rser && e.value > 0) e.rser = step / e.value;
+  for (const [g, inertias] of groups) if (inertias.length > 1) for (const e of inertias) if (!e.rser && e.value > 0) { e.rser = step / e.value; compliant.add(g); }
+  return { find, compliant };
+}
+/**
+ * Speed of a shaft with compliant inertias (`stiffShafts`). There the node of the shaft is ω + h·α (h = one mechanical step: the drop R·i = (h/J)·J·α in each
+ * compliance), one step ahead of the inertias, whose states are the speeds at the sample, ω(t_k). A speed meter on such a shaft reads instead the speed that
+ * the states give to its node: the node voltage of the shaft alone (its inertias as the sources x_k in series with R_k = h/J_k, its links and gear pairs, no
+ * torque and no friction). That is Σ w_k·x_k, the J-weighted projection of the states on the kinematic constraints (one shaft: Σ J_k r_k x_k / Σ J_k r_k²,
+ * r_k the ratio from the node to inertia k); with consistent states it is exactly their common speed, and with w0 that disagree, the speed right after the
+ * plastic coupling (momentum kept). Torques and everything else in the network are unchanged. `M.probes` entries with `speed: true` are rewritten in place.
+ */
+function shaftSpeedProbes(M, { find, compliant }) {
+  if (!compliant.size) return;
+  const byShaft = new Map();
+  for (const p of M.probes) if (p.speed && p.a !== '0' && compliant.has(find(p.a))) { const g = find(p.a); if (!byShaft.has(g)) byShaft.set(g, []); byShaft.get(g).push(p); }
+  for (const [g, probes] of byShaft) {
+    const inShaft = (n) => n !== '0' && find(n) === g;
+    const elements = M.elements.filter((e) => (e.kind === 'C' && inShaft(e.a)) || (e.kind === 'V' && e.gain === 0 && (inShaft(e.a) || inShaft(e.b))) || (e.kind === 'XF' && [e.a, e.b, e.sa, e.sb].some(inShaft)));
+    let cm, net;
+    try {
+      net = createNetwork({ domain: 'mechanical', elements, probes: probes.map((p, k) => ({ id: `__w${k}`, type: 'v', a: p.a, b: '0' })) });
+      cm = net.continuousModel();
+    } catch { continue; }   // a shaft the reduced network cannot solve keeps the node reading
+    const states = net.stateNames.map((n) => n.slice(2, -1));   // 'v(<id>)'
+    probes.forEach((p, k) => {
+      const row = cm.C[net.outputIndex(`__w${k}`)], top = Math.max(...row.map(Math.abs));
+      const terms = row.map((gain, j) => ({ element: states[j], gain })).filter((t) => Math.abs(t.gain) > 1e-14 * top);
+      if (!terms.length) return;
+      delete p.a; delete p.b; delete p.speed; p.type = 'state'; p.terms = terms;
+    });
+  }
 }
 /** Poles of a normally open / closed switch (1 to 4, those of the phases present); the changeover has one. */
 const poleCount = (params) => switchPoles(params).length;
@@ -2077,8 +2108,8 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'torque_source': M.elements.push({ id, kind: 'I', a: node(c, 'p'), b: c.ports.n === undefined ? '0' : node(c, 'n'), gain: num(c, 'gain'), input: addIn(M, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
       case 'speed_meter':
         if (c.ports.p2 !== undefined && node(c, 'p2') !== node(c, 'p')) M.elements.push({ id: `${id}_shaft`, kind: 'V', a: node(c, 'p'), b: node(c, 'p2'), gain: 0, input: zero(M, 'm0') });
-        M.probes.push({ id: `${id}.w`, type: 'v', a: node(c, 'p'), b: '0' }); M.sensors.push({ sig: sensorSig.get(id), probe: `${id}.w` }); break;
-      case 'speed_sensor': M.probes.push({ id: `${id}.w`, type: 'v', a: node(c, 'p'), b: '0' }); M.sensors.push({ sig: sensorSig.get(id), probe: `${id}.w` }); break;
+        M.probes.push({ id: `${id}.w`, type: 'v', a: node(c, 'p'), b: '0', speed: true }); M.sensors.push({ sig: sensorSig.get(id), probe: `${id}.w` }); break;   // `speed`: see shaftSpeedProbes
+      case 'speed_sensor': M.probes.push({ id: `${id}.w`, type: 'v', a: node(c, 'p'), b: '0', speed: true }); M.sensors.push({ sig: sensorSig.get(id), probe: `${id}.w` }); break;
       case 'torque_sensor': case 'torque_meter':
         M.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: 0, input: zero(M, 'm0') });
         M.probes.push({ id: `${id}.T`, type: 'i', element: id }); M.sensors.push({ sig: sensorSig.get(id), probe: `${id}.T` }); break;
@@ -2106,7 +2137,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     try { net = createNetwork({ domain, elements: dom.elements, probes: dom.probes }); } catch (e) { e.message = `${e.message} [rede ${label}]`; throw e; }
     return net;
   };
-  stiffShafts(M.elements, sim.dt * (sim.mechDecimation ?? 1));
+  shaftSpeedProbes(M, stiffShafts(M.elements, sim.dt * (sim.mechDecimation ?? 1)));
   const eNet = build(E, 'electrical', 'elétrica'), mNet = build(M, 'mechanical', 'mecânica'), tNet = build(T, 'thermal', 'térmica');
   const out = (net, probe) => net.outputIndex(probe);
   const plan = {

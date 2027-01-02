@@ -760,7 +760,7 @@
         "docs/validation/fastsim-foc.md:84",
         "docs/validation/fastsim-foc.md:88",
         "docs/validation/fastsim-foc.md:95",
-        "docs/FAST-SIM.md:597"
+        "docs/FAST-SIM.md:611"
       ]
     },
     {
@@ -1025,7 +1025,7 @@
         "tests/fastsim-diode-localization.test.mjs:104",
         "tests/fastsim-diode-localization.test.mjs:119",
         "tests/fastsim-diode-localization.test.mjs:127",
-        "docs/FAST-SIM.md:846",
+        "docs/FAST-SIM.md:860",
         "tests/fastsim-validation-scripts.test.mjs:70"
       ]
     },
@@ -1075,7 +1075,7 @@
       "acao": "ampliar",
       "justificativa": "DAB está na tabela V3 e só tem verificação interna; falta referência independente de correntes e potência.",
       "fontes": [
-        "docs/FAST-SIM.md:1251",
+        "docs/FAST-SIM.md:1265",
         "tests/fastsim-dab.test.mjs:23",
         "tests/fastsim-dab.test.mjs:41",
         "tests/fastsim-dab.test.mjs:42",
@@ -1199,7 +1199,7 @@
         "scripts/validation/fastsim-rectifier-12-pulse/README.md:42",
         "scripts/validation/fastsim-rectifier-12-pulse/README.md:43",
         "docs/VALIDATION.md:32",
-        "docs/FAST-SIM.md:1201"
+        "docs/FAST-SIM.md:1215"
       ]
     },
     {
@@ -1669,9 +1669,9 @@
       "acao": "reusar",
       "justificativa": "Protege contra mudanças involuntárias; não é evidência de exatidão.",
       "fontes": [
-        "docs/FAST-SIM.md:1536",
-        "docs/FAST-SIM.md:1537",
-        "docs/FAST-SIM.md:1541",
+        "docs/FAST-SIM.md:1550",
+        "docs/FAST-SIM.md:1551",
+        "docs/FAST-SIM.md:1555",
         "tests/reference-examples.test.mjs:21",
         "tests/reference-examples.test.mjs:23"
       ]
@@ -1842,7 +1842,7 @@
         "docs/validation/auditoria-spice-fastsim.md:60",
         "docs/validation/auditoria-spice-fastsim.md:62",
         "docs/validation/auditoria-spice-fastsim.md:64",
-        "docs/FAST-SIM.md:581",
+        "docs/FAST-SIM.md:595",
         "tests/fastsim-engine-domains.test.mjs:89",
         "tests/fastsim-engine-domains.test.mjs:157",
         "tests/fastsim-engine-domains.test.mjs:167"
@@ -1938,7 +1938,7 @@
       "estado": "regressão passou",
       "referencia_reexecutada_no_ci": false,
       "lacunas": [
-        "Inferido: docs/FAST-SIM.md:1263 ainda descreve só o erro \"sugerindo `decimation` maior\", sem a mensagem para excesso só de discretos."
+        "Inferido: docs/FAST-SIM.md:1277 ainda descreve só o erro \"sugerindo `decimation` maior\", sem a mensagem para excesso só de discretos."
       ],
       "prioridade": "P3",
       "acao": "reusar",
@@ -1948,7 +1948,7 @@
         "docs/validation/auditoria-spice-fastsim.md:100",
         "docs/validation/auditoria-spice-fastsim.md:102",
         "docs/validation/auditoria-spice-fastsim.md:104",
-        "docs/FAST-SIM.md:1263",
+        "docs/FAST-SIM.md:1277",
         "assets/js/fastsim/engine.js:387",
         "assets/js/fastsim/engine.js:390",
         "tests/fastsim-record-budget.test.mjs:13",
@@ -2050,9 +2050,9 @@
       "acao": "ampliar",
       "justificativa": "Regime verificado analiticamente; falta transitório e acionamento com referência externa (tabela V3).",
       "fontes": [
-        "docs/FAST-SIM.md:747",
-        "docs/FAST-SIM.md:762",
-        "docs/FAST-SIM.md:763",
+        "docs/FAST-SIM.md:761",
+        "docs/FAST-SIM.md:776",
+        "docs/FAST-SIM.md:777",
         "tests/fastsim-phase2.test.mjs:1",
         "tests/fastsim-phase2.test.mjs:60",
         "tests/fastsim-phase2.test.mjs:64",
@@ -2110,11 +2110,11 @@
       "acao": "ampliar",
       "justificativa": "Única máquina síncrona com transitório contra integração independente; falta saliência no transitório e referência externa. As comparações RMS × EMT da wfsm estão em SEP-RMS-EMT-SINCRONA-FALTA e SEP-RMS-EMT-SINCRONA-DEGRAUS.",
       "fontes": [
-        "docs/FAST-SIM.md:764",
-        "docs/FAST-SIM.md:769",
-        "docs/FAST-SIM.md:770",
-        "docs/FAST-SIM.md:771",
-        "docs/FAST-SIM.md:772",
+        "docs/FAST-SIM.md:778",
+        "docs/FAST-SIM.md:783",
+        "docs/FAST-SIM.md:784",
+        "docs/FAST-SIM.md:785",
+        "docs/FAST-SIM.md:786",
         "tests/fastsim-wfsm.test.mjs:1",
         "tests/fastsim-wfsm.test.mjs:47",
         "tests/fastsim-wfsm.test.mjs:50",
@@ -2172,7 +2172,7 @@
       "acao": "ampliar",
       "justificativa": "Regressão de exemplo com poucas grandezas analíticas; uma comparação externa do sistema (ou RMS × EMT com o mesmo desenho) daria evidência independente.",
       "fontes": [
-        "docs/FAST-SIM.md:1177",
+        "docs/FAST-SIM.md:1191",
         "tests/fastsim-synchronous-generators.test.mjs:1",
         "tests/fastsim-synchronous-generators.test.mjs:36",
         "tests/fastsim-synchronous-generators.test.mjs:39",
@@ -2197,7 +2197,7 @@
     "Reexecução na V0 (02/01/2027, Node v22.24.0, base 0157fd9b; não é relatório versionado): os testes citados passaram (156/156 em dois lotes, mais tests/reference-examples.test.mjs 43/43); pwm-gates, clarke-park-analytic (1,33e-15), analytic-rl (4,857e-7/1,011e-6 A) e induction/validate.mjs reproduziram os números dos README; thermal-analytic deu erro máx. 2,20e-13 °C (README registra 3,00e-12 °C) com o mesmo resíduo de energia 0,001667 J.",
     "Famílias da tabela V3 do plano (#1101): Sem evidência própria no repositório: boost e buck-boost com transitório/DCM/malha fechada (só regime analítico da biblioteca .evlib), DAB contra referência independente, inversores de biblioteca (2 níveis/NPC) contra referência externa, máquinas síncronas/PMSM/WFSM em conversor (não catalogadas aqui), eletrotérmico com referência externa, balanço de energia completo do acionamento, PV/MPPT contra referência externa.",
     "docs/validation/fastsim-componentes.md é citado por testes (ex.: tests/fastsim-igbt-reverse.test.mjs:1) mas não existe na main; fastsim-auditoria-543.md:3 explica que ficou no ramo docs/fastsim-componentes-validacao.",
-    "docs/FAST-SIM.md:848 cita um estudo V2 de refinamento de diodos em scripts/validation/fastsim-diode-refinement, que só existe em commit histórico (link externo), não no clone.",
+    "docs/FAST-SIM.md:862 cita um estudo V2 de refinamento de diodos em scripts/validation/fastsim-diode-refinement, que só existe em commit histórico (link externo), não no clone.",
     "Quase todos os ensaios externos declaram não ter limite de aceite prévio ('exploratórios'); só halfbridge (1e-4 A/1e-3 V), threephase-* (0,03 A, 0,1 V, 1e-3 N·m, 1e-4 rad/s), pwm-gates, thermal-analytic e foc-control (1e-9) têm critério programado.",
     "Várias versões do OpenModelica foram usadas (1.26.1 e 1.28.0-dev.beta.1.19 a .1.29) e três de Scilab (2024.1.0, 2027.0.0); a maioria das bases é 7bc9490c ou a3f7b8d3, anteriores às mudanças de expmTaylor (#902) e de IGBT (#553): Inferido que os números históricos podem não refletir a main atual."
   ]

@@ -18,7 +18,7 @@ const run = (components, names) => runModel({format: 'eevl-fastsim-model', versi
   simulation: {tStop, dt, decimation: 1}}, {}, {loader});
 const OPTIONS = [];
 for (const scaling of ['amplitude', 'power']) for (const zeroseq of ['no', 'yes']) for (const refaxis of ['d', 'q']) for (const qaxis of ['lead', 'lag']) OPTIONS.push({scaling, zeroseq, refaxis, qaxis});
-// eixos d e q em função de θ (docs/FAST-SIM.md:329)
+// eixos d e q em função de θ (docs/FAST-SIM.md:341)
 const axes = (th, {refaxis, qaxis}) => { const s = qaxis === 'lag' ? -Math.PI / 2 : Math.PI / 2, d = refaxis === 'q' ? th - s : th; return [d, d + s]; };
 const k3 = (scaling) => (scaling === 'power' ? Math.sqrt(2 / 3) : 1);          // inversa: x = k3·Σ (componente · cos(eixo − fase))
 const z3 = (scaling) => (scaling === 'power' ? 1 / Math.sqrt(3) : 1);          // inversa da componente zero

@@ -31,7 +31,7 @@ test('torque_sensor: torque transmitido B·ω(t) num volante com atrito e 1 N·m
   const ea = maxErr(a, 't1', (t) => 1 * (2 + Math.exp(-t)));
   assert.ok(ea <= 1e-9, `volante: erro ${ea}`);
   // Caso de tests/fastsim-shaft.test.mjs:55 com o sensor antigo: T = 2 em J1 = 0,5 e, depois do sensor, engrenagem N = 4 e J2 = 8.
-  // Inércia vista pelo eixo de entrada J1 + J2/N² = 1 (docs/FAST-SIM.md:1330-1331, T(n) = N·T(p), ω(p) = N·ω(n)) → α = 2 rad/s², e o
+  // Inércia vista pelo eixo de entrada J1 + J2/N² = 1 (docs/FAST-SIM.md:1344-1345, T(n) = N·T(p), ω(p) = N·ω(n)) → α = 2 rad/s², e o
   // sensor lê o torque que acelera J2/N²: (8/16)·2 = 1 N·m, desde o primeiro passo (o acoplamento é rígido, sem transitório).
   // Tolerância 1e-12: valor algébrico constante.
   const b = await run([C('K', 'constant', {y: 'u'}, {value: 2}), C('TQ', 'shaft_torque', {p: 'a', u: 'u'}), C('J1', 'inertia', {p: 'a', p2: 'b'}, {J: 0.5}),
@@ -44,7 +44,7 @@ test('torque_sensor: torque transmitido B·ω(t) num volante com atrito e 1 N·m
 test('heat_meter: fonte de calor P em Rth ∥ Cth, medidores em série: P na fonte, P(1 − e^{−t/RC}) na resistência e P·e^{−t/RC} na capacitância', async () => {
   // ajuda/heat_meter.pt-BR.json:37-38: fonte de temperatura nula entre p e n, q = potência de p para n (:15, positiva de p para n);
   // :41-42: rede térmica com discretização exata (ZOH) a cada thermalDecimation passos (1 aqui), entradas constantes no intervalo.
-  // docs/FAST-SIM.md:262 (heat_meter em série), :259 (heat_source injeta gain·u em p). Nó j com Rth à terra e Cth (T0 = 0, a própria
+  // docs/FAST-SIM.md:274 (heat_meter em série), :259 (heat_source injeta gain·u em p). Nó j com Rth à terra e Cth (T0 = 0, a própria
   // referência): C·T' = P − T/R → T = P·R·(1 − e^{−t/RC}); q_R = T/R e q_C = P − q_R. Tolerância 1e-9·P: solução exata da rede linear com
   // P constante, só ponto flutuante (observado ~2e-11 W em 30 000 passos).
   const P = 50, R = 0.5, Cth = 20, tau = R * Cth;
@@ -63,7 +63,7 @@ test('heat_meter: fonte de calor P em Rth ∥ Cth, medidores em série: P na fon
 // ---------------------------------------------------------------- switch_spdt
 test('switch_spdt: tensões analíticas com Ron/Roff explícitos nos dois estados e instantes de comutação com tdOn/tdOff contados em passos', async () => {
   // ajuda/switch.pt-BR.json:127-128: dois contatos independentes, s_pn = c e s_pq = 1 − c, cada um com o seu atraso; :199: cada contato é
-  // Ron fechado e Roff aberto; :203: c = 1 se g > 0,5; :207-208 (docs/FAST-SIM.md:1379): fechar espera N_on = ⌈tdOn/Δt⌉ passos e abrir
+  // Ron fechado e Roff aberto; :203: c = 1 se g > 0,5; :207-208 (docs/FAST-SIM.md:1393): fechar espera N_on = ⌈tdOn/Δt⌉ passos e abrir
   // N_off = ⌈tdOff/Δt⌉, e o primeiro passo não tem atraso. Base sem atraso: o comando lido em t_k vale no passo [t_k, t_{k+1}], cuja
   // solução é gravada em t_{k+1}, a regra de um passo das entradas comandadas por sinal (docs/FAST-SIM.md:72). Comando por `points` em
   // degraus (ajuda/constant.pt-BR.json:261), com as trocas fora da grade. Tolerância 1e-9 nas tensões: rede resistiva, sem estados.
@@ -97,7 +97,7 @@ const cmul = (a, b) => cx(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re),
 const cexp = (a, t) => { const m = Math.exp(a.re * t); return cx(m * Math.cos(a.im * t), m * Math.sin(a.im * t)); };
 
 test('zpk e rpk contínuos: resposta ao degrau contra a soma analítica por frações parciais (polos reais e par complexo)', async () => {
-  // ajuda/tf.pt-BR.json:33 (zpk: H = k Π(s − z_i)/Π(s − p_j)) e :37 (paralela: H = Σ r_j/(s − p_j) + d); docs/FAST-SIM.md:916 (complexos na
+  // ajuda/tf.pt-BR.json:33 (zpk: H = k Π(s − z_i)/Π(s − p_j)) e :37 (paralela: H = Σ r_j/(s − p_j) + d); docs/FAST-SIM.md:930 (complexos na
   // sintaxe do Scripts, em pares conjugados) e :921 (tipos zpk/rpk, portas u e y); ajuda/tf.pt-BR.json:94-95: ZOH exato com o passo, exato
   // para entrada constante no passo, e estado inicial nulo (:23). O degrau vale 1 desde t = 0 (ajuda/constant.pt-BR.json:65), então as
   // amostras são a resposta contínua exata: y(t) = Σ_j Res[H(s)/s, p_j]·e^{p_j t} + H(0) (frações parciais de H(s)/s, calculadas aqui).
@@ -120,9 +120,9 @@ test('zpk e rpk contínuos: resposta ao degrau contra a soma analítica por fra�
 });
 
 test('zpk e rpk discretos (Ts > 0): amostras nos instantes n·Ts contra a recursão escrita à mão', async () => {
-  // docs/FAST-SIM.md:913 e :919 (os layouts valem no discreto, em z), :917 e ajuda/tf.pt-BR.json:102 (paralela discreta: H(z) = Σ r_j/(1 − p_j z⁻¹) + d);
+  // docs/FAST-SIM.md:927 e :919 (os layouts valem no discreto, em z), :917 e ajuda/tf.pt-BR.json:102 (paralela discreta: H(z) = Σ r_j/(1 − p_j z⁻¹) + d);
   // ajuda/tf.pt-BR.json:98-99: potências decrescentes de z, calculada nos instantes offset + n·Ts e segurada; sinal discreto gravado só
-  // nas amostras, com os instantes em times (docs/FAST-SIM.md:987-990). Tolerância 1e-12·max(1, |y|): recursões idênticas em ponto flutuante de poucos termos.
+  // nas amostras, com os instantes em times (docs/FAST-SIM.md:1001-1004). Tolerância 1e-12·max(1, |y|): recursões idênticas em ponto flutuante de poucos termos.
   const Ts = 0.01, M = 50;
   const r = await run([C('S', 'step', {y: 'u'}, {t0: 0, before: 0, after: 1}),
     C('D1', 'zpk', {u: 'u', y: 'y5'}, {z: '[0.5]', p: '[0.9 0.2]', k: 2, Ts}),
@@ -147,7 +147,7 @@ test('zpk e rpk discretos (Ts > 0): amostras nos instantes n·Ts contra a recurs
 test('cmd_switch e cmd_numeric: valor inicial e comandos gravados, cada um valendo no primeiro passo a partir do seu instante', async () => {
   // ajuda/cmd_switch.pt-BR.json:21-22 e cmd_numeric.pt-BR.json:21-22: y(t_k) = último comando aplicado ou o valor inicial (:31 e :43);
   // docs/SHARED-COMPONENTS.md:627 (antes do primeiro comando vale `initial`), :666-667 (comandos gravados repetidos sem Canvas por
-  // createTimedReplay(scenarioCommands(...))) e docs/FAST-SIM.md:1513 (com outro passo, cada comando vale no primeiro passo a partir do
+  // createTimedReplay(scenarioCommands(...))) e docs/FAST-SIM.md:1527 (com outro passo, cada comando vale no primeiro passo a partir do
   // instante dele). A chave dá 0 ou 1 (ajuda/cmd_switch.pt-BR.json:15). Passo k esperado = menor k com k·Δt ≥ t_comando; os instantes
   // fora da grade não têm ambiguidade, e o da grade (0,0042) segue tests/fastsim-widgets-acceptance.test.mjs:41 (comando em 37·Δt na
   // amostra 37). Igualdade exata: os valores são os digitados.
@@ -185,7 +185,7 @@ const corr = (a, b) => { const ma = mean(a), mb = mean(b); let s = 0, sa = 0, sb
 test('random: mantido no período, independente do passo, uniforme e gaussiana com média, variância e KS dentro de limites estatísticos', async () => {
   // ajuda/constant.pt-BR.json:303-304: k = ⌊t/T_r⌋ e a amostra depende só da semente e de k (não muda com Δt; também :297);
   // :307-308: uniforme y = min + (max − min)·U1 em [min, max); :311-312: gaussiana y = μ + σ·√(−2 ln(1 − U1))·cos(2π U2) (Box–Muller);
-  // :316: sementes diferentes dão ruídos independentes; docs/FAST-SIM.md:270 (mesma semente, mesmo sinal). A função h não é
+  // :316: sementes diferentes dão ruídos independentes; docs/FAST-SIM.md:282 (mesma semente, mesmo sinal). A função h não é
   // documentada, então não há sequência para reimplementar: os limites são estatísticos para N = 20 000 amostras i.i.d., a 5σ
   // (probabilidade de falso alarme < 1e-6 por conferência; a semente é fixa, então o resultado é determinístico):
   // média ±5·σ_x/√N, variância amostral ±5·σ²·√(2/(N−1)) (gaussiana) ou ±5·√((μ4 − σ⁴)/N) (uniforme, μ4 = (b−a)⁴/80),

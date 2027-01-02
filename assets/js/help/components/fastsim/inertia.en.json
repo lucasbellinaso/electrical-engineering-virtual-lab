@@ -43,7 +43,7 @@
     },
     {
       "tex": "T_J = \\frac{J}{h_m}\\,\\bigl(\\omega_{\\text{eixo}} - \\omega_J\\bigr)",
-      "text": "Automatic regularization: when two or more inertias are on the same rigid shaft (at the same node, or connected by `p2`, bearing, meter or gear), the problem would be singular (two states for a single speed). The motor then connects each of these inertias to the shaft through a coupling with a time constant of one mechanical step, $J \\cdot (h_m/J) = h_m$. The speeds differ by less than one acceleration step, and the torque meter reads the correct torque."
+      "text": "Automatic regularization: when two or more inertias are on the same rigid shaft (at the same node, or connected by `p2`, bearing, meter or gear), the problem would be singular (two states for a single speed). The motor then connects each of these inertias to the shaft through a coupling with a time constant of one mechanical step, $J \\cdot (h_m/J) = h_m$. The speeds differ by less than one acceleration step, and the torque meter reads the correct torque. The shaft node is one acceleration step ahead of the inertias ($\\omega + h_m\\,\\alpha$, the drop in the coupling); the speed meter reads the speed of the inertias at the sample instant, $\\omega(t_k)$, carried to its shaft through the links and gears."
     }
   ],
   "variations": {},
