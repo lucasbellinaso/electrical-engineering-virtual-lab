@@ -1133,9 +1133,9 @@ Observações gerais:
 - **Lacunas:**
   - "it is not an Xcos comparison, nor does it verify signal scheduling, numeric angle integration, or a complete closed-loop controller."
 - **Ação proposta:** reusar (P3). Completo para o que propõe; teste automático cobre a regressão.
-- **Evidência:** [scripts/validation/fastsim-clarke-park-analytic/README.md](../../scripts/validation/fastsim-clarke-park-analytic/README.md), [scripts/validation/fastsim-clarke-park-analytic](../../scripts/validation/fastsim-clarke-park-analytic/README.md), [tests/fastsim-clarke-park.test.mjs](../../tests/fastsim-clarke-park.test.mjs), [tests/fastsim-validation-scripts.test.mjs](../../tests/fastsim-validation-scripts.test.mjs)
+- **Evidência:** [scripts/validation/fastsim-clarke-park-analytic/README.md](../../scripts/validation/fastsim-clarke-park-analytic/README.md), [scripts/validation/fastsim-clarke-park-analytic](../../scripts/validation/fastsim-clarke-park-analytic/README.md), [tests/fastsim-clarke-park.test.mjs](../../tests/fastsim-clarke-park.test.mjs), [tests/fastsim-validation-scripts.test.mjs](../../tests/fastsim-validation-scripts.test.mjs), [tests/fastsim-transforms-analitico.test.mjs](../../tests/fastsim-transforms-analitico.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/fastsim/transforms.js`
-- **Fontes:** `scripts/validation/fastsim-clarke-park-analytic/README.md:3`, `scripts/validation/fastsim-clarke-park-analytic/README.md:5`, `tests/fastsim-clarke-park.test.mjs:16`, `tests/fastsim-clarke-park.test.mjs:41`, `tests/fastsim-validation-scripts.test.mjs:38`
+- **Fontes:** `scripts/validation/fastsim-clarke-park-analytic/README.md:3`, `scripts/validation/fastsim-clarke-park-analytic/README.md:5`, `tests/fastsim-clarke-park.test.mjs:16`, `tests/fastsim-clarke-park.test.mjs:41`, `tests/fastsim-validation-scripts.test.mjs:38`, `tests/fastsim-transforms-analitico.test.mjs:1`
 
 ### FASTSIM-TERMICO-ANALITICO
 
