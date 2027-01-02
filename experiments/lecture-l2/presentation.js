@@ -14,15 +14,19 @@ import { paintLectureTable } from '../../assets/js/lecture/table.js';
 // Beside the applications, as on the site or in a local copy of it, the preview uses them. The saved file uses the site.
 export const previewSite = location.protocol.startsWith('http') ? new URL('../../', location.href).href : EEVL_SITE;
 
-// The page of the student, parsed as inert data, and what it brings to the frame: its styles, language and title.
+// The page of the student, parsed as inert data, and what it brings to the frame: its styles, language and title. It is read in a
+// template, where a style element is only text: in a document of DOMParser, browsers such as Chromium 153 hold it against the policy of the editor.
+const HEAD = 'meta, title, style, script';
 function readLesson(frame, model, html) {
-  const page = frame.contentDocument, source = new DOMParser().parseFromString(html, 'text/html');
+  const page = frame.contentDocument, template = document.createElement('template');
+  template.innerHTML = html;
+  const source = template.content;
   const rules = new frame.contentWindow.CSSStyleSheet();
   rules.replaceSync([...source.querySelectorAll('style')].map(style => style.textContent).join('\n'));
   page.adoptedStyleSheets = [rules];
   page.documentElement.lang = model.lang;
   page.title = model.title;
-  return [...source.body.children].filter(element => element.localName !== 'script');
+  return [...source.children].filter(element => !element.matches(HEAD));
 }
 
 // Which application of the lesson an element is: its slide and its setup as written in the page, with a count for repeats. The
@@ -35,7 +39,7 @@ function nameApps(sources, elements) {
   const placed = elements.flatMap(element => [...element.querySelectorAll(APPS)]);
   const seen = new Map();
   found.forEach((source, at) => {
-    const start = source.hasAttribute('data-sim') ? `\n${source.ownerDocument.getElementById(source.dataset.sim)?.textContent ?? ''}` : '';
+    const start = source.hasAttribute('data-sim') ? `\n${source.getRootNode().getElementById(source.dataset.sim)?.textContent ?? ''}` : '';
     const name = `${source.closest('section')?.id ?? ''}\n${source.outerHTML}${start}`, count = seen.get(name) ?? 0;
     seen.set(name, count + 1);
     if (placed[at]) appKeys.set(placed[at], `${name}\n${count}`);
