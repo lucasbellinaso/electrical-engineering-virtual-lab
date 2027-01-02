@@ -1,5 +1,5 @@
 import {requireElectricalReferences} from './reference.js';
-import {subControls, controlConflicts, conflictText, legacyControlFields} from './sub-controls.js';
+import {subControls, controlConflicts, conflictText, legacyControlFields, triggerPeriod} from './sub-controls.js';
 /**
  * Modelo do simulador rápido: validação, achatamento hierárquico e compilação para um plano executável
  * (docs/FAST-SIM.md, seções 3 e 5). Aceita o diagrama do editor (`model.diagram`) ou um `model.netlist`
@@ -1389,7 +1389,7 @@ const TRIGGER_TYPES = new Set(['counter', 'latch', 'sample_hold', 'edge_detect',
  * Blocks with their own sample period that a triggered subsystem takes (C8c): the trigger is their clock (enable-gate.js, `clock.trig`), and the `Ts` they carry is
  * the period their equations use: written as a number or inherited from the origin of the trigger (`triggerOrigin`).
  */
-const CLOCKED_TRIGGER_TYPES = new Set(['delay', 'delayn', 'dintegrator', 'dtf', 'dss', 'dfilter', 'pid', 'zoh', 'sampler']);
+export const CLOCKED_TRIGGER_TYPES = new Set(['delay', 'delayn', 'dintegrator', 'dtf', 'dss', 'dfilter', 'pid', 'zoh', 'sampler']);
 /**
  * The period `Ts` of the origin of the trigger above a block, only when it can be shown: ONE trigger above the block, on one edge (`rising` or `falling`, not `both`), from a
  * `pulse` by frequency with a duty cycle strictly between 0 and 1 and levels on the two sides of the threshold 0.5 (then there is one accepted edge per period 1/f).
@@ -1397,12 +1397,7 @@ const CLOCKED_TRIGGER_TYPES = new Set(['delay', 'delayn', 'dintegrator', 'dtf', 
  */
 function triggerOrigin(b, blocks) {
   const gates = b.gate?.filter((x) => x.kind === 'trigger') ?? [];
-  if (gates.length !== 1 || !['rising', 'falling'].includes(gates[0].edge ?? 'rising')) return null;
-  const src = blocks.find((o) => o.outSig.includes(gates[0].sig));
-  if (src?.type !== 'pulse' || String(src.params.timing ?? 'freq') !== 'freq') return null;
-  const f = Number(src.params.f), duty = Number(src.params.duty ?? 0.5), v1 = Number(src.params.v1 ?? 0), v2 = Number(src.params.v2 ?? 1);
-  if (!(f > 0 && Number.isFinite(f)) || !(duty > 0 && duty < 1) || !((v1 > 0.5) !== (v2 > 0.5))) return null;
-  return 1 / f;
+  return triggerPeriod(gates.map((g) => g.edge), gates.length === 1 ? blocks.find((o) => o.outSig.includes(gates[0].sig)) : null);
 }
 const isTriggered = (b) => !!b.gate?.some((g) => g.kind === 'trigger');
 /**
@@ -1463,6 +1458,15 @@ function applyEnableGates(flat, comps, blocks, sigOfNet, sim, warnings) {
     if (!isTriggered(b) || !CLOCKED_TRIGGER_TYPES.has(b.type)) continue;
     const Ts = Number(b.params?.Ts), origin = triggerOrigin(b, blocks);
     if (Ts > 0 && origin !== null && Math.abs(Ts - origin) > 1e-9 * origin) warnings.push(`${b.id}: Ts=${Ts} difere do período ${origin} da origem do disparo; as amostras vêm a cada disparo e as equações usam Ts=${Ts}`);
+  }
+  const seenPhase = new Set();   // a phase of the pulse that drives a trigger lasts less than a step: the edge is seen on the grid of dt and may be lost
+  for (const b of blocks) for (const g of b.gate ?? []) {
+    if (g.kind !== 'trigger' || seenPhase.has(g.sig)) continue;
+    seenPhase.add(g.sig);
+    const src = blocks.find((o) => o.outSig.includes(g.sig));
+    if (src?.type !== 'pulse' || String(src.params.timing ?? 'freq') !== 'freq') continue;
+    const f = Number(src.params.f), duty = Number(src.params.duty ?? 0.5), dt = Number(sim.dt);
+    if (f > 0 && duty > 0 && duty < 1 && dt > 0 && Math.min(duty, 1 - duty) / f < dt * (1 - 1e-9)) warnings.push(`${src.id}: uma fase do pulso que dispara o subsistema dura ${Number((Math.min(duty, 1 - duty) / f).toPrecision(4))} s, menos que dt=${dt}: a borda é vista na grade de dt e pode ser perdida`);
   }
   if (gridNote) warnings.push('subsistema disparado: o disparo é visto na grade do passo dt; duas bordas dentro de um mesmo passo contam uma só vez');
 }

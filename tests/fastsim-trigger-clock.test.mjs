@@ -149,3 +149,20 @@ test('quem lê a saída de um bloco com o disparo como relógio a vê como sinal
   const rl = evlmView(text({inner: 'RL = relay(u=u, y=y, domain=discrete, Ts=2e-4)'}));
   await assert.rejects(() => runModel(rl.model, {}, {loader}), /RL \(relay\).*período próprio/);
 });
+
+test('o estimador do editor usa a origem do disparo: período demonstrável mostrado, origem não demonstrável "definida ao simular", saída vista a jusante como contínua; aviso para fase do pulso menor que dt', async () => {
+  const {estimateInheritedTs} = await import('../assets/js/fastsim/inherit-ts-estimate.js');
+  const est = (t) => estimateInheritedTs(evlmView(t).model);
+  const a = est(text());
+  assert.deepEqual([a.get('S/I').Ts, a.get('S/I').offset, a.get('S/I').error], [2e-4, 0, undefined], 'um pulse periódico: 200 us, não o erro da entrada de dados');
+  const cmp = "S2 = sine(y=w, amp=1, f=5000)\n    Z0 = constant(y=z0, value=0)\n    CP = compare(a=w, b=z0, y=clk, op='>')";
+  const b = est(text({origin: cmp}));
+  assert.equal(b.get('S/I').unknown, true, 'sem origem demonstrável: definido ao simular');
+  assert.equal(b.get('S/I').error, undefined);
+  assert.equal(est(text({edge: 'both'})).get('S/I').unknown, true, 'duas bordas: não é um relógio periódico');
+  const down = est(text({outside: '\n    D2 = delay(u=out, y=z, Ts=-1, n=1)\n    P3 = probe(u=z, name=\'z\')'}));
+  assert.equal(down.get('D2').error, 'continuous', 'a jusante a saída é contínua');
+  const logs = [];
+  await run(text({pulse: 'f=5000, duty=0.05', inner: 'I = zoh(u=u, y=y, Ts=2e-4)'}), logs);
+  assert.ok(logs.some((l) => /P: uma fase do pulso que dispara o subsistema dura 0\.00001 s, menos que dt=0\.00002/.test(String(l?.message ?? l))), JSON.stringify(logs).slice(0, 400));
+});
