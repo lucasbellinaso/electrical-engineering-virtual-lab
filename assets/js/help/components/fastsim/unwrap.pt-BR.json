@@ -41,14 +41,18 @@
       "period": {
         "text": "Período $P$ de uma volta: `2*pi` (padrão) para radianos, `360` para graus. Finito e > 0.",
         "example": "360"
-      }
+      },
+      "domain": "Contínuo (padrão de arquivos sem este parâmetro): o bloco trabalha a cada passo da simulação. Discreto: trabalha só nos instantes de Ts e mantém a saída entre eles (a diferença de ângulo é medida entre amostras sucessivas). Automático (`auto`, padrão dos blocos novos inseridos no editor): discreto, com o Ts e o offset da entrada, quando ela é discreta; contínuo nos demais casos. Só no modo `unwrap` (o `wrap` não tem estado e o ignora).",
+      "Ts": "Período de amostragem positivo, ou -1 para herdá-lo da entrada.",
+      "offset": "Instante da primeira amostra em segundos; herdado junto com o Ts."
     },
     "equations": [],
     "notes": [
       "Desenrolar só funciona se o ângulo verdadeiro varia menos de meio período entre dois passos: $|\\Delta\\theta| < P/2$ por passo, isto é $|\\omega|\\,\\Delta t < \\pi$. Com passo grande e rotação rápida, uma volta pode ser perdida.",
       "O desenrolar tem estado (a fase anterior e o número de voltas) e passagem direta; o enrolar não tem estado.",
       "O desenrolar trabalha a cada passo da simulação; com uma entrada discreta (segurada), o salto é visto no passo em que a amostra muda.",
-      "Para integrar uma velocidade num ângulo que já fica em uma volta, use o integrador com o tipo «Com pausa e volta (ângulo)»; o `unwrap` desfaz essa volta quando for preciso o ângulo acumulado."
+      "Para integrar uma velocidade num ângulo que já fica em uma volta, use o integrador com o tipo «Com pausa e volta (ângulo)»; o `unwrap` desfaz essa volta quando for preciso o ângulo acumulado.",
+      "Com `domain` discreto, o unwrap vê só as amostras: o limite $|\\Delta\\theta| < P/2$ vale entre amostras sucessivas (na taxa de Ts), não entre passos da simulação."
     ]
   },
   "examples": [

@@ -891,13 +891,15 @@ const PRODUCT_PARAMS = {n: count(2, 2, MAXN), ...blockStyle(PRODUCT_STYLES)};
   def('product', {prefix: 'PR', cat: 'math', centre: true, layout: productPorts, W: first.W, H: first.H, ports: first.ports, params: PRODUCT_PARAMS});
 }
 // Nonlinearity: one palette item (drawn as the saturation); the six kinds are chosen by icon in the properties (wires kept by pin id).
+// `domain` of the stateful blocks that can run continuous (every solver step), discrete (Ts, or -1 = inherit) or automatic (discrete with the rate of the inputs when they share one)
+const DOMAIN_AUTO = {type: 'enum', options: ['continuous', 'discrete', 'auto'], default: 'continuous', segmented: true, since: true};
 const NONLINEAR = {...family('nonlinear', [...['saturation', 'dynamic_saturation', 'rate_limiter'].map((t) => [t, t, 'variant.limiter.' + t]),
   ...['deadzone', 'relay', 'backlash'].map((t) => [t, t, 'variant.nonlinear.' + t])]), byId: true};
 block('saturation', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
 // Transport delay e^{-s tau}: circular buffer at the simulation step (blocks.js, tdelay).
 block('tdelay', ['u'], ['y'], {prefix: 'TD', cat: 'math', params: {tau: txt('1e-3'), x0: txt('0')}, val: ['tau', 's']});
 block('dynamic_saturation', ['u', 'up', 'lo'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant'});
-block('rate_limiter', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {rising: txt('1e3'), falling: txt('-1e3'), y0: txt('0')}});
+block('rate_limiter', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {rising: txt('1e3'), falling: txt('-1e3'), y0: txt('0'), domain: DOMAIN_AUTO, Ts: {...num('1e-4', 's'), when: {domain: ['discrete']}}, offset: {...OFFSET, when: {domain: ['discrete']}}}});
 block('deadzone', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {start: txt('-0.5'), end: txt('0.5')}});
 block('relay', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {on: txt('0.5'), off: txt('-0.5'), yon: txt('1'), yoff: txt('0'), y0: txt('0')}});
 block('backlash', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {width: txt('0.2'), y0: txt('0')}});
@@ -1399,7 +1401,8 @@ const DIVIDE_PARAMS = {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num
 // lut: 1-D table, one input and one output; xtab/ytab are the table vectors (text, literal or expression). Not named x/y: the text form rejects a parameter and a port with the same name
 // Wrap / unwrap angle: `mode` unwrap (default) = continuous angle from a wrapped one (a PLL's phase detector); wrap = a continuous angle brought to [-period/2, period/2).
 // `period` 2π (360 for degrees). The type keeps the name `unwrap` (saved files).
-block('unwrap', ['u'], ['y'], {prefix: 'UW', cat: 'math', params: {mode: {...MODE(['unwrap', 'wrap'], 'unwrap'), since: true}, period: txt('2*pi')}});
+block('unwrap', ['u'], ['y'], {prefix: 'UW', cat: 'math', params: {mode: {...MODE(['unwrap', 'wrap'], 'unwrap'), since: true}, period: txt('2*pi'), domain: {...DOMAIN_AUTO, when: {mode: ['unwrap']}},
+  Ts: {...num('1e-4', 's'), when: {mode: ['unwrap'], domain: ['discrete']}}, offset: {...OFFSET, when: {mode: ['unwrap'], domain: ['discrete']}}}});
 // lut (C4): dimension 1 (u -> y, legacy) or 2 (u = X, v = Y -> y = Z); xtab / ytab are the axes in 2-D and ztab has ny rows by nx columns. Continuous (pure, legacy) or discrete (Ts or -1 = inherit).
 dynBlock('lut', (p) => ({ins: String(p.dimension) === '2' ? ['u', 'v'] : ['u'], outs: ['y']}), {prefix: 'LUT', cat: 'math', params: {
   dimension: {...MODE(['1', '2'], '1'), segmented: true, since: true},
@@ -1733,14 +1736,14 @@ const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'tra
 /** Measurement blocks with a sampling period (0 = continuous). */
 export const MEASURE_TYPES = Object.freeze(['rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']);
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
-export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (['nlss', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect', 'counter', 'fsm'].includes(c.type) && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator' || c.type === 'pid') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
+export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression'].includes(c.type) || (MEASURE_TYPES.includes(c.type) && c.params?.domain !== 'continuous') || (['nlss', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect', 'counter', 'fsm', 'rate_limiter'].includes(c.type) && c.params?.domain === 'discrete') || (c.type === 'unwrap' && c.params?.mode !== 'wrap' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator' || c.type === 'pid') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
 /** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
 export function rateReadoutLines(component) {
   if (!hasPeriod(component)) return [];
   const r = rateReadout(component.params?.Ts);
   return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
 }
-const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', 'pid', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect', 'counter', 'fsm', ...MEASURE_TYPES]);
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'c_function', 'blackbox', 'sim_dsp', 'expression', 'nlss', 'tf', 'ss', 'integrator', 'filter', 'pid', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect', 'counter', 'fsm', 'unwrap', 'rate_limiter', ...MEASURE_TYPES]);
 const periodHint = (name, raw, params) => {
   if (name !== 'Ts') return null;
   const r = rateReadout(raw);
