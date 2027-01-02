@@ -19,7 +19,11 @@ const FILES = {[at(RAW, 'erro')]: [200, BROKEN], [at(MAIN, 'erro')]: [200, BROKE
 const LOAD = "evlm 1\nmodel carga\nparameters\nR = param(5)\nend\nports\np = electrical()\nn = electrical()\nend\nnetlist\nR1 = resistor(p=p, n=n, R=R)\nend\nsimulation = transient(tStop=1, dt=1e-3)\nend\n";
 const TOGETHER = "evlm 1\nmodel com\nparameters\nCarga = param(component('../cargas/carga.evlm', R=4))\nend\nnetlist\nG = ground(p=gnd)\nV1 = vdc(p=s, n=gnd, V=10)\nAM = ammeter(p=s, n=a, i=i)\nZ1 = Carga(p=a, n=gnd)\nend\nsimulation = transient(tStop=1e-3, dt=1e-5)\nend\n";
 const COM = at(RAW, 'modelos/com'); Object.assign(FILES, {[COM]: [200, TOGETHER], [at(RAW, 'cargas/carga')]: [200, LOAD]});
-const stub = `(()=>{const F=window.__files=${J(FILES)},real=window.fetch;window.__asked=[];window.fetch=async(u,o)=>{if(!/^https:\\/\\/(raw|gist)\\./.test(String(u)))return real(u,o);window.__asked.push([String(u),o.credentials,o.referrerPolicy]);const f=F[u];const r=new Response(f?f[1]:'404',{status:f?f[0]:404});Object.defineProperty(r,'url',{value:String(u)});return r}})()`;
+// without network (status 0: the stub throws, as fetch does offline): a library and a text file by link that do not come, and the model that still opens
+const LIB = at(RAW, 'ganhos').replace(/\.evlm$/, '.evlib'), LIMIT = at(RAW, 'limit').replace(/\.evlm$/, '.h'), OFFLINE = at(RAW, 'remoto');
+const REMOTE = `evlm 1\nmodel remoto\n  lib = library('${LIB}')\n  files\n    h = remote('${LIMIT}', name='limit.h')\n  end\n  netlist\n    G = ground(p=gnd)\n    V1 = vdc(p=a, n=gnd, V=10)\n    R1 = resistor(p=a, n=gnd, R=10)\n  end\n  simulation = transient(tStop=1e-3, dt=1e-5)\nend\n`;
+Object.assign(FILES, {[OFFLINE]: [200, REMOTE], [LIB]: [0, ''], [LIMIT]: [0, '']});
+const stub = `(()=>{const F=window.__files=${J(FILES)},real=window.fetch;window.__asked=[];window.fetch=async(u,o)=>{if(!/^https:\\/\\/(raw|gist)\\./.test(String(u)))return real(u,o);window.__asked.push([String(u),o.credentials,o.referrerPolicy]);const f=F[u];if(f&&f[0]===0)throw new TypeError('Failed to fetch');const r=new Response(f?f[1]:'404',{status:f?f[0]:404});Object.defineProperty(r,'url',{value:String(u)});return r}})()`;
 const open = async (query) => {
   await page.navigate(`/experiments/fast-sim/index.html?test=1${query}`);
   await wait(() => ev("document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error"), 'fastsim ready');
@@ -127,6 +131,15 @@ try {
   await ev(`(delete window.__files[${J(SIDE)}],true)`); const absent = await check(GIST); assert.equal(absent.pin, false); assert.ok(absent.notes.some(([k, t]) => k === 'warn' && /não foram encontrados.*carga\.evlm/.test(t)), J(absent)); assert.ok(absent.notes.some(([, t]) => /A versão não é fixa/.test(t))); assert.ok(!absent.notes.some(([, t]) => /Versão fixa/.test(t)));
   await ev(`(window.__files[${J(SIDE)}]=[200,${J(LOAD)}],true)`); const appeared = await check(GIST); assert.equal(appeared.pin, false); assert.ok(appeared.notes.some(([k, t]) => k === 'ok' && /mesmo repositório/.test(t))); assert.ok(appeared.notes.some(([, t]) => /A versão não é fixa/.test(t)));
   console.log('PASS  files beside the model: the same model from the link and from the folder');
+
+  // remote(...) and library(...) by link without network (docs/evlm/README.md, etapa 15): the model opens and the page names what did not come
+  await open(q(OFFLINE));
+  assert.ok((await ids()).includes('R1'), 'the model opens without the files by link');
+  const asked = (await ev('window.__asked')).map((x) => x[0]); assert.ok(asked.includes(LIB) && asked.includes(LIMIT), `the page tried both links: ${asked}`);
+  const offline = await ev("document.querySelector('#run-status').textContent");
+  assert.match(offline, /Não foram encontrados:/, offline); assert.ok(offline.includes(LIB) && offline.includes('limit.h'), offline);
+  assert.doesNotMatch(await ev(`${T}.evlmDoc.text`), /```c file=limit\.h/, 'no fence is written for a file that did not come');
+  console.log('PASS  without network: a library and a file by link that do not come are named, and the model opens');
 
   // the tested version: recorded only after a run of the model as it is, then shown by the share window, the text for a paper and the protected model
   await open(''); await ev(`${T}.openModelText(${J(TEXT)},'research.evlm')`);
