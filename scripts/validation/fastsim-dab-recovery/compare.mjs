@@ -1,4 +1,5 @@
-// Run from repository root with the DAB JSON from #432 as the optional argument.
+// Run from repository root with the DAB JSON from #432 as the optional argument. DAB_DTS=1e-7 (comma-separated) picks the steps;
+// tests/fastsim-validation-scripts.test.mjs runs 100 ns only, to keep the suite short.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runModel} from '../../../assets/js/fastsim/runner.js';
@@ -11,7 +12,8 @@ for (const c of model.diagram.components) {   // the example asks for no analysi
   if (c.type === 'mosfet') c.params.analysisSwitch = true;
 }
 const loader = source => import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
-for (const dt of [50e-9,25e-9,100e-9]) {
+const steps = process.env.DAB_DTS ? process.env.DAB_DTS.split(',').map(Number) : [50e-9,25e-9,100e-9];
+for (const dt of steps) {
   Object.assign(model.simulation, {dt, diodeLocalization:'precise'});
   const a = await runModel(model, {}, {loader});
   const mean = a.signals.analysis_AM3_mean;

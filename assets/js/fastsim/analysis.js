@@ -32,7 +32,8 @@ export function checkSweep(kind, s) {
 
 /** The sweeps run the model many times and only read its final values: the period analyses asked on the meters and switches are turned off (a copy). */
 const ANALYSIS_KEYS = ['analysisMean', 'analysisRms', 'analysisIntegral', 'analysisIntegral2', 'analysisSwitch'];
-const stripList = (list) => list?.map((c) => (c.params && ANALYSIS_KEYS.some((k) => c.params[k]) ? { ...c, params: { ...c.params, ...Object.fromEntries(ANALYSIS_KEYS.map((k) => [k, false])) } } : c));
+// só desliga as chaves que o componente tem: escrever uma chave que o tipo não aceita (ex.: analysisSwitch num amperímetro) faz a validação recusar o modelo
+const stripList = (list) => list?.map((c) => (c.params && ANALYSIS_KEYS.some((k) => c.params[k]) ? { ...c, params: { ...c.params, ...Object.fromEntries(ANALYSIS_KEYS.filter((k) => k in c.params).map((k) => [k, false])) } } : c));
 const stripDoc = (d) => ({ ...d, ...(d?.netlist?.components ? { netlist: { ...d.netlist, components: stripList(d.netlist.components) } } : {}), ...(d?.diagram?.components ? { diagram: { ...d.diagram, components: stripList(d.diagram.components) } } : {}) });
 export function withoutPeriodAnalyses(model) {
   const m = stripDoc(model);
