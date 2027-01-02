@@ -41,14 +41,18 @@
       "period": {
         "text": "Período $P$ de una vuelta: `2*pi` (predeterminado) para radianes, `360` para grados. Finito y > 0.",
         "example": "360"
-      }
+      },
+      "domain": "Continuo (valor de los archivos sin este parámetro): el bloque trabaja en cada paso de la simulación. Discreto: trabaja solo en los instantes de Ts y mantiene la salida entre ellos (la diferencia de ángulo se mide entre muestras sucesivas). Automático (`auto`, valor de los bloques nuevos insertados en el editor): discreto, con el Ts y el offset de la entrada, cuando esta es discreta; continuo en los demás casos. Solo en modo `unwrap` (`wrap` no tiene estado y lo ignora).",
+      "Ts": "Período de muestreo positivo, o -1 para heredarlo de la entrada.",
+      "offset": "Instante de la primera muestra en segundos; se hereda junto con Ts."
     },
     "equations": [],
     "notes": [
       "Desenrollar solo funciona si el ángulo verdadero varía menos de medio período entre dos pasos: $|\\Delta\\theta| < P/2$ por paso, es decir $|\\omega|\\,\\Delta t < \\pi$. Con paso grande y rotación rápida, se puede perder una vuelta.",
       "Desenrollar tiene estado (la fase anterior y el número de vueltas) y paso directo; enrollar no tiene estado.",
       "Desenrollar trabaja en cada paso de la simulación; con una entrada discreta (retenida), el salto se ve en el paso en que cambia la muestra.",
-      "Para integrar una velocidad en un ángulo que ya queda dentro de una vuelta, use el integrador con el tipo «Con pausa y vuelta (ángulo)»; `unwrap` deshace esa vuelta cuando se necesita el ángulo acumulado."
+      "Para integrar una velocidad en un ángulo que ya queda dentro de una vuelta, use el integrador con el tipo «Con pausa y vuelta (ángulo)»; `unwrap` deshace esa vuelta cuando se necesita el ángulo acumulado.",
+      "Con `domain` discreto, el unwrap ve solo las muestras: el límite $|\\Delta\\theta| < P/2$ vale entre muestras sucesivas (a la tasa de Ts), no entre pasos de la simulación."
     ]
   },
   "examples": [

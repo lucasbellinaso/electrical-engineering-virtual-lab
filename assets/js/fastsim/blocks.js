@@ -116,15 +116,17 @@ export function dspOffset(p) {
  * O `nlss` só herda no domínio discreto.
  */
 export const INHERITS_TS = Object.freeze(new Set(['lut', 'latch', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'pid', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
-  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold', 'edge_detect', 'counter', 'fsm']));
+  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold', 'edge_detect', 'counter', 'fsm', 'unwrap', 'rate_limiter', 'relay', 'backlash']));
 /** Tipos cujo Ts só existe no domínio discreto (`domain`): no contínuo o Ts é ignorado. */
-export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect', 'counter', 'fsm']));
+export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect', 'counter', 'fsm', 'unwrap', 'rate_limiter', 'relay', 'backlash']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
 /** Blocks whose `domain` accepts 'auto': discrete, with the rate of the inputs, when all of them share one discrete rate; continuous otherwise (resolved at compile time, `inheritSampleTimes`). */
-export const AUTO_DOMAIN = Object.freeze(new Set(['sample_hold', 'latch', 'edge_detect', 'counter', 'fsm']));
-export const autoDomain = (type, p) => AUTO_DOMAIN.has(type) && String(p?.domain ?? '').toLowerCase() === 'auto';
+export const AUTO_DOMAIN = Object.freeze(new Set(['sample_hold', 'latch', 'edge_detect', 'counter', 'fsm', 'unwrap', 'rate_limiter', 'relay', 'backlash']));
+/** `unwrap` in `wrap` mode has no state: its `domain` is ignored (it stays algebraic, with no rate of its own). */
+export const wrapOnly = (type, p) => type === 'unwrap' && String(p?.mode ?? 'unwrap').toLowerCase() === 'wrap';
+export const autoDomain = (type, p) => AUTO_DOMAIN.has(type) && !wrapOnly(type, p) && String(p?.domain ?? '').toLowerCase() === 'auto';
 export function inheritsTs(type, p) {
-  if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts)) return false;
+  if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts) || wrapOnly(type, p)) return false;
   return !DOMAIN_TS.has(type) || String(p.domain ?? 'continuous').toLowerCase() === 'discrete';
 }
 const bcast = (a, b, id) => {
@@ -487,27 +489,34 @@ BLOCKS.deadzone = {
  * y_0 = y0 (saída inicial, sem limitar). `falling` é a taxa de descida (negativa, como no Simulink; um valor positivo vale como −|falling|).
  */
 BLOCKS.rate_limiter = {
-  feedthrough: () => true, sampleTime: () => 0,
+  feedthrough: () => true, sampleTime: (p) => (String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
   defaultWidth: 1,
   init: (p, c) => {
     const w = c.outW[0], rise = perElem(p.rising, w, 'rising', c.id, Infinity), fall = perElem(p.falling, w, 'falling', c.id, -Infinity), y0 = perElem(p.y0, w, 'y0', c.id, 0);
     for (let i = 0; i < w; i++) if (!(at(rise, i) >= 0)) throw new Error(`fastsim: ${c.id}: rising deve ser >= 0`);
-    const s = { rise, fall, dt: c.dt, prev: new Float64Array(w), cur: new Float64Array(w) };
+    const discrete = blockDomain(p, c.id) === 'discrete', Ts = discrete ? requireDiscreteTs(p, c.id) : 0;
+    const s = { rise, fall, dt: c.dt, prev: new Float64Array(w), cur: new Float64Array(w), discrete, Ts, first: true, ...(discrete ? schedule(p, c.dt, c.id, c.clock) : {}) };
     for (let i = 0; i < w; i++) s.prev[i] = at(y0, i);
     return s;
   },
+  // Discrete: the limit is rate·Ts, computed only at the sample instants; between them the output holds (the first sample gives y0, unlimited)
   output: (s, ins, outs, c) => {
     const u = ins[0], y = outs[0];
+    const live = !s.discrete || (!c.stage && hit(s, c.k));
     for (let i = 0; i < y.length; i++) {
-      if (c.k === 0) { y[i] = s.prev[i]; s.cur[i] = y[i]; continue; }
-      const dt = c.variable ? c.prevDt : s.dt;
+      if (s.discrete ? (!live || s.first) : c.k === 0) { y[i] = s.prev[i]; s.cur[i] = y[i]; continue; }
+      const dt = s.discrete ? s.Ts : c.variable ? c.prevDt : s.dt;
       const d = u[u.length === 1 ? 0 : i] - s.prev[i], up = at(s.rise, i) * dt, dn = -Math.abs(at(s.fall, i)) * dt;
       y[i] = s.prev[i] + (d > up ? up : d < dn ? dn : d);
       s.cur[i] = y[i];
     }
   },
-  update: (s) => { s.prev.set(s.cur); },
+  update: (s, ins, c) => {
+    if (!s.discrete) { s.prev.set(s.cur); return; }
+    if (c?.dry || c?.stage || !hit(s, c.k)) return;
+    s.prev.set(s.cur); s.first = false;
+  },
 };
 /**
  * unwrap: desenrola um ângulo (como `unwrap` do EEVL Scripts, mas amostra a amostra): y_k = y_{k-1} + (u_k − u_{k-1}) trazido para [−período/2, período/2).
@@ -515,29 +524,37 @@ BLOCKS.rate_limiter = {
  * `mode` = `wrap` faz o contrário (enrolar): leva um ângulo contínuo a [−período/2, período/2), sem estado (−π a π).
  */
 BLOCKS.unwrap = {
-  feedthrough: () => true, sampleTime: () => 0,
+  feedthrough: () => true, sampleTime: (p) => (!wrapOnly('unwrap', p) && String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
   defaultWidth: 1,
   init: (p, c) => {
     const w = c.outW[0], period = scalar(p.period ?? 2 * Math.PI, 'period', c.id);
     if (!(period > 0) || !Number.isFinite(period)) throw new Error(`fastsim: ${c.id}: period deve ser finito e > 0`);
-    return { period, wrap: String(p.mode ?? 'unwrap').toLowerCase() === 'wrap', off: new Float64Array(w), curOff: new Float64Array(w), prev: new Float64Array(w), cur: new Float64Array(w), first: true };
+    const wrap = wrapOnly('unwrap', p), discrete = !wrap && blockDomain(p, c.id) === 'discrete';
+    if (discrete) requireDiscreteTs(p, c.id);
+    return { period, wrap, off: new Float64Array(w), curOff: new Float64Array(w), prev: new Float64Array(w), cur: new Float64Array(w), yCur: new Float64Array(w), yHold: new Float64Array(w), first: true,
+      discrete, ...(discrete ? schedule(p, c.dt, c.id, c.clock) : {}) };
   },
-  output: (s, ins, outs) => {
+  // Discrete: the angle is unwrapped only at the sample instants (the increment is measured between successive samples) and the output holds in between
+  output: (s, ins, outs, c) => {
     const u = ins[0], y = outs[0];
+    if (s.discrete && (c.stage || !hit(s, c.k))) { y.set(s.yHold); return; }
     for (let i = 0; i < y.length; i++) {
       const v = u[u.length === 1 ? 0 : i];
       if (s.wrap) { y[i] = wrapInto(v, -s.period / 2, s.period / 2); continue; }
       s.curOff[i] = s.first ? 0 : s.off[i] - s.period * Math.round((v - s.prev[i]) / s.period);
       y[i] = v + s.curOff[i];
-      s.cur[i] = v;
+      s.cur[i] = v; s.yCur[i] = y[i];
     }
   },
-  update: (s) => { s.off.set(s.curOff); s.prev.set(s.cur); s.first = false; },
+  update: (s, ins, c) => {
+    if (s.discrete && (c?.dry || c?.stage || !hit(s, c.k))) return;
+    s.off.set(s.curOff); s.prev.set(s.cur); s.first = false; s.yHold.set(s.yCur);
+  },
 };
 /** relay: histerese; liga (y = yon) quando u >= on, desliga (y = yoff) quando u <= off, mantém entre os limiares; exige off <= on. `y0` = saída inicial. */
 BLOCKS.relay = {
-  feedthrough: () => true, sampleTime: () => 0,
+  feedthrough: () => true, sampleTime: (p) => (String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
   defaultWidth: 1,
   init: (p, c) => {
@@ -547,18 +564,21 @@ BLOCKS.relay = {
       if (!(at(off, i) <= at(on, i))) throw new Error(`fastsim: ${c.id}: relé exige off <= on (elemento ${i + 1}: ${at(off, i)} > ${at(on, i)})`);
       st[i] = Math.abs(at(y0, i) - at(yon, i)) < Math.abs(at(y0, i) - at(yoff, i)) ? 1 : 0;
     }
-    return { on, off, yon, yoff, st, nx: new Uint8Array(w), first: true };
+    const discrete = blockDomain(p, c.id) === 'discrete';
+    if (discrete) requireDiscreteTs(p, c.id);
+    return { on, off, yon, yoff, st, nx: new Uint8Array(w), first: true, discrete, ...(discrete ? schedule(p, c.dt, c.id, c.clock) : {}) };
   },
+  // Discrete: the switching thresholds are tested only at the sample instants; between them the output holds
   output: (s, ins, outs, c) => {
-    const u = ins[0], y = outs[0];
+    const u = ins[0], y = outs[0], live = !s.discrete || (!c.stage && hit(s, c.k));
     for (let i = 0; i < y.length; i++) {
       const v = u[u.length === 1 ? 0 : i];
       let on = s.st[i];
-      if (v >= at(s.on, i)) on = 1; else if (v <= at(s.off, i)) on = 0;
+      if (live) { if (v >= at(s.on, i)) on = 1; else if (v <= at(s.off, i)) on = 0; }
       s.nx[i] = on; y[i] = on ? at(s.yon, i) : at(s.yoff, i);
     }
   },
-  update: (s) => { s.st.set(s.nx); },
+  update: (s, ins, c) => { if (s.discrete && (c?.dry || c?.stage || !hit(s, c.k))) return; s.st.set(s.nx); },
 };
 /**
  * latch SR: S liga Q, R desliga; S = R = 0 mantém; S = R = 1 segue `priority` (padrão: reset). Saídas q e qn = !q.
@@ -684,6 +704,12 @@ BLOCKS.timer = {
  * `output` não altera estado (avaliação provisória/seca); o estado só avança em `update`.
  */
 /** Ts do domínio discreto depois da herança: finito e > 0 (Ts = 0 ou negativo não vira a grade dt). */
+/** `domain` of a block that has the continuous/discrete choice (already resolved when it was `auto`): 'continuous' (default) or 'discrete'. */
+function blockDomain(p, id) {
+  const d = String(p.domain ?? 'continuous').toLowerCase();
+  if (d !== 'continuous' && d !== 'discrete') throw new Error(`fastsim: ${id}: domain deve ser continuous, discrete ou auto`);
+  return d;
+}
 export function requireDiscreteTs(p, id) {
   const Ts = Number(p.Ts);
   if (!Number.isFinite(Ts) || !(Ts > 0)) throw new Error(`fastsim: ${id}: no domínio discreto Ts deve ser finito e > 0, ou -1 para herdar de uma entrada discreta (recebido ${p.Ts})`);
@@ -1013,25 +1039,28 @@ BLOCKS.fsm = {
 };
 /** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */
 BLOCKS.backlash = {
-  feedthrough: () => true, sampleTime: () => 0,
+  feedthrough: () => true, sampleTime: (p) => (String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
   defaultWidth: 1,
   init: (p, c) => {
     const w = c.outW[0], width = perElem(p.width, w, 'width', c.id, 0), y0 = perElem(p.y0, w, 'y0', c.id, 0);
     for (let i = 0; i < w; i++) if (!(at(width, i) >= 0)) throw new Error(`fastsim: ${c.id}: width deve ser >= 0`);
-    const s = { width, prev: new Float64Array(w), cur: new Float64Array(w) };
+    const discrete = blockDomain(p, c.id) === 'discrete';
+    if (discrete) requireDiscreteTs(p, c.id);
+    const s = { width, prev: new Float64Array(w), cur: new Float64Array(w), discrete, ...(discrete ? schedule(p, c.dt, c.id, c.clock) : {}) };
     for (let i = 0; i < w; i++) s.prev[i] = at(y0, i);
     return s;
   },
-  output: (s, ins, outs) => {
-    const u = ins[0], y = outs[0];
+  // Discrete: the play is tested only at the sample instants; between them the output holds
+  output: (s, ins, outs, c) => {
+    const u = ins[0], y = outs[0], live = !s.discrete || (!c.stage && hit(s, c.k));
     for (let i = 0; i < y.length; i++) {
       const v = u[u.length === 1 ? 0 : i], h = at(s.width, i) / 2, p = s.prev[i];
-      y[i] = v > p + h ? v - h : v < p - h ? v + h : p;
+      y[i] = live ? (v > p + h ? v - h : v < p - h ? v + h : p) : p;
       s.cur[i] = y[i];
     }
   },
-  update: (s) => { s.prev.set(s.cur); },
+  update: (s, ins, c) => { if (s.discrete && (c?.dry || c?.stage || !hit(s, c.k))) return; s.prev.set(s.cur); },
 };
 /**
  * quantizer. Dois modos de configuração (docs/FAST-SIM.md):
