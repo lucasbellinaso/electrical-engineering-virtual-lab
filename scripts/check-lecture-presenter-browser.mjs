@@ -12,6 +12,12 @@ try {
   const { ev, cdp, wait } = page;
   await page.size(1440, 940);
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try{localStorage.setItem('eevl-language','pt-BR')}catch{}" });
+  // The policy of the editor forbids inline styles. Chromium 153 still reports the ones of a page read by DOMParser, only to the window, and
+  // Chromium 158 no longer does: to be seen in any version, such a page is noted here too.
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.__styles = [];
+    addEventListener('securitypolicyviolation', event => __styles.push([event.violatedDirective, event.sourceFile, event.lineNumber].join(' ')));
+    const read = DOMParser.prototype.parseFromString;
+    DOMParser.prototype.parseFromString = function (text, type) { const page = read.call(this, text, type); if (type === 'text/html' && page.querySelector('style, [style]')) __styles.push('inline style in a page of DOMParser'); return page; };` });
   // First, on a page of its own (the lesson below asks before it is left): a frame changed, reloaded and removed. The copy
   // follows each page, and the capture keeps nothing of the old ones.
   await page.navigate('/tests/browser/mirror-frames.html');
@@ -284,6 +290,8 @@ try {
   assert.equal(await kept(), 'sim', 'and after undo');
   assert.deepEqual(page.runtimeErrors, [], `no runtime errors:\n${page.runtimeErrors.join('\n')}`);
   console.log('PASS  editing the lesson during the projection keeps the application of the slide running, with its state');
+  assert.deepEqual(await ev('window.__styles'), [], 'inline styles in the editor');
+  console.log('PASS  the lesson projected, presented and written again without an inline style that the policy forbids');
 } finally {
   await page?.close();
 }
