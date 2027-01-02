@@ -184,6 +184,8 @@ const extValue = (q, spec) => ({[q]: {...spec, when: {[`ext${q}`]: [false]}}, [`
 def('resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'electrical', ports: E2(), layout: rlcLayout('R'), params: {...extValue('R', num('1', 'Ω')), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
 def('inductor', {measureOptions: INDUCTOR_MEASURES, prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), layout: rlcLayout('L'), params: {...extValue('L', num('1e-3', 'H')), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H'], check: passiveCheck('rser', 'rpar')});
 def('capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'electrical', ports: E2(), layout: rlcLayout('C'), params: {...extValue('C', num('1e-6', 'F')), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F'], check: passiveCheck('rser')});
+// the option last (after `measure`, which def appends): a document that gains it on opening (`since`) keeps the same order of parameters as a new one
+for (const [type, q] of [['resistor', 'R'], ['inductor', 'L'], ['capacitor', 'C']]) { const {[`ext${q}`]: ext, ...rest} = SPECS[type].params; SPECS[type].params = {...rest, [`ext${q}`]: ext}; }
 
 const VIEW = {view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}};
 // Phases present in a three-phase part of the SEP (docs/SEP-LATERALS.md): a single- or two-phase lateral has only the pins and the grouped ports of its phases, each keeping its name.
