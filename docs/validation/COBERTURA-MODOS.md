@@ -4,9 +4,9 @@
 
 Um **modo** é um valor de um parâmetro de escolha (lista ou sim/não) de um componente numérico do [catálogo](../evlm/catalog.json): `level=ideal`, `domain=discrete`, `method=dsogi`. Parâmetros que só mudam o desenho, quais saídas aparecem, os pinos de medição ou as análises por período não contam (`view`, `symbolStyle`, `connIcon`, `show_*`, `measure*`, `analysisSwitch`, `portKind`). Um parâmetro que um modelo não escreve conta com o valor padrão do catálogo. Ficam de fora `cpl_ac1_core` e `cpl_ac3_core` (o motor os monta a partir de `cpl_ac1` e `cpl_ac3`, onde os modos contam) e `port` (some quando o submodelo é achatado; o enable e o trigger de submodelo têm testes próprios).
 
-A contagem vem de uma execução instrumentada de `npm test` (`node scripts/validation/mode-trace/run.mjs`, base `8ee39282bf72`, 2027-01-02; 267 arquivos de teste montam modelos): um gancho em `flattenModel` anota cada modo presente num modelo que um teste montou, e o que um script de validação roda conta para o teste que o chamou. **Rodado** diz só que algum teste simulou o modo; **no teste independente** diz que o modo aparece num modelo de um arquivo citado como evidência independente do componente em [COBERTURA-COMPONENTES.md](COBERTURA-COMPONENTES.md), o que aponta onde há oráculo, mas não prova que aquele modo específico tem asserção. Testes que chamam funções internas sem montar modelo não entram.
+A contagem vem de uma execução instrumentada de `npm test` (`node scripts/validation/mode-trace/run.mjs`, base `a53fdbb12554`, 2027-01-02; 269 arquivos de teste montam modelos): um gancho em `flattenModel` anota cada modo presente num modelo que um teste montou, e o que um script de validação roda conta para o teste que o chamou. **Rodado** diz só que algum teste simulou o modo; **no teste independente** diz que o modo aparece num modelo de um arquivo citado como evidência independente do componente em [COBERTURA-COMPONENTES.md](COBERTURA-COMPONENTES.md), o que aponta onde há oráculo, mas não prova que aquele modo específico tem asserção. Testes que chamam funções internas sem montar modelo não entram.
 
-**585 de 673 modos (87 %)** são rodados por algum teste; **443 (66 %)** aparecem num teste independente do componente. Dos 170 componentes numéricos, 92 têm parâmetro de modo, e 60 desses têm todos os modos rodados.
+**585 de 673 modos (87 %)** são rodados por algum teste; **449 (67 %)** aparecem num teste independente do componente. Dos 170 componentes numéricos, 92 têm parâmetro de modo, e 60 desses têm todos os modos rodados.
 
 ## Modos nunca rodados
 
@@ -81,7 +81,7 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Entrada numérica (comando) | `cmd_numeric` | 2 | 2 | 2 |
 | Chave (comando) | `cmd_switch` | 2 | 2 | 2 |
 | Comparador | `compare` | 4 | 3 | 2 |
-| Estação conversora (fluxo) | `converter_station` | 8 | 8 | 0 |
+| Estação conversora (fluxo) | `converter_station` | 8 | 8 | 4 |
 | Contador | `counter` | 10 | 10 | 10 |
 | Carga/gerador de potência constante (CA monofásico) | `cpl_ac1` | 25 | 19 | 19 |
 | Carga/gerador de potência constante (CA trifásico) | `cpl_ac3` | 35 | 33 | 22 |
@@ -128,7 +128,7 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Medidor de potência | `power_meter` | 14 | 10 | 10 |
 | Separador de potências | `power_split` | 7 | 6 | 6 |
 | Pulso | `pulse` | 2 | 2 | 1 |
-| Arranjo fotovoltaico | `pv_generator` | 2 | 2 | 0 |
+| Arranjo fotovoltaico | `pv_generator` | 2 | 2 | 2 |
 | Arranjo fotovoltaico (entradas G e T) | `pv_generatorc` | 2 | 2 | 2 |
 | PWM | `pwm` | 5 | 5 | 4 |
 | Sinal aleatório | `random` | 2 | 2 | 2 |
