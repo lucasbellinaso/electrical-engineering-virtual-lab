@@ -10,7 +10,7 @@ Legenda. **Nível**: `analitico` (solução fechada), `referencia-independente` 
 
 | Frente | Casos | Validado no escopo | Regressão passou | Divergente | Inconclusivo | Outros | Com teste no `npm test` | Referência externa reexecutada no CI | Ação `ampliar`/`novo` |
 |---|---|---|---|---|---|---|---|---|---|
-| [SEP: fluxo de potência, faltas, RMS e EMT](#frente-sep) | 31 | 30 | 1 | 0 | 0 | 0 | 26 | 0 | 6 |
+| [SEP: fluxo de potência, faltas, RMS e EMT](#frente-sep) | 31 | 30 | 1 | 0 | 0 | 0 | 27 | 0 | 6 |
 | [FastSim: conversores, acionamentos, máquinas e eletrotérmica](#frente-fastsim-conversores) | 39 | 20 | 14 | 1 | 4 | 0 | 24 | 0 | 13 |
 | [FastSim: blocos de controle, tempo discreto, eventos e subsistemas condicionados](#frente-fastsim-controle) | 17 | 0 | 17 | 0 | 0 | 0 | 17 | 0 | 11 |
 | [FastSim: bibliotecas .evlib (origem, fixação por sha256, atualização e remote sem rede)](#frente-fastsim-bibliotecas-evlib) | 6 | 0 | 4 | 0 | 1 | 1 | 4 | 0 | 1 |
@@ -41,7 +41,7 @@ SEP: fluxo de potência, faltas, RMS e EMT. Fonte: [docs/validation/inventario/s
 Observações gerais:
 
 - Nenhum workflow em .github/workflows roda OpenDSS, Octave, MATPOWER, pandapower ou SciPy (não há Python nem pip nos workflows); toda referência externa é comparada contra saída congelada (dss_ieee30.json, dss_volts_si.json, tests/fixtures/sep-case9.json) ou nem isso.
-- O IEEE 13 contra o OpenDSS não tem teste: só o script scripts/validacao-distribuicao/ieee13.mjs, que imprime o erro sem tolerância de aprovação. Reexecutado na V0 (02/01/2027): 35 nós, 2,84e-5 pu e 0,0009°.
+- O IEEE 13 contra o OpenDSS não tinha teste na V0 (só o script scripts/validacao-distribuicao/ieee13.mjs, sem tolerância de aprovação; reexecutado: 35 nós, 2,84e-5 pu e 0,0009°). Na V4 passou a ter tests/sep-ieee13-opendss.test.mjs.
 - Várias comparações RMS × EMT (inversor com PLL, fonte shunt de fem, degraus da síncrona, ZIP no afundamento, curvas completas da síncrona) ficam só em scripts/emt-vs-rms/ e não são guardadas por teste; apenas a partida da síncrona e o motor de indução estão na suíte.
 - A maioria das referências «independentes» é interna: EMT do próprio FastSim, RK4/Newton/varredura escritos nos testes. São independentes do algoritmo, mas compartilham dados e, no caso da EMT, parte do carregamento de componentes.
 - Tolerâncias dos testes são mais folgadas que os resultados registrados nos relatórios (ex.: IEEE 30 NR 1e-5 pu no teste contra 2,7e-7 registrado; Zbus 2e-4 contra 5,2e-5; OpenDSS 5e-4 pu contra 2,8e-4; curto 1 % contra 0,75 %).
@@ -53,7 +53,7 @@ Observações gerais:
 
 | Caso | Referência | Nível | Estado | Teste no `npm test` | Ação |
 |---|---|---|---|---|---|
-| [SEP-IEEE13-FLUXO-OPENDSS](#sep-ieee13-fluxo-opendss) IEEE 13 barras: fluxo trifásico desequilibrado contra o OpenDSS | OpenDSS (EPRI) via dss-python, arquivo IEEE13Nodeckt.dss do repositório dss-extensions/electricdss-tst (versão não registrada) | referencia-independente | validado no escopo | não | ampliar (P1) |
+| [SEP-IEEE13-FLUXO-OPENDSS](#sep-ieee13-fluxo-opendss) IEEE 13 barras: fluxo trifásico desequilibrado contra o OpenDSS | OpenDSS (EPRI) via dss-python, arquivo IEEE13Nodeckt.dss do repositório dss-extensions/electricdss-tst (versão não registrada) | referencia-independente | validado no escopo | sim | ampliar (P1) |
 | [SEP-IEEE30-FLUXO-OPENDSS](#sep-ieee30-fluxo-opendss) IEEE 30 barras: fluxo de potência do exemplo contra o OpenDSS (com e sem GD) | OpenDSS via dss-python (EPRI, BSD-3), montado a partir dos mesmos dados em pu (case_ieee30 do MATPOWER + despacho do artigo) (dss-python 0.15.7) | referencia-independente | validado no escopo | sim | ampliar (P1) |
 | [SEP-IEEE30-CURTO-OPENDSS](#sep-ieee30-curto-opendss) IEEE 30 barras: corrente de curto trifásica franca por barra contra o estudo de falta do OpenDSS | OpenDSS via dss-python (estudo de falta, X′d = 0,3 pu na base de cada máquina, GD aberta, fonte ideal) (dss-python 0.15.7) | referencia-independente | validado no escopo | sim | ampliar (P1) |
 | [SEP-IEEE30-FLUXO-NR-INDEPENDENTE](#sep-ieee30-fluxo-nr-independente) IEEE 30 barras: fluxo contra Newton–Raphson independente, solução publicada e despacho do artigo | Newton–Raphson independente escrito no auxiliar de teste (tests/helpers/ieee30-verification.mjs) (versão não registrada); Solução publicada no arquivo de dados case_ieee30 (MATPOWER, formato comum IEEE) (versão não registrada); Tabela I do artigo Chekembou et al., ETASR 16(2), 2026 (PSAT) (versão não registrada) | referencia-independente | validado no escopo | sim | reusar (P2) |
@@ -91,7 +91,7 @@ Observações gerais:
 
 - **Referência:** OpenDSS (EPRI) via dss-python, arquivo IEEE13Nodeckt.dss do repositório dss-extensions/electricdss-tst (versão não registrada). Tipo: externa. Reexecutada no CI: não.
 - **Método:** O script monta a rede à mão no motor puro (matrizes por milha do OpenDSS, fase ausente como 10⁷ Ω) e compara as tensões de nó com a saída congelada do OpenDSS, com os taps publicados fixos (1,0625; 1,05; 1,06875) e ControlMode=OFF.
-- **Tolerância:** Nenhuma tolerância de aprovação: o script só imprime o maior erro de módulo e de ângulo (não há teste).
+- **Tolerância:** Teste tests/sep-ieee13-opendss.test.mjs (V4, 02/01/2027): 35 nós, módulo ≤ 1e-4 pu e ângulo ≤ 0,006°, derivados da tolerância de convergência padrão da solução do OpenDSS (1e-4 pu), não alterada no caso; um passo de tap a mais em qualquer fase precisa exceder 10× a tolerância. O script continua só imprimindo os erros.
 - **Escopo:** 35 tensões de nó do IEEE 13, taps fixos; sem transformador da subestação, sem controle de tap e sem passar pelo editor (Região SEP/.evlm).
 - **Resultado registrado:** 35 tensões de nó: erro máximo 2,8·10⁻⁵ pu no módulo (nó 611.c) e 0,0009° no ângulo; sem os ZIP e Δ seria 3,4·10⁻³ pu. Reexecutado na V0 (02/01/2027, Node 22.24.0): 2,84e-5 pu e 0,0009°, 3 iterações.
 - **Nível e estado:** referencia-independente; validado no escopo.
@@ -100,12 +100,11 @@ Observações gerais:
   - «o teste usa o motor trifásico puro, com a fase ausente de um ramal como impedância de 10⁷ Ω»
   - «a tabela publicada em si não foi lida» (as tensões do OpenDSS batem com os valores publicados «de memória» a 10⁻³)
   - «O IEEE 34 não foi tentado.»
-  - Inferido: não há teste em tests/ nem workflow que rode ieee13.mjs; uma regressão do motor trifásico não seria notada por esta comparação.
   - Inferido: a versão do dss-python usada para gerar dss_volts_si.json não está registrada (o IEEE 30 registra 0.15.7).
-- **Ação proposta:** ampliar (P1). Evidência externa boa e reproduzível, mas o próprio relatório deixa de fora o controle de tap, o transformador da subestação e o caminho pelo editor/.evlm, e não há teste que guarde o resultado; IEEE 34 não tentado.
-- **Evidência:** [docs/SEP-VALIDACAO-RMS-EMT.md](../../docs/SEP-VALIDACAO-RMS-EMT.md), [docs/SEP-THREE-PHASE-FLOW.md](../../docs/SEP-THREE-PHASE-FLOW.md), [scripts/validacao-distribuicao/ieee13.mjs](../../scripts/validacao-distribuicao/ieee13.mjs), [scripts/validacao-distribuicao/ieee13-opendss.py](../../scripts/validacao-distribuicao/ieee13-opendss.py), [scripts/validacao-distribuicao/IEEE13Nodeckt.dss](../../scripts/validacao-distribuicao/IEEE13Nodeckt.dss), [scripts/validacao-distribuicao/dss_volts_si.json](../../scripts/validacao-distribuicao/dss_volts_si.json), [scripts/validacao-distribuicao/dss_line_powers.json](../../scripts/validacao-distribuicao/dss_line_powers.json)
+- **Ação proposta:** ampliar (P1). Evidência externa reproduzível e agora guardada por teste no npm test; o próprio relatório deixa de fora o controle de tap, o transformador da subestação e o caminho pelo editor/.evlm; IEEE 34 não tentado.
+- **Evidência:** [docs/SEP-VALIDACAO-RMS-EMT.md](../../docs/SEP-VALIDACAO-RMS-EMT.md), [docs/SEP-THREE-PHASE-FLOW.md](../../docs/SEP-THREE-PHASE-FLOW.md), [scripts/validacao-distribuicao/ieee13.mjs](../../scripts/validacao-distribuicao/ieee13.mjs), [scripts/validacao-distribuicao/ieee13-opendss.py](../../scripts/validacao-distribuicao/ieee13-opendss.py), [scripts/validacao-distribuicao/IEEE13Nodeckt.dss](../../scripts/validacao-distribuicao/IEEE13Nodeckt.dss), [scripts/validacao-distribuicao/dss_volts_si.json](../../scripts/validacao-distribuicao/dss_volts_si.json), [scripts/validacao-distribuicao/dss_line_powers.json](../../scripts/validacao-distribuicao/dss_line_powers.json), [tests/sep-ieee13-opendss.test.mjs](../../tests/sep-ieee13-opendss.test.mjs)
 - **Implementação exercitada:** `assets/js/power-systems/three-phase-flow.js`
-- **Fontes:** `docs/SEP-VALIDACAO-RMS-EMT.md:15`, `docs/SEP-VALIDACAO-RMS-EMT.md:38`, `docs/SEP-VALIDACAO-RMS-EMT.md:39`, `docs/SEP-VALIDACAO-RMS-EMT.md:40`, `docs/SEP-VALIDACAO-RMS-EMT.md:41`, `scripts/validacao-distribuicao/ieee13.mjs:1`, `scripts/validacao-distribuicao/ieee13.mjs:59`, `scripts/validacao-distribuicao/ieee13.mjs:86`, `scripts/validacao-distribuicao/ieee13-opendss.py:5`, `scripts/validacao-distribuicao/ieee13-opendss.py:8`
+- **Fontes:** `docs/SEP-VALIDACAO-RMS-EMT.md:15`, `docs/SEP-VALIDACAO-RMS-EMT.md:38`, `docs/SEP-VALIDACAO-RMS-EMT.md:39`, `docs/SEP-VALIDACAO-RMS-EMT.md:40`, `docs/SEP-VALIDACAO-RMS-EMT.md:41`, `scripts/validacao-distribuicao/ieee13.mjs:1`, `scripts/validacao-distribuicao/ieee13.mjs:59`, `scripts/validacao-distribuicao/ieee13.mjs:86`, `scripts/validacao-distribuicao/ieee13-opendss.py:5`, `scripts/validacao-distribuicao/ieee13-opendss.py:8`, `tests/sep-ieee13-opendss.test.mjs:10`
 
 ### SEP-IEEE30-FLUXO-OPENDSS
 

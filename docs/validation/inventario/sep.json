@@ -42,7 +42,9 @@
         "scripts/validacao-distribuicao/dss_volts_si.json",
         "scripts/validacao-distribuicao/dss_line_powers.json"
       ],
-      "testes": [],
+      "testes": [
+        "tests/sep-ieee13-opendss.test.mjs"
+      ],
       "referencia": [
         {
           "ferramenta": "OpenDSS (EPRI) via dss-python, arquivo IEEE13Nodeckt.dss do repositório dss-extensions/electricdss-tst",
@@ -51,7 +53,7 @@
         }
       ],
       "metodo": "O script monta a rede à mão no motor puro (matrizes por milha do OpenDSS, fase ausente como 10⁷ Ω) e compara as tensões de nó com a saída congelada do OpenDSS, com os taps publicados fixos (1,0625; 1,05; 1,06875) e ControlMode=OFF.",
-      "tolerancia": "Nenhuma tolerância de aprovação: o script só imprime o maior erro de módulo e de ângulo (não há teste).",
+      "tolerancia": "Teste tests/sep-ieee13-opendss.test.mjs (V4, 02/01/2027): 35 nós, módulo ≤ 1e-4 pu e ângulo ≤ 0,006°, derivados da tolerância de convergência padrão da solução do OpenDSS (1e-4 pu), não alterada no caso; um passo de tap a mais em qualquer fase precisa exceder 10× a tolerância. O script continua só imprimindo os erros.",
       "escopo": "35 tensões de nó do IEEE 13, taps fixos; sem transformador da subestação, sem controle de tap e sem passar pelo editor (Região SEP/.evlm).",
       "resultado": "35 tensões de nó: erro máximo 2,8·10⁻⁵ pu no módulo (nó 611.c) e 0,0009° no ângulo; sem os ZIP e Δ seria 3,4·10⁻³ pu. Reexecutado na V0 (02/01/2027, Node 22.24.0): 2,84e-5 pu e 0,0009°, 3 iterações.",
       "resultado_negativo": "",
@@ -63,12 +65,11 @@
         "«o teste usa o motor trifásico puro, com a fase ausente de um ramal como impedância de 10⁷ Ω»",
         "«a tabela publicada em si não foi lida» (as tensões do OpenDSS batem com os valores publicados «de memória» a 10⁻³)",
         "«O IEEE 34 não foi tentado.»",
-        "Inferido: não há teste em tests/ nem workflow que rode ieee13.mjs; uma regressão do motor trifásico não seria notada por esta comparação.",
         "Inferido: a versão do dss-python usada para gerar dss_volts_si.json não está registrada (o IEEE 30 registra 0.15.7)."
       ],
       "prioridade": "P1",
       "acao": "ampliar",
-      "justificativa": "Evidência externa boa e reproduzível, mas o próprio relatório deixa de fora o controle de tap, o transformador da subestação e o caminho pelo editor/.evlm, e não há teste que guarde o resultado; IEEE 34 não tentado.",
+      "justificativa": "Evidência externa reproduzível e agora guardada por teste no npm test; o próprio relatório deixa de fora o controle de tap, o transformador da subestação e o caminho pelo editor/.evlm; IEEE 34 não tentado.",
       "fontes": [
         "docs/SEP-VALIDACAO-RMS-EMT.md:15",
         "docs/SEP-VALIDACAO-RMS-EMT.md:38",
@@ -79,7 +80,8 @@
         "scripts/validacao-distribuicao/ieee13.mjs:59",
         "scripts/validacao-distribuicao/ieee13.mjs:86",
         "scripts/validacao-distribuicao/ieee13-opendss.py:5",
-        "scripts/validacao-distribuicao/ieee13-opendss.py:8"
+        "scripts/validacao-distribuicao/ieee13-opendss.py:8",
+        "tests/sep-ieee13-opendss.test.mjs:10"
       ]
     },
     {
@@ -1861,7 +1863,7 @@
   ],
   "observacoes": [
     "Nenhum workflow em .github/workflows roda OpenDSS, Octave, MATPOWER, pandapower ou SciPy (não há Python nem pip nos workflows); toda referência externa é comparada contra saída congelada (dss_ieee30.json, dss_volts_si.json, tests/fixtures/sep-case9.json) ou nem isso.",
-    "O IEEE 13 contra o OpenDSS não tem teste: só o script scripts/validacao-distribuicao/ieee13.mjs, que imprime o erro sem tolerância de aprovação. Reexecutado na V0 (02/01/2027): 35 nós, 2,84e-5 pu e 0,0009°.",
+    "O IEEE 13 contra o OpenDSS não tinha teste na V0 (só o script scripts/validacao-distribuicao/ieee13.mjs, sem tolerância de aprovação; reexecutado: 35 nós, 2,84e-5 pu e 0,0009°). Na V4 passou a ter tests/sep-ieee13-opendss.test.mjs.",
     "Várias comparações RMS × EMT (inversor com PLL, fonte shunt de fem, degraus da síncrona, ZIP no afundamento, curvas completas da síncrona) ficam só em scripts/emt-vs-rms/ e não são guardadas por teste; apenas a partida da síncrona e o motor de indução estão na suíte.",
     "A maioria das referências «independentes» é interna: EMT do próprio FastSim, RK4/Newton/varredura escritos nos testes. São independentes do algoritmo, mas compartilham dados e, no caso da EMT, parte do carregamento de componentes.",
     "Tolerâncias dos testes são mais folgadas que os resultados registrados nos relatórios (ex.: IEEE 30 NR 1e-5 pu no teste contra 2,7e-7 registrado; Zbus 2e-4 contra 5,2e-5; OpenDSS 5e-4 pu contra 2,8e-4; curto 1 % contra 0,75 %).",
