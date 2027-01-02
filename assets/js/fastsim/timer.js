@@ -187,12 +187,29 @@ export function timerPreview(s, t, command, tick) {
  * temporal sources. A sensor, script or arbitrary nonlinear combination
  * is not a prediction of its future input.
  */
+/**
+ * Index of the input whose edges a continuous edge consumer reads: the trigger of a Sample and Hold (1) or the clock of a flip-flop (last pin);
+ * -1 for every other block, for the discrete domain (its ticks are already on the agenda) and for the level latch (no clock).
+ */
+const CLOCK_PIN = {srff: 2, dff: 1, jkff: 2};   // pin of `clk` in LATCH_MODES (blocks.js; not imported here: blocks.js imports this module)
+const clockPins = b => {
+  if ((b.params.domain ?? 'continuous') !== 'continuous') return [];
+  if (b.type === 'sample_hold') return [1];
+  if (b.type === 'edge_detect') return [0];
+  if (b.type === 'counter') return b.params.mode === 'updown' ? [1, 2] : [1];   // pin 0 is the level reset
+  const pin = b.type === 'latch' ? CLOCK_PIN[b.params.mode] : undefined;
+  return pin === undefined ? [] : [pin];
+};
 export function traceTimerCuts(blocks) {
-  if (!blocks.some(b => b.type === 'timer' && b.params.domain === 'continuous'))
-    return {stages: [], timers: new Set(), edges: new Map()};
+  if (!blocks.some(b => (b.type === 'timer' && b.params.domain === 'continuous') || clockPins(b).length))
+    return {stages: [], timers: new Set(), consumers: new Set(), partial: new Set(), edges: new Map()};
   const staticTypes = new Set(['constant','step','gain','sum','product','compare','logic','not','datatype','mux','demux']);
-  const known = new Set(), sources = new Map(), trace = [], timers = new Set(), edges = new Map();
+  const known = new Set(), sources = new Map(), trace = [], timers = new Set(), consumers = new Set(), partial = new Set(), roots = [], edges = new Map();
   for (const b of blocks) {
+    // A continuous Sample and Hold / flip-flop whose trigger path is predictable: its edge is located (the step is cut at it) instead of seen on the next grid point.
+    const pins = clockPins(b), traced = pins.filter(pin => known.has(b.inSig[pin]));
+    for (const pin of traced) { consumers.add(b.id); roots.push(b.inSig[pin]); }
+    if (traced.length && traced.length < pins.length) partial.add(b.id);   // e.g. a bidirectional counter with only one traceable event pin
     const timer = b.type === 'timer' && b.params.domain === 'continuous';
     const held = b.inSig.every(i => known.has(i));
     const direct = ['ramp','carrier','sine'].includes(b.type) && b.outW[0] === 1;
@@ -208,12 +225,12 @@ export function traceTimerCuts(blocks) {
     b.outSig.forEach(i => known.add(i)); trace.push(b);
     if (timer) timers.add(b.id);
   }
-  const needed = new Set(), stages = [];
+  const needed = new Set(roots), stages = [];
   for (let j = trace.length - 1; j >= 0; j--) {
     const b = trace[j];
     if (!timers.has(b.id) && !b.outSig.some(i => needed.has(i))) { edges.delete(b.id); continue; }
     stages.push(b);
     b.inSig.forEach(i => needed.add(i));
   }
-  return {stages: stages.reverse(), timers, edges};
+  return {stages: stages.reverse(), timers, consumers, partial, edges};
 }

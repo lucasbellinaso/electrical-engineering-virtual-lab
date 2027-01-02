@@ -19,7 +19,7 @@ import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctio
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { widgetSignalNames } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
-import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig, DOMAIN_TS, LATCH_MODES, carriesRate } from './blocks.js';
+import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig, DOMAIN_TS, LATCH_MODES, COUNTER_MODES, fsmPins, autoDomain, carriesRate } from './blocks.js';
 import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
 import {traceTimerCuts} from './timer.js';
 import { createNetwork } from './network.js';
@@ -106,6 +106,8 @@ function portSpecsOf(type, params = {}) {
     case 'pid': { const meas = params.derivOn === 'measurement' && params.entry !== 'tf', on = (v) => v === true || v === 'true'; return [...(meas ? [I('r'), I('m')] : [I('e')]), ...(on(params.awin) ? [I('aw')] : []), ...(on(params.hold) ? [I('h')] : []), O('y')]; }   // e (ou r e m: derivativo sobre a medida), aw: anti-windup externo, h: hold
     case 'tf': case 'ss': case 'dtf': case 'dss': case 'zpk': case 'rpk': return [I('u'), O('y')];   // resizable boxes (cols x rows): the pins do not change
     case 'lut': return [I('u'), ...(String(params.dimension ?? 1) === '2' ? [I('v')] : []), O('y')];
+    case 'fsm': { const f = fsmPins(params); return [I('reset'), ...seq('c', f.nin).map(I), O('st'), ...seq('y', f.nout).map(O)]; }
+    case 'counter': return [...(COUNTER_MODES[params.mode ?? 'up'] ?? COUNTER_MODES.up).map(I), O('y')];
     case 'latch': return [...(LATCH_MODES[params.mode ?? 'latch'] ?? LATCH_MODES.latch).map(I), O('q'), O('qn')];
     case 'mathfn': return [I('u'), ...(params.fn === 'atan2' || params.fn === 'mod' ? [I('v')] : []), O('y')];
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
@@ -1094,7 +1096,7 @@ export function validateModel(model, library, options) {
  * Expressões não literais de parâmetros numéricos: [{key:'<id>.<param>', id, param, expr}] e dos `states`.
  * O runner as avalia no workspace do init e devolve `resolved`.
  */
-const inactiveTimerParam = (c, k) => DOMAIN_TS.has(c.type) && c.type !== 'nlss' && (c.params.domain ?? 'continuous') === 'continuous' && (k === 'Ts' || k === 'offset');
+const inactiveTimerParam = (c, k) => DOMAIN_TS.has(c.type) && c.type !== 'nlss' && ['continuous', 'auto'].includes(c.params.domain ?? 'continuous') && (k === 'Ts' || k === 'offset');   // auto: Ts and offset come from the inputs (inheritSampleTimes), whatever is stored
 export function pendingExpressions(flat) {
   const out = [];
   for (const c of flat.components) {
@@ -1599,13 +1601,24 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
   for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
-  for (const b of sorted) if (b.type === 'sample_hold' && b.params.domain !== 'discrete') {
-    warnings.push(`${b.id}: Sample and Hold contínuo captura na grade/cortes aceitos; a borda de trigger subpasso não é localizada (use o domínio discreto para um instante de amostragem definido)`);
+  const cutTrace = sim.switchingEvents ? traceTimerCuts(sorted) : null;
+  const why = sim.switchingEvents ? 'origem não rastreável' : 'eventos desligados';
+  for (const b of sorted) if (b.type === 'sample_hold' && b.params.domain !== 'discrete' && !cutTrace?.consumers.has(b.id)) {
+    warnings.push(`${b.id}: Sample and Hold contínuo captura na grade/cortes aceitos; a borda de trigger subpasso não é localizada (${why}; use o domínio discreto para um instante de amostragem definido)`);
   }
-  for (const b of sorted) if (b.type === 'latch' && b.params.mode && b.params.mode !== 'latch' && b.params.domain !== 'discrete') {
-    warnings.push(`${b.id}: flip-flop contínuo vê as bordas de clk na grade/cortes aceitos; bordas subpasso não são localizadas (use o domínio discreto para um instante de amostragem definido)`);
+  for (const b of sorted) if (b.type === 'latch' && b.params.mode && b.params.mode !== 'latch' && b.params.domain !== 'discrete' && !cutTrace?.consumers.has(b.id)) {
+    warnings.push(`${b.id}: flip-flop contínuo vê as bordas de clk na grade/cortes aceitos; bordas subpasso não são localizadas (${why}; use o domínio discreto para um instante de amostragem definido)`);
   }
-  const timerTrace = sim.switchingEvents ? traceTimerCuts(sorted).timers : new Set();
+  for (const b of sorted) if ((b.type === 'edge_detect' || b.type === 'counter') && b.params.domain !== 'discrete' && !cutTrace?.consumers.has(b.id)) {
+    warnings.push(`${b.id}: ${b.type === 'counter' ? 'contador' : 'detector de bordas'} contínuo vê as bordas na grade/cortes aceitos; bordas subpasso não são localizadas (${why}; use o domínio discreto para um instante de amostragem definido)`);
+  }
+  for (const b of sorted) if (b.type === 'fsm' && b.params.domain !== 'discrete' && /\bafter\s/.test(String(b.params.stateTrans ?? ''))) {
+    warnings.push(`${b.id}: sequenciador contínuo avalia os tempos de permanência (after) no primeiro passo aceito que os vence; o passo não é cortado no vencimento (use o domínio discreto para um tempo efetivo definido pelo Ts)`);
+  }
+  for (const b of sorted) if (cutTrace?.partial.has(b.id) && b.params.domain !== 'discrete') {
+    warnings.push(`${b.id}: só parte dos pinos de evento tem origem rastreável; as bordas dos demais pinos são vistas na grade/cortes aceitos e podem ser perdidas entre passos (use o domínio discreto para um instante de amostragem definido)`);
+  }
+  const timerTrace = cutTrace?.timers ?? new Set();
   for (const b of sorted) if (b.type === 'timer' && b.params.domain !== 'discrete' && !timerTrace.has(b.id)) {
     warnings.push(`${b.id}: Timer contínuo avaliado na grade/cortes aceitos; bordas e vencimentos subpasso não localizados (${sim.switchingEvents ? 'origem não rastreável' : 'eventos desligados'})`);
   }
@@ -2133,11 +2146,12 @@ function inheritSampleTimes(blocks, signals) {
   for (const b of blocks) {
     if (b.type === 'sampler' && isInheritTs(b.params?.Ts)) throw new Error(`fastsim: ${b.id}: o amostrador define o período de amostragem e não herda; defina o Ts dele`);
   }
-  if (!blocks.some((b) => inheritsTs(b.type, b.params))) return;
+  if (!blocks.some((b) => inheritsTs(b.type, b.params) || autoDomain(b.type, b.params))) return;
   const driver = new Map();
   for (const b of blocks) for (const sg of b.outSig) driver.set(sg, b.id);
   const nodes = blocks.map((b) => {
     const ins = b.inSig.map((sg) => driver.get(sg) ?? signals[sg]?.name ?? `#${sg}`);
+    if (autoDomain(b.type, b.params)) return { id: b.id, kind: 'auto', ins };
     if (inheritsTs(b.type, b.params)) return { id: b.id, kind: 'inherit', ins };
     if (b.type === 'constant') return { id: b.id, kind: 'const', ins };
     const r = sampleRate(b.type, b.params);   // zoh incluso: a saída muda só nos seus instantes
@@ -2148,7 +2162,8 @@ function inheritSampleTimes(blocks, signals) {
   if (errors.length) throw new Error(`fastsim: ${inheritErrorText(errors[0])}`);
   for (const b of blocks) {
     const r = rates.get(b.id);
-    if (r) b.params = { ...b.params, Ts: r.Ts, offset: r.offset };
+    if (autoDomain(b.type, b.params)) b.params = r ? { ...b.params, domain: 'discrete', Ts: r.Ts, offset: r.offset } : { ...b.params, domain: 'continuous' };   // the automatic domain is decided here, once
+    else if (r) b.params = { ...b.params, Ts: r.Ts, offset: r.offset };
   }
 }
 /**

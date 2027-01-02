@@ -1,0 +1,85 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "counter",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Contador de eventos",
+  "summary": "Contador inteiro acionado por eventos: conta para cima, para baixo ou ambos com entradas separadas, com passo, limites (saturar ou dar a volta) e reset por nível. A primeira observação só registra o nível do clock: nunca há contagem em t = 0.",
+  "ports": [
+    {
+      "id": "reset",
+      "kind": "sinal (entrada)",
+      "var": "escalar real, int ou bool",
+      "unit": "1",
+      "text": "Reset por nível (não nulo é verdadeiro): mantém a contagem em y0 e prevalece sobre os eventos. Pode vir da própria saída do bloco (lê o passo anterior, sem laço algébrico).",
+      "example": "reset=r"
+    },
+    {
+      "id": "clk",
+      "kind": "sinal (entrada)",
+      "var": "escalar real, int ou bool",
+      "unit": "1",
+      "text": "Entrada de evento dos modos `up` e `down`; cada borda do tipo escolhido conta uma vez. Nível mantido em alto não conta de novo.",
+      "example": "clk=ev"
+    },
+    {
+      "id": "up",
+      "kind": "sinal (entrada)",
+      "var": "escalar real, int ou bool",
+      "unit": "1",
+      "text": "Modo `updown`: cada borda conta +step.",
+      "example": "up=a"
+    },
+    {
+      "id": "down",
+      "kind": "sinal (entrada)",
+      "var": "escalar real, int ou bool",
+      "unit": "1",
+      "text": "Modo `updown`: cada borda conta −step. Eventos simultâneos em `up` e `down` se cancelam.",
+      "example": "down=b"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "int",
+      "unit": "1",
+      "text": "A contagem, sempre dentro de [min, max].",
+      "example": "y=n"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "mode": "`up`, `down` ou `updown` (pinos `up` e `down` no lugar de `clk`).",
+      "edge": "Subida (padrão) ou descida.",
+      "step": "Incremento inteiro por evento (>= 1).",
+      "min": "Limite inferior (inteiro, padrão 0).",
+      "max": "Limite superior (inteiro, padrão 255).",
+      "y0": "Valor inicial e valor mantido sob reset; deve estar em [min, max].",
+      "limit": "`saturate` fica no limite; `wrap` dá a volta (max → min e min → max), exato para qualquer passo e muitas voltas.",
+      "domain": "Contínuo (padrão): bordas vistas no passo aceito; com eventos ligados (`switchingEvents`) e clock rastreável o passo é cortado em cada borda. Discreto: só nos ticks de Ts. Automático (`auto`): discreto, com Ts e offset das entradas, quando elas têm uma mesma taxa; contínuo nos demais casos.",
+      "Ts": "Período de amostragem positivo, ou -1 para herdar.",
+      "offset": "Instante da primeira amostra, em segundos."
+    },
+    "equations": [],
+    "notes": [
+      "Um reset externo age no mesmo passo; só o reset que depende da saída de um registrador (inclusive deste contador) lê o passo anterior, sem laço algébrico.",
+      "Contador módulo N: compare a saída com N − 1 e ligue o resultado em `reset`, ou use `limit='wrap'` com `max = N − 1`."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Exemplo: contar bordas de subida",
+      "text": "Conta cada pulso de um clock, saturando em 9.",
+      "code": "CNT1 = counter(clk=ev, reset=r, y=n, mode='up', max=9)"
+    }
+  ],
+  "seeAlso": [
+    "edge_detect",
+    "sample_hold",
+    "latch",
+    "timer"
+  ],
+  "todo": []
+}

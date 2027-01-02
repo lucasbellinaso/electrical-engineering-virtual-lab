@@ -1,0 +1,78 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "fsm",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Sequencer (finite-state machine)",
+  "summary": "Moore state machine configured by text tables (nothing is executed as code): states, initial state, prioritized transitions with level guards and minimum dwell time, and one output value per state. At most one state change per logic instant.",
+  "ports": [
+    {
+      "id": "reset",
+      "kind": "signal (input)",
+      "var": "scalar real, int or bool",
+      "unit": "1",
+      "text": "Reset by level: returns to the initial state, restarts the dwell time and prevails over the guards. An input that depends on a register output (this block's included) reads the previous step, so there is no algebraic loop.",
+      "example": "reset=r"
+    },
+    {
+      "id": "c1",
+      "kind": "signal (input)",
+      "var": "scalar real, int or bool",
+      "unit": "1",
+      "text": "Condition level c1…cN (nonzero is true, NaN is false), used in the guards.",
+      "example": "c1=a"
+    },
+    {
+      "id": "st",
+      "kind": "signal (output)",
+      "var": "int",
+      "unit": "1",
+      "text": "Index of the current state (0 for the first name of the list), int.",
+      "example": "st=s"
+    },
+    {
+      "id": "y1",
+      "kind": "signal (output)",
+      "var": "real",
+      "unit": "1",
+      "text": "Moore output j of the current state (the j-th value of its row in the output table).",
+      "example": "y1=k"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "nin": "Number of condition inputs c1…cN (1–8).",
+      "nout": "Number of outputs y1…yM per state (0–8).",
+      "stateNames": "State names separated by comma; the position (from 0) is the identifier seen at `st`.",
+      "stateInit": "Initial state (the first one when empty).",
+      "stateTrans": "Transitions separated by `;` or line: from>to: guard after T. The guard joins c1…cN or !cN with &, 1 means always, and `after T` (s) is the minimum dwell time (alone, it is a timeout). The ORDER of the list is the priority: the first transition of the current state with true guard and expired time wins.",
+      "stateOut": "One row per state, separated by `;`, values separated by comma (y1, y2…). Missing values are 0.",
+      "domain": "Continuous (default): evaluated at each accepted step; the dwell time expires at the first accepted step at or after T (the step is not cut at the expiry; compiler warning). Discrete: only at the ticks of Ts, outputs held between them, effective time = first tick at or after T. Automatic (`auto`): discrete, with the rate of the inputs, when they share one; continuous otherwise.",
+      "Ts": "Positive sampling period, or -1 to inherit it.",
+      "offset": "First sample time in seconds."
+    },
+    "equations": [],
+    "notes": [
+      "At most ONE change per instant: the destination is not re-evaluated at the same instant, so an immediate cycle (a>b: 1; b>a: 1) alternates one state per tick instead of looping at zero time.",
+      "Guards are levels, not edges: to react to an event use the edge detector and feed its pulse to a guard.",
+      "A state without outgoing transitions is terminal until the reset.",
+      "A transition whose origin and destination are the same state is allowed and does NOT restart the dwell time (only entering a different state, or the reset, does)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Example: precharge, energization, operation, fault",
+      "text": "Fault has priority over operation; reconnection waits for the fault to clear and for a minimum time.",
+      "code": "FSM1 = fsm(reset=r, c1=ok1, c2=ok2, c3=fault, st=s, y1=kpre, y2=kmain, nin=3, nout=2, stateNames='precharge, energize, run, fault', stateInit='precharge', stateTrans='precharge>energize: c1 after 0.2; energize>run: c2; run>fault: c3; energize>fault: c3; fault>precharge: !c3 after 0.3', stateOut='1,0; 1,1; 0,1; 0,0', domain='discrete', Ts=1e-4)"
+    }
+  ],
+  "seeAlso": [
+    "counter",
+    "edge_detect",
+    "timer",
+    "latch"
+  ],
+  "todo": []
+}

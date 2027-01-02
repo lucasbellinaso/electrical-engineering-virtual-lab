@@ -1,0 +1,83 @@
+evlm 1
+% EEVL FastSim model in .evlm (docs/evlm/README.md): sequencer for pre-charge, energization, operation, fault and reconnection.
+model sequenciador_reconexao
+  title = text(
+    en='Sequencer: pre-charge, operation and reconnection',
+    pt_BR='Sequenciador: pré-carga, operação e reconexão',
+    es='Secuenciador: precarga, operación y reconexión',
+  )
+  description = text(
+    en='A Moore state machine with four states. Pre-charge waits a minimum time, energization waits for the ready signal, operation is left by the fault (which has priority) and reconnection waits for the fault to clear and a minimum time. y1 is the pre-charge contactor and y2 the main contactor.',
+  )
+  parameters
+    Tpre = param(0.2, unit='s', label='minimum pre-charge time', open=true)
+    Tfault = param(0.5, unit='s', label='instant of the fault', open=true)
+    Tclear = param(1, unit='s', label='instant the fault clears', open=true)
+    Tre = param(0.3, unit='s', label='minimum time before reconnecting', open=true)
+  end
+  netlist
+    R0 = constant(y=r0, value=0)
+    OK1 = constant(y=ok1)
+    OK2 = constant(y=ok2)
+    F1 = step(y=fa, t0=Tfault)
+    F2 = step(y=fb, t0=Tclear, after=-1)
+    FS = sum(u1=fa, u2=fb, y=fault, signs='++')
+    S = fsm(
+      reset=r0,
+      c1=ok1,
+      c2=ok2,
+      c3=fault,
+      st=s,
+      y1=kpre,
+      y2=kmain,
+      nin=3,
+      nout=2,
+      stateNames='precharge, energize, run, fault',
+      stateInit='precharge',
+      stateTrans='precharge>energize: c1 after 0.2; energize>run: c2; run>fault: c3; energize>fault: c3; fault>precharge: !c3 after 0.3',
+      stateOut='1,0; 1,1; 0,1; 0,0',
+      domain=discrete,
+      Ts=0.001,
+    )
+    P1 = probe(u=s, name='state')
+    P2 = probe(u=kpre, name='k_pre')
+    P3 = probe(u=kmain, name='k_main')
+    P4 = probe(u=fault, name='fault')
+  end
+  simulation = transient(tStop=2, dt=0.001, decimation=1)
+  layout
+    R0 = place(x=40, y=60)
+    OK1 = place(x=40, y=180)
+    OK2 = place(x=40, y=300)
+    F1 = place(x=40, y=420)
+    F2 = place(x=40, y=540)
+    FS = place(x=270, y=460)
+    S = place(x=480, y=220)
+    P1 = place(x=740, y=220)
+    P2 = place(x=740, y=340)
+    P3 = place(x=740, y=460)
+    P4 = place(x=510, y=470)
+  end
+  wires
+    NL1 = net_label('r0', x=140, y=70)
+    NL2 = net_label('r0', x=460, y=230, mirror=true)
+    J1 = junction(x=470, y=490)
+    W1 = wire(S.st, P1.u)
+    W2 = wire(F1.y, FS.u1, via=[270 440])
+    W3 = wire(F2.y, FS.u2, via=[300 560])
+    W4 = wire(S.y1, P2.u, via=[610 260; 610 360])
+    W5 = wire(S.y2, P3.u, via=[590 480])
+    W6 = wire(FS.y, J1)
+    W7 = wire(S.c3, J1, via=[470 300])
+    W8 = wire(P4.u, J1)
+    W9 = wire(OK2.y, S.c2, via=[120 280])
+    W10 = wire(OK1.y, S.c1, via=[120 260])
+    W11 = wire(R0.y, NL1.p)
+    W12 = wire(S.reset, NL2.p)
+  end
+
+  ```evls post
+  figure(1);
+  plot(t, state, t, fault); legend('state', 'fault'); xlabel('t (s)'); title('Sequencer states'); grid on;
+  ```
+end

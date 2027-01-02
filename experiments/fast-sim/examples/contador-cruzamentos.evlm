@@ -1,0 +1,61 @@
+evlm 1
+% EEVL FastSim model in .evlm (docs/evlm/README.md): zero-crossing detector and event counter.
+model contador_cruzamentos
+  title = text(
+    en='Zero crossings and event counter',
+    pt_BR='Passagens por zero e contador de eventos',
+    es='Cruces por cero y contador de eventos',
+  )
+  description = text(
+    en='A 5 Hz sine goes through the edge/zero-crossing detector; the counter totals the rising crossings (saturating at Nmax) and a reset by level clears it at Trst. The count is the number of completed cycles.',
+  )
+  parameters
+    f = param(5, unit='Hz', label='sine frequency', open=true)
+    Nmax = param(8, label='counter limit', open=true)
+    Trst = param(1.05, unit='s', label='instant of the reset', open=true)
+  end
+  netlist
+    S = sine(y=s, f=f)
+    E = edge_detect(u=s, y=ev, kind=zero)
+    R = step(y=rst, t0=Trst)
+    CN = counter(reset=rst, clk=ev, y=cnt, max=Nmax)
+    P1 = probe(u=s, name='s')
+    P2 = probe(u=ev, name='ev')
+    P3 = probe(u=cnt, name='count')
+  end
+  simulation = transient(tStop=1.5, dt=0.0005, decimation=1)
+  layout
+    S = place(x=40, y=200)
+    E = place(x=290, y=260, rot=270)
+    R = place(x=40, y=60)
+    CN = place(x=490, y=120)
+    P1 = place(x=330, y=310, rot=90)
+    P2 = place(x=500, y=260)
+    P3 = place(x=720, y=130)
+  end
+  wires
+    NL1 = net_label('s', x=140, y=210)
+    NL2 = net_label('s', x=330, y=270)
+    NL5 = net_label('ev', x=300, y=170, rot=270)
+    NL6 = net_label('ev', x=470, y=150, mirror=true)
+    NL7 = net_label('ev', x=480, y=270, mirror=true)
+    NL8 = net_label('rst', x=140, y=70)
+    NL9 = net_label('rst', x=460, y=120, rot=270)
+    J1 = junction(x=310, y=280)
+    W1 = wire(CN.y, P3.u)
+    W2 = wire(S.y, NL1.p)
+    W3 = wire(E.u, J1)
+    W4 = wire(P1.u, J1)
+    W5 = wire(NL2.p, J1)
+    W6 = wire(E.y, NL5.p)
+    W7 = wire(CN.clk, NL6.p)
+    W8 = wire(P2.u, NL7.p)
+    W9 = wire(R.y, NL8.p)
+    W10 = wire(CN.reset, NL9.p, via=[470 140])
+  end
+
+  ```evls post
+  figure(1);
+  plot(t, s, t, count); legend('s', 'count'); xlabel('t (s)'); title('Rising zero crossings counted'); grid on;
+  ```
+end

@@ -116,10 +116,13 @@ export function dspOffset(p) {
  * O `nlss` só herda no domínio discreto.
  */
 export const INHERITS_TS = Object.freeze(new Set(['lut', 'latch', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'dfilter', 'pid', 'zpk', 'rpk', 'script', 'simple_c', 'c_function', 'sim_dsp', 'blackbox', 'nlss',
-  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold']));
+  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'timer', 'sample_hold', 'edge_detect', 'counter', 'fsm']));
 /** Tipos cujo Ts só existe no domínio discreto (`domain`): no contínuo o Ts é ignorado. */
-export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch', 'lut']));
+export const DOMAIN_TS = Object.freeze(new Set(['nlss', 'timer', 'sample_hold', 'latch', 'lut', 'edge_detect', 'counter', 'fsm']));
 /** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
+/** Blocks whose `domain` accepts 'auto': discrete, with the rate of the inputs, when all of them share one discrete rate; continuous otherwise (resolved at compile time, `inheritSampleTimes`). */
+export const AUTO_DOMAIN = Object.freeze(new Set(['sample_hold', 'latch', 'edge_detect', 'counter', 'fsm']));
+export const autoDomain = (type, p) => AUTO_DOMAIN.has(type) && String(p?.domain ?? '').toLowerCase() === 'auto';
 export function inheritsTs(type, p) {
   if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts)) return false;
   return !DOMAIN_TS.has(type) || String(p.domain ?? 'continuous').toLowerCase() === 'discrete';
@@ -594,7 +597,7 @@ BLOCKS.latch = {
     const w = c.outW[0], priority = p.priority ?? 'reset', q0 = String(p.q0 ?? '0'), mode = latchMode(p);
     const domain = String(p.domain ?? 'continuous').toLowerCase();
     if (!LATCH_MODES[mode]) throw new Error(`fastsim: ${c.id}.mode deve ser latch, srff, dff ou jkff (recebido '${p.mode}')`);
-    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}.domain deve ser continuous ou discrete`);
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}.domain deve ser continuous, discrete ou auto`);
     if (domain === 'discrete') requireDiscreteTs(p, c.id);
     if (priority !== 'reset' && priority !== 'set') throw new Error(`fastsim: ${c.id}.priority deve ser reset ou set`);
     if (q0 !== '0' && q0 !== '1') throw new Error(`fastsim: ${c.id}.q0 deve ser 0 ou 1`);
@@ -703,7 +706,7 @@ BLOCKS.sample_hold = {
   complex: true,
   init: (p, c) => {
     const domain = String(p.domain ?? 'continuous').toLowerCase();
-    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous ou discrete`);
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous, discrete ou auto`);
     if (domain === 'discrete') requireDiscreteTs(p, c.id);
     const w = c.inW[0], type = c.inT?.[0], cx = isCx(type), edge = edgeKind(p.edge, c.id);
     const v = toVec(p.x0 ?? 0);
@@ -732,6 +735,280 @@ BLOCKS.sample_hold = {
       s.prev = cur;
     }
     if (s.reg) s.last.set(ins[0]);
+  },
+};
+/**
+ * edge_detect (C5): detector de bordas de um nível lógico (`kind = logic`) ou de passagens por zero de um sinal real (`kind = zero`); `edge` = rising | falling | both.
+ * Saída `dtype` = `bool` (1 no evento) ou `int` (direção: +1 na subida, −1 na descida, 0 sem evento). Nível lógico como em `logic`/`timer` (NaN e 0 são falsos).
+ * Passagem por zero: vale a mudança de sinal entre duas observações com sinal definido; zeros exatos e NaN não mudam a referência (−, 0, + conta UMA subida;
+ * +, 0, + não conta), e a primeira observação só registra a referência (nunca gera evento em t = 0, inclusive com sinal inicial zero). Entrada complexa é recusada.
+ * Contínuo: o evento vale no instante aceito em que a mudança é vista e se estende até o primeiro ponto da grade de dt que não seja anterior a ele; no passo
+ * seguinte some. Assim o sinal gravado na grade é o mesmo com ou sem localização (com `switchingEvents` e origem rastreável o passo é cortado na borda, como no S/H,
+ * e quem consome o sinal vê a subida 0 -> 1 no instante exato). Se outro corte cair entre o evento e esse ponto, o pulso termina nele e não é esticado até a grade (duas bordas
+ * dentro de um mesmo dt são dois eventos consumíveis; o sinal gravado só mostra o que cai na grade). Discreto: só nos ticks de Ts (Ts, -1 ou auto) e a saída se mantém entre eles; um pulso entre ticks não é visto. `output` não altera estado; só `update` avança.
+ */
+const onGrid = (t, dt) => Math.abs(t / dt - Math.round(t / dt)) < 1e-9;
+const zeroSign = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);
+function edgeEvent(s, v) {
+  // returns {ev, next}: the event (+1, -1 or 0, already filtered by `edge`) and the reference state after observing v
+  let ev = 0, next;
+  if (s.zero) {
+    const g = v !== v ? 0 : zeroSign(v);
+    next = g === 0 ? s.ref : g;
+    if (g !== 0 && s.ref !== 0 && g !== s.ref) ev = g;
+  } else {
+    const cur = levelOf(v);
+    next = cur;
+    if (s.ref !== NO_LEVEL && cur !== s.ref) ev = cur ? 1 : -1;
+  }
+  if ((ev > 0 && !s.rising) || (ev < 0 && !s.falling)) ev = 0;
+  return { ev, next };
+}
+BLOCKS.edge_detect = {
+  feedthrough: () => true, defaultWidth: 1,
+  sampleTime: (p) => (String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
+  widths: (p, inW, c) => {
+    if (inW[0] !== undefined && inW[0] !== 1) throw new Error(`fastsim: ${c.id}: o detector de bordas exige entrada escalar (largura ${inW[0]})`);
+    return [1];
+  },
+  types: (p, inT, c) => {
+    if (inT[0] === 'complex') throw new Error(`fastsim: ${c.id}: o detector de bordas exige entrada real, int ou bool (recebeu complexo); use abs_angle ou complex2real`);
+    return [String(p.dtype ?? 'bool') === 'int' ? 'int' : 'bool'];
+  },
+  init: (p, c) => {
+    const kind = String(p.kind ?? 'logic').toLowerCase(), edge = String(p.edge ?? 'rising').toLowerCase(), output = String(p.dtype ?? 'bool').toLowerCase();
+    const domain = String(p.domain ?? 'continuous').toLowerCase();
+    if (kind !== 'logic' && kind !== 'zero') throw new Error(`fastsim: ${c.id}: kind deve ser logic ou zero (recebido '${p.kind}')`);
+    if (!['rising', 'falling', 'both'].includes(edge)) throw new Error(`fastsim: ${c.id}: edge deve ser rising, falling ou both (recebido '${p.edge}')`);
+    if (output !== 'bool' && output !== 'int') throw new Error(`fastsim: ${c.id}: dtype deve ser bool ou int (recebido '${p.dtype}')`);
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous, discrete ou auto`);
+    if (domain === 'discrete') requireDiscreteTs(p, c.id);
+    const zero = kind === 'zero';
+    return { zero, rising: edge !== 'falling', falling: edge !== 'rising', signed: output === 'int', discrete: domain === 'discrete', ref: zero ? 0 : NO_LEVEL, held: 0, dt: c.dt, evEnd: -Infinity, evVal: 0, evT: -Infinity,
+      ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {}) };
+  },
+  output: (s, ins, outs, c) => {
+    if (s.discrete ? c.stage || !hit(s, c.k) : c.stage) { outs[0][0] = s.held; return; }
+    const { ev } = edgeEvent(s, ins[0][0]);
+    // continuous: an event seen between grid points (located edge) also covers the first grid point at or after it
+    // (only on a grid point: a cut between the event and that point sees 0, so a second edge inside the same dt is a new 0 -> 1 for whoever consumes the signal)
+    const v = ev !== 0 ? ev : !s.discrete && c.t <= s.evEnd && onGrid(c.t, s.dt) ? s.evVal : 0;
+    outs[0][0] = s.signed ? v : v !== 0 ? 1 : 0;
+  },
+  update: (s, ins, c) => {
+    if (c?.dry || c?.stage) return;
+    if (s.discrete && !hit(s, c.k)) return;
+    const { ev, next } = edgeEvent(s, ins[0][0]);
+    s.ref = next;
+    s.held = s.discrete ? (s.signed ? ev : ev !== 0 ? 1 : 0) : 0;
+    if (!s.discrete && ev !== 0) { s.evVal = ev; s.evT = c.t; s.evEnd = Math.ceil(c.t / s.dt - 1e-9) * s.dt + 1e-9 * s.dt; }
+    else if (!s.discrete && c.t > s.evT && !onGrid(c.t, s.dt)) s.evEnd = -Infinity;   // an intermediate cut ended the pulse: it is not stretched to the grid point (no false edge for the consumer)
+  },
+};
+/**
+ * counter (C6): contador de eventos inteiro, com passo, limites e reset. `mode`: `up` (pinos reset, clk), `down` (reset, clk) ou `updown` (reset, up, down: eventos
+ * independentes). Cada evento é uma borda (`edge`) do pino de contagem, vista uma única vez: nível alto mantido e reavaliações do mesmo instante não contam; a 1ª observação
+ * só registra o nível. `reset` é por nível e prevalece: enquanto verdadeiro a contagem fica em `y0` e os eventos são ignorados. Em `updown`, um incremento e um decremento
+ * no mesmo instante se cancelam. Limites inteiros `min` <= `max`; `limit` = `saturate` (trava) ou `wrap` (módulo max − min + 1, qualquer passo e quantas voltas forem, sem erro
+ * de uma unidade). Estado O(1): só o valor atual e o último nível de cada pino. O `reset` que depende da saída de um registrador (inclusive a do próprio contador) lê o passo
+ * anterior (`regIn`, como no S/H): sem laço algébrico. Domínio contínuo (instante aceito; cortado na borda como no S/H) ou discreto (só nos ticks de Ts, saída mantida entre eles).
+ * `output` não altera estado; só `update` avança.
+ */
+export const COUNTER_MODES = Object.freeze({up: ['reset', 'clk'], down: ['reset', 'clk'], updown: ['reset', 'up', 'down']});
+export const counterMode = (p) => String(p?.mode ?? 'up');
+const counterIns = (p) => COUNTER_MODES[counterMode(p)] ?? COUNTER_MODES.up;
+const safeInt = (v, name, id) => {
+  const x = Number(v);
+  if (!Number.isSafeInteger(x)) throw new Error(`fastsim: ${id}: ${name} deve ser um inteiro (recebido ${v})`);
+  return x;
+};
+/** Valor depois de somar `delta` (inteiro, pode ser negativo) dentro de [lo, hi]: trava ou dá a volta (módulo), sem perder precisão em passos grandes. */
+export function counterApply(v, delta, lo, hi, wrap) {
+  if (delta === 0) return v;
+  if (!wrap) return Math.min(hi, Math.max(lo, v + delta));
+  const R = hi - lo + 1;
+  if (R > 2 ** 51) {   // the sum of two residues may leave the safe-integer range: exact in BigInt
+    const Rb = BigInt(R), m = (((BigInt(v) - BigInt(lo)) + BigInt(delta)) % Rb + Rb) % Rb;
+    return Number(BigInt(lo) + m);
+  }
+  const m = ((v - lo) % R + (delta % R)) % R;
+  return lo + (m < 0 ? m + R : m);
+}
+BLOCKS.counter = {
+  feedthrough: () => true, defaultWidth: 1,
+  // reset (pin 0) that depends on a register (its own output included) reads the previous step (`regIn`, model.js): it leaves the direct path
+  dataInputs: () => 1,
+  feedIns: (p) => [...(p.regIn?.[0] ? [] : [0]), ...counterIns(p).map((_, k) => k).slice(1)],
+  sampleTime: (p) => (String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
+  widths: (p, inW, c) => {
+    if (!COUNTER_MODES[counterMode(p)]) throw new Error(`fastsim: ${c.id}.mode deve ser up, down ou updown (recebido '${p.mode}')`);
+    for (const w of inW) if (w !== undefined && w !== 1) throw new Error(`fastsim: ${c.id}: as entradas do contador devem ser escalares (largura ${w})`);
+    return [1];
+  },
+  types: (p, inT, c) => {
+    if (inT.some((t) => t === 'complex')) throw new Error(`fastsim: ${c.id}: as entradas do contador devem ser reais, int ou bool (recebeu complexo)`);
+    return ['int'];
+  },
+  init: (p, c) => {
+    const mode = counterMode(p), edge = edgeKind(p.edge, c.id), limit = String(p.limit ?? 'saturate').toLowerCase(), domain = String(p.domain ?? 'continuous').toLowerCase();
+    if (!COUNTER_MODES[mode]) throw new Error(`fastsim: ${c.id}.mode deve ser up, down ou updown (recebido '${p.mode}')`);
+    if (limit !== 'saturate' && limit !== 'wrap') throw new Error(`fastsim: ${c.id}: limit deve ser saturate ou wrap (recebido '${p.limit}')`);
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous, discrete ou auto`);
+    const step = safeInt(p.step ?? 1, 'step', c.id), lo = safeInt(p.min ?? 0, 'min', c.id), hi = safeInt(p.max ?? 255, 'max', c.id), y0 = safeInt(p.y0 ?? 0, 'y0', c.id);
+    if (step < 1) throw new Error(`fastsim: ${c.id}: step deve ser >= 1 (recebido ${step})`);
+    if (lo > hi) throw new Error(`fastsim: ${c.id}: min (${lo}) não pode ser maior que max (${hi})`);
+    if (y0 < lo || y0 > hi) throw new Error(`fastsim: ${c.id}: y0 (${y0}) deve estar em [${lo}, ${hi}]`);
+    if (!Number.isSafeInteger(hi - lo + 1)) throw new Error(`fastsim: ${c.id}: a faixa [min, max] é grande demais`);
+    if (domain === 'discrete') requireDiscreteTs(p, c.id);
+    return { mode, edge, inc: step, lo, hi, y0, wrap: limit === 'wrap', v: y0, refs: new Float64Array(mode === 'updown' ? 2 : 1).fill(NO_LEVEL), reg: !!p.regIn?.[0], lastReset: 0,
+      discrete: domain === 'discrete', ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {}) };
+  },
+  output: (s, ins, outs, c) => {
+    if (c.stage || (s.discrete && !hit(s, c.k))) { outs[0][0] = s.v; return; }
+    outs[0][0] = counterNext(s, ins);
+  },
+  update: (s, ins, c) => {
+    if (c?.dry || c?.stage) return;
+    if (!s.discrete || hit(s, c.k)) {
+      const v = counterNext(s, ins);
+      for (let i = 0; i < s.refs.length; i++) s.refs[i] = levelOf(ins[1 + i][0]);
+      s.v = v;
+    }
+    s.lastReset = levelOf(ins[0][0]);
+  },
+};
+function counterNext(s, ins) {
+  if (s.reg ? s.lastReset : levelOf(ins[0][0])) return s.y0;
+  const ev = (i) => isEdge(s.refs[i], levelOf(ins[1 + i][0]), s.edge);
+  const delta = s.mode === 'updown' ? (ev(0) ? s.inc : 0) - (ev(1) ? s.inc : 0) : ev(0) ? (s.mode === 'down' ? -s.inc : s.inc) : 0;
+  return counterApply(s.v, delta, s.lo, s.hi, s.wrap);
+}
+/**
+ * fsm (C7): sequenciador / máquina de estados finitos de Moore, configurada por tabelas de texto (nada é executado como código).
+ * `stateNames` = nomes separados por vírgula (o índice, de 0, é o identificador inteiro da saída `st`); `stateInit` = estado inicial; `stateTrans` = entradas separadas por `;` ou linha:
+ * `origem>destino: guarda [after T]`, a guarda é uma conjunção de `c1..cN` ou `!cN` (ligados por `&`; `1` = sempre) e `after T` (s) é o tempo mínimo de permanência no estado
+ * (guarda vazia com `after` = vencimento). A PRIORIDADE é a ordem da lista: vale a primeira transição da origem atual com guarda verdadeira e tempo vencido. No máximo UMA mudança por
+ * instante lógico: o destino não é reavaliado no mesmo instante (não há laço de tempo zero). `stateOut` = uma linha por estado (`;`), valores numéricos separados por vírgula, saídas
+ * `y1..y<nout>`; a saída `st` é o índice do estado. Entradas: `reset` (nível, prevalece: volta ao estado inicial e reinicia a permanência) e `c1..c<nin>` (nível lógico: não nulo é
+ * verdadeiro, NaN é falso). Uma entrada que depende da saída de um registrador (inclusive deste bloco) lê o passo anterior (`regIn`, como no contador): sem laço algébrico.
+ * Contínuo: avaliado no passo aceito; o tempo de permanência vence no primeiro passo aceito com t − t_entrada ≥ T (sem corte de passo: fallback em grade). Discreto: só nos ticks de Ts,
+ * a saída se mantém entre eles e o tempo efetivo é o primeiro tick ≥ T. Estado O(1); `output` não altera estado, só `update` avança.
+ */
+export const FSM_MAX = 8;
+const fsmCount = (v, d, lo, id, name) => {
+  const x = v === undefined || v === '' ? d : Number(v);
+  if (!Number.isInteger(x) || x < lo || x > FSM_MAX) throw new Error(`fastsim: ${id}: ${name} deve ser um inteiro de ${lo} a ${FSM_MAX} (recebido ${v})`);
+  return x;
+};
+/** Contagens de pinos do sequenciador a partir dos parâmetros (sem validar além de números finitos: a validação completa é do `init`). */
+export const fsmPins = (p) => {
+  const n = (v, d, lo) => { const x = v === undefined || v === '' ? d : Number(v); return Number.isInteger(x) ? Math.min(FSM_MAX, Math.max(lo, x)) : d; };
+  return { nin: n(p?.nin, 2, 1), nout: n(p?.nout, 1, 0) };
+};
+const FSM_ID = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** Lê e valida as tabelas do sequenciador. Lança Error com o motivo e o nome do bloco. */
+export function parseFsm(p, id) {
+  const { nin, nout } = { nin: fsmCount(p.nin, 2, 1, id, 'nin'), nout: fsmCount(p.nout, 1, 0, id, 'nout') };
+  const bad = (m) => new Error(`fastsim: ${id}: ${m}`);
+  const names = String(p.stateNames ?? '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+  if (!names.length) throw bad('stateNames está vazio (liste ao menos um estado, separados por vírgula)');
+  const index = new Map();
+  for (const n of names) {
+    if (!FSM_ID.test(n)) throw bad(`nome de estado inválido '${n}' (use letras, dígitos e _, sem começar por dígito)`);
+    if (index.has(n)) throw bad(`estado repetido '${n}'`);
+    index.set(n, index.size);
+  }
+  const init = String(p.stateInit ?? '').trim() || names[0];
+  if (!index.has(init)) throw bad(`stateInit '${init}' não é um estado (${names.join(', ')})`);
+  const trans = names.map(() => []);
+  for (const raw of String(p.stateTrans ?? '').split(/[;\n]/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const m = /^([^>:]+)>([^:]+)(?::(.*))?$/.exec(line);
+    if (!m) throw bad(`transição inválida '${line}' (use origem>destino: guarda after T)`);
+    const from = m[1].trim(), to = m[2].trim();
+    if (!index.has(from)) throw bad(`transição '${line}': origem '${from}' não é um estado`);
+    if (!index.has(to)) throw bad(`transição '${line}': destino '${to}' não é um estado`);
+    let rest = (m[3] ?? '').trim(), after = 0;
+    const am = /(?:^|\s)after\s+([^\s&]+)\s*$/.exec(rest);
+    if (am) {
+      after = Number(am[1]);
+      if (!Number.isFinite(after) || after < 0) throw bad(`transição '${line}': after deve ser um número >= 0 em segundos (recebido '${am[1]}')`);
+      rest = rest.slice(0, am.index).trim();
+    } else if (/\bafter\b/.test(rest)) throw bad(`transição '${line}': after deve vir no fim, seguido de um número (s)`);
+    const lits = [];
+    if (rest === '') { if (!am) throw bad(`transição '${line}' sem condição nem tempo: use uma guarda, after T ou 1 (sempre)`); }
+    else for (const term of rest.split('&')) {
+      const tm = term.trim();
+      if (tm === '1' || tm === 'true') continue;
+      const g = /^(!?)\s*c(\d+)$/.exec(tm);
+      if (!g) throw bad(`transição '${line}': condição inválida '${tm}' (use c1..c${nin}, !cN ou 1; ligue com &)`);
+      const k = Number(g[2]);
+      if (k < 1 || k > nin) throw bad(`transição '${line}': c${k} não existe (nin = ${nin})`);
+      lits.push({ pin: k, neg: g[1] === '!' });
+    }
+    trans[index.get(from)].push({ to: index.get(to), lits, after });
+  }
+  const rows = String(p.stateOut ?? '').split(/;/).map((r) => r.trim());
+  if (rows.length && rows[rows.length - 1] === '') rows.pop();
+  if (rows.length > names.length) throw bad(`stateOut tem ${rows.length} linhas para ${names.length} estados`);
+  const outs = names.map((_, si) => {
+    const cells = rows[si] === undefined || rows[si] === '' ? [] : rows[si].split(',').map((x) => x.trim());
+    if (cells.length > nout) throw bad(`stateOut: o estado '${names[si]}' tem ${cells.length} valores para nout = ${nout}`);
+    return Array.from({ length: nout }, (_, j) => {
+      if (cells[j] === undefined) return 0;
+      const v = Number(cells[j]);
+      if (cells[j] === '' || !Number.isFinite(v)) throw bad(`stateOut: valor inválido '${cells[j]}' no estado '${names[si]}'`);
+      return v;
+    });
+  });
+  return { names, init: index.get(init), trans, outs, nin, nout };
+}
+function fsmNext(s, ins, c) {
+  const lv = (i) => (s.reg[i] ? s.last[i] : levelOf(ins[i][0]));
+  if (lv(0)) return s.init;
+  const te = Number.isNaN(s.tEnter) ? c.t : s.tEnter;
+  for (const tr of s.trans[s.st]) {
+    if (tr.after > 0 && !(c.t - te >= tr.after - 1e-9 * Math.max(tr.after, c.dt))) continue;
+    if (tr.lits.every((l) => (lv(l.pin) === 1) !== l.neg)) return tr.to;
+  }
+  return s.st;
+}
+BLOCKS.fsm = {
+  feedthrough: () => true, defaultWidth: 1,
+  dataInputs: (p) => 1 + fsmPins(p).nin,
+  feedIns: (p) => Array.from({ length: 1 + fsmPins(p).nin }, (_, k) => k).filter((k) => !p.regIn?.[k]),
+  sampleTime: (p) => (String(p?.domain ?? 'continuous') === 'discrete' ? Number(p.Ts) : 0),
+  widths: (p, inW, c) => {
+    for (const w of inW) if (w !== undefined && w !== 1) throw new Error(`fastsim: ${c.id}: as entradas do sequenciador devem ser escalares (largura ${w})`);
+    const { nout } = fsmPins(p);
+    return Array.from({ length: 1 + nout }, () => 1);
+  },
+  types: (p, inT, c) => {
+    if (inT.some((t) => t === 'complex')) throw new Error(`fastsim: ${c.id}: as entradas do sequenciador devem ser reais, int ou bool (recebeu complexo)`);
+    return ['int', ...Array.from({ length: fsmPins(p).nout }, () => 'real')];
+  },
+  init: (p, c) => {
+    const domain = String(p.domain ?? 'continuous').toLowerCase();
+    if (domain !== 'continuous' && domain !== 'discrete') throw new Error(`fastsim: ${c.id}: domain deve ser continuous, discrete ou auto`);
+    const f = parseFsm(p, c.id);
+    if (domain === 'discrete') requireDiscreteTs(p, c.id);
+    return { trans: f.trans, outs: f.outs, init: f.init, st: f.init, tEnter: NaN, nout: f.nout, reg: Array.from({ length: 1 + f.nin }, (_, k) => !!p.regIn?.[k]), last: new Float64Array(1 + f.nin),
+      discrete: domain === 'discrete', ...(domain === 'discrete' ? schedule(p, c.dt, c.id, c.clock) : {}) };
+  },
+  output: (s, ins, outs, c) => {
+    const st = c.stage || (s.discrete && !hit(s, c.k)) ? s.st : fsmNext(s, ins, c);
+    outs[0][0] = st;
+    for (let j = 0; j < s.nout; j++) outs[1 + j][0] = s.outs[st][j];
+  },
+  update: (s, ins, c) => {
+    if (c?.dry || c?.stage) return;
+    if (!s.discrete || hit(s, c.k)) {
+      const next = fsmNext(s, ins, c);
+      if (next !== s.st || Number.isNaN(s.tEnter) || (s.reg[0] ? s.last[0] : levelOf(ins[0][0])) === 1) s.tEnter = c.t;
+      s.st = next;
+    }
+    for (let i = 0; i < s.last.length; i++) s.last[i] = levelOf(ins[i][0]);
   },
 };
 /** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */

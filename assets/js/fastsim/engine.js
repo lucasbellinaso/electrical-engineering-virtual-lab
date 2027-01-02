@@ -250,7 +250,7 @@ function idealTimerPulse(s, t, out) {
 // and state buffers. Both the Timer and PWM pair commit on the main agenda;
 // a PWM owned by this planner is not also advanced by the electrical queue.
 function timerCutPlanner(trace, inst, sigs) {
-  if (!trace?.timers.size) return null;
+  if (!trace?.timers.size && !trace?.consumers.size) return null;
   const byId = new Map(inst.map(b => [b.pb.id, b]));
   const shadow = sigs.slice();
   for (const pb of trace.stages) for (const i of pb.outSig) shadow[i] = new Float64Array(sigs[i].length);
@@ -471,7 +471,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   if (plan.therm) thDec = tuneDecimation(plan.therm.net, 'thermal', thDec);
   const sigs = plan.signals.map((s) => new Float64Array(sigLength(s.width, s.dtype)));
   const timerTrace = sim.switchingEvents ? traceTimerCuts(plan.blocks) : null;
-  const scheduler = sim.switchingEvents ? digitalClocks(plan.blocks, dt, !!timerTrace?.timers.size) : null;
+  const scheduler = sim.switchingEvents ? digitalClocks(plan.blocks, dt, !!(timerTrace?.timers.size || timerTrace?.consumers.size)) : null;
   const c = { t: 0, k: 0, dt, prevDt: dt, variable: !!scheduler, dry: false, inputs: new Map() };
   /* commands of the widgets (`commands`: {take(step, t), pending?()}): applied at a step boundary, only to `input` blocks; the log keeps the step and instant really used (not in a continuous run, which has no end and no result: the queue gives its commands, drainLog) */
   const inputIds = new Set(plan.blocks.filter((b) => BLOCKS[b.type]?.isInput).flatMap((b) => BLOCKS[b.type].channels(String(b.id))));
@@ -644,7 +644,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
       }
       for (const i of b.outSig) {
         blockSignals.add(i);
-        if (b.type === 'timer' || (rate && (offGrid(rate.Ts) || offGrid(rate.offset || 0)))) eventSignals.add(i);
+        if (b.type === 'timer' || timerTrace?.consumers.has(b.id) || (rate && (offGrid(rate.Ts) || offGrid(rate.offset || 0)))) eventSignals.add(i);
       }
     }
     const queue = [...eventSignals];

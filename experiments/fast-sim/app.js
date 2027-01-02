@@ -4,7 +4,9 @@ import {createCCompiler} from '../../assets/js/c-compiler/index.js';
 import {simpleCSource, simpleCSignature, simpleCEntryPoints, bytesToBase64, simpleCDiagnostics} from '../../assets/js/fastsim/simple-c.js';
 import {buildIntegratorPanel} from './integrator-panel.js';
 import {buildFilterPanel} from './filter-panel.js';
+import {AUTO_DOMAIN} from '../../assets/js/fastsim/blocks.js';
 import {buildLutPanel} from './lut-panel.js';
+import {buildFsmPanel} from './fsm-panel.js';
 import {findFunction, ensureFunction, nlssSkeleton} from './script-functions.js';
 import {findDefinition, describeOrigin} from '../../assets/js/editor/param-origin.js?v=1.1.183';
 import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/engineering-notation.js?v=1.1.183';
@@ -3626,8 +3628,9 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {settleEdit, doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildFilterPanel(comp, api, {showFigure: showFilterBode}) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? blackBoxPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildLutPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildScopePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
-    insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
+  // insertParams: a new Sample and Hold / flip-flop follows the rate of its inputs (domain auto); saved models keep their own domain
+  view = createEditorView($('#canvas'), {settleEdit, doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildFilterPanel(comp, api, {showFigure: showFilterBode}) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? blackBoxPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildLutPanel(comp, api) ?? buildFsmPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildScopePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
+    insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : AUTO_DOMAIN.has(type) ? {domain: 'auto'} : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
       if (!seg) {

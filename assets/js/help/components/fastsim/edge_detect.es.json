@@ -1,0 +1,64 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "edge_detect",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Detector de flancos / cruce por cero",
+  "summary": "Genera un evento cuando un nivel lógico cambia (subida, bajada o ambas) o cuando una señal real cruza el cero. La salida es un pulso 0/1 o la dirección (+1 subida, −1 bajada, 0 sin evento). La primera observación solo registra la referencia: nunca hay evento en t = 0.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, int o bool escalar",
+      "unit": "1",
+      "text": "Nivel lógico (distinto de cero es verdadero; NaN es falso) o señal real cuyo signo se observa. Se rechaza el complejo.",
+      "example": "u=x"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "bool (pulso) o int (dirección con signo)",
+      "unit": "1",
+      "text": "1 mientras se ve el evento (continuo: el paso aceptado en que se ve el cambio; discreto: hasta el próximo tick), o +1 / −1 / 0.",
+      "example": "y=ev"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "kind": "Flanco de nivel lógico (`logic`) o cruce por cero de una señal real (`zero`).",
+      "edge": "Subida, bajada o ambas.",
+      "dtype": "Pulso 0/1 (`bool`) o dirección +1 / −1 / 0 (`int`, int).",
+      "domain": "Continuo (valor por defecto): el evento se ve en el paso aceptado; con eventos activados (`switchingEvents`) y una entrada rastreable (constantes, `step`, `pulse` ideal, `compare`/`pwm` de fuentes temporales) el paso se corta en el flanco. Discreto: solo en los ticks de Ts, y la salida se mantiene entre ellos; un pulso completamente entre ticks no se ve. Automático (`auto`, valor de los bloques nuevos insertados en el editor): discreto, con el Ts y el offset de la entrada, cuando esta es discreta; continuo en los demás casos.",
+      "Ts": "Período de muestreo positivo, o -1 para heredarlo de la entrada.",
+      "offset": "Instante de la primera muestra en segundos; se hereda junto con Ts."
+    },
+    "equations": [
+      {
+        "tex": "\\text{evento}=\\begin{cases}+1 & \\text{subida}\\\\-1 & \\text{descida}\\\\0 & \\text{caso contrário}\\end{cases}",
+        "text": "Lógico: evento cuando el nivel cambia entre dos observaciones. Cero: evento cuando el signo cambia entre dos observaciones con signo definido. Los ceros exactos y NaN mantienen la referencia anterior: −, 0, + cuenta UNA subida; +, 0, + no cuenta; una tangencia no cuenta."
+      }
+    ],
+    "notes": [
+      "La primera observación solo registra la referencia; una señal que empieza en cero no tiene cruce hasta que toma un signo.",
+      "Para localizar dentro del paso el cruce de una señal real cualquiera, compárela con cero (`compare`) y use el tipo lógico: el comparador de una fuente rastreable se localiza.",
+      "Los pulsos continuos duran un paso aceptado; el contador y los bloques lógicos los ven en ese instante.",
+      "El flanco localizado termina su pulso en el corte siguiente, así que dos flancos del mismo tipo dentro de un dt son eventos separados para un consumidor por flanco (contador, flip-flop). Con `edge` = both, los eventos consecutivos mantienen la salida bool en alto, y un consumidor por flanco los ve como UNO solo. La salida int (+1 / −1) alterna: un flip-flop (nivel desde 0,5) ve cada evento, pero el contador (distinto de cero es verdadero) aún ve un nivel constante. Para contar exactamente ambos tipos use un detector de subida y otro de bajada, o conecte la señal directo al contador. La grilla grabada solo muestra lo que cae en un punto de ella. Una rampa o senoide conectada directo al tipo zero no se localiza (solo en la grilla, con aviso del compilador)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Ejemplo: cruces por cero de una senoide",
+      "text": "Cada cruce de subida de la senoide genera un pulso.",
+      "code": "EDG1 = edge_detect(u=s, y=ev, kind='zero', edge='rising', domain='discrete', Ts=1e-5)"
+    }
+  ],
+  "seeAlso": [
+    "sample_hold",
+    "latch",
+    "compare",
+    "timer"
+  ],
+  "todo": []
+}

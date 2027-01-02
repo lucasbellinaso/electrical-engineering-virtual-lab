@@ -1,0 +1,85 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "counter",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Contador de eventos",
+  "summary": "Contador entero accionado por eventos: cuenta hacia arriba, hacia abajo o ambos con entradas separadas, con paso, límites (saturar o dar la vuelta) y reset por nivel. La primera observación solo registra el nivel del reloj: nunca hay cuenta en t = 0.",
+  "ports": [
+    {
+      "id": "reset",
+      "kind": "señal (entrada)",
+      "var": "escalar real, int o bool",
+      "unit": "1",
+      "text": "Reset por nivel (no nulo es verdadero): mantiene la cuenta en y0 y prevalece sobre los eventos. Puede venir de la propia salida del bloque (lee el paso anterior, sin lazo algebraico).",
+      "example": "reset=r"
+    },
+    {
+      "id": "clk",
+      "kind": "señal (entrada)",
+      "var": "escalar real, int o bool",
+      "unit": "1",
+      "text": "Entrada de evento de los modos `up` y `down`; cada flanco del tipo elegido cuenta una vez. Un nivel alto mantenido no cuenta de nuevo.",
+      "example": "clk=ev"
+    },
+    {
+      "id": "up",
+      "kind": "señal (entrada)",
+      "var": "escalar real, int o bool",
+      "unit": "1",
+      "text": "Modo `updown`: cada flanco cuenta +step.",
+      "example": "up=a"
+    },
+    {
+      "id": "down",
+      "kind": "señal (entrada)",
+      "var": "escalar real, int o bool",
+      "unit": "1",
+      "text": "Modo `updown`: cada flanco cuenta −step. Eventos simultáneos en `up` y `down` se cancelan.",
+      "example": "down=b"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "int",
+      "unit": "1",
+      "text": "La cuenta, siempre dentro de [min, max].",
+      "example": "y=n"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "mode": "`up`, `down` o `updown` (pines `up` y `down` en lugar de `clk`).",
+      "edge": "Subida (por defecto) o bajada.",
+      "step": "Incremento entero por evento (>= 1).",
+      "min": "Límite inferior (entero, por defecto 0).",
+      "max": "Límite superior (entero, por defecto 255).",
+      "y0": "Valor inicial y valor mantenido bajo reset; debe estar en [min, max].",
+      "limit": "`saturate` se queda en el límite; `wrap` da la vuelta (max → min y min → max), exacto para cualquier paso y muchas vueltas.",
+      "domain": "Continuo (por defecto): flancos vistos en el paso aceptado; con eventos activados (`switchingEvents`) y reloj rastreable el paso se corta en cada flanco. Discreto: solo en los ticks de Ts. Automático (`auto`): discreto, con Ts y offset de las entradas, cuando comparten una misma tasa; continuo en los demás casos.",
+      "Ts": "Período de muestreo positivo, o -1 para heredar.",
+      "offset": "Instante de la primera muestra, en segundos."
+    },
+    "equations": [],
+    "notes": [
+      "Un reset externo actúa en el mismo paso; solo el reset que depende de la salida de un registro (incluido este contador) lee el paso anterior, sin lazo algebraico.",
+      "Contador módulo N: compare la salida con N − 1 y conecte el resultado a `reset`, o use `limit='wrap'` con `max = N − 1`."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Ejemplo: contar flancos de subida",
+      "text": "Cuenta cada pulso de un reloj, saturando en 9.",
+      "code": "CNT1 = counter(clk=ev, reset=r, y=n, mode='up', max=9)"
+    }
+  ],
+  "seeAlso": [
+    "edge_detect",
+    "sample_hold",
+    "latch",
+    "timer"
+  ],
+  "todo": []
+}

@@ -36,7 +36,7 @@
   "common": {
     "params": {
       "edge": "rising or falling edge of trigger that captures u.",
-      "domain": "Continuous: the edge is seen on the engine grid (accepted steps), with a warning; sub-step edges are not localized. Discrete: trigger and u are observed only at the ticks of Ts; a trigger pulse entirely between ticks is not seen.",
+      "domain": "Continuous: with events on (`switchingEvents`) and a traceable trigger (constants, `step`, ideal `pulse`, `compare`/`pwm` of temporal sources and held values), the step is cut at the edge and u is captured at the exact instant; otherwise the edge is seen on the engine grid (accepted steps), with a compile warning that gives the reason. Discrete: trigger and u are observed only at the ticks of Ts; a trigger pulse entirely between ticks is not seen. Automatic (`auto`, the default of new blocks inserted in the editor): discrete, with the Ts and offset of the inputs, when every non-constant input is discrete and they share one rate; continuous (no error) if any input is continuous, the rates differ or there are only constants. It never picks the fastest rate by itself.",
       "x0": "Initial held value: scalar (broadcast) or vector of the width of u; real, with zero imaginary part if u is complex.",
       "Ts": "Positive sampling period, or -1 to inherit it from the inputs (the lowest resolved rate).",
       "offset": "First sample time in seconds; inherited together with Ts."
