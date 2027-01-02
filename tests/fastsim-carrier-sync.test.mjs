@@ -152,3 +152,24 @@ end
   assert.ok(vals(without).length >= 8);
   assert.deepEqual(vals(withCuts), vals(without), 'same sampled values with and without the cuts');
 });
+
+test('both edges of the sync pulse follow the nominal grid, with or without the cuts of another clock (rising, falling)', async () => {
+  const model = (edge, extra) => `evlm 1
+model m
+  simulation = transient(tStop=0.002, dt=2e-5, decimation=1, switchingEvents=true)
+  netlist
+    C = carrier(y=c, sync=tk, f=4700, phase=10, min=0, max=1)
+    R = ramp(y=u1, slope=1000)
+    SH = sample_hold(u=u1, trigger=tk, y=out, domain=continuous, edge='${edge}')
+    P1 = probe(u=out, name='out')${extra}
+  end
+end
+`;
+  const cut = "\n    Z = sampler(u=u1, y=zz, Ts=13e-6)\n    P2 = probe(u=zz, name='zz')";
+  const vals = (a) => [...new Set(Array.from(a).filter((x) => x > 0).map((x) => +x.toFixed(9)))];
+  for (const edge of ['rising', 'falling']) {
+    const a = vals((await run(model(edge, ''))).signals.out), b = vals((await run(model(edge, cut))).signals.out);
+    assert.ok(a.length >= 8, edge);
+    assert.deepEqual(b, a, `${edge}: same sampled values with and without the cuts`);
+  }
+});

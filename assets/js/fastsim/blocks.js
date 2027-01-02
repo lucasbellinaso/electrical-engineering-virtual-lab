@@ -234,10 +234,12 @@ BLOCKS.carrier = {
   output: (s, ins, outs, c) => {
     let x = s.f * c.t + s.ph; x -= Math.floor(x);
     if (x > 1 - 1e-9) x = 0;
-    if (s.tick) {   // sync pulse (C8c): one step in the step grid that crosses the start of a period, whatever the phase, the ratio period/dt or the duty (0 or 1 included); never in the left limit
-      const e = 1e-9, x1 = s.f * Math.ceil(c.t / s.dt - e) * s.dt + s.ph;   // the nominal grid point of the step (cuts by another clock's instants do not change it)
-      const onGrid = Math.abs(c.t - Math.ceil(c.t / s.dt - e) * s.dt) <= e * s.dt;   // the pulse exists at the nominal grid instants only: an instant of another clock between two grid points sees 0
-      outs[1][0] = onGrid && !c.left && Math.floor(x1 + e) > Math.floor(x1 - s.f * s.dt + e) ? 1 : 0;
+    if (s.tick) {   // sync pulse (C8c): a zero-order hold of the nominal step grid. The level of grid point n*dt is 1 when a period starts in (n*dt - dt, n*dt] (whatever the phase, the ratio period/dt or the duty), and it holds until the next grid point, so instants of another clock between two grid points (cuts) see the same pulse, both edges included
+      const e = 1e-9;
+      let n = Math.floor(c.t / s.dt + e);
+      if (c.left && Math.abs(c.t - n * s.dt) <= e * s.dt) n -= 1;   // the left limit at a grid point is the level of the previous one
+      const x1 = s.f * n * s.dt + s.ph;
+      outs[1][0] = n >= 0 && Math.floor(x1 + e) > Math.floor(x1 - s.f * s.dt + e) ? 1 : 0;
     }
     if (c.left && x < 1e-9 && s.d === 1) x = 1;   // left limit of the sawtooth jump
     if (c.left && x < 1e-9 && s.d === 0) { outs[0][0] = s.lo; return; }
