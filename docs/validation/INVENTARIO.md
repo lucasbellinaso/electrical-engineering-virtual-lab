@@ -12,7 +12,7 @@ Legenda. **Nível**: `analitico` (solução fechada), `referencia-independente` 
 |---|---|---|---|---|---|---|---|---|---|
 | [SEP: fluxo de potência, faltas, RMS e EMT](#frente-sep) | 31 | 30 | 1 | 0 | 0 | 0 | 27 | 0 | 6 |
 | [FastSim: conversores, acionamentos, máquinas e eletrotérmica](#frente-fastsim-conversores) | 39 | 20 | 14 | 1 | 4 | 0 | 24 | 0 | 13 |
-| [FastSim: blocos de controle, tempo discreto, eventos e subsistemas condicionados](#frente-fastsim-controle) | 17 | 0 | 17 | 0 | 0 | 0 | 17 | 0 | 11 |
+| [FastSim: blocos de controle, tempo discreto, eventos e subsistemas condicionados](#frente-fastsim-controle) | 18 | 0 | 18 | 0 | 0 | 0 | 18 | 0 | 12 |
 | [FastSim: bibliotecas .evlib (origem, fixação por sha256, atualização e remote sem rede)](#frente-fastsim-bibliotecas-evlib) | 6 | 0 | 5 | 0 | 1 | 0 | 4 | 0 | 0 |
 
 ## Lacunas prioritárias
@@ -1473,6 +1473,7 @@ Observações gerais:
 | [FASTSIM-CTRL-LINEARES-DISCRETIZACAO](#fastsim-ctrl-lineares-discretizacao) tf, ss, integrador, filtros, atrasos, quantizador: domínios contínuo, discretizado e discreto | c2d, step, lsim e initial do núcleo do EEVL Scripts (core/discretization, core/timeresp), por sua vez conferidos contra Octave 10.2.0/control 4.1.2 e SciPy 1.18.1 em outros testes (versão não registrada); Respostas ao degrau de 1ª e 2ª ordem, rampa integrada e decaimento e^(−t) (versão não registrada) | referencia-independente | regressão passou | sim | reusar (P3) |
 | [FASTSIM-CTRL-MEDIDAS-AMOSTRADAS-PLL](#fastsim-ctrl-medidas-amostradas-pll) Medidas amostradas (rms_mean e afins) e PLL SRF/DSOGI | windowMeasures de core/spectrum.js e soma discreta das últimas N amostras calculada no teste (versão não registrada); Ângulo 2πf·t − π/2 da fonte de 62 Hz (versão não registrada) | analitico | regressão passou | sim | reusar (P3) |
 | [FASTSIM-CTRL-DSP-SIMULADO](#fastsim-ctrl-dsp-simulado) DSP simulado: quantização ADC/DAC, atraso computacional e disparo do ADC no PWM | Sequências de liberação e razões cíclicas por período calculadas à mão (versão não registrada) | analitico | regressão passou | sim | reusar (P3) |
+| [FASTSIM-CTRL-V1-INTEGRACAO-TEMPORAL](#fastsim-ctrl-v1-integracao-temporal) V1: blocos de controle juntos (cadeia multitaxa, relógios coincidentes, Timer → contador → FSM, enable aninhado, trigger) | Sequências calculadas no próprio teste, à mão ou por lista de eventos escrita a partir do contrato de docs/FAST-SIM.md (sem importar o agendamento do motor) (não se aplica) | analitico | regressão passou | sim | ampliar (P2) |
 
 ### FASTSIM-CTRL-TIMER
 
@@ -1780,6 +1781,24 @@ Observações gerais:
 - **Evidência:** [docs/C-CONTROLLER-ABI.md](../../docs/C-CONTROLLER-ABI.md), [tests/fastsim-dsp.test.mjs](../../tests/fastsim-dsp.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/dsp-peripherals.js`, `assets/js/fastsim/blocks.js`
 - **Fontes:** `docs/C-CONTROLLER-ABI.md:76`, `tests/fastsim-dsp.test.mjs:1`, `tests/fastsim-dsp.test.mjs:47`, `tests/fastsim-dsp.test.mjs:109`, `tests/fastsim-dsp.test.mjs:175`
+
+### FASTSIM-CTRL-V1-INTEGRACAO-TEMPORAL
+
+**V1: blocos de controle juntos (cadeia multitaxa, relógios coincidentes, Timer → contador → FSM, enable aninhado, trigger).** Composições temporais que os testes isolados C1–C8 não cobrem: cadeia delay → dtf → zoh → delayn com offsets e razões fracionárias, relógios coincidentes fora da grade, cadeia Timer → detector → contador → FSM → lógica em 10 000 períodos, enable em três níveis com blocos de taxas diferentes e o contrato atual do trigger (C8b).
+
+- **Referência:** Sequências calculadas no próprio teste, à mão ou por lista de eventos escrita a partir do contrato de docs/FAST-SIM.md (sem importar o agendamento do motor) (não se aplica). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** dt = 2^-12 s, para que instantes k·dt, offset + n·Ts e valores de rampa sejam exatos em binário; compara cada amostra, cada instante, as taxas e stats.clockCuts; repete com a ordem de declaração invertida; confere recusas e avisos pelo texto da mensagem.
+- **Tolerância:** Igualdade exata (valores, instantes, contagens e estados).
+- **Escopo:** 8 casos, até 80 000 passos; só o que o contrato atual suporta. Fora: localização da borda dentro do passo e sync=tick do trigger (não implementados), dois níveis de enable desligados ao mesmo tempo com modos diferentes e religar um bloco states=reset entre dois ticks dele (não documentados), arredondamento do Timer discreto com T não múltiplo de Ts.
+- **Resultado registrado:** 8/8 aprovados na PR da V1 (02/01/2027, Node 22.24.0, ~3,7 s); contagem do Timer → contador 10 000 = ⌊(K−3)/8⌋+1; clockCuts 140 = 100 + 60 − 20; nenhum defeito encontrado.
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - Inferido: o oráculo vem do contrato escrito, então confirma coerência entre motor e documento, não um simulador externo; Scilab/Xcos para multitaxa continua não executado.
+  - Inferido: FAST-SIM.md não diz qual modo vence com dois níveis de enable desligados ao mesmo tempo, nem o que sai de um bloco states=reset religado entre dois ticks.
+- **Ação proposta:** ampliar (P2). Cobre as composições que faltavam na V0; o que falta depende de contrato ainda não escrito ou de entregas futuras do C8.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-v1-integracao-temporal.test.mjs](../../tests/fastsim-v1-integracao-temporal.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/runner.js`, `assets/js/fastsim/engine.js`
+- **Fontes:** `tests/fastsim-v1-integracao-temporal.test.mjs:90`, `tests/fastsim-v1-integracao-temporal.test.mjs:158`, `tests/fastsim-v1-integracao-temporal.test.mjs:244`, `tests/fastsim-v1-integracao-temporal.test.mjs:381`, `tests/fastsim-v1-integracao-temporal.test.mjs:455`, `tests/fastsim-v1-integracao-temporal.test.mjs:474`, `tests/fastsim-v1-integracao-temporal.test.mjs:488`, `docs/FAST-SIM.md:1226`
 
 #### Arquivos da frente deixados fora do inventário
 
