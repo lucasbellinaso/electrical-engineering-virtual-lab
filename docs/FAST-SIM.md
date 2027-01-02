@@ -394,30 +394,7 @@ O campo **Texto no símbolo** aceita texto em múltiplas linhas e trechos LaTeX 
 
 ### Latch e Flip-flop (proposta)
 
-**Pendente.** Os blocos **Latch** (`logic_latch`: SR, D) e **Flip-flop** (`logic_flipflop`: D, JK, T; borda de subida ou
-descida; PRE/CLR assíncronos ativos em nível baixo) existem só no EEVL Spice, como aproximação analógica (portas
-suavizadas e Delay `lag1` num `.subckt` gerado; [SHARED-COMPONENTS.md 3.3](SHARED-COMPONENTS.md#latch-e-flip-flop-eevl-spice)).
-`tests/fastsim-components.test.mjs` os lista como pendentes. Nenhum bloco atual do FastSim os cobre: `relay` tem
-histerese sobre um sinal contínuo, `delay` atrasa uma amostra e `logic`/`not`/`compare` não guardam estado.
-
-Proposta (não implementada): dois tipos do domínio `fastsim`, `latch` e `flipflop`, com os mesmos parâmetros de forma do
-Spice (`kind`, `edge`, `preset`, `clear`, `q0`, `qn`) e as mesmas portas e ids (`s r | d en`, `d clk | j clk k | t clk`,
-`pre`, `clr`, `q`, `qn`), para que o descritor e o símbolo (`sequentialSymbol` de `block-symbols.js`) sejam
-compartilhados; `high`/`low`/`vth`/`vs`/`tpd` não se aplicam (saídas booleanas; entrada ≠ 0 é verdadeira, como em
-`logic`).
-
-- Estado discreto por bloco (`q`), inicializado por `q0`, atualizado uma vez por passo depois das entradas, como os
-  blocos discretos atuais; a saída do passo k é o estado no fim do passo k − 1 (sem laço algébrico em realimentações,
-  como `delay`/`zoh`).
-- Latch: SR, `q = s ? 1 : r ? 0 : q`, com S = R = 1 → `q = qn = 0` (o mesmo caso proibido do NOR do Spice; documentar);
-  D, `q = en ? d : q`.
-- Flip-flop: detecção de borda comparando `clk` com o valor do passo anterior (subida: 0 → 1; descida: 1 → 0); na borda,
-  `q⁺ = d`, `j·q̄ + k̄·q` ou `t ⊕ q`. PRE/CLR assíncronos avaliados antes da borda: PRE = 0 → 1, CLR = 0 → 0,
-  PRE = CLR = 0 → `q = qn = 1` (convenção 74x74, sem precedência).
-- Sem tpd: a transição aparece no passo seguinte ao evento (atraso de um `dt`); setup/hold e metaestabilidade não são
-  modelados. Vetores elemento a elemento como em `logic`; complexo é erro.
-- Testes a criar: tabelas de transição de cada tipo, bordas nas duas polaridades, prioridade de PRE/CLR e comparação de
-  sequência de estados (não de instantes analógicos) com os exemplos do Spice.
+O SR latch do FastSim (`latch`, pinos `s`, `r`, `q`, `qn`, prioridade configurável e `q0`) já está implementado, inclusive com eventos de comutação; ver tabela acima e `tests/fastsim-latch.test.mjs`. Os modos com clock ainda são proposta. A decisão atual é ampliar o componente existente com SR/D/JK flip-flops, preservar integralmente o SR e reaproveitar símbolos do EEVL Spice quando compatíveis. O [plano de blocos de controle (C3)](FASTSIM-CONTROL-BLOCKS-PLAN.md#4-c3--latch--flip-flop-no-mesmo-componente) substitui a proposta anterior de dois tipos separados e de saídas não complementares no caso S=R=1. O Spice mantém sua aproximação analógica documentada em [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#latch-e-flip-flop-eevl-spice).
 
 ### Divisão e tabela 1-D (`divide`, `lut`)
 
@@ -442,7 +419,7 @@ compartilhados; `high`/`low`/`vth`/`vs`/`tpd` não se aplicam (saídas booleanas
   - `linear`: prolonga o primeiro (`u < x₁`) ou o último segmento por interpolação linear, qualquer que seja `method`;
   - `error`: erro de simulação com o id do bloco e o valor de `u` (no passo seco não lança).
 - *Entrada:* `NaN` produz `NaN`. Entrada complexa é erro de compilação (use `complex2real` ou `abs_angle`); a saída é sempre real e tem a largura da entrada.
-- *Limites:* 1-D apenas (tabela 2-D fica para depois); tabelas dependentes de outro sinal ou de tempo não são suportadas; sem interpolação cúbica ou por spline; a tabela é fixa durante a simulação (os parâmetros são avaliados antes do passo 0).
+- *Limites:* 1-D apenas (2D é proposta no [plano C4](FASTSIM-CONTROL-BLOCKS-PLAN.md#5-c4--lookup-table-2d-ampliar-lut)); tabelas dependentes de outro sinal ou de tempo não são suportadas; sem interpolação cúbica ou por spline; a tabela é fixa durante a simulação (os parâmetros são avaliados antes do passo 0).
 
 **Tabela 2-D e domínio discreto (`lut`, plano C4).** Com `dimension = 2`, `u` é X, `v` é Y e `y` é Z em malha retangular (`prepareGrid2` e `interp2Grid` de `core/numeric.js`, que compartilham a busca de célula e a fórmula bilinear com `interp2`). Eixos finitos e estritamente crescentes (≥ 2 pontos), `ztab` com ny linhas e nx colunas, sem transposição em malha não quadrada. Editor (C4b): `Importar CSV…` preenche `xtab`/`ytab`/`ztab` (1ª linha: célula de canto e X; 1ª coluna: Y; interior: Z; delimitador `;` ou tabulação com vírgula ou ponto decimal, ou `,` só com ponto; CSV inválido é recusado sem alterar a tabela), `Exportar CSV` grava o mesmo formato e uma prévia 3D local (SVG, sem custo na simulação) mostra tabelas literais, reduzida a no máximo 48 × 48 pontos (a exportação e a simulação usam a tabela inteira); literal inválido (eixos não crescentes, valores não finitos, forma errada) é apontado e bloqueia prévia/exportação; o arquivo é recusado antes de ser lido se passar de 8 MB (o mesmo limite vale na exportação, então todo CSV gravado pelo editor pode ser reimportado; tabelas maiores não são exportáveis em CSV); um único delimitador por arquivo, definido pela linha de cabeçalho (`;` ou tabulação, com vírgula decimal aceita, ou `,`); misturar delimitadores é recusado; módulo puro `assets/js/fastsim/lut-table.js`. A malha é limitada a 4·10⁶ células (recusada antes de alocar). Discreto: a tabela só muda nos ticks de Ts, inclusive com `switchingEvents` (não entra na agenda de comutação). `linear` é bilinear, `nearest` toma o nó mais próximo em cada eixo (empate: coordenada maior), `previous` é recusado. Fora da malha cada coordenada é tratada em separado: `clamp` a limita ao eixo, `linear` prolonga bilinearmente a célula extrema (inclusive nos cantos), `error` para com id, coordenadas, elemento e instante. A tabela é validada e achatada uma vez (O(log nx + log ny) por consulta, sem alocação); a tabela fica fixa na execução. Escalar em `u` ou `v` é replicado; a saída é real; entrada complexa é erro de compilação; NaN dá NaN. No domínio discreto (`domain = discrete`, `Ts` ou -1 para herdar; vale para 1-D e 2-D) a tabela é avaliada uma única vez por tick, a saída é retida entre ticks, sem atraso de uma amostra, e uma excursão fora da tabela entre ticks não é consulta. Sem `dimension` e `domain` o modelo é a tabela 1-D contínua de sempre. Importação CSV e prévia da superfície não fazem parte desta etapa.
 
@@ -1049,6 +1026,23 @@ alguns blocos depende de `Ts`):
   ficam "definido ao simular".
 
 Testes: `tests/fastsim-inherit-ts.test.mjs`.
+
+### Diretriz geral da biblioteca de controle: domínios, taxas e execução (evolução planejada)
+
+**Decisão do autor:** ampliar progressivamente o suporte ao tempo discreto na biblioteca de controle, como diretriz geral, não só no Timer, no Sample and Hold, no latch e no LUT. Melhorar a organização e a eficiência do motor de simulação, preservando a semântica numérica, a compatibilidade de modelos e a coexistência com os sistemas físicos contínuos. A classificação abaixo orienta novas implementações e a revisão incremental dos blocos existentes; não significa que todos já ofereçam esses modos nem autoriza mudança global de comportamento.
+
+| Classe de bloco | Tratamento da taxa |
+|---|---|
+| Álgebra pura sem estado (ganho, soma, produto, operações matemáticas, comparadores puramente algébricos, Park/Clarke) | Preferir herança automática da taxa comum dos sinais de entrada (constantes não impõem taxa); não exigir que o usuário configure Ts em cada bloco. Não inventar amostragem própria. Se for útil impor outro período, usar a infraestrutura de amostragem existente ou um modo explícito justificado. |
+| Blocos com estado, temporização ou avaliação amostrada deliberada (integrador, filtros, PID, Timer, LUT, S/H, lógica sequencial) | Oferecer, quando fizer sentido físico/matemático, domínio contínuo e discreto com Ts explícito ou herdado; reutilizar o seletor existente. Manter o modo legado como padrão e não confundir estado/retardo de uma amostra com avaliação de saída no mesmo instante. A LUT continua pura no modo contínuo e retém a avaliação no modo discreto. |
+| Fronteiras e relógios (sampler, ZOH, fontes de clock, transições entre taxas) | Período explícito quando o próprio bloco define a taxa; herança quando já for suportada e fizer sentido. Tornar explícita a transição de taxa, retenção e ordem de avaliação. |
+| Modelos físicos contínuos e blocos sem sentido em um dos domínios | Não impor Ts indiscriminadamente; manter integração e eventos físicos próprios e documentar exceções e interfaces com controle discreto. |
+
+**Herança e agenda.** Reutilizar `inheritSampleTimes`, as regras de taxa dos blocos puros, estimativa do editor, metadados `{Ts, offset}` e agenda de relógios. Distinguir a propagação automática de uma taxa de um bloco puro da opção explícita `Ts=-1` de um bloco amostrado: não alterar as regras vigentes de múltiplas entradas, nem escolher silenciosamente o menor Ts em um bloco puro que mistura taxas diferentes. Uma entrada contínua ou combinação de taxas sem período comum não passa a ser discreta por inferência arbitrária. Usar as transições e diagnósticos existentes; se um novo contrato for necessário, especificá-lo, testar e preservar os modelos legados.
+
+**Evolução interna do motor.** Resolver taxas, offsets, dependências, larguras/tipos, passagem direta e estados/condições iniciais na compilação; aproveitar as estruturas existentes antes de criar outras. Avaliar agrupar tarefas por relógio/taxa e ordenar dependências dentro de cada instante. Para cada bloco realmente discreto, só atualizar estado na amostragem programada; manter a saída entre amostras. Blocos puros alimentados exclusivamente por sinais discretos de mesma taxa (ou constantes) são candidatos a evitar avaliações repetidas entre amostras, desde que estejam provadamente livres de estado, efeitos colaterais, dependência implícita do tempo ou de estados contínuos. Não aplicar essa otimização a uma mistura de taxas sem prova de equivalência, nem ignorar eventos reais, cortes, estágios de integração ou a avaliação preliminar do motor. Reaproveitar resultados sem omitir a publicação e o registro devidos; preservar ordem topológica, leituras simultâneas, causalidade, estado anterior em realimentação e comportamento com eventos ligados/desligados.
+
+**Validação antes de otimizar.** Inventariar os blocos existentes, seus contratos e exceções; começar pelas classes de menor risco. Comparar execução atual/candidata em modelos contínuos, discretos e multinível/multitaxa, inclusive sinais híbridos, offsets, períodos não divisores, eventos coincidentes, feedback, reinício e modo ao vivo. Exigir os mesmos valores e instantes de amostra, estados e eventos físicos dentro das tolerâncias documentadas, preservar formatos de modelo e API, e medir contagem de avaliações, tempo de simulação e memória em exemplos representativos. Separar correções, ampliação de domínio e otimizações em PRs pequenas, sem declarar ganho de desempenho até medi-lo. O [plano C1–C4](FASTSIM-CONTROL-BLOCKS-PLAN.md) é a primeira aplicação incremental dessa diretriz; o inventário amplo e as mudanças no motor ficam para etapas próprias.
 
 ### Seletor de domínio no inspetor
 
