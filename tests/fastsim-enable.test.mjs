@@ -194,3 +194,34 @@ end
   assert.deepEqual(out.map((x) => Math.round(x)), [0, 0, 0, 0, 0, 7, 7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].slice(0, out.length), 'the 0.5 ms pulses are recorded at their own instants');
   assert.ok(Math.abs(r.signals.z.at(-1) - 0.007) < 2e-3, `${r.signals.z.at(-1)}`);
 });
+
+test('bloco com relógio próprio e outputs=reset: o relógio interno fica (Ts), mas a saída não é um sinal discreto; a queda fora do tick aparece no instante', async () => {
+  const t = `evlm 1
+model m
+  simulation = transient(tStop=0.004, dt=1e-4, decimation=1)
+  netlist
+    R = constant(y=src, value=7)
+    E = step(y=en, t0=0.0005, before=1, after=0)
+    S = acc(u=src, en=en, y=out)
+    P1 = probe(u=out, name='out')
+    I = integrator(u=out, y=z)
+    P2 = probe(u=z, name='z')
+  end
+  model acc
+    ports
+      u = input()
+      en = enable(outputs=reset, states=hold)
+      y = output()
+    end
+    netlist
+      D = sampler(u=u, y=y, Ts=1e-3)
+    end
+  end
+end
+`;
+  const r = await runModel(evlmView(t).model, {}, {loader});
+  assert.equal(r.rates.out ?? null, null, 'observable output on the continuous grid');
+  const out = Array.from(r.signals.out);
+  assert.deepEqual(out.slice(0, 7).map(Math.round), [7, 7, 7, 7, 7, 0, 0], 'the gate zeroes at 0.5 ms, not at the next tick');
+  assert.ok(Math.abs(r.signals.z.at(-1) - 7 * 0.0005) < 5e-4, `${r.signals.z.at(-1)}`);   // trapezoidal integral of the 0.5 ms pulse
+});
