@@ -41,6 +41,9 @@ export function estimateInheritedTs(model, library) {
     comps.push({ c, specs });
     for (const s of specs) if (s.dir === 'out' && c.ports?.[s.id] !== undefined) driver.set(String(c.ports[s.id]), c.id);
   }
+  // a block inside a subsystem with a wired enable or trigger (and the ones above it) does not carry the rate of its inputs (model.js, applyEnableGates)
+  const scopes = new Map((flat.scopes ?? []).map((s) => [s.tag, s]));
+  const gated = (c) => { for (let s = scopes.get(c.scope); s; s = scopes.get(s.parent)) if (s.enable?.net !== undefined || s.trigger) return true; return false; };
   const nodes = [];
   for (const { c, specs } of comps) {
     const p = c.params ?? {};
@@ -62,6 +65,7 @@ export function estimateInheritedTs(model, library) {
         else if (carriesRate(type) && ins.length) kind = 'pure';
       }
     } else continue;   // componente físico: não produz sinal de bloco (sensores ficam fora de `nodes` e contam como contínuos)
+    if ((kind === 'const' || kind === 'pure') && gated(c)) kind = 'continuous';
     nodes.push({ id: c.id, kind, ...(rate ? { rate } : {}), ins });
   }
   nodes.push({ id: UNKNOWN, kind: 'unknown', ins: [] });
