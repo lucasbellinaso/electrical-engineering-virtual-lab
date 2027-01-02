@@ -1,5 +1,5 @@
 import {requireElectricalReferences} from './reference.js';
-import {subControls} from './sub-controls.js';
+import {subControls, controlConflicts, conflictText, legacyControlFields} from './sub-controls.js';
 /**
  * Modelo do simulador rápido: validação, achatamento hierárquico e compilação para um plano executável
  * (docs/FAST-SIM.md, seções 3 e 5). Aceita o diagrama do editor (`model.diagram`) ou um `model.netlist`
@@ -932,6 +932,8 @@ export function flattenModel(model, library) {
           sc.params[k] = over !== undefined && (follows || String(over).trim() !== fmt(p)) ? { raw: over, from: 'parent' } : { raw: dflt, from: 'self' };
         }
         flat.scopes.push(sc);
+        { const old = legacyControlFields(sub); if (old.length) throw new Error(`fastsim: ${cp}: ${old.join(' e ')} não é mais campo do submodelo: use a porta de entrada com control = ${old[0]} (e as suas opções) no diagrama`); }
+        { const bad = controlConflicts(sub)[0]; if (bad) throw new Error(`fastsim: ${cp}: ${conflictText(bad)}`); }
         const ctl = subControls(sub);
         if (ctl.enable) {   // enabled subsystem (C8a): the pin that turns it on, and what the outputs and the states do while it is off
           const en = ctl.enable, modes = ['hold', 'reset'];

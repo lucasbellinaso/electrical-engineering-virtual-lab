@@ -12,7 +12,7 @@ import { portConductors } from '../editor/port-profile.js?v=1.1.183';
 import { bundleDomain } from '../editor/conductors.js?v=1.1.183';
 import { tokenize } from '../script/lexer.js';
 import { paramControl, orderByGroup } from './param-window.js';
-import { controlOf } from './sub-controls.js';
+import { controlOf, controlConflicts, conflictText } from './sub-controls.js';
 
 export const SUB_PACKAGE_ID = 'fastsim-sub';
 export const SUB_PREFIX = 'sub.';
@@ -51,7 +51,7 @@ export const setPortCondition = (fn) => { portActive = fn; };
 /** Portas externas de um submodelo (componentes `port_*` do diagrama ou `port` do netlist): `{ports:[{name,dir,componentId}], issues:[string]}`. */
 export function listSubPorts(sub) {
   const comps = sub?.diagram?.components ?? sub?.netlist?.components ?? [];
-  const ports = [], issues = [], seen = new Set();
+  const ports = [], issues = controlConflicts(sub).map((x) => `porta de controle: ${conflictText(x)}`), seen = new Set();
   for (const c of comps) {
     const dir = portDirOf(c);
     if (!dir) continue;

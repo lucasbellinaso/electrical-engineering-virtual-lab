@@ -5,10 +5,11 @@ import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createFastSimRegistry, getSubSpec, listSubPorts} from '../assets/js/fastsim/submodel.js';
-import {subControls} from '../assets/js/fastsim/sub-controls.js';
+import {subControls, controlConflicts, legacyControlFields} from '../assets/js/fastsim/sub-controls.js';
 import {fastsimSymbolRenderer} from '../assets/js/editor/domains/fastsim-view.js';
 import {evlmView} from '../assets/js/evlm/fastsim-view.js';
 import {printEvlmModel} from '../assets/js/evlm/fastsim-print.js';
+import {flattenModel} from '../assets/js/fastsim/model.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import {makeLoader} from './helpers/harness.mjs';
 
@@ -40,16 +41,46 @@ test('o lugar escrito em external.ports ainda vale para o pino de controle', () 
   assert.equal(s.ports.find((p) => p.id === 'tr').side, 'b');
 });
 
-test('o contrato do motor (sub.enable / sub.trigger) e a porta com control dão a mesma resposta; os campos valem primeiro; só a primeira porta de cada controle conta', () => {
-  const fromPorts = subControls(sub());
-  assert.deepEqual(fromPorts, {enable: {port: 'en', outputs: 'reset'}, trigger: {port: 'tr', edge: 'falling', runAtStart: true}});
-  const plain = {diagram: {components: [port('A', 'a', 'in'), port('B', 'b', 'in')]}, enable: {port: 'a', outputs: 'reset'}, trigger: {port: 'b', edge: 'falling', runAtStart: true}};
-  assert.deepEqual(subControls(plain), {enable: plain.enable, trigger: plain.trigger});
-  assert.equal(listSubPorts(plain).ports.find((p) => p.name === 'a').control, 'enable');
-  const twice = {diagram: {components: [port('A', 'a', 'in', {control: 'enable'}), port('B', 'b', 'in', {control: 'enable'})]}};
-  assert.equal(subControls(twice).enable.port, 'a');
-  assert.equal(listSubPorts(twice).ports.find((p) => p.name === 'b').control, undefined, 'a segunda permanece entrada comum');
-  assert.equal(subControls({diagram: {components: [port('A', 'a', 'out', {control: 'enable'})]}}).enable, undefined, 'só uma entrada de sinal pode ser controle');
+test('a porta é a única fonte do controle: só a primeira porta de cada um conta e só uma entrada de sinal pode ser controle', () => {
+  assert.deepEqual(subControls(sub()), {enable: {port: 'en', outputs: 'reset'}, trigger: {port: 'tr', edge: 'falling', runAtStart: true}});
+  assert.equal(subControls({diagram: {components: [port('A', 'a', 'out', {control: 'enable'})]}}).enable, undefined);
+  assert.deepEqual(subControls({name: 'F', enable: {port: 'a'}, diagram: {components: [port('A', 'a', 'in')]}}), {}, 'os campos antigos não são lidos');
+  assert.deepEqual(legacyControlFields({enable: {port: 'a'}, trigger: {port: 'b'}}), ['enable', 'trigger']);
+});
+
+test('dois controles do mesmo tipo são recusados: problema do submodelo e erro do motor; o campo antigo é recusado com o nome', () => {
+  const twice = {name: 'T', diagram: {components: [port('A', 'a', 'in', {control: 'enable'}), port('B', 'b', 'in', {control: 'enable'}), port('O', 'y', 'out')]}};
+  assert.deepEqual(controlConflicts(twice), [{control: 'enable', ports: ['a', 'b']}]);
+  assert.match(listSubPorts(twice).issues.join('|'), /mais de uma porta Enable: a, b/);
+  assert.ok(spec(twice, 'twice').issues.some((s) => /Enable/.test(s)));
+  const model = evlmView(TEXT.replace('S = acc(u=u1, en=e1, y=out)', 'S = acc()').replace("P1 = probe(u=out, name='out')", '')).model, acc = model.submodels.acc;   // the same model, with a second Enable pin
+  const comps = (acc.diagram ?? acc.netlist).components;
+  comps.find((c) => c.type === 'port' && c.params.name === 'u').params.control = 'enable';
+  assert.throws(() => flattenModel(model), /mais de uma porta Enable/);
+  comps.find((c) => c.type === 'port' && c.params.name === 'u').params.control = '';
+  acc.enable = {port: 'en', outputs: 'reset'};
+  assert.throws(() => flattenModel(model), /enable não é mais campo do submodelo: use a porta de entrada com control = enable/);
+});
+
+test('alterar hold/reset, trocar Enable por Trigger ou remover o controle na porta vale de verdade (não há outra cópia)', () => {
+  const s = {name: 'L', diagram: {components: [port('PI', 'u', 'in'), port('PE', 'en', 'in', {control: 'enable', outputs: 'reset', states: 'hold'}), port('PO', 'y', 'out')]}};
+  const en = s.diagram.components[1].params;
+  assert.deepEqual(subControls(s), {enable: {port: 'en', outputs: 'reset', states: 'hold'}});
+  en.outputs = 'hold';
+  assert.equal(subControls(s).enable.outputs, 'hold');
+  en.control = 'trigger'; en.edge = 'both';
+  assert.deepEqual(subControls(s), {trigger: {port: 'en', edge: 'both'}});
+  en.control = '';
+  assert.deepEqual(subControls(s), {});
+  assert.equal(spec(s, 'l').ports.find((p) => p.id === 'en').side, 'l', 'volta a ser uma entrada de dados, à esquerda');
+});
+
+test('converter uma entrada comum em controle leva o pino para a face inferior, mesmo com external.ports de outros pinos; o lado escrito para ele é respeitado', () => {
+  const mk = (control, external) => ({name: 'C', diagram: {components: [port('PI', 'u', 'in'), port('PE', 'en', 'in', control ? {control} : {}), port('PO', 'y', 'out')]}, external});
+  const others = {ports: [{id: 'u', side: 'l', order: 0}, {id: 'y', side: 'r', order: 0}]};
+  assert.equal(spec(mk('', others), 'c1').ports.find((p) => p.id === 'en').side, 'l');
+  assert.equal(spec(mk('enable', others), 'c2').ports.find((p) => p.id === 'en').side, 'b');
+  assert.equal(spec(mk('enable', {ports: [...others.ports, {id: 'en', side: 't', order: 0}]}), 'c3').ports.find((p) => p.id === 'en').side, 't');
 });
 
 test('o símbolo desenha o quadrado do Enable e o triângulo do Trigger com os rótulos EN e TRIG', () => {
@@ -87,20 +118,17 @@ model m
   end
 end
 `;
-test('EVLM -> Canvas -> EVLM guarda a configuração na porta, e o JSON com o contrato antigo do motor simula igual', async () => {
+test('EVLM -> Canvas -> EVLM guarda a configuração na porta, grava de volta igual e simula', async () => {
   const v = evlmView(TEXT, {lang: 'pt-BR'});
   assert.deepEqual(v.problems.engine, []);
   const acc = v.model.submodels.acc;
-  assert.equal(acc.enable, undefined, 'a configuração fica na porta, não duplicada no submodelo');
+  assert.equal(acc.enable, undefined, 'a configuração fica na porta');
   const en = (acc.diagram ?? acc.netlist).components.find((c) => c.type === 'port' && c.params.name === 'en').params;
   assert.deepEqual({portKind: en.portKind, control: en.control, outputs: en.outputs, states: en.states}, {portKind: 'in', control: 'enable', outputs: 'reset', states: 'hold'});
   const {text} = printEvlmModel(v.model);
   assert.match(text, /en = enable\(outputs=reset, states=hold\)/);
   const a = await runModel(v.model, {}, {loader});
-  const legacy = structuredClone(v.model), sa = legacy.submodels.acc;
-  sa.enable = {port: 'en', outputs: 'reset', states: 'hold'};
-  for (const c of (sa.diagram ?? sa.netlist).components) if (c.type === 'port') for (const k of ['control', 'outputs', 'states', 'edge', 'runAtStart']) delete c.params[k];
-  const b = await runModel(legacy, {}, {loader});
-  assert.deepEqual(Array.from(a.signals.out), Array.from(b.signals.out));
+  const again = await runModel(evlmView(text).model, {}, {loader});
+  assert.deepEqual(Array.from(again.signals.out), Array.from(a.signals.out));
   assert.ok(a.signals.out[10] > 0 && a.signals.out[40] === 0, 'enable liga até 3 ms e zera a saída depois');
 });
