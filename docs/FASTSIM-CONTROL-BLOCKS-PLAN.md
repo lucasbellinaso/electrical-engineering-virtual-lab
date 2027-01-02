@@ -190,4 +190,37 @@ Implementar C8a, C8b e C8c em PRs pequenas, com dependências explícitas e inte
 
 Os testes devem medir as instâncias reais de execução, estados e saídas nos cortes/ticks, e não apenas os pontos gravados na grade. Manter custo proporcional aos eventos efetivamente aceitos, sem histórico ilimitado. Nomes de parâmetros e detalhes de simultaneidade marcados como propostas serão confirmados na implementação.
 
+## 9. Estado integrado e pendências para fechamento (02/01/2027)
+
+Base consultada: `0157fd9be4c9d8c44d49ab8390d0c34d6a285949` da `main`. O estado abaixo é de implementação, não declaração de validação científica completa. Preservar os escopos anteriores e não reimplementar o que já entrou. Os testes integrados e a campanha de validação estão no planejamento separado da [PR #1101](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/1101).
+
+| Entrega | Estado na main | PRs / evidência |
+|---|---|---|
+| C1 — Timer TON/TOF/TP | Implementada | #1059 |
+| C2 — Sample and Hold e C3 — flip-flops | Implementadas, inclusive domínios e localização de borda rastreável | #1068, #1069, integração #1096 |
+| C4 — LUT 1D/2D e domínio discreto; CSV e prévia de superfície | Implementada | #1070, #1072 |
+| C5 — Detector de bordas/zero | Implementado com limitações de localização e consumo de eventos | #1089, integração #1096 |
+| C6 — Contador | Implementada | #1091, integração #1096 |
+| C7 — FSM e diagrama de estados | Motor, editor tabular e diagrama somente leitura implementados; vencimentos contínuos ainda por passo aceito | #1092, #1094, integração #1096 |
+| Domínio/clock de blocos com memória e Clarke/Park | Entregas integradas | #1078, #1096, #1097 |
+| C8a — Enable | Implementação inicial em blocos de sinais e controle | #1098 |
+| C8b — Trigger | Primeira entrega: observa bordas na grade dt; combina Enable + Trigger; rejeita blocos dependentes de tempo/Ts | #1099 |
+| C8 — Canvas | Pinos EN e TRIG na face inferior e configuração interna pela porta; round-trip EVLM/Canvas | #1100 |
+| C8c — Sincronismo pela portadora/PWM | Pendente | Seção 8 |
+
+### Prioridade alta — sequência de pequenas PRs para completar C8
+
+1. **C8b.2 — localizar disparos subpasso.** Usar agenda central e detector/consumidores de C5; executar uma vez por borda rastreável, inclusive múltiplas no mesmo dt, sem confundir registro na grade com eventos. Corrigir confirmação do nível nos cortes pertinentes, evitar execução dupla por outros cortes, preservar descarte com Enable desligado e regras para simultaneidade/aninhamento. Manter fallback de grade com aviso para origem não rastreável.
+2. **C8b.3 — contrato de relógio e blocos dinâmicos.** Resolver período/offset efetivos da origem periódica do Trigger e propagar aos blocos internos; executar controlador discreto sem depender do dt externo nem criar segundo relógio; admitir PI/PID, integradores, filtros, tf/ss e outros blocos com estado conforme contrato validado. Disparo não periódico não inventa Ts; definir suporte por classe e recusar combinações incompatíveis de forma explícita. Preservar modo inicial, reset/hold, sem integrar intervalo desabilitado, e atualizar as saídas sincronizadas. Cobrir a condição inicial configurável das saídas prevista na etapa 13 do EVLM; hoje a primeira entrega especifica zero antes do disparo/ao reset de saída.
+3. **C8c — sincronismo por portadora/PWM.** Expor evento de sincronismo periódico independente do estado da saída PWM (`sync=tick` ou nomenclatura equivalente validada); testar duty 0%, 50% e 100%, offsets e, quando suportado, múltiplas portadoras. Caso de aceitação inteiramente simulado: portadora → aquisição ADC → subsistema disparado com PI digital → atualização/retensão de comando PWM → planta chaveada. Definir instante de leitura, execução e publicação; comparar contra oráculo analítico e testar comandos de chave simulada, não equipamentos reais.
+4. **C8 — acabamento visual.** Criar/remover portas Enable/Trigger por menu de contexto no Canvas, com confirmação/tratamento de fios conectados sem perder outras redes, nomes ou posição; preservar a edição na porta interna e a representação única. EN e TRIG permanecem na face inferior na ordem já implementada (#1100). Testar inspeção, edição, undo/redo e round-trip com modelos antigos/novos. Pode avançar em paralelo depois de estabelecer contrato das portas.
+
+### Complementos necessários para fechar os contratos temporais
+
+- **C5:** localizar passagens por zero de rampa/senoide diretamente na entrada quando rastreáveis; hoje são avaliadas na grade com aviso. Resolver ou delimitar explicitamente eventos consecutivos no modo `edge=both` (bool pode ficar alto; int alterna +1/−1 sem necessariamente produzir borda lógica para todos os consumidores). Preservar alternativas documentadas até uma entrega de eventos inequívoca. Não prometer localização universal de sinais arbitrários; testar tangência, zero exato e múltiplas passagens.
+- **C7:** agendar vencimentos absolutos `after T` no contínuo quando rastreáveis, usando a agenda compartilhada, em vez de esperar o próximo passo aceito; testar prioridade de guarda coincidente, cancelamento, reset e limite de uma transição no instante lógico. No discreto, preservar a regra de tick. O editor tabular + diagrama somente leitura já atende à primeira etapa; edição gráfica e destaque do estado ativo são melhorias opcionais posteriores.
+- **C8a:** ampliar gradualmente a compatibilidade de Enable com outros blocos de sinais/controle onde haja contrato causal e de reset coerente (por exemplo Timer e blocos dependentes de tempo; hoje há recusas documentadas para vários tipos). Não habilitar/desabilitar redes físicas acopladas sem projeto e validação próprios; preservar diagnósticos para casos não suportados.
+
+Fazer as entregas em branches da main atualizada, integrar em ordem de dependência, manter testes focados e registrar limites. A campanha transversal de testes fica na #1101; não confundir implementação de funcionalidade com validação científica. Encerrar a #1055 somente após reconciliar o estado com o que foi efetivamente integrado e as limitações aceitas pelo autor.
+
 Referências: [FAST-SIM](FAST-SIM.md), [SHARED-COMPONENTS](SHARED-COMPONENTS.md), [VISUAL-EDITOR](VISUAL-EDITOR.md), [VALIDATION](VALIDATION.md), [ROADMAP](../ROADMAP.md), [CONTRIBUTING](../CONTRIBUTING.md).
