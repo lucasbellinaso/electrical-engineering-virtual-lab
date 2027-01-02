@@ -953,6 +953,56 @@
         "tests/fastsim-dsp.test.mjs:109",
         "tests/fastsim-dsp.test.mjs:175"
       ]
+    },
+    {
+      "id": "FASTSIM-CTRL-V1-INTEGRACAO-TEMPORAL",
+      "frente": "FastSim controle",
+      "titulo": "V1: blocos de controle juntos (cadeia multitaxa, relógios coincidentes, Timer → contador → FSM, enable aninhado, trigger)",
+      "requisito": "Composições temporais que os testes isolados C1–C8 não cobrem: cadeia delay → dtf → zoh → delayn com offsets e razões fracionárias, relógios coincidentes fora da grade, cadeia Timer → detector → contador → FSM → lógica em 10 000 períodos, enable em três níveis com blocos de taxas diferentes e o contrato atual do trigger (C8b).",
+      "implementacao": [
+        "assets/js/fastsim/runner.js",
+        "assets/js/fastsim/engine.js"
+      ],
+      "relatorios": [
+        "docs/FAST-SIM.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-v1-integracao-temporal.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Sequências calculadas no próprio teste, à mão ou por lista de eventos escrita a partir do contrato de docs/FAST-SIM.md (sem importar o agendamento do motor)",
+          "versao": "não se aplica",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "dt = 2^-12 s, para que instantes k·dt, offset + n·Ts e valores de rampa sejam exatos em binário; compara cada amostra, cada instante, as taxas e stats.clockCuts; repete com a ordem de declaração invertida; confere recusas e avisos pelo texto da mensagem.",
+      "tolerancia": "Igualdade exata (valores, instantes, contagens e estados).",
+      "escopo": "8 casos, até 80 000 passos; só o que o contrato atual suporta. Fora: localização da borda dentro do passo e sync=tick do trigger (não implementados), dois níveis de enable desligados ao mesmo tempo com modos diferentes e religar um bloco states=reset entre dois ticks dele (não documentados), arredondamento do Timer discreto com T não múltiplo de Ts.",
+      "resultado": "8/8 aprovados na PR da V1 (02/01/2027, Node 22.24.0, ~3,7 s); contagem do Timer → contador 10 000 = ⌊(K−3)/8⌋+1; clockCuts 140 = 100 + 60 − 20; nenhum defeito encontrado.",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "Inferido: o oráculo vem do contrato escrito, então confirma coerência entre motor e documento, não um simulador externo; Scilab/Xcos para multitaxa continua não executado.",
+        "Inferido: FAST-SIM.md não diz qual modo vence com dois níveis de enable desligados ao mesmo tempo, nem o que sai de um bloco states=reset religado entre dois ticks."
+      ],
+      "prioridade": "P2",
+      "acao": "ampliar",
+      "justificativa": "Cobre as composições que faltavam na V0; o que falta depende de contrato ainda não escrito ou de entregas futuras do C8.",
+      "fontes": [
+        "tests/fastsim-v1-integracao-temporal.test.mjs:90",
+        "tests/fastsim-v1-integracao-temporal.test.mjs:158",
+        "tests/fastsim-v1-integracao-temporal.test.mjs:244",
+        "tests/fastsim-v1-integracao-temporal.test.mjs:381",
+        "tests/fastsim-v1-integracao-temporal.test.mjs:455",
+        "tests/fastsim-v1-integracao-temporal.test.mjs:474",
+        "tests/fastsim-v1-integracao-temporal.test.mjs:488",
+        "docs/FAST-SIM.md:1226"
+      ]
     }
   ],
   "nao_catalogados": [
