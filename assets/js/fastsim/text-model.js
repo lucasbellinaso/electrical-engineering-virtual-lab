@@ -46,7 +46,7 @@ const EXTRA_PARAMS = { quantizer: ['dtype'] };
 const STRUCTURAL = ['signs', 'n', 'nin', 'nout'];
 const COUNTS = ['n', 'nin', 'nout'];
 /** Non-count parameters that also decide the ports of one type (selector.mode adds `idx`; mathfn.fn adds `v`; voltmeter.grounded=1 drops `n`; transformer3ph.windings=3 adds t1 t2 t3 tn; gearbox.angle=split/planetary adds q). */
-const PORT_PARAMS = { latch: ['mode'], counter: ['mode'], lut: ['dimension'], power_meter: POWER_METER_PORT_PARAMS, power_split: POWER_SPLIT_PORT_PARAMS, harmonic_meter: HARMONIC_METER_PORT_PARAMS, rms_mean: RMS_MEAN_PORT_PARAMS, pll: PLL_PORT_PARAMS, selector: ['mode'], sigswitch: ['criterion'], mathfn: ['fn'], voltmeter: ['grounded'], integrator: ['layout'], dintegrator: ['layout'], transformer3ph: ['windings'], gearbox: ['angle'], filter: ['kind', 'hold'], dfilter: ['kind', 'hold'], pid: ['entry', 'derivOn', 'awin', 'hold'] };
+const PORT_PARAMS = { latch: ['mode'], counter: ['mode'], lut: ['dimension'], power_meter: POWER_METER_PORT_PARAMS, power_split: POWER_SPLIT_PORT_PARAMS, harmonic_meter: HARMONIC_METER_PORT_PARAMS, rms_mean: RMS_MEAN_PORT_PARAMS, pll: PLL_PORT_PARAMS, selector: ['mode'], sigswitch: ['criterion'], mathfn: ['fn'], voltmeter: ['grounded'], integrator: ['layout'], dintegrator: ['layout'], transformer3ph: ['windings'], gearbox: ['angle'], filter: ['kind', 'hold'], dfilter: ['kind', 'hold'], pid: ['entry', 'derivOn', 'awin', 'hold'], resistor: ['extR'], inductor: ['extL'], capacitor: ['extC'] };
 const structKeys = (type) => (PORT_PARAMS[type] ? [...STRUCTURAL, ...PORT_PARAMS[type]] : STRUCTURAL);
 
 /* ----------------------------- messages (en, pt-BR, es) ----------------------------- */

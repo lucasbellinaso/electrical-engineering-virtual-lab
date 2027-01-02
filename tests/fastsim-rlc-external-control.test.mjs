@@ -16,6 +16,7 @@ import {compileEvlm} from '../assets/js/evlm/compile-fastsim.js';
 import {FASTSIM_ENGINE} from '../assets/js/evlm/fastsim-engine.js';
 import {createEvlmDocument} from '../assets/js/evlm/edit.js';
 import {printEvlmModel} from '../assets/js/evlm/fastsim-print.js';
+import {parseModelText, printModelText} from '../assets/js/fastsim/text-model.js';
 import {FASTSIM_MODEL_TYPES} from '../assets/js/editor/domains/fastsim.js';
 import {portSpecs} from '../assets/js/fastsim/model.js';
 import {fastsimSymbolRenderer, valueText} from '../assets/js/editor/domains/fastsim-view.js';
@@ -219,4 +220,16 @@ end
   const off = compileEvlm(text.replace('extR=true, u=rc', 'R=100').replace('extC=true, u=cc', 'C=1e-6'), {engine: FASTSIM_ENGINE});
   assert.ok(off.canSimulate);
   assert.ok(!/ext[RC]/.test(printEvlmModel(createEvlmDocument(text.replace('extR=true, u=rc', 'R=100').replace('extC=true, u=cc', 'C=1e-6')).view.model).text), 'off is not written');
+});
+
+test('netlist text of the component help: extR/extL/extC decide the pin u, and the printer writes them back', () => {
+  const r = parseModelText(`model t\n  netlist\n    V1 = vdc(p=a, n=0, V=12)\n    K1 = constant(y=rc, value=10)\n    R1 = resistor(p=a, n=0, extR=true, u=rc)\n    L1 = inductor(p=a, n=0, extL=false, L=2e-3)\n    C1 = capacitor(p=a, n=0, u=cc, extC=true)\n    K2 = constant(y=cc, value=1e-6)\n  end\nend\n`, {lang: 'pt-BR'});
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  const by = (id) => r.model.netlist.components.find((c) => c.id === id);
+  assert.deepEqual([by('R1').ports, by('L1').ports, by('C1').ports], [{p: 'a', n: '0', u: 'rc'}, {p: 'a', n: '0'}, {p: 'a', n: '0', u: 'cc'}]);
+  const text = printModelText(r.model);
+  assert.match(text, /R1 = resistor\(p=a, n=0, u=rc, extR=true\)/);
+  assert.match(text, /C1 = capacitor\(p=a, n=0, u=cc, extC=true\)/);
+  assert.ok(!/u=/.test(text.split('\n').find((l) => l.includes('L1 ='))), 'no pin u with the control off');
+  assert.equal(parseModelText(`model t\n  netlist\n    R1 = resistor(p=a, n=0, u=rc)\n  end\nend\n`, {lang: 'pt-BR'}).ok, false, 'u without extR is not a pin');
 });
