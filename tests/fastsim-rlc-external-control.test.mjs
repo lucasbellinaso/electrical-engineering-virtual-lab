@@ -295,6 +295,21 @@ test('numeric limits: changes of L and C by 1e6 and back keep the flux and the c
   assert.throws(() => st3.setControlledValue('C1', Number.MIN_VALUE, x3), (e) => e.code === 'FASTSIM_CONTROL_VALUE' && /C1/.test(e.message) && /não finito/.test(e.message));
   assert.deepEqual(Array.from(x3), Array.from(net.x0()), 'refused change: state untouched');
   assert.equal(st3.setControlledValue('C1', 1, x3), false, 'refused change: value untouched');
+  // the order of the rescaling (review of a32258b0): C = 1e-200 with v = 1e100 changed to 1e200 gives v = 1e-300 and back, with no underflow of the ratio in between; the same for L
+  for (const [id, j] of [['C1', vC], ['L1', iL]]) {
+    const xs = net.x0(), sx = net.stepper(1e-9);
+    sx.setControlledValue(id, 1e-200, xs); xs[j] = 1e100;
+    sx.setControlledValue(id, 1e200, xs);
+    assert.ok(Math.abs(xs[j] / 1e-300 - 1) <= 1e-12, `${id}: ${xs[j]}`);
+    sx.setControlledValue(id, 1e-200, xs);
+    assert.ok(Math.abs(xs[j] / 1e100 - 1) <= 1e-12, `${id} back: ${xs[j]}`);
+    sx.setControlledValue(id, 1e10, xs); xs[j] = 1e300;   // x·old overflows in between, the result 1e290 fits
+    sx.setControlledValue(id, 1e20, xs);
+    assert.ok(Math.abs(xs[j] / 1e290 - 1) <= 1e-12, `${id} overflow in between: ${xs[j]}`);
+    xs[j] = 0; sx.setControlledValue(id, 1e-100, xs); xs[j] = 1e-300;   // the result 1e-500 does not exist: refused, not rounded to 0
+    assert.throws(() => sx.setControlledValue(id, 1e100, xs), (e) => e.code === 'FASTSIM_CONTROL_VALUE' && /nulo/.test(e.message));
+    assert.equal(xs[j], 1e-300);
+  }
 });
 
 test('clocks: a value from an off-grid clock acts from the clock instant with events on; a source between grid points acts from the next step', async () => {

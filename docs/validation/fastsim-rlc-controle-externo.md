@@ -24,6 +24,7 @@ Registro de validação conforme [VALIDATION.md](../VALIDATION.md). Contrato em 
 | Revisão: sinal discreto sem `zoh` em `u` | aviso de ZOH implícito, como nas outras entradas físicas | — | 1 aviso por componente; nenhum com `zoh` |
 | Revisão: L e C trocados por 1e6, 1e-6, 1e12, 1e-12 e de volta | `L·i`, `C·v` conservados e estado de volta ao original | 1e-12 relativo | atendido |
 | Revisão: troca de C de 1 F para o menor número positivo | recusada (tensão não finita), estado e valor intactos | — | recusada |
+| Segunda revisão: C ou L = 1e-200 com estado 1e100, troca para 1e200 e de volta | estado 1e-300 e de volta 1e100, sem subfluxo da razão; produto que estouraria usa a razão; resultado que arredondaria a zero é recusado | 1e-12 relativo | atendido |
 | Revisão: `zoh` com período fora da grade (200,04 µs), eventos ligados | troca no instante do relógio | 1e-12 | 8,9e-16 |
 | Revisão: degrau com `t0` fora da grade | troca no início do passo seguinte (201 µs), com e sem eventos | 1e-12 | atendido |
 | Revisão: amostra no instante da troca | valor à esquerda; o sinal de comando já tem o valor novo | 1e-12 | atendido |
