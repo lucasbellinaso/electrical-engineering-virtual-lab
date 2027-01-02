@@ -82,6 +82,7 @@ export function iconRowsOf(ids, groups = null) {
 export function inspectorParamOrder(type, names) {
   if (type === 'switch' || type === 'switch_nc') return [...names.filter((n) => n === 'poles'), ...names.filter((n) => n !== 'poles')];   // beside the contact type
   if (type === 'integrator') return ['layout', ...names.filter((n) => n !== 'layout')];   // the kind (icons) first
+  if (type === 'lut') return ['dimension', 'domain', ...names.filter((n) => n !== 'dimension' && n !== 'domain')];
   if (type === 'latch') return ['mode', 'domain', ...names.filter((n) => n !== 'mode' && n !== 'domain')];
   if (type === 'sample_hold') return ['domain', 'edge', ...names.filter((n) => n !== 'edge' && n !== 'domain')];
   if (type === 'timer') return ['mode', 'domain', ...names.filter((n) => n !== 'mode' && n !== 'domain')];
