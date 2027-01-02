@@ -99,7 +99,7 @@
   },
   "buck-submodel": {
    "version": 2,
-   "sha256": "c84d1055a3037a1e3e33e934052485d5ea730c73a1d2d1dc331747dba989590f",
+   "sha256": "12ac42716b3e223da4e443707a7f4f9887947cf6173719b8870c781fc8ca0a2f",
    "tolerance": 0.001,
    "points": 2106,
    "signals": {
@@ -120,7 +120,7 @@
     {
      "version": 2,
      "date": "2026-12-27",
-     "sha256": "c84d1055a3037a1e3e33e934052485d5ea730c73a1d2d1dc331747dba989590f",
+     "sha256": "12ac42716b3e223da4e443707a7f4f9887947cf6173719b8870c781fc8ca0a2f",
      "reason": "Campo novo da porta de submodelo (conductors, vazio por padrão; D12): o arquivo muda, os números não"
     }
    ]
