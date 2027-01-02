@@ -22,7 +22,8 @@ export const RMS_DEFAULTS = Object.freeze({ method: 'trapezoidal', step: 0.005, 
  * @param {{method?:'trapezoidal'|'ode45', step?:number, tStop?:number, maxStep?:number, relTol?:number, absTol?:number, events?:object[]}} [options]
  * @returns {{ok:boolean, region:string, diagnostics:object[], method:string, time:number[], signals:Object<string,number[]>, sides:string[], machines:object[], stats:object|null}}
  *   `signals`, alinhado a `time` (os instantes de evento aparecem duas vezes: `sides` diz 'before', 'after' ou 'normal'):
- *   `<máquina>.delta` (rad), `.speed` (pu), `.f` (Hz), `.Pe` e `.Pm` (W), `.Vt` (V de linha), `.Efd` (pu de E′); `<barra>.V` (V de linha) e `.angle` (graus, sobre a referência da ilha).
+ *   `<máquina>.delta` (rad), `.speed` (pu), `.f` (Hz), `.Pe` e `.Pm` (W), `.Vt` (V de linha), `.Efd` (pu de E′); `<barra>.V` (V de linha) e `.angle` (graus). Ângulos e fasores no referencial
+ *   da ilha: zero na fonte de referência do fluxo de partida, qualquer que seja o `phase` dela (docs/SEP-RMS-INVERTER.md, decisão 1).
  *   Só a síncrona de campo externo (`wfsm`) é máquina da RMS; faltas trifásicas por tempo (`t_on`, `t_off`) são os eventos. Ver docs/SEP-RMS-CANVAS.md.
  */
 export function solveRegionRms(comps, region, options = {}) {
@@ -220,6 +221,15 @@ export function solveRegionRms(comps, region, options = {}) {
   });
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
+  // referencial dos ângulos de saída e dos comandos (docs/SEP-RMS-INVERTER.md, decisão 1): em cada ilha, o zero é a fonte de referência do fluxo de partida. O motor trabalha no
+  // referencial em que essa fonte está no seu `phase` (φ da ilha); ângulos e fasores saem girados de −φ e os comandos de fasor entram girados de +φ. Barras internas (a fem do
+  // equivalente de rede) herdam a ilha da barra a que estão ligadas.
+  const phaseOf = new Map(net.buses.filter((b) => b.live).map((b) => [b.id, net.islands[b.island]?.phase ?? 0]));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const br of input.branches) if (br.enabled !== false) for (const [a, z] of [[br.from, br.to], [br.to, br.from]]) if (phaseOf.has(a) && !phaseOf.has(z)) { phaseOf.set(z, phaseOf.get(a)); grew = true; }
+  }
+  const toRef = (z, phi) => (phi ? { re: z.re * Math.cos(phi) + z.im * Math.sin(phi), im: z.im * Math.cos(phi) - z.re * Math.sin(phi) } : z);   // z·e^{−jφ}
   // fontes shunt comandadas: `opt.inverters` = [{id, bus, kind: 'current'|'voltage', P, Q, g?, b? (S, corrente) | r, x (Ω, tensão)}]; o motor recebe pu do sistema
   const inverters = [];
   invCfg.forEach((q, k) => {
@@ -272,7 +282,7 @@ export function solveRegionRms(comps, region, options = {}) {
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
   // controladores desenhados fora da região (sep-rms-control.js): blocos de sinal, sensores e atuadores ligados às máquinas
-  const control = compileRmsControl(comps, net, info, { others: new Set(opt.otherMembers ?? []), multi: !!opt.multi, dt: opt.controlDt ?? opt.step, scriptHost: opt.scriptHost ?? null, inverters: inverters.map((q) => ({ id: q.id, kind: q.kind, ...(drawn.find((d) => d.id === q.id) ?? {}) })) });
+  const control = compileRmsControl(comps, net, info, { others: new Set(opt.otherMembers ?? []), multi: !!opt.multi, dt: opt.controlDt ?? opt.step, scriptHost: opt.scriptHost ?? null, inverters: inverters.map((q) => ({ id: q.id, kind: q.kind, phase: phaseOf.get(q.bus) ?? 0, ...(drawn.find((d) => d.id === q.id) ?? {}) })) });
   diagnostics.push(...control.diagnostics.map((d) => ({ region: region.id, ...d })));
   const reported = control.diagnostics.length; groups = control.groups;
   if (opt.controlDt && opt.controlDt < opt.step) diagnostics.push({ code: 'rms-control-fast', severity: 'warning', region: region.id, dt: opt.controlDt, step: opt.step });
@@ -289,30 +299,33 @@ export function solveRegionRms(comps, region, options = {}) {
   }
 
   for (const w of out.controlWarnings ?? []) diagnostics.push({ code: w.code, severity: 'warning', region: region.id, time: w.time, residual: w.residual, count: out.controlFailures });   // controle e rede não fecharam no mesmo instante: o resultado não é confiável
-  const time = [], sides = [], signals = {}, push = (k, v) => (signals[k] ??= []).push(v), ref = new Map(net.buses.filter((b) => b.live).map((b) => [b.id, net.islands[b.island]?.phase ?? 0]));
+  const time = [], sides = [], signals = {}, push = (k, v) => (signals[k] ??= []).push(v), machineBus = new Map(machines.map((m) => [m.id, m.bus])), invBus = new Map(inverters.map((q) => [q.id, q.bus]));
   const meters = new Set(inverters.filter((q) => q.kind === 'meter').map((q) => q.id));
   const weight = new Map(coiSet.map((m) => [m.id, m.H * m.rating]));
   for (const s of out.samples) {
     time.push(s.time); sides.push(s.side);
-    let shift = 0;   // rad: o ângulo de referência da amostra, subtraído de todos os ângulos de saída
-    if (angleRef === 'coi') { let hw = 0, dw = 0; for (const m of s.machines) { const w = weight.get(m.id); if (w) { hw += w; dw += w * m.delta; } } shift = dw / hw; }
-    else if (angleRef) shift = s.machines.find((m) => m.id === angleRef).delta;
+    // ângulo do rotor no referencial da ilha (zero na fonte de referência do fluxo), como as barras; com `angleRef`, `shift` (rad) é o ângulo de referência da amostra, subtraído de todos
+    const delta = new Map(s.machines.map((m) => [m.id, m.delta - (phaseOf.get(machineBus.get(m.id)) ?? 0)]));
+    let shift = 0;
+    if (angleRef === 'coi') { let hw = 0, dw = 0; for (const m of s.machines) { const w = weight.get(m.id); if (w) { hw += w; dw += w * delta.get(m.id); } } shift = dw / hw; }
+    else if (angleRef) shift = delta.get(angleRef);
     for (const m of s.machines) {
-      push(`${m.id}.delta`, m.delta - shift); push(`${m.id}.speed`, m.speed); push(`${m.id}.f`, m.frequency); push(`${m.id}.Pe`, m.pe * S); push(`${m.id}.Pm`, (m.pmMech ?? m.pm) * S);
+      push(`${m.id}.delta`, delta.get(m.id) - shift); push(`${m.id}.speed`, m.speed); push(`${m.id}.f`, m.frequency); push(`${m.id}.Pe`, m.pe * S); push(`${m.id}.Pm`, (m.pmMech ?? m.pm) * S);
       push(`${m.id}.Vt`, m.vt * byId.get(machines.find((q) => q.id === m.id).bus).Vbase); push(`${m.id}.Efd`, m.efd ?? m.emf);
     }
-    for (const q of s.inverters ?? []) {   // fasores em pu do sistema (rede, rad), potências em W e var, corrente e Ip/Iq no eixo da tensão
-      const th = Math.atan2(q.V.im, q.V.re), it = { re: q.I.re * Math.cos(th) + q.I.im * Math.sin(th), im: q.I.im * Math.cos(th) - q.I.re * Math.sin(th) };
-      push(`${q.id}.vre`, q.V.re); push(`${q.id}.vim`, q.V.im); push(`${q.id}.vmag`, Math.hypot(q.V.re, q.V.im)); push(`${q.id}.vang`, th);
+    for (const q of s.inverters ?? []) {   // fasores em pu do sistema (referencial da ilha, rad, sem o `angleRef`: são os mesmos que o controle lê), potências em W e var, corrente e Ip/Iq no eixo da tensão
+      const phi = phaseOf.get(invBus.get(q.id)) ?? 0, V = toRef(q.V, phi), I = toRef(q.I, phi);
+      const th = Math.atan2(V.im, V.re), it = { re: I.re * Math.cos(th) + I.im * Math.sin(th), im: I.im * Math.cos(th) - I.re * Math.sin(th) };
+      push(`${q.id}.vre`, V.re); push(`${q.id}.vim`, V.im); push(`${q.id}.vmag`, Math.hypot(V.re, V.im)); push(`${q.id}.vang`, th);
       if (meters.has(q.id)) continue;
-      push(`${q.id}.itre`, q.I.re); push(`${q.id}.itim`, q.I.im); push(`${q.id}.ipt`, it.re); push(`${q.id}.iqt`, -it.im); push(`${q.id}.P`, q.S.re * S); push(`${q.id}.Q`, q.S.im * S);
+      push(`${q.id}.itre`, I.re); push(`${q.id}.itim`, I.im); push(`${q.id}.ipt`, it.re); push(`${q.id}.iqt`, -it.im); push(`${q.id}.P`, q.S.re * S); push(`${q.id}.Q`, q.S.im * S);
     }
     for (const q of s.oltcs ?? []) { push(`${q.id}.tap`, q.n); push(`${q.id}.ratio`, q.ratio); }   // posição do tap (passos) e relação do lado regulado em relação à nominal
     for (const q of s.svcs ?? []) { push(`${q.id}.Q`, q.q * S); push(`${q.id}.B`, q.b); }   // potência reativa injetada (var, + = capacitivo) e susceptância (pu da base)
     for (const l of s.loads ?? []) { push(`${l.bus}.Pload`, l.p * S); push(`${l.bus}.Qload`, l.q * S); }   // potência absorvida pela carga ZIP (W, var)
     for (const b of s.buses) {
       const Vb = byId.get(b.id)?.Vbase ?? 1;
-      push(`${b.id}.V`, c.abs(b.voltage) * Vb); push(`${b.id}.angle`, ((c.arg(b.voltage) - (ref.get(b.id) ?? 0) - shift) * 180 / Math.PI + 540) % 360 - 180);
+      push(`${b.id}.V`, c.abs(b.voltage) * Vb); push(`${b.id}.angle`, ((c.arg(b.voltage) - (phaseOf.get(b.id) ?? 0) - shift) * 180 / Math.PI + 540) % 360 - 180);
     }
   }
   return { groups, ok: true, region: region.id, diagnostics, method: opt.method, time, signals, sides, machines, stats: out.stats, controlUnreliable: !!out.controlUnreliable, relays: out.relays ?? [], taps: out.taps ?? [] };

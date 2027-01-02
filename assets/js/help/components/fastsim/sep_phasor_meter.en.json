@@ -36,7 +36,7 @@
       "kind": "signal (output)",
       "var": "signal",
       "unit": "pu",
-      "text": "Real part of the bus voltage phasor (network frame).",
+      "text": "Real part of the bus voltage phasor (network frame: zero at the island's reference source, as the bus angles).",
       "example": "vre=vre"
     },
     {
@@ -60,7 +60,7 @@
       "kind": "signal (output)",
       "var": "signal",
       "unit": "rad",
-      "text": "Bus voltage angle in the network frame.",
+      "text": "Bus voltage angle in the network frame (rad; the same as <bus>.angle, which is in degrees).",
       "example": "vang=vang"
     }
   ],

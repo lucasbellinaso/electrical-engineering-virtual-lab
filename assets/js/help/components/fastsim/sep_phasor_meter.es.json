@@ -36,7 +36,7 @@
       "kind": "signal (output)",
       "var": "signal",
       "unit": "pu",
-      "text": "Parte real del fasor de la tensión de la barra (referencial de la red).",
+      "text": "Parte real del fasor de la tensión de la barra (referencial de la red: cero en la fuente de referencia de la isla, como el ángulo de las barras).",
       "example": "vre=vre"
     },
     {
@@ -60,7 +60,7 @@
       "kind": "signal (output)",
       "var": "signal",
       "unit": "rad",
-      "text": "Ángulo de la tensión de la barra en el referencial de la red.",
+      "text": "Ángulo de la tensión de la barra en el referencial de la red (rad; el mismo de <barra>.angle, que sale en grados).",
       "example": "vang=vang"
     }
   ],
