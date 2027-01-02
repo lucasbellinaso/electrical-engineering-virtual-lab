@@ -2164,7 +2164,8 @@ function assignRates(sorted, signals, independent) {
     const r = own(b);
     // the gate pins of a Simulated DSP are driven by its timer, not by its interrupt: they change at any step (and, with events, at exact instants)
     const dacOuts = b.type === 'sim_dsp' ? Math.max(0, Number(b.params.nout ?? 1) - (Number(b.params.npwm ?? 0) || 0)) : Infinity;
-    if (r) b.outSig.forEach((sg, i) => { signals[sg].rate = i < dacOuts ? r : null; });
+    // a block with its own clock keeps it (the schedule reads sampleRate, not this mark), but with `outputs=reset` the gate can zero the output between its ticks: it is not a discrete signal
+    if (r) b.outSig.forEach((sg, i) => { signals[sg].rate = i < dacOuts && !b.gate?.some((g) => g.outputs === 'reset') ? r : null; });
   }
   const driver = new Map();
   for (const b of sorted) for (const sg of b.outSig) driver.set(sg, b);
@@ -2243,7 +2244,7 @@ function inheritSampleTimes(blocks, signals) {
     if (inheritsTs(b.type, b.params)) return { id: b.id, kind: 'inherit', ins };
     if (b.type === 'constant') return { id: b.id, kind: b.gate ? 'continuous' : 'const', ins };
     const r = sampleRate(b.type, b.params);   // zoh incluso: a saída muda só nos seus instantes
-    if (r) return { id: b.id, kind: 'sampled', rate: r, ins };
+    if (r) return { id: b.id, kind: b.gate?.some((g) => g.outputs === 'reset') ? 'continuous' : 'sampled', ...(b.gate?.some((g) => g.outputs === 'reset') ? {} : { rate: r }), ins };
     return { id: b.id, kind: !b.gate && carriesRate(b.type) && b.inSig.length ? 'pure' : 'continuous', ins };   // a conditioned block carries no rate (enable/trigger)
   });
   const { rates, errors } = resolveInheritedTs(nodes);
