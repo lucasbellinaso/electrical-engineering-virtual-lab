@@ -1,5 +1,6 @@
 // C8b: subsistema disparado (`trigger`): executa uma vez por borda aceita, retém as saídas entre disparos, e combina com `enable`.
 import test from 'node:test';
+import {subControls} from '../assets/js/fastsim/sub-controls.js';
 import assert from 'node:assert/strict';
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -71,12 +72,12 @@ test('enable + trigger: o disparo com o subsistema desligado é descartado, sem 
 
 test('o texto impresso mantém trigger(edge=, runAtStart=) e volta igual', () => {
   const v = evlmView(text({port: 'sync = trigger(edge=both, runAtStart=true)'}));
-  assert.deepEqual(v.model.submodels.acc.trigger, {port: 'sync', edge: 'both', runAtStart: true});
+  assert.deepEqual(subControls(v.model.submodels.acc).trigger, {port: 'sync', edge: 'both', runAtStart: true});
   const {text: out} = printEvlmModel(v.model);
   assert.match(out, /sync = trigger\(edge=both, runAtStart=true\)/);
   const again = evlmView(out);
   assert.deepEqual(errors(again), []);
-  assert.deepEqual(again.model.submodels.acc.trigger, {port: 'sync', edge: 'both', runAtStart: true});
+  assert.deepEqual(subControls(again.model.submodels.acc).trigger, {port: 'sync', edge: 'both', runAtStart: true});
 });
 
 test('recusas com o nome do bloco: integrador (passo de tempo), pino de disparo sem ligação e borda inválida', async () => {

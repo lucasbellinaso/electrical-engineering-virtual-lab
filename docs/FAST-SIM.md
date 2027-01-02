@@ -1225,6 +1225,12 @@ subsistema ou acima) o disparo com o subsistema desligado é descartado, sem fil
 os que só registram; os que dependem do passo de tempo ou têm período próprio são recusados com o nome do bloco: o contrato de `Ts` efetivo pela origem do disparo, a localização do
 instante da borda e a portadora (`sync=tick`) ficam para as próximas entregas do C8. Testes: `tests/fastsim-trigger.test.mjs`.
 
+### Pinos de controle no Canvas (Enable e Trigger)
+
+No Canvas, um submodelo condicionado mostra os pinos de controle na **face inferior** do símbolo, lado a lado (Enable primeiro, depois Trigger); as entradas de dados ficam à esquerda e as saídas à direita. O Enable é um **quadrado** com o rótulo `EN` e o Trigger um **triângulo** com o rótulo `TRIG`, para não passarem por entradas de dados. Escala, rotação, espelhamento, seleção e fios seguem as regras dos outros pinos; um lado escrito em `external` (`pin(...)`) ainda vale para o pino de controle.
+
+A configuração está na **porta de conexão** de dentro do submodelo (componente `port` com `portKind = in`): o parâmetro `control` (`Enable` ou `Trigger`) e, conforme o controle, `outputs` e `states` (Enable) ou `edge` e `runAtStart` (Trigger); o inspetor mostra só os que valem (`when`). Trocar `control` não muda o nome nem a identificação da porta, então os fios dos outros pinos ficam como estão. Só a primeira porta de cada controle conta; outra com o mesmo `control` continua uma entrada comum. Enable sem fio segue sempre ativo e Trigger sem fio é recusado pelo motor com diagnóstico, como antes. O texto `en = enable(...)` / `sync = trigger(...)` e o Canvas escrevem a mesma coisa (`fastsim/sub-controls.js`): o contrato do motor, `enable: {port, outputs, states}` e `trigger: {port, edge, runAtStart}` no JSON do submodelo, continua aceito e vale primeiro. Testes: `tests/fastsim-control-pins.test.mjs`.
+
 ## DAB com controle digital de corrente da bateria
 
 Abra [DAB com controle digital de corrente da bateria](../experiments/fast-sim/examples/dab-battery.json) no menu de exemplos. A referência cresce de 0 a 15 A em 2 ms e se mantém até 4 ms. Corrente positiva em AM3 carrega a bateria. Ajuste `Icmd` (A) e `Tramp` (s) para mudar a rampa. O ponto nominal foi verificado com os demais parâmetros abaixo.

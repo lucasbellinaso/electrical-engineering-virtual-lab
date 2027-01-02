@@ -233,7 +233,7 @@ label(p:e | name="Vbus")
 mux(u1:in, u2:in, y:out | n=2, as="vector" {vector|bundle}, lines, conductors)
 phase_order(u:e, y:e | order="ACB" {ACB|BAC|BCA|CAB|CBA})
 phase_select(u:e, y:e | phase="A" {A|B|C})
-port(p:e | name="p1", portKind="e" {e|m|th|in|out}, conductors {ABC|ABCN|AB|BC|AC|PN|PR|PMN})
+port(p:e | name="p1", portKind="e" {e|m|th|in|out}, conductors {ABC|ABCN|AB|BC|AC|PN|PR|PMN}, control {enable|trigger}, outputs="hold" {hold|reset}, states="hold" {hold|reset}, edge="rising" {rising|falling|both}, runAtStart=false)
 selector(u:in, y:out | indices="[1 2]", mode="fixed" {fixed|port})
 sigswitch(u1:in, ctrl:in, u3:in, y:out | criterion=">=" {>=|>|~=0|index}, threshold="0", n=2, base="0" {0|1}, symbolStyle="blade" {blade|box|blade-lb|blade-tlb})
 ```

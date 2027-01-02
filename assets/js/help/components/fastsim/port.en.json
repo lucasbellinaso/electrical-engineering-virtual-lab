@@ -39,7 +39,12 @@
         "text": "Port name: it is the id of the instance pin in the parent and the label written beside it. It must start with a letter and contain only letters, digits and «_»; two identical names in the same submodel are not valid: the second connection is left out of the instance pins and is reported as a submodel problem.",
         "example": "vin"
       },
-      "portKind": "“Connection type”: “Electrical port” (e), “Rotational mechanical port” (m), “Thermal port” (th), “Input signal” (in) or “Output signal” (out). Decides the connection pin (p, y or u) and the pin type on the instance. Changing the type replaces the pin (the id becomes p, y or u)."
+      "portKind": "“Connection type”: “Electrical port” (e), “Rotational mechanical port” (m), “Thermal port” (th), “Input signal” (in) or “Output signal” (out). Decides the connection pin (p, y or u) and the pin type on the instance. Changing the type replaces the pin (the id becomes p, y or u).",
+      "control": "“Control pin” (only for signal inputs): “Enable” makes this input the switch that runs the submodel while it is on; “Trigger” runs it once at each edge. On the instance symbol the pin moves to the bottom face, with a square (EN) or a triangle (TRIG). Only the first port of each control counts; a second one stays an ordinary input.",
+      "outputs": "With Enable, what the outputs do while the submodel is off: “hold” keeps the last value, “reset” makes them zero.",
+      "states": "With Enable, what the internal states do while the submodel is off: “hold” keeps them, “reset” restarts them at the initial value.",
+      "edge": "With Trigger, which edge of the pin runs the submodel: “rising”, “falling” or “both”. The edge is seen on the nominal grid of the simulation step.",
+      "runAtStart": "With Trigger, runs the submodel once at the start of the simulation even without an edge."
     },
     "equations": [
       {

@@ -21,6 +21,7 @@ import { createFastSimRegistry, subKeyOf, fmtValue } from '../fastsim/submodel.j
 import { isVisualBlock } from '../fastsim/visual-blocks.js?v=1.1.183';
 import { portConductors } from '../editor/port-profile.js?v=1.1.183';
 import { DRAWING_NOTE_TYPE, canvasDrawingDescriptor, canvasNoteDescriptor, isDrawingType } from '../editor/drawing.js?v=1.1.183';
+import { subControls } from '../fastsim/sub-controls.js';
 import { SEP_REGION_TYPE } from '../editor/regions.js?v=1.1.183';
 import { SEP_REGION_PARAMS, regionParamDefaults } from '../editor/region-component.js?v=1.1.183';
 
@@ -273,8 +274,8 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
     for (const p of ports) {
       const kind = PORT_WORD[p.params?.portKind] ? p.params.portKind : 'e', pn = portName.get(p.id), net = p.ports[PORT_PIN[kind]];
       const set = portConductors(p.params);   // a grouped port (D12): `size=3, conductors='ABC'`
-      const gate = kind === 'in' && model.enable?.port === p.params?.name ? model.enable : null;   // the enable pin of the subsystem (C8a): `enable(outputs=, states=)`
-      const trig = kind === 'in' && model.trigger?.port === p.params?.name ? model.trigger : null;   // the trigger pin (C8b): `trigger(edge=, runAtStart=)`
+      const ctl = subControls(model), gate = kind === 'in' && ctl.enable?.port === p.params?.name ? ctl.enable : null;   // the enable pin of the subsystem (C8a): `enable(outputs=, states=)`
+      const trig = kind === 'in' && ctl.trigger?.port === p.params?.name ? ctl.trigger : null;   // the trigger pin (C8b): `trigger(edge=, runAtStart=)`
       L.push(`${I(2)}${pn} = ${gate ? 'enable' : trig ? 'trigger' : PORT_WORD[kind]}(${[...(gate ? [`outputs=${gate.outputs ?? 'hold'}`, `states=${gate.states ?? 'hold'}`] : []), ...(trig ? [`edge=${trig.edge ?? 'rising'}`, ...(trig.runAtStart ? ['runAtStart=true'] : [])] : []), ...(set ? [`size=${set.length}`, `conductors=${quote(set)}`] : []), ...(net && net !== pn ? [`net=${net}`] : []), ...(model.portWhen?.[p.params?.name] ? [`when=${model.portWhen[p.params.name]}`] : [])].join(', ')})`);
     }
     L.push(`${I(1)}end`);

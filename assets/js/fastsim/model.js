@@ -1,4 +1,5 @@
 import {requireElectricalReferences} from './reference.js';
+import {subControls} from './sub-controls.js';
 /**
  * Modelo do simulador rápido: validação, achatamento hierárquico e compilação para um plano executável
  * (docs/FAST-SIM.md, seções 3 e 5). Aceita o diagrama do editor (`model.diagram`) ou um `model.netlist`
@@ -931,15 +932,16 @@ export function flattenModel(model, library) {
           sc.params[k] = over !== undefined && (follows || String(over).trim() !== fmt(p)) ? { raw: over, from: 'parent' } : { raw: dflt, from: 'self' };
         }
         flat.scopes.push(sc);
-        if (sub.enable) {   // enabled subsystem (C8a): the pin that turns it on, and what the outputs and the states do while it is off
-          const en = sub.enable, modes = ['hold', 'reset'];
+        const ctl = subControls(sub);
+        if (ctl.enable) {   // enabled subsystem (C8a): the pin that turns it on, and what the outputs and the states do while it is off
+          const en = ctl.enable, modes = ['hold', 'reset'];
           if (!isObj(en) || typeof en.port !== 'string') throw new Error(`fastsim: ${cp}: enable deve nomear a porta de habilitação (enable.port)`);
           for (const k of ['outputs', 'states']) if (en[k] !== undefined && !modes.includes(en[k])) throw new Error(`fastsim: ${cp}: enable.${k} deve ser 'hold' ou 'reset' (recebido '${en[k]}')`);
           const pn = c.ports[en.port];   // an unconnected enable pin leaves the subsystem always on
           sc.enable = { port: en.port, outputs: en.outputs ?? 'hold', states: en.states ?? 'hold', ...(pn !== undefined ? { pin: netKey(prefix, pn) } : {}) };
         }
-        if (sub.trigger) {   // triggered subsystem (C8b): the pin whose edge runs it once, and the edge
-          const tr = sub.trigger, edges = ['rising', 'falling', 'both'];
+        if (ctl.trigger) {   // triggered subsystem (C8b): the pin whose edge runs it once, and the edge
+          const tr = ctl.trigger, edges = ['rising', 'falling', 'both'];
           if (!isObj(tr) || typeof tr.port !== 'string') throw new Error(`fastsim: ${cp}: trigger deve nomear a porta de disparo (trigger.port)`);
           if (tr.edge !== undefined && !edges.includes(tr.edge)) throw new Error(`fastsim: ${cp}: trigger.edge deve ser 'rising', 'falling' ou 'both' (recebido '${tr.edge}')`);
           const pn = c.ports[tr.port];   // an unconnected trigger pin never fires (the subsystem only runs at the start with runAtStart)
