@@ -1390,12 +1390,19 @@ const TRIGGER_TYPES = new Set(['counter', 'latch', 'sample_hold', 'edge_detect',
  * the period their equations use: written as a number or inherited from the origin of the trigger (`triggerOrigin`).
  */
 const CLOCKED_TRIGGER_TYPES = new Set(['delay', 'delayn', 'dintegrator', 'dtf', 'dss', 'dfilter', 'pid', 'zoh', 'sampler']);
-/** The period `Ts` of the origin of the trigger above a block: known for a `pulse` by frequency (1/f); null for any other origin (a comparator, a logic block, an input). */
+/**
+ * The period `Ts` of the origin of the trigger above a block, only when it can be shown: ONE trigger above the block, on one edge (`rising` or `falling`, not `both`), from a
+ * `pulse` by frequency with a duty cycle strictly between 0 and 1 and levels on the two sides of the threshold 0.5 (then there is one accepted edge per period 1/f).
+ * Null for anything else (a comparator, a logic block, an input, nested triggers, both edges, duty 0 or 1): the period is not known and `Ts = -1` is refused.
+ */
 function triggerOrigin(b, blocks) {
-  const g = b.gate?.find((x) => x.kind === 'trigger');
-  const src = g && blocks.find((o) => o.outSig.includes(g.sig));
-  if (src?.type === 'pulse' && String(src.params.timing ?? 'freq') === 'freq') { const f = Number(src.params.f); if (f > 0 && Number.isFinite(f)) return 1 / f; }
-  return null;
+  const gates = b.gate?.filter((x) => x.kind === 'trigger') ?? [];
+  if (gates.length !== 1 || !['rising', 'falling'].includes(gates[0].edge ?? 'rising')) return null;
+  const src = blocks.find((o) => o.outSig.includes(gates[0].sig));
+  if (src?.type !== 'pulse' || String(src.params.timing ?? 'freq') !== 'freq') return null;
+  const f = Number(src.params.f), duty = Number(src.params.duty ?? 0.5), v1 = Number(src.params.v1 ?? 0), v2 = Number(src.params.v2 ?? 1);
+  if (!(f > 0 && Number.isFinite(f)) || !(duty > 0 && duty < 1) || !((v1 > 0.5) !== (v2 > 0.5))) return null;
+  return 1 / f;
 }
 const isTriggered = (b) => !!b.gate?.some((g) => g.kind === 'trigger');
 /**
@@ -1630,6 +1637,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     if (config.warning) warnings.push(config.warning);
   }
   for (const b of blocks) {   // the period a block got by inheritance (Ts = -1, domain auto) is still its own clock: refused inside a triggered subsystem too, but the blocks whose clock is the trigger
+    if (isTriggered(b) && CLOCKED_TRIGGER_TYPES.has(b.type) && !sampleRate(b.type, b.params)) throw new Error(`fastsim: subsistema com trigger só aceita blocos de sinais e controle; ${b.id} (${b.type}) precisa de Ts positivo (número ou herdado da origem do disparo): sem ele não há período nas equações`);
     if (isTriggered(b) && !CLOCKED_TRIGGER_TYPES.has(b.type) && (BLOCKS[b.type].sampleTime(b.params) > 0 || String(b.params?.domain ?? '').toLowerCase() === 'discrete')) throw new Error(`fastsim: subsistema com trigger só aceita blocos de sinais e controle; ${b.id} (${b.type}) ficou com período próprio por herança (Ts ou domain auto); o subsistema disparado ainda só aceita lógica no domínio contínuo`);
   }
   for (const b of blocks) if (b.A.includes(EFFECTIVE_TS)) b.A = b.A.map((v) => (v === EFFECTIVE_TS ? Number(b.params.Ts) || 0 : v));
@@ -2181,7 +2189,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
  */
 const sameRate = (a, b) => Math.abs(a.Ts - b.Ts) <= 1e-9 * Math.max(a.Ts, b.Ts) && Math.abs(a.offset - b.offset) <= 1e-9 * Math.max(a.Ts, b.Ts);
 function assignRates(sorted, signals, independent) {
-  const own = (b) => (b.type === 'zoh' ? null : sampleRate(b.type, b.params));   // sampler: taxa própria (saída discreta); zoh: D/A (saída contínua)
+  const own = (b) => (b.type === 'zoh' || isTriggered(b) ? null : sampleRate(b.type, b.params));   // sampler: taxa própria (saída discreta); zoh: D/A (saída contínua); com o disparo como relógio (C8c) a saída muda nas bordas aceitas, não numa taxa periódica: sem taxa
   for (const b of sorted) {
     const r = own(b);
     // the gate pins of a Simulated DSP are driven by its timer, not by its interrupt: they change at any step (and, with events, at exact instants)
@@ -2192,7 +2200,7 @@ function assignRates(sorted, signals, independent) {
   const driver = new Map();
   for (const b of sorted) for (const sg of b.outSig) driver.set(sg, b);
   const checkRatio = (b) => {   // bloco amostrado (zoh incluso) lendo um sinal discreto: Ts do bloco = N·Ts da entrada, N inteiro ≥ 1
-    const rb = sampleRate(b.type, b.params);
+    const rb = isTriggered(b) ? null : sampleRate(b.type, b.params);
     if (!rb) return;
     b.inSig.forEach((sg, k) => {
       const q = signals[sg].rate;
@@ -2265,7 +2273,7 @@ function inheritSampleTimes(blocks, signals) {
   }
   if (!blocks.some((b) => inheritsTs(b.type, b.params) || autoDomain(b.type, b.params))) return;
   // a block with its own clock (explicit, inherited or auto) inside `enable(outputs=reset)` keeps resolving that clock, but what its consumers see is a continuous signal (the gate can zero it between ticks)
-  const resets = (b) => !!b.gate?.some((g) => g.outputs === 'reset');
+  const resets = (b) => !!b.gate?.some((g) => g.outputs === 'reset') || isTriggered(b);   // or the trigger is its clock (C8c): the output changes at the accepted edges
   const driver = new Map(), observed = [];
   for (const b of blocks) for (const sg of b.outSig) driver.set(sg, resets(b) && (autoDomain(b.type, b.params) || inheritsTs(b.type, b.params) || sampleRate(b.type, b.params)) ? `${b.id}#out` : b.id);
   for (const b of blocks) if (resets(b) && (autoDomain(b.type, b.params) || inheritsTs(b.type, b.params) || sampleRate(b.type, b.params))) observed.push({ id: `${b.id}#out`, kind: 'continuous', ins: [] });
