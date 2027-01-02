@@ -1,8 +1,8 @@
 {
-  "base": "a53fdbb12554fc127921c9f481692de28706c5c2",
+  "base": "a5adbb86d36ee0e38f3aac56217fd7a77741eb26",
   "data": "2027-01-02",
   "geradoPor": "node scripts/validation/mode-trace/run.mjs",
-  "arquivos": 269,
+  "arquivos": 270,
   "modos": {
     "ab2abc": {
       "scaling": {
@@ -53,18 +53,26 @@
         "amplitude": [
           "tests/component-help.test.mjs",
           "tests/evlm-compile-fastsim.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-transform-rate.test.mjs",
           "tests/fastsim-widgets-examples.test.mjs",
           "tests/reference-examples.test.mjs"
+        ],
+        "power": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       },
       "zeroseq": {
         "no": [
           "tests/component-help.test.mjs",
           "tests/evlm-compile-fastsim.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-transform-rate.test.mjs",
           "tests/fastsim-widgets-examples.test.mjs",
           "tests/reference-examples.test.mjs"
+        ],
+        "yes": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       }
     },
@@ -73,40 +81,56 @@
         "amplitude": [
           "tests/component-help.test.mjs",
           "tests/evlm-compile-fastsim.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-transform-rate.test.mjs",
           "tests/hvdc-elo-examples.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs"
+        ],
+        "power": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       },
       "zeroseq": {
         "no": [
           "tests/component-help.test.mjs",
           "tests/evlm-compile-fastsim.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-transform-rate.test.mjs",
           "tests/hvdc-elo-examples.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs"
+        ],
+        "yes": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       },
       "refaxis": {
         "d": [
           "tests/component-help.test.mjs",
           "tests/evlm-compile-fastsim.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-transform-rate.test.mjs",
           "tests/hvdc-elo-examples.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs"
+        ],
+        "q": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       },
       "qaxis": {
         "lead": [
           "tests/component-help.test.mjs",
           "tests/evlm-compile-fastsim.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-transform-rate.test.mjs",
           "tests/hvdc-elo-examples.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs"
+        ],
+        "lag": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       }
     },
@@ -293,6 +317,9 @@
           "tests/fastsim-v1-integracao-temporal.test.mjs",
           "tests/fastsim-validation-scripts.test.mjs",
           "tests/reference-examples.test.mjs"
+        ],
+        "<=": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       }
     },
@@ -1247,6 +1274,12 @@
           "tests/fastsim-dtypes.test.mjs",
           "tests/fastsim-help-review-fixes.test.mjs",
           "tests/fastsim-sample-hold.test.mjs"
+        ],
+        "real": [
+          "tests/fastsim-modos-sinais.test.mjs"
+        ],
+        "complex": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       },
       "round": {
@@ -1255,6 +1288,7 @@
           "tests/fastsim-divide-lut.test.mjs",
           "tests/fastsim-dtypes.test.mjs",
           "tests/fastsim-help-review-fixes.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-sample-hold.test.mjs"
         ],
         "floor": [
@@ -1293,21 +1327,32 @@
         "lpf": [
           "tests/fastsim-filters.test.mjs"
         ],
+        "hpf": [
+          "tests/fastsim-modos-sinais.test.mjs"
+        ],
+        "bpf": [
+          "tests/fastsim-modos-sinais.test.mjs"
+        ],
         "bsf": [
           "tests/fastsim-filters.test.mjs"
         ]
       },
       "order": {
         "1": [
-          "tests/fastsim-filters.test.mjs"
+          "tests/fastsim-filters.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs"
         ],
         "2": [
           "tests/fastsim-filters.test.mjs"
         ]
       },
       "pole": {
+        "real": [
+          "tests/fastsim-modos-sinais.test.mjs"
+        ],
         "complex": [
-          "tests/fastsim-filters.test.mjs"
+          "tests/fastsim-filters.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs"
         ],
         "notch": [
           "tests/fastsim-filters.test.mjs"
@@ -1318,7 +1363,8 @@
           "tests/fastsim-filters.test.mjs"
         ],
         "false": [
-          "tests/fastsim-filters.test.mjs"
+          "tests/fastsim-filters.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       }
     },
@@ -2439,6 +2485,9 @@
           "tests/component-help.test.mjs",
           "tests/fastsim-input-slope.test.mjs",
           "tests/fastsim-menu-sources.test.mjs"
+        ],
+        "offset": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       }
     },
@@ -2482,6 +2531,9 @@
           "tests/component-help.test.mjs",
           "tests/fastsim-fontes-analitico.test.mjs",
           "tests/sep-sources-uni.test.mjs"
+        ],
+        "offset": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       }
     },
@@ -3295,6 +3347,7 @@
         "continuous": [
           "tests/component-help.test.mjs",
           "tests/evlm-compile-fastsim.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-nlss.test.mjs",
           "tests/fastsim-script-functions.test.mjs",
           "tests/reference-examples.test.mjs"
@@ -3311,6 +3364,7 @@
           "tests/component-help.test.mjs",
           "tests/evlm-compile-fastsim.test.mjs",
           "tests/fastsim-inherit-ts.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-nlss.test.mjs",
           "tests/fastsim-script-functions.test.mjs",
           "tests/reference-examples.test.mjs"
@@ -3333,6 +3387,9 @@
         ],
         "rosenbrock": [
           "tests/fastsim-nlss.test.mjs"
+        ],
+        "euler": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       }
     },
@@ -4218,6 +4275,7 @@
           "tests/fastsim-help-review-fixes.test.mjs",
           "tests/fastsim-inherit-ts.test.mjs",
           "tests/fastsim-input-slope.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-phase1.test.mjs",
           "tests/fastsim-pid.test.mjs",
           "tests/fastsim-pll.test.mjs",
@@ -4264,6 +4322,7 @@
           "tests/fastsim-inherit-ts.test.mjs",
           "tests/fastsim-integrator-method.test.mjs",
           "tests/fastsim-linear-systems.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-motor-afundamento-examples.test.mjs",
           "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-nlss.test.mjs",
@@ -4749,11 +4808,13 @@
           "tests/component-help.test.mjs",
           "tests/fastsim-comportamentos-definidos.test.mjs",
           "tests/fastsim-enable.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-timer-model.test.mjs",
           "tests/fastsim-v1-integracao-temporal.test.mjs"
         ],
         "tof": [
           "tests/fastsim-comportamentos-definidos.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-timer-model.test.mjs"
         ],
         "tp": [
@@ -4764,12 +4825,14 @@
       "domain": {
         "continuous": [
           "tests/fastsim-enable.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-timer-model.test.mjs",
           "tests/fastsim-v1-integracao-temporal.test.mjs"
         ],
         "discrete": [
           "tests/component-help.test.mjs",
           "tests/fastsim-comportamentos-definidos.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-timer-model.test.mjs",
           "tests/fastsim-v1-integracao-temporal.test.mjs"
         ]
@@ -4781,6 +4844,9 @@
           "tests/fastsim-enable.test.mjs",
           "tests/fastsim-timer-model.test.mjs",
           "tests/fastsim-v1-integracao-temporal.test.mjs"
+        ],
+        "1": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       }
     },
@@ -5512,11 +5578,15 @@
       "beforeStart": {
         "initial": [
           "tests/fastsim-menu-sources.test.mjs"
+        ],
+        "offset": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       },
       "shift": {
         "90": [
-          "tests/fastsim-menu-sources.test.mjs"
+          "tests/fastsim-menu-sources.test.mjs",
+          "tests/fastsim-modos-sinais.test.mjs"
         ],
         "120": [
           "tests/fastsim-menu-sources.test.mjs"
@@ -5593,6 +5663,9 @@
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs",
           "tests/sep-voltage-control.test.mjs"
+        ],
+        "offset": [
+          "tests/fastsim-modos-sinais.test.mjs"
         ]
       }
     },
