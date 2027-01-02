@@ -1425,9 +1425,11 @@ export function createNetwork(spec) {
         }
         if (ctlSet[k] && ctlVal[k] === value) return false;
         if (ctlSet[k] && x && e.kind !== 'R') {
-          // x·old/new in the order that neither overflows nor underflows in between (flux or charge first, then the ratio); a nonzero state that still rounds to 0 is refused like an infinite one
-          const j = e.kind === 'L' ? lIndex.get(id) : nL + cIndex.get(id), kept = x[j] * ctlVal[k];
-          const next = Number.isFinite(kept) && (kept !== 0 || x[j] === 0) ? kept / value : x[j] * (ctlVal[k] / value);
+          // x·old/new in the order that neither overflows nor underflows in between (flux or charge first, then the ratio); a nonzero state that still rounds to 0 is refused like an infinite one;
+          // a subnormal product loses digits: then the ratio, if it is a normal number
+          const j = e.kind === 'L' ? lIndex.get(id) : nL + cIndex.get(id), kept = x[j] * ctlVal[k], ratio = ctlVal[k] / value;
+          const normal = (v) => Number.isFinite(v) && Math.abs(v) >= 2.2250738585072014e-308;
+          const next = x[j] === 0 ? 0 : normal(kept) || !normal(ratio) && Number.isFinite(kept) && kept !== 0 ? kept / value : x[j] * ratio;
           if (!Number.isFinite(next) || (next === 0 && x[j] !== 0)) {   // a change so large that the conserved flux or charge no longer fits a finite current or voltage: refused, never clipped
             const err = new Error(`fastsim: ${id}: a troca de ${q} de ${ctlVal[k]} para ${value} leva ${e.kind === 'L' ? 'a corrente' : 'a tensão'} a um valor não finito ou nulo (conservação de ${e.kind === 'L' ? 'fluxo' : 'carga'})`);
             err.code = 'FASTSIM_CONTROL_VALUE';

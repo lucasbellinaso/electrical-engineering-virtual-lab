@@ -306,6 +306,11 @@ test('numeric limits: changes of L and C by 1e6 and back keep the flux and the c
     sx.setControlledValue(id, 1e10, xs); xs[j] = 1e300;   // x·old overflows in between, the result 1e290 fits
     sx.setControlledValue(id, 1e20, xs);
     assert.ok(Math.abs(xs[j] / 1e290 - 1) <= 1e-12, `${id} overflow in between: ${xs[j]}`);
+    xs[j] = 0; sx.setControlledValue(id, 3e-124, xs); xs[j] = 1e-200;   // x·old = 3e-324 is subnormal (review of 2bb07913): the ratio keeps the digits
+    sx.setControlledValue(id, 1e-200, xs);
+    assert.ok(Math.abs(xs[j] / 3e-124 - 1) <= 1e-12, `${id} subnormal product: ${xs[j]}`);
+    sx.setControlledValue(id, 3e-124, xs);
+    assert.ok(Math.abs(xs[j] / 1e-200 - 1) <= 1e-12, `${id} subnormal product, back: ${xs[j]}`);
     xs[j] = 0; sx.setControlledValue(id, 1e-100, xs); xs[j] = 1e-300;   // the result 1e-500 does not exist: refused, not rounded to 0
     assert.throws(() => sx.setControlledValue(id, 1e100, xs), (e) => e.code === 'FASTSIM_CONTROL_VALUE' && /nulo/.test(e.message));
     assert.equal(xs[j], 1e-300);
