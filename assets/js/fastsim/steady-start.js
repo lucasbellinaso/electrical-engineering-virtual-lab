@@ -52,6 +52,7 @@ function operatingPoint({ plan, sigs, inst, motors, sw, devices }) {
   if (!E) refuse('não há rede elétrica');
   for (const b of plan.blocks) for (const o of b.outSig) producer.set(o, b);
   if (E.pvs?.length) refuse('há gerador fotovoltaico');
+  if (E.ctls?.length) refuse('há R, L ou C com valor por controle externo');
 
   /* entradas conhecidas: fasor e parcela constante */
   const known = Array(nu).fill(ZERO), dc = new Float64Array(nu), cores = new Map(), waves = [];

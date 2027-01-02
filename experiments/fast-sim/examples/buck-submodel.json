@@ -884,7 +884,8 @@
               "rser": "0",
               "rpar": "0",
               "symbolStyle": "air-core",
-              "measure": ""
+              "measure": "",
+              "extL": false
             }
           },
           {
@@ -937,7 +938,8 @@
               "v0": "0",
               "rser": "0",
               "symbolStyle": "parallel-plates",
-              "measure": ""
+              "measure": "",
+              "extC": false
             }
           },
           {
@@ -953,7 +955,8 @@
             "params": {
               "R": "Rload",
               "symbolStyle": "zigzag",
-              "measure": ""
+              "measure": "",
+              "extR": false
             }
           },
           {

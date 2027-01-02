@@ -379,7 +379,8 @@
           "rser": "0",
           "rpar": "1e6",
           "symbolStyle": "air-core",
-          "measure": ""
+          "measure": "",
+          "extL": false
         }
       },
       {
@@ -395,7 +396,8 @@
         "params": {
           "R": "Rf",
           "symbolStyle": "zigzag",
-          "measure": ""
+          "measure": "",
+          "extR": false
         }
       },
       {
@@ -570,7 +572,8 @@
           "rser": "0",
           "rpar": "1e6",
           "symbolStyle": "air-core",
-          "measure": ""
+          "measure": "",
+          "extL": false
         }
       },
       {
@@ -586,7 +589,8 @@
         "params": {
           "R": "Rf",
           "symbolStyle": "zigzag",
-          "measure": ""
+          "measure": "",
+          "extR": false
         }
       },
       {
@@ -761,7 +765,8 @@
           "rser": "0",
           "rpar": "1e6",
           "symbolStyle": "air-core",
-          "measure": ""
+          "measure": "",
+          "extL": false
         }
       },
       {
@@ -777,7 +782,8 @@
         "params": {
           "R": "Rf",
           "symbolStyle": "zigzag",
-          "measure": ""
+          "measure": "",
+          "extR": false
         }
       },
       {

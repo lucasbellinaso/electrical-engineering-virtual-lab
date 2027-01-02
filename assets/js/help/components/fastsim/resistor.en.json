@@ -34,12 +34,26 @@
       "label": "Linear",
       "summary": "Ideal resistor, $v = R\\,i$.",
       "params": {
+        "extR": {
+          "text": "External control of $R$: the value comes from the signal on input `u` (pin at the foot of the diagonal arrow) and the field $R$ is hidden. Off (default), the value is the field's, as before.",
+          "example": "true"
+        },
         "R": {
           "text": "Resistance value; it must be greater than zero.",
           "example": "10"
         },
         "symbolStyle": "Topology: it only changes the symbol drawing (zigzag or rectangle), never the model."
       },
+      "ports": [
+        {
+          "id": "u",
+          "kind": "signal input",
+          "var": "resistance",
+          "unit": "Ω",
+          "text": "Only exists with «External control of R» on: it sits at the foot of the diagonal arrow across the symbol. The value of $R$ in Ω, read at the start of each step and held during the step; it must be finite and greater than zero, otherwise the simulation stops with an error that gives the instant.",
+          "example": "u=rc"
+        }
+      ],
       "equations": [
         {
           "tex": "v_p - v_n = R\\, i",
@@ -48,6 +62,10 @@
         {
           "tex": "p(t) = R\\, i^2 = \\frac{(v_p - v_n)^2}{R}",
           "text": "Dissipated power (not recorded automatically; use the measurement or a product block)."
+        },
+        {
+          "tex": "R(t) = u(t_k), \\quad t_k \\le t < t_k + \\Delta t",
+          "text": "With external control, the value is the signal at the start of each step and stays constant during the step. Each distinct value builds and discretizes the network once (kept in a cache); a signal that changes every step costs one discretization per step."
         }
       ],
       "examples": [
@@ -55,9 +73,16 @@
           "title": "Resistive divider",
           "text": "12 V source across two resistors; the `v` measurement of the second one records the output voltage as `V_R2`.",
           "code": "V1 = vdc(p=a, n=0, V=12)\nR1 = resistor(p=a, n=b, R=10)\nR2 = resistor(p=b, n=0, R=20, measure='v')"
+        },
+        {
+          "title": "Value by external control",
+          "text": "Resistance commanded by a slider (in Ω).",
+          "code": "V1 = vdc(p=a, n=0, V=12)\nSL = cmd_slider(y=rc, min=1, max=100, step=1, initial=10)\nR1 = resistor(p=a, n=0, extR=true, u=rc, measure='i')"
         }
       ],
-      "notes": []
+      "notes": [
+        "With external control, nothing changes at initialization: the value applies to the first value of the signal. The hidden field $R$ does not reach the results. With a constant signal the result is identical to the fixed value. The steady-state start is not applied to circuits with this control."
+      ]
     },
     "nonlinear": {
       "type": "nl_resistor",

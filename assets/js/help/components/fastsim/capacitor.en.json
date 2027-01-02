@@ -34,6 +34,10 @@
       "label": "Linear",
       "summary": "Ideal capacitor $i = C\\,dv_C/dt$, with optional series resistance $r_{ser}$ and initial voltage $v_0$.",
       "params": {
+        "extC": {
+          "text": "External control of $C$: the value comes from the signal on input `u` (pin at the foot of the diagonal arrow) and the field $C$ is hidden. Off (default), the value is the field's, as before.",
+          "example": "true"
+        },
         "C": {
           "text": "Capacitance; must be greater than zero. Accepts a number or an expression from the initialization script.",
           "example": "100e-6"
@@ -48,10 +52,24 @@
         },
         "symbolStyle": "Topology: it only changes the drawing of the symbol (parallel plates, polarized, or series RC), never the model. To have the ESR in the simulation, fill in rser."
       },
+      "ports": [
+        {
+          "id": "u",
+          "kind": "signal input",
+          "var": "capacitance",
+          "unit": "F",
+          "text": "Only exists with «External control of C» on: it sits at the foot of the diagonal arrow across the symbol. The value of $C$ in F, read at the start of each step and held during the step; it must be finite and greater than zero, otherwise the simulation stops with an error that gives the instant.",
+          "example": "u=cc"
+        }
+      ],
       "equations": [
         {
           "tex": "v_p - v_n = v_C + r_{ser}\\, i, \\qquad i = C\\,\\frac{dv_C}{dt}, \\qquad v_C(0) = v_0",
           "text": "$v_C$ is the voltage of the ideal capacitance (state variable), $i$ the current from p to n. In the engine the capacitor is a voltage source of value $v_C$ with the resistance $r_{ser}$ on the same row of the matrix; the current the network imposes gives $dv_C/dt = i/C$."
+        },
+        {
+          "tex": "i = \\frac{d(C\\,v)}{dt} = \\frac{dq}{dt}, \\qquad v^{+} = \\frac{C^{-}}{C^{+}}\\, v^{-}",
+          "text": "With external control, the value is the signal at the start of each step, constant during the step. When the value changes, the charge $q = C\\,v$ is conserved: the voltage of the ideal capacitor (without the ESR) jumps from $v^-$ to $v^+$. This is the physically consistent form (finite current at the change); the energy $q^2/2C$ changes by the work of whatever changes $C$."
         }
       ],
       "examples": [
@@ -59,12 +77,18 @@
           "title": "RC charge",
           "text": "10 V source, 1 kΩ resistor and 1 µF capacitor: $\\tau = RC = 1$ ms. The «vi» measurement records `V_C1` (rises up to 10 V) and `I_C1` (starts at 10 mA and falls with $e^{-t/\\tau}$).",
           "code": "V1 = vdc(p=a, n=0, V=10)\nR1 = resistor(p=a, n=b, R=1000)\nC1 = capacitor(p=b, n=0, C=1e-6, v0=0, measure='vi')"
+        },
+        {
+          "title": "Value by external control",
+          "text": "Capacitance that doubles at t = 1 ms; the voltage halves at the change (charge conserved).",
+          "code": "V1 = vdc(p=a, n=0, V=1)\nR1 = resistor(p=a, n=b, R=100)\nS1 = step(y=cc, t0=1e-3, before=1e-5, after=2e-5)\nC1 = capacitor(p=b, n=0, extC=true, u=cc, v0=0, measure='v')"
         }
       ],
       "notes": [
         "C must be greater than zero; otherwise compilation stops with an error.",
         "A loop of only capacitors and voltage sources (for example a capacitor directly across the terminals of a voltage source) without $r_{ser}$ leaves the network singular (FASTSIM_SINGULAR). Use $r_{ser} > 0$.",
-        "The «v» measurement records $v_p - v_n$, which includes the drop in $r_{ser}$; with $r_{ser} = 0$ it is the $v_C$ itself."
+        "The «v» measurement records $v_p - v_n$, which includes the drop in $r_{ser}$; with $r_{ser} = 0$ it is the $v_C$ itself.",
+        "With external control, the initial voltage v0 applies to the first value of the signal. The hidden field $C$ does not reach the results. With a constant signal the result is identical to the fixed value. The steady-state start is not applied to circuits with this control."
       ]
     },
     "nonlinear": {

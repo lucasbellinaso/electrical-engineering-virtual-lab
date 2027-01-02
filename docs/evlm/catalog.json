@@ -1232,12 +1232,19 @@
      "kind": "e"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "extC"
+   ],
    "params": {
     "C": {
      "kind": "number",
      "default": "1e-6",
      "unit": "F",
+     "when": {
+      "extC": [
+       false
+      ]
+     },
      "label": {
       "pt-BR": "Valor",
       "en": "Value",
@@ -1291,6 +1298,15 @@
       "pt-BR": "Medição",
       "en": "Measurement",
       "es": "Medición"
+     }
+    },
+    "extC": {
+     "kind": "bool",
+     "default": false,
+     "label": {
+      "pt-BR": "Controle externo de C",
+      "en": "External control of C",
+      "es": "Control externo de C"
      }
     }
    }
@@ -8940,12 +8956,19 @@
      "kind": "e"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "extL"
+   ],
    "params": {
     "L": {
      "kind": "number",
      "default": "1e-3",
      "unit": "H",
+     "when": {
+      "extL": [
+       false
+      ]
+     },
      "label": {
       "pt-BR": "Valor",
       "en": "Value",
@@ -9011,6 +9034,15 @@
       "pt-BR": "Medição",
       "en": "Measurement",
       "es": "Medición"
+     }
+    },
+    "extL": {
+     "kind": "bool",
+     "default": false,
+     "label": {
+      "pt-BR": "Controle externo de L",
+      "en": "External control of L",
+      "es": "Control externo de L"
      }
     }
    }
@@ -15239,12 +15271,19 @@
      "kind": "e"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "extR"
+   ],
    "params": {
     "R": {
      "kind": "number",
      "default": "1",
      "unit": "Ω",
+     "when": {
+      "extR": [
+       false
+      ]
+     },
      "label": {
       "pt-BR": "Valor",
       "en": "Value",
@@ -15277,6 +15316,15 @@
       "pt-BR": "Medição",
       "en": "Measurement",
       "es": "Medición"
+     }
+    },
+    "extR": {
+     "kind": "bool",
+     "default": false,
+     "label": {
+      "pt-BR": "Controle externo de R",
+      "en": "External control of R",
+      "es": "Control externo de R"
      }
     }
    }

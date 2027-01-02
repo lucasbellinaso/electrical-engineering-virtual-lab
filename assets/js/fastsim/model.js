@@ -1754,7 +1754,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   assignRates(sorted, signals, sim.switchingEvents);
 
   /* 4) redes físicas */
-  const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [], pvs: [], regs: [] };
+  const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [], pvs: [], regs: [], ctls: [] };
   const M = { elements: [], probes: [], inputs: [], sensors: [] };
   const T = { elements: [], probes: [], inputs: [], sensors: [] };
   const needSig = (c, port) => {
@@ -1779,6 +1779,17 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   /** Viscous friction coefficient B (N·m·s/rad) of a bearing / damper: finite and >= 0 (0 = no friction). */
   const viscous = (c) => { const B = num(c, 'B'); if (!(Number.isFinite(B) && B >= 0)) throw new Error(`fastsim: ${c.id}: o atrito B deve ser >= 0`); return B; };
   const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
+  /**
+   * Value of a resistor, inductor or capacitor (`q` = R, L or C). With the external control on (`extR`, `extL`, `extC`), the value is the signal on pin `u`, read at the
+   * start of each step (docs/FAST-SIM.md, "Valor por controle externo"); the written value, when it is a positive number, is only the placeholder of the checks before
+   * the first step (1 otherwise) and never reaches the results.
+   */
+  const ctlValue = (c, q) => {
+    if (!isOn(c.params[`ext${q}`])) return { value: num(c, q) };
+    const w = c.params[q];
+    E.ctls.push({ id: c.id, sig: needSig(c, 'u') });
+    return { value: typeof w === 'number' && Number.isFinite(w) && w > 0 ? w : 1, ctl: true };
+  };
 
   for (const c0 of [...comps.values()].flatMap(transformerBank).flatMap(shuntBank).flatMap(gridBank)) {
     let c = c0;   // `let`: the semiconductors take their model level (atLevel)
@@ -1794,17 +1805,17 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       t = 'igbt';
     }
     switch (t) {
-      case 'resistor': E.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'R') }); break;
+      case 'resistor': E.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), ...ctlValue(c, 'R') }); break;
       case 'inductor': {   // `rser` = series resistance (DCR, a single value, no temperature dependence): a resistor between p and the coil's first terminal
         const rs = passive(c, 'rser'), rpi = passive(c, 'rpar');
         let a = node(c, 'p');
         if (rs > 0) { E.elements.push({ id: `${id}_Rs`, kind: 'R', a, b: `${id}.x`, value: rs }); a = `${id}.x`; }
-        E.elements.push({ id, kind: 'L', a, b: node(c, 'n'), value: num(c, 'L'), i0: num(c, 'i0'), ...(rpi ? { rpar: rpi } : {}) });
+        E.elements.push({ id, kind: 'L', a, b: node(c, 'n'), ...ctlValue(c, 'L'), i0: num(c, 'i0'), ...(rpi ? { rpar: rpi } : {}) });
         if (terminalSig.has(id)) E.sensors.push({ sig: terminalSig.get(id), probe: `${id}.iTerminal` });
         if (wantsInternalCurrent(c)) { E.probes.push({ id: `${id}.iL`, type: 'i', element: id }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.iL` }); }
         break;
       }
-      case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(passive(c, 'rser') ? { rser: passive(c, 'rser') } : {}) }); break;
+      case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), ...ctlValue(c, 'C'), v0: num(c, 'v0'), ...(passive(c, 'rser') ? { rser: passive(c, 'rser') } : {}) }); break;
       case 'vdc': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
       case 'vsine': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...sineTiming(c.params, id), amp: num(c, 'Vpk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
       case 'vsine2p': case 'isine2p': {   // two sources, the second `shift` degrees behind
@@ -2165,6 +2176,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       sensors: E.sensors.map((s) => ({ sig: s.sig, out: out(eNet, s.probe) })),
       motors: motors.map((m) => ({ ...m, iOut: m.imNames.map((n) => out(eNet, n)), ...(m.iron ? { pfeOut: m.iron.vNames.map((n) => out(eNet, n)) } : {}) })),
       pvs: E.pvs,
+      ctls: E.ctls,
       regs: E.regs.map((r) => ({ ...r, phases: r.phases.map((q) => ({ xf: q.xf, tapSig: q.tapSig, vOut: out(eNet, q.v), iOut: out(eNet, q.i) })) })),
       igbts: igbtList.map((q) => ({ ...q, c: undefined, iOut: out(eNet, `${q.id}.i`), vOut: out(eNet, `${q.id}.v`), gate: eNet.switchIds.indexOf(q.id) })),
     };
@@ -2178,12 +2190,14 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const physIns = [];   // entradas físicas comandadas por sinais: {who: elemento, sig}
   for (const dom of [E, M, T]) for (const e of dom.elements) { const i = dom.inputs[e.input]; if (i?.kind === 'sig') physIns.push({ who: e.id, sig: i.sig }); }
   for (const [id, sg] of Object.entries(E.gates ?? {})) physIns.push({ who: id, sig: sg });
+  for (const q of E.ctls) physIns.push({ who: q.id, sig: q.sig });   // value of R, L or C by external control
   implicitHoldWarnings(sorted, signals, physIns, warnings);
   // sinais complexos não podem comandar as redes físicas (fontes, chaves, torque, potência)
   const physIn = [...(plan.elec?.inputs ?? []), ...(plan.mech?.inputs ?? []), ...(plan.therm?.inputs ?? [])].filter((i) => i.kind === 'sig').map((i) => i.sig);
   for (const sg of [...physIn, ...(plan.elec?.swSig ?? [])]) {
     if (sg !== undefined && signals[sg].dtype === 'complex') throw new Error(`fastsim: o sinal complexo '${signals[sg].name}' não pode comandar uma fonte/chave/entrada física (use complex2real ou abs_angle)`);
   }
+  for (const q of E.ctls) if (signals[q.sig].dtype === 'complex') throw new Error(`fastsim: ${q.id}.u: o sinal complexo '${signals[q.sig].name}' não pode ser o valor de R, L ou C (use complex2real ou abs_angle)`);   // int and bool are real values
   return plan;
 }
 /**

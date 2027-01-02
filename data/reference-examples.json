@@ -2,8 +2,8 @@
  "format": 1,
  "examples": {
   "inverter-motor": {
-   "version": 4,
-   "sha256": "9fb9f3da3c4e7323c34cb8944d863a075b6129eefdd4b0ad7f0edb6d3084655e",
+   "version": 5,
+   "sha256": "368bd3b31ba8e665036ccac846625af67de94fa81046c63c2b282b466df6f70c",
    "tolerance": 0.001,
    "points": 20409,
    "signals": {
@@ -56,14 +56,20 @@
     {
      "version": 4,
      "date": "2027-01-02",
-     "sha256": "9fb9f3da3c4e7323c34cb8944d863a075b6129eefdd4b0ad7f0edb6d3084655e",
+     "sha256": "fb432b443c09cb45a7f26a5fd702c88b72cda2438bc7007d1e3d56b3b8b69eb3",
+     "reason": "Opção nova de controle externo do valor em R, L e C (extR, extL, extC; desligada por padrão): o arquivo muda, os números não"
+    },
+    {
+     "version": 5,
+     "date": "2027-01-02",
+     "sha256": "368bd3b31ba8e665036ccac846625af67de94fa81046c63c2b282b466df6f70c",
      "reason": "o carrier ganhou o parâmetro tickOut (saída sync, C8c); a simulação não mudou"
     }
    ]
   },
   "dab-battery": {
-   "version": 3,
-   "sha256": "687bd5253930498cc4586c62909c9c01770a4aabcbf0a60e927da9d6da7c6653",
+   "version": 4,
+   "sha256": "94df91f3c2505406844bda5a46e9533fd0330a55f44d334071da25fabf1f6b2b",
    "tolerance": 0.001,
    "points": 80001,
    "signals": {
@@ -104,14 +110,20 @@
     {
      "version": 3,
      "date": "2027-01-02",
-     "sha256": "687bd5253930498cc4586c62909c9c01770a4aabcbf0a60e927da9d6da7c6653",
+     "sha256": "49196aa1c326d0d309a7fc392886ab38bd28d7232832aabd077fa26f6de55636",
+     "reason": "Opção nova de controle externo do valor em R, L e C (extR, extL, extC; desligada por padrão): o arquivo muda, os números não"
+    },
+    {
+     "version": 4,
+     "date": "2027-01-02",
+     "sha256": "94df91f3c2505406844bda5a46e9533fd0330a55f44d334071da25fabf1f6b2b",
      "reason": "o carrier ganhou o parâmetro tickOut (saída sync, C8c); a simulação não mudou"
     }
    ]
   },
   "buck-submodel": {
-   "version": 3,
-   "sha256": "73de9c378806f282b83a8dee65e74c21b70b6d4ad3200ea7d4e092875d30fc12",
+   "version": 4,
+   "sha256": "fe19725ed31c7ba3908e8d6d8e85bed814857104c9b8647906adcb8d235bc2b3",
    "tolerance": 0.001,
    "points": 2106,
    "signals": {
@@ -138,7 +150,13 @@
     {
      "version": 3,
      "date": "2027-01-02",
-     "sha256": "73de9c378806f282b83a8dee65e74c21b70b6d4ad3200ea7d4e092875d30fc12",
+     "sha256": "984e49cee4333fb1bf6a5472e7a04ac6538e8e2fad23453c606b64652c3e1ce1",
+     "reason": "Opção nova de controle externo do valor em R, L e C (extR, extL, extC; desligada por padrão): o arquivo muda, os números não"
+    },
+    {
+     "version": 4,
+     "date": "2027-01-02",
+     "sha256": "fe19725ed31c7ba3908e8d6d8e85bed814857104c9b8647906adcb8d235bc2b3",
      "reason": "o carrier ganhou o parâmetro tickOut (saída sync, C8c); a simulação não mudou"
     }
    ]

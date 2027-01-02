@@ -559,12 +559,16 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
       r.phases.forEach((q, k) => { sigs[q.tapSig][0] = taps[k]; if (r.p.auto) st.e.setRatio(q.xf, taps[k] - r.p.taps[r.p.phases[k]], r.p.ratio(taps[k])); });
     }
   };
+  /* R, L and C with the value from a control signal (docs/FAST-SIM.md, "Valor por controle externo"): the value of the start of the step, like the PV curve; a change of L or C
+   * rescales the state in place (conservation of flux and charge, network.setControlledValue) */
+  const ctls = E?.ctls ?? [];
+  const applyCtl = () => { for (let i = 0; i < ctls.length; i++) st.e.setControlledValue(ctls[i].id, sigs[ctls[i].sig][0], xe); };
   const applyPv = () => { for (let i = 0; i < pvs.length; i++) { const pv = pvs[i], b = pv.source.binOf(...pv.sigs.map((g) => sigs[g][0])); st.e.setNrCurve(pv.id, b, pv.source.curveOfBin(b)); } };
   let teAcc = 0, teCount = 0;
 
   // Keep the timestamp in the message too. The Worker relays errors as text.
   function electricalError(error) {
-    if (error?.code === 'FASTSIM_CONVERGENCE' || error?.code === 'DIODE_REFINEMENT_FAILED') {
+    if (error?.code === 'FASTSIM_CONVERGENCE' || error?.code === 'DIODE_REFINEMENT_FAILED' || error?.code === 'FASTSIM_CONTROL_VALUE') {
       error.time = c.t + (error.offset ?? 0);
       error.message += ' (t=' + Number(error.time.toPrecision(12)) + ' s, k=' + c.k + ')';
     }
@@ -992,6 +996,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   if (E) {
     fillElec(0);
     try {
+      applyCtl();
       st.e.output(xe, ue, ye, sw);
       if (sample && E.net.diodeIds.length) st.e.resolveInputs(xe, ue, ye, 0);
     } catch (error) { throw electricalError(error); }
@@ -1132,6 +1137,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
       if (predictive && thermIg.length) applyThermal(c.t + dt / 2);
       applyPv();
       if (regs.length) applyRegs(c.t);
+      try { applyCtl(); } catch (error) { throw electricalError(error); }
       fillElec(c.t, true);
       if (slopeSrc && slopeIdx.length && !evMode) {   // middle value and change over the step of the time-driven inputs
         slopeKeep.set(ue); slopeU0.set(ue); slopeU1.set(ue); slopeE.set(ue);

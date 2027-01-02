@@ -80,6 +80,7 @@ export function valueText(component) {
   }
   if (component.type === 'line' && component.params?.lineModel === 'impedance') return impedanceText(component.params);
   const [name, unit] = spec.val;
+  if (['resistor', 'inductor', 'capacitor'].includes(component.type) && [true, 'true'].includes(component.params?.[`ext${name}`])) return '';   // the value comes from the signal on pin u: the hidden field is not the value
   const v = component.params?.[name];
   if (name === 'Ts' && isInheritTs(v)) return '';   // inherited period (the Herdar box): the value is shown, read-only, in the inspector; the stored -1 is never drawn
   return v === undefined || v === '' ? '' : short(v + (unit && /^[-+0-9.eE]+$/.test(String(v)) ? unit : ''), 18);
@@ -213,6 +214,11 @@ function arrowAcross(path, x1, y1, x2, y2, head = 11) {
   const a = Math.atan2(y2 - y1, x2 - x1), at = (d, s) => `${(x2 - d * Math.cos(a) - s * Math.sin(a)).toFixed(1)} ${(y2 - d * Math.sin(a) + s * Math.cos(a)).toFixed(1)}`, w = 0.42 * head;
   path(`M${x1} ${y1}L${at(head, 0)}M${x2} ${y2}L${at(head, w)}L${at(head, -w)}Z`, {class: 'fs-tap-arrow'});
 }
+/** R, L or C with the value from a control signal (`extR`, `extL`, `extC`): the solid diagonal arrow of a variable element across the symbol, from the signal pin `u` at its foot (10, 40). */
+function controlArrow(path, p, q) {
+  const on = p[`ext${q}`];
+  if (on === true || on === 'true') arrowAcross(path, 10, 40, 48, 4, 9);
+}
 const DRAW = {
   phase_select: ({path, add, text, spec, W, H, p}) => {   // Seletor de fase: a barra do feixe com a letra da fase tirada dele
     const bar = [W / 2 - 5, W / 2 + 5];
@@ -282,10 +288,10 @@ const DRAW = {
   mech_ground: (g) => { shaft(g, 'M20 0V12'); g.path('M8 12H32M10 12L6 20M18 12L14 20M26 12L22 20M34 12L30 20'); },
   thermal_ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
   // styles shared with the EEVL Spice R, L, C (symbolStyle): rectangle resistor, polarized capacitor (curved plate and +), inductor with core line
-  resistor: ({path, p}) => path(p.symbolStyle === 'rectangle' ? 'M0 20H15M15 12H45V28H15ZM45 20H60' : 'M0 20H15L19 12L26 28L33 12L40 28L45 20H60'),
+  resistor: ({path, p}) => { path(p.symbolStyle === 'rectangle' ? 'M0 20H15M15 12H45V28H15ZM45 20H60' : 'M0 20H15L19 12L26 28L33 12L40 28L45 20H60'); controlArrow(path, p, 'R'); },
   // `series-rl` / `series-rc`: the element with a small zigzag for its series resistance (parameter `rser`)
-  inductor: ({path, p}) => path(p.symbolStyle === 'series-rl' ? 'M0 20H6a3.5 3.5 0 0 1 7 0a3.5 3.5 0 0 1 7 0a3.5 3.5 0 0 1 7 0a3.5 3.5 0 0 1 7 0H36L38 15L42 25L46 15L50 25L52 20H60' : 'M0 20H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60' + (p.symbolStyle === 'iron-core' ? 'M12 10H48' : '')),
-  capacitor: ({path, p}) => path(p.symbolStyle === 'series-rc' ? 'M0 20H14M14 8V32M22 8V32M22 20H30L33 15L37 25L41 15L45 25L48 20H60' : p.symbolStyle === 'polarized' ? 'M0 20H26M26 8V32M34 8Q29 20 34 32M34 20H60M16 12V18M13 15H19' : 'M0 20H26M26 8V32M34 8V32M34 20H60'),
+  inductor: ({path, p}) => { path(p.symbolStyle === 'series-rl' ? 'M0 20H6a3.5 3.5 0 0 1 7 0a3.5 3.5 0 0 1 7 0a3.5 3.5 0 0 1 7 0a3.5 3.5 0 0 1 7 0H36L38 15L42 25L46 15L50 25L52 20H60' : 'M0 20H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60' + (p.symbolStyle === 'iron-core' ? 'M12 10H48' : '')); controlArrow(path, p, 'L'); },
+  capacitor: ({path, p}) => { path(p.symbolStyle === 'series-rc' ? 'M0 20H14M14 8V32M22 8V32M22 20H30L33 15L37 25L41 15L45 25L48 20H60' : p.symbolStyle === 'polarized' ? 'M0 20H26M26 8V32M34 8Q29 20 34 32M34 20H60M16 12V18M13 15H19' : 'M0 20H26M26 8V32M34 8V32M34 20H60'); controlArrow(path, p, 'C'); },
   // nonlinear elements: linear symbol crossed by a diagonal arrow (resistor, capacitor), diode with a curve mark, inductor with a core line saturating at the ends
   nl_resistor: ({path}) => path('M0 20H15L19 12L26 28L33 12L40 28L45 20H60M14 36L46 4M40 4H46V10'),
   nl_capacitor: ({path}) => path('M0 20H26M26 8V32M34 8V32M34 20H60M18 36L42 4M36 4H42V10'),

@@ -263,7 +263,8 @@
           "v0": "Vbat",
           "rser": "0",
           "symbolStyle": "parallel-plates",
-          "measure": "v"
+          "measure": "v",
+          "extC": false
         }
       },
       {
@@ -300,7 +301,8 @@
         "params": {
           "R": "0.1",
           "symbolStyle": "zigzag",
-          "measure": ""
+          "measure": "",
+          "extR": false
         }
       },
       {
@@ -407,7 +409,8 @@
           "v0": "Vin",
           "rser": "50e-3",
           "symbolStyle": "parallel-plates",
-          "measure": "v"
+          "measure": "v",
+          "extC": false
         }
       },
       {
@@ -486,7 +489,8 @@
           "v0": "0",
           "rser": "50e-3",
           "symbolStyle": "parallel-plates",
-          "measure": "v"
+          "measure": "v",
+          "extC": false
         }
       },
       {
@@ -565,7 +569,8 @@
           "v0": "0",
           "rser": "50e-3",
           "symbolStyle": "parallel-plates",
-          "measure": "v"
+          "measure": "v",
+          "extC": false
         }
       },
       {
@@ -644,7 +649,8 @@
           "v0": "Vin",
           "rser": "50e-3",
           "symbolStyle": "parallel-plates",
-          "measure": "v"
+          "measure": "v",
+          "extC": false
         }
       },
       {
@@ -723,7 +729,8 @@
           "v0": "Vbat",
           "rser": "50e-3",
           "symbolStyle": "parallel-plates",
-          "measure": "v"
+          "measure": "v",
+          "extC": false
         }
       },
       {
@@ -802,7 +809,8 @@
           "v0": "0",
           "rser": "50e-3",
           "symbolStyle": "parallel-plates",
-          "measure": "v"
+          "measure": "v",
+          "extC": false
         }
       },
       {
@@ -881,7 +889,8 @@
           "v0": "0",
           "rser": "50e-3",
           "symbolStyle": "parallel-plates",
-          "measure": "v"
+          "measure": "v",
+          "extC": false
         }
       },
       {
@@ -960,7 +969,8 @@
           "v0": "Vbat",
           "rser": "50e-3",
           "symbolStyle": "parallel-plates",
-          "measure": "v"
+          "measure": "v",
+          "extC": false
         }
       },
       {

@@ -49,11 +49,13 @@ test('pins and parameters agree with the editor and the engine', () => {
 
 test('portsFrom lists the parameters that change the pins', () => {
   const C = CATALOG.components;
-  assert.deepEqual(C.resistor.portsFrom, []);
+  assert.deepEqual(C.resistor.portsFrom, ['extR']);   // external control of R adds the signal pin u
+  assert.deepEqual(C.vdc.portsFrom, []);
   assert.deepEqual(C.sum.portsFrom, ['signs']);
   assert.deepEqual(C.pwm.portsFrom.sort(), ['carrier', 'n']);
   assert.ok(C.expression.portsFrom.includes('nin') && C.expression.portsFrom.includes('nout'));
   assert.deepEqual(portsOf('resistor', { R: '10' }).map((p) => p.id), ['p', 'n']);
+  assert.deepEqual(portsOf('resistor', { extR: true }, { portSpecs }).map((p) => p.id), ['p', 'n', 'u']);
   assert.equal(portsOf('sum', { signs: '+++' }), null, 'sem o simulador, pinos que dependem de parâmetros não são conhecidos');
   assert.deepEqual(portsOf('sum', { signs: '+++' }, { portSpecs }).map((p) => p.id), ['u1', 'u2', 'u3', 'y']);
   assert.deepEqual(portsOf('pwm', { carrier: 'triangle', n: 2 }, { portSpecs }).map((p) => p.id), ['m', 'm2', 'g', 'gn', 'g2', 'g2n']);
