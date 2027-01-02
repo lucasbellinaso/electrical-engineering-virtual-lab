@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createFastSimRegistry, getSubSpec, listSubPorts} from '../assets/js/fastsim/submodel.js';
+import {createFastSimRegistry, getSubSpec, listSubPorts, reconcileModel} from '../assets/js/fastsim/submodel.js';
 import {subControls, controlConflicts, legacyControlFields} from '../assets/js/fastsim/sub-controls.js';
 import {fastsimSymbolRenderer} from '../assets/js/editor/domains/fastsim-view.js';
 import {evlmView} from '../assets/js/evlm/fastsim-view.js';
@@ -131,4 +131,18 @@ test('EVLM -> Canvas -> EVLM guarda a configuração na porta, grava de volta ig
   const again = await runModel(evlmView(text).model, {}, {loader});
   assert.deepEqual(Array.from(again.signals.out), Array.from(a.signals.out));
   assert.ok(a.signals.out[10] > 0 && a.signals.out[40] === 0, 'enable liga até 3 ms e zera a saída depois');
+});
+
+test('exportar para EVLM não apaga nem troca um controle inválido: para com o motivo (campo antigo; dois Enable), também depois de reconciliar', () => {
+  const fresh = () => evlmView(TEXT).model;
+  const ok = printEvlmModel(reconcileModel(fresh())).text;
+  assert.match(ok, /en = enable\(outputs=reset, states=hold\)/);
+  const portsOf = (m) => (m.submodels.acc.diagram ?? m.submodels.acc.netlist).components.filter((c) => c.type === 'port');
+  const a = fresh();   // the setting moved to the old field of the submodel, the port no longer says Enable
+  for (const c of portsOf(a)) if (c.params.name === 'en') { delete c.params.control; delete c.params.outputs; delete c.params.states; }
+  a.submodels.acc.enable = {port: 'en', outputs: 'reset'};
+  assert.throws(() => printEvlmModel(reconcileModel(a)), /enable não é mais campo do submodelo/);
+  const b = fresh();   // two Enable ports
+  portsOf(b).find((c) => c.params.name === 'u').params.control = 'enable';
+  assert.throws(() => printEvlmModel(reconcileModel(b)), /mais de uma porta Enable: u, en|mais de uma porta Enable: en, u/);
 });
