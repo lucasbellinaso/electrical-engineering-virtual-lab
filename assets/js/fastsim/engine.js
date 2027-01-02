@@ -19,6 +19,9 @@ import { conductionLoss, switchingEnergy, thermalParams, THERMAL_BIN } from './d
 import { steadyStart } from './steady-start.js';
 import { tapDriver } from './voltage-regulator.js';
 
+/** A block can be re-evaluated off the main clock only if it is stateless and not sampled (a discrete LUT is pure but only changes at its ticks). */
+const isPure = (b) => !!b.B.pure && !(b.B.sampleTime?.(b.pb.params) > 0);
+
 /** Evaluate time sources through stateless paths only. Everything else, including
  * sampled controls, stays at the value already computed on the main clock. */
 function sourceSchedule(plan, inst, sigs, c, predictive, owned) {
@@ -30,7 +33,7 @@ function sourceSchedule(plan, inst, sigs, c, predictive, owned) {
   const pass = new Set(['gain', 'sum', 'product', 'saturation', 'mux', 'demux']);
   for (let j = inst.length - 1; j >= 0; j--) {
     const b = inst[j], {inSig, outSig} = b.pb;
-    if (owned?.(b) || !b.B.pure || !outSig.some(i => needed.has(i)) || outSig.some(i => plan.signals[i].rate)) continue;
+    if (owned?.(b) || !isPure(b) || !outSig.some(i => needed.has(i)) || outSig.some(i => plan.signals[i].rate)) continue;
     if (!b.B.start && !pass.has(b.type)) continue;
     path.push(b);
     for (const i of inSig) needed.add(i);
@@ -118,7 +121,7 @@ function physicalInputs(plan, inst, sigs, c, sources, trajectories) {
     if (!outSig.some(i => needed.has(i)) || outSig.some(i => plan.signals[i].rate)) continue;
     if (b.B.extrap) {
       for (const i of outSig) history.push({i, prev: new Float64Array(sigs[i].length)});
-    } else if (b.B.pure && smooth.has(b.type)) {
+    } else if (isPure(b) && smooth.has(b.type)) {
       chain.push(b);
       for (const i of inSig) needed.add(i);
     } else continue;
@@ -804,14 +807,14 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     const need = new Set(), stack = [...evBlocks];
     while (stack.length) {
       const b = stack.pop();
-      for (const sg of b.pb.inSig) { const d = drv.get(sg); if (d && d.b.B.pure && !timerPlanner?.owns(d.b) && !need.has(d.b)) { need.add(d.b); stack.push(d.b); } }
+      for (const sg of b.pb.inSig) { const d = drv.get(sg); if (d && isPure(d.b) && !timerPlanner?.owns(d.b) && !need.has(d.b)) { need.add(d.b); stack.push(d.b); } }
     }
     fanBlocks = inst.filter((b) => need.has(b));
     for (const b of fanBlocks) if (b.B.start && b.B.start(b.state) > 0) transitions.push(b.B.start(b.state));
     breakers = fanBlocks.filter((b) => b.B.breaks);
     // sinais de blocos com estado e dinâmica contínua (integrator, tf) que alimentam a cadeia: extrapolação linear (anterior, atual) em vez de ZOH
     const extSet = new Set();
-    for (const b of [...fanBlocks, ...evBlocks]) for (const sg of b.pb.inSig) { const d = drv.get(sg); if (d && !d.b.B.pure && d.b.B.extrap) extSet.add(sg); }
+    for (const b of [...fanBlocks, ...evBlocks]) for (const sg of b.pb.inSig) { const d = drv.get(sg); if (d && !isPure(d.b) && d.b.B.extrap) extSet.add(sg); }
     exts = [...extSet].map((i) => ({ i, prev: new Float64Array(sigs[i].length), has: false }));
     evBlocks.forEach((b) => {
       emitters.push(emitter(b));
