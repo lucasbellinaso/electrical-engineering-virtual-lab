@@ -11,11 +11,13 @@ Legenda. **Nível**: `analitico` (solução fechada), `referencia-independente` 
 | Frente | Casos | Validado no escopo | Regressão passou | Divergente | Inconclusivo | Outros | Com teste no `npm test` | Referência externa reexecutada no CI | Ação `ampliar`/`novo` |
 |---|---|---|---|---|---|---|---|---|---|
 | [SEP: fluxo de potência, faltas, RMS e EMT](#frente-sep) | 31 | 30 | 1 | 0 | 0 | 0 | 26 | 0 | 6 |
-| [FastSim: conversores, acionamentos, máquinas e eletrotérmica](#frente-fastsim-conversores) | 32 | 20 | 7 | 1 | 4 | 0 | 17 | 0 | 10 |
+| [FastSim: conversores, acionamentos, máquinas e eletrotérmica](#frente-fastsim-conversores) | 39 | 20 | 14 | 1 | 4 | 0 | 24 | 0 | 13 |
+| [FastSim: blocos de controle, tempo discreto, eventos e subsistemas condicionados](#frente-fastsim-controle) | 17 | 0 | 17 | 0 | 0 | 0 | 17 | 0 | 11 |
+| [FastSim: bibliotecas .evlib (origem, fixação por sha256, atualização e remote sem rede)](#frente-fastsim-bibliotecas-evlib) | 6 | 0 | 4 | 0 | 1 | 1 | 4 | 0 | 1 |
 
 ## Lacunas prioritárias
 
-Casos com ação `ampliar` ou `novo` e prioridade P0 ou P1, com a primeira lacuna registrada. Ponto de partida das etapas V3 (conversores) e V4 (SEP).
+Casos com ação `ampliar` ou `novo` e prioridade P0 ou P1, com a primeira lacuna registrada. Ponto de partida das etapas V1 (controle e eventos), V3 (conversores) e V4 (SEP).
 
 - **[SEP-IEEE13-FLUXO-OPENDSS](#sep-ieee13-fluxo-opendss)** (P1): «Ficam de fora: o regulador com o controle de tap (aqui os taps são fixos), o transformador da subestação, e o caminho pelo editor (Região SEP e arquivo .evlm)»
 - **[SEP-IEEE30-FLUXO-OPENDSS](#sep-ieee30-fluxo-opendss)** (P1): «Não foi tentado: faltas assimétricas, sequência zero (o exemplo usa sequência zero = positiva) e os limites de potência reativa (Qmax/Qmin) dos geradores, que o OpenDSS foi mantido sem limite.»
@@ -27,6 +29,10 @@ Casos com ação `ampliar` ou `novo` e prioridade P0 ou P1, com a primeira lacun
 - **[FASTSIM-DAB-ZVS](#fastsim-dab-zvs)** (P1): "O ensaio não garante ZVS na partida, em toda a rampa ou em outras cargas. Os parâmetros de perda são ilustrativos."
 - **[FASTSIM-RETIFICADOR-12-PULSOS](#fastsim-retificador-12-pulsos)** (P1): "O retificador completo ainda não está validado"
 - **[FASTSIM-ELETROTERMICO-E-ENERGIA](#fastsim-eletrotermico-e-energia)** (P1): "Falta balanço energético completo e referência externa para perdas e térmica acoplada."
+- **[FASTSIM-CTRL-ENABLE](#fastsim-ctrl-enable)** (P1): "a simulação recusa, com o nome do bloco, componente físico, `timer`, `pwm`, `carrier`, `acgen`, `gatedelay`, `deadtime`, blocos de código externo, integração de vários estágios e `nlss`"
+- **[FASTSIM-CTRL-TRIGGER](#fastsim-ctrl-trigger)** (P1): "Só os passos que **começam na grade nominal** `dt` observam e confirmam o disparo"; "duas bordas dentro do mesmo `dt` contam uma só vez; o compilador avisa a aproximação."
+- **[FASTSIM-CTRL-MULTITAXA-AGENDA](#fastsim-ctrl-multitaxa-agenda)** (P1): "Sem eventos, `Ts` e `offset` devem ser múltiplos inteiros de `dt`."
+- **[EVLIB-REMOTE-SEM-REDE-AVISO](#evlib-remote-sem-rede-aviso)** (P1): A página engole a falha do download e lista o arquivo em left (experiments/fast-sim/app.js:1711), exibido por files.left («Não foram encontrados: {files}.»), mas nenhum teste ou checador confere essa mensagem.
 
 ## Frente: SEP
 
@@ -716,6 +722,13 @@ Observações gerais:
 | [FASTSIM-EXEMPLOS-REFERENCIA](#fastsim-exemplos-referencia) Exemplos oficiais como referência de regressão (dab-battery, buck, inverter-motor, retificadores, pv-boost) | Resultado congelado do próprio FastSim (versão por exemplo em data/reference-examples.json) | regressao | regressão passou | sim | reusar (P3) |
 | [FASTSIM-PV-BOOST-MPPT](#fastsim-pv-boost-mppt) Gerador fotovoltaico e exemplo boost com MPPT (pv-boost-mrac) | De Soto por Lambert W contra bisseção; funções do modelo IEC (versão não registrada); Conversor médio contra chaveado no próprio FastSim (versão não registrada) | regressao | regressão passou | sim | ampliar (P2) |
 | [FASTSIM-DESEMPENHO](#fastsim-desempenho) Tempos de execução: FastSim contra OpenModelica/FMU e variantes de acoplamento e localização | OpenModelica FMU 2.0 CVODE e executável DASSL (OpenModelica v1.28.0-dev.beta.1.23) | desempenho | validado no escopo | não | adiar (P3) |
+| [FASTSIM-AUDITORIA-SF-F1-INSTANTE-MEDICAO](#fastsim-auditoria-sf-f1-instante-medicao) Auditoria Spice/FastSim F1: instante das medições elétricas | sin(2π·1000·t) no instante registrado (versão não registrada) | analitico | regressão passou | sim | reusar (P3) |
+| [FASTSIM-AUDITORIA-SF-F2-LIMITE-ITERACOES](#fastsim-auditoria-sf-f2-limite-iteracoes) Auditoria Spice/FastSim F2: limite de iterações de dispositivos | Retificador de meia onda: vo = 9,3·100/100,001 V (versão não registrada) | analitico | regressão passou | sim | reusar (P3) |
+| [FASTSIM-AUDITORIA-SF-F3-MEMORIA-DISCRETOS](#fastsim-auditoria-sf-f3-memoria-discretos) Auditoria Spice/FastSim F3: orçamento de memória dos sinais discretos | Contagem de números gravados feita à mão (72 no total, 36 discretos) (versão não registrada) | regressao | regressão passou | sim | reusar (P3) |
+| [FASTSIM-AUDITORIA-SF-F4-DURACAO-EFETIVA](#fastsim-auditoria-sf-f4-duracao-efetiva) Auditoria Spice/FastSim F4: duração efetiva da simulação | steps = round(tStop/dt) e último ponto da grade de gravação calculados à mão (versão não registrada) | regressao | regressão passou | sim | reusar (P3) |
+| [FASTSIM-MAQ-PMSM](#fastsim-maq-pmsm) Máquina síncrona de ímãs permanentes (pmsm): regime dq, saliência, Rc e fem | Solução algébrica dq em regime (com Ld, Lq e Rc), λ·ωe e 1,5·p·λ·iq escritas no teste (versão não registrada) | analitico | regressão passou | sim | ampliar (P2) |
+| [FASTSIM-MAQ-WFSM](#fastsim-maq-wfsm) Máquina síncrona de campo externo (wfsm): fem, balanço, equivalência com a pmsm e degrau de campo contra RK4 | RK4 independente das equações dq com campo (h = 2e-5 s) escrito no teste (versão não registrada); Fasor por fase E/\|Rs + RL + jωe·Ls\| e tensão de linha √3·Maf·if·ωe (versão não registrada) | referencia-independente | regressão passou | sim | ampliar (P2) |
+| [FASTSIM-MAQ-SINCRONA-GERADORES-PARALELO](#fastsim-maq-sincrona-geradores-paralelo) Máquina síncrona em sistema: três geradores wfsm em paralelo com regulação (exemplo) | Fasores da carga em Y sem neutro (Vn = ΣYk·Vk/ΣYk) e 20 N·m × 188,5 rad/s (versão não registrada); Mesmo exemplo com dt = 2e-4 s contra 1e-4 s (versão não registrada) | regressao | regressão passou | sim | ampliar (P2) |
 
 ### FASTSIM-BUCK-CCM-DCM
 
@@ -1301,6 +1314,607 @@ Observações gerais:
 - **Implementação exercitada:** `assets/js/fastsim/engine.js`, `assets/js/fastsim/runner.js`
 - **Fontes:** `scripts/validation/fastsim-threephase-om/README.md:54`, `scripts/validation/fastsim-threephase-om/README.md:60`, `scripts/validation/fastsim-induction/README.md:184`, `scripts/validation/fastsim-predictive-merged/README.md:39`, `scripts/validation/fastsim-speed-prediction/README.md:50`, `scripts/validation/fastsim-diode-merged/benchmark.md:9`, `scripts/validation/fastsim-diode-recovery/README.md:35`
 
+### FASTSIM-AUDITORIA-SF-F1-INSTANTE-MEDICAO
+
+**Auditoria Spice/FastSim F1: instante das medições elétricas.** Medição no instante registrado (não no ponto médio usado para integrar) em fontes senoidais, inclusive t = 0.
+
+- **Referência:** sin(2π·1000·t) no instante registrado (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** Achado (12/12/2026): vsine 1 V, 1 kHz, 1 kΩ, dt 100 µs, medição 0,3090 V em t = 0 e defasagem de 18°. Regressão: mesmo circuito com voltímetro e amperímetro, dt 1e-4 e 5e-5, e caso preditivo a 50 Hz.
+- **Tolerância:** 1e-10 em tensão e corrente (×1000) contra o seno analítico.
+- **Escopo:** Fontes senoidais nativas; carga resistiva.
+- **Resultado registrado:** Tratado na PR #318 (tabela de acompanhamento de 15/12). Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Divergências registradas:** Achado original: medição 0,3090 V em t = 0 (referência 0) e −0,3090 V em 1 ms.
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "Verificar também fontes controladas, eventos e realimentação para evitar alterar a causalidade." (aceite proposto)
+  - Inferido: o teste da regressão cobre só fontes senoidais nativas com carga resistiva; fontes controladas aparecem em tests/fastsim-source-events.test.mjs (FASTSIM-CTRL-EVENTOS-COMUTACAO).
+- **Ação proposta:** reusar (P3). Achado corrigido e guardado por teste analítico no npm test.
+- **Evidência:** [docs/validation/auditoria-spice-fastsim.md](../../docs/validation/auditoria-spice-fastsim.md), [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-engine-domains.test.mjs](../../tests/fastsim-engine-domains.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/engine.js`, `assets/js/fastsim/runner.js`
+- **Fontes:** `docs/validation/auditoria-spice-fastsim.md:21`, `docs/validation/auditoria-spice-fastsim.md:51`, `docs/validation/auditoria-spice-fastsim.md:53`, `docs/validation/auditoria-spice-fastsim.md:57`, `docs/validation/auditoria-spice-fastsim.md:60`, `docs/validation/auditoria-spice-fastsim.md:62`, `docs/validation/auditoria-spice-fastsim.md:64`, `docs/FAST-SIM.md:581`, `tests/fastsim-engine-domains.test.mjs:89`, `tests/fastsim-engine-domains.test.mjs:157`, `tests/fastsim-engine-domains.test.mjs:167`
+
+### FASTSIM-AUDITORIA-SF-F2-LIMITE-ITERACOES
+
+**Auditoria Spice/FastSim F2: limite de iterações de dispositivos.** Ao esgotar maxSwitchIter com inconsistência, falhar com dispositivo, motivo e instante, também em subpassos de eventos.
+
+- **Referência:** Retificador de meia onda: vo = 9,3·100/100,001 V (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** Achado: com maxSwitchIter = 1 a saída foi 0,0001 V sem diagnóstico. Regressão: limites 1, 2 e 8, com e sem evento no passo; segmentos NR; runModel com erro no instante 2 ms e dispositivo D1.
+- **Tolerância:** Limite 1: erro FASTSIM_CONVERGENCE com D1 e subpasso; limites 2 e 8: vo dentro de 1e-8 V.
+- **Escopo:** Diodos e segmentos NR; rede mínima.
+- **Resultado registrado:** Tratado na PR #318. Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Divergências registradas:** Achado original: 0,0001 V sem diagnóstico com maxSwitchIter = 1 (padrão 8 convergiu em duas iterações para 9,2999 V).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "impedir que uma execução inválida entre como sucesso numa otimização" (aceite proposto)
+  - Inferido: não foi localizado teste que confirme a exclusão de uma execução com FASTSIM_CONVERGENCE numa varredura ou otimização.
+- **Ação proposta:** reusar (P3). Diagnóstico implementado e testado; falta só confirmar a propagação em otimizações.
+- **Evidência:** [docs/validation/auditoria-spice-fastsim.md](../../docs/validation/auditoria-spice-fastsim.md), [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-network.test.mjs](../../tests/fastsim-network.test.mjs), [tests/fastsim-engine-domains.test.mjs](../../tests/fastsim-engine-domains.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/network.js`, `assets/js/fastsim/engine.js`
+- **Fontes:** `docs/validation/auditoria-spice-fastsim.md:21`, `docs/validation/auditoria-spice-fastsim.md:66`, `docs/validation/auditoria-spice-fastsim.md:68`, `docs/validation/auditoria-spice-fastsim.md:70`, `docs/FAST-SIM.md:47`, `tests/fastsim-network.test.mjs:194`, `tests/fastsim-network.test.mjs:205`, `tests/fastsim-network.test.mjs:206`, `tests/fastsim-network.test.mjs:211`, `tests/fastsim-network.test.mjs:221`, `tests/fastsim-engine-domains.test.mjs:173`, `tests/fastsim-engine-domains.test.mjs:181`
+
+### FASTSIM-AUDITORIA-SF-F3-MEMORIA-DISCRETOS
+
+**Auditoria Spice/FastSim F3: orçamento de memória dos sinais discretos.** Conferir o limite MAX_RECORDED (5e7 números) antes de alocar, contando discretos, complexos e eixos compartilhados.
+
+- **Referência:** Contagem de números gravados feita à mão (72 no total, 36 discretos) (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** Achado por inspeção (sem esgotamento provocado). Regressão: recordingLayout abaixo, no limite e acima de um orçamento reduzido; mensagem específica quando só os discretos excedem.
+- **Tolerância:** Contagens exatas; erro /excede o limite/ e mensagem que decimation não reduz as amostras discretas.
+- **Escopo:** Sinais reais e complexos, discretos com eixo de tempo compartilhado, recordInterval.
+- **Resultado registrado:** Tratado na PR #319. Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** regressao; regressão passou.
+- **Lacunas:**
+  - Inferido: docs/FAST-SIM.md:1263 ainda descreve só o erro "sugerindo `decimation` maior", sem a mensagem para excesso só de discretos.
+- **Ação proposta:** reusar (P3). Verificação de contrato (não numérica) fechada pelos critérios de aceite.
+- **Evidência:** [docs/validation/auditoria-spice-fastsim.md](../../docs/validation/auditoria-spice-fastsim.md), [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-record-budget.test.mjs](../../tests/fastsim-record-budget.test.mjs), [tests/fastsim-review.test.mjs](../../tests/fastsim-review.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/engine.js`
+- **Fontes:** `docs/validation/auditoria-spice-fastsim.md:22`, `docs/validation/auditoria-spice-fastsim.md:100`, `docs/validation/auditoria-spice-fastsim.md:102`, `docs/validation/auditoria-spice-fastsim.md:104`, `docs/FAST-SIM.md:1263`, `assets/js/fastsim/engine.js:387`, `assets/js/fastsim/engine.js:390`, `tests/fastsim-record-budget.test.mjs:13`, `tests/fastsim-record-budget.test.mjs:21`, `tests/fastsim-record-budget.test.mjs:24`, `tests/fastsim-review.test.mjs:66`
+
+### FASTSIM-AUDITORIA-SF-F4-DURACAO-EFETIVA
+
+**Auditoria Spice/FastSim F4: duração efetiva da simulação.** Mostrar a duração efetiva (passo mais próximo) e a última amostra gravada antes de simular.
+
+- **Referência:** steps = round(tStop/dt) e último ponto da grade de gravação calculados à mão (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** Achado: dt 100 µs, durações 1000, 960 e 40 µs resultaram em 1000, 1000 e 0 µs. Regressão: simulationTimes com os mesmos casos, decimação 3 e recordInterval.
+- **Tolerância:** Igualdade exata de steps, stop e last.
+- **Escopo:** Prévia da interface; o motor continua arredondando para o passo mais próximo.
+- **Resultado registrado:** Tratado na PR #319 pela opção "mostrar duração efetiva" do aceite. Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Divergências registradas:** Achado original: 960 µs → 1000 µs e 40 µs → 0 µs sem aviso.
+- **Nível e estado:** regressao; regressão passou.
+- **Lacunas:**
+  - Inferido: o motor continua com N = round(tStop/dt) (engine.js:455); a correção escolhida foi exibir a duração efetiva (app.js:928), não recusar valores fora da grade.
+- **Ação proposta:** reusar (P3). Contrato de apresentação fechado e coberto por teste.
+- **Evidência:** [docs/validation/auditoria-spice-fastsim.md](../../docs/validation/auditoria-spice-fastsim.md), [tests/fastsim-time-preview.test.mjs](../../tests/fastsim-time-preview.test.mjs)
+- **Implementação exercitada:** `experiments/fast-sim/model-core.js`, `experiments/fast-sim/app.js`, `assets/js/fastsim/engine.js`
+- **Fontes:** `docs/validation/auditoria-spice-fastsim.md:22`, `docs/validation/auditoria-spice-fastsim.md:108`, `docs/validation/auditoria-spice-fastsim.md:110`, `docs/validation/auditoria-spice-fastsim.md:112`, `experiments/fast-sim/model-core.js:10`, `experiments/fast-sim/model-core.js:11`, `experiments/fast-sim/app.js:928`, `assets/js/fastsim/engine.js:455`, `tests/fastsim-time-preview.test.mjs:5`, `tests/fastsim-time-preview.test.mjs:12`
+
+### FASTSIM-MAQ-PMSM
+
+**Máquina síncrona de ímãs permanentes (pmsm): regime dq, saliência, Rc e fem.** Correntes dq e torque em regime a velocidade fixa, polos lisos e salientes, perdas no ferro, fem em vazio λ·ωe e Te = 1,5·p·λ·iq.
+
+- **Referência:** Solução algébrica dq em regime (com Ld, Lq e Rc), λ·ωe e 1,5·p·λ·iq escritas no teste (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** Fonte trifásica, J = 1e6 (velocidade fixa), médias nos últimos 20 % de 0,3 s; dt 1e-5, 2e-4 e 5× o limite antigo de estabilidade; modo preditivo.
+- **Tolerância:** id, iq 1 %; Te 2 %; dt grande 1 %; 5× o limite 5 %; Pfe e balanço 2 %; fem e torque 0,5 %.
+- **Escopo:** Velocidade constante; Ld < Lq e Ld > Lq; Rc = 60 Ω; linha π nos terminais.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "Hipóteses: indutâncias constantes (sem saturação nem saturação cruzada), sem harmônicas de espaço, sem amortecimento."
+  - Inferido: o relatório declara "dentro de 0,1 % da solução dq algébrica" e o teste aceita 1 % (id, iq) e 2 % (Te).
+  - Inferido: sem transitório contra referência independente, sem referência externa (OpenModelica etc.) e sem ensaio da pmsm com inversor/FOC.
+- **Ação proposta:** ampliar (P2). Regime verificado analiticamente; falta transitório e acionamento com referência externa (tabela V3).
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-phase2.test.mjs](../../tests/fastsim-phase2.test.mjs), [tests/fastsim-components.test.mjs](../../tests/fastsim-components.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/devices.js`, `assets/js/fastsim/network.js`
+- **Fontes:** `docs/FAST-SIM.md:747`, `docs/FAST-SIM.md:762`, `docs/FAST-SIM.md:763`, `tests/fastsim-phase2.test.mjs:1`, `tests/fastsim-phase2.test.mjs:60`, `tests/fastsim-phase2.test.mjs:64`, `tests/fastsim-phase2.test.mjs:65`, `tests/fastsim-phase2.test.mjs:74`, `tests/fastsim-phase2.test.mjs:89`, `tests/fastsim-phase2.test.mjs:177`, `tests/fastsim-components.test.mjs:174`, `tests/fastsim-components.test.mjs:182`, `tests/fastsim-components.test.mjs:198`
+
+### FASTSIM-MAQ-WFSM
+
+**Máquina síncrona de campo externo (wfsm): fem, balanço, equivalência com a pmsm e degrau de campo contra RK4.** fem em vazio Maf·if·ωe, if = Vf/Rf em carga, balanço Te·ωm, equivalência com pmsm de λ = Maf·if e transitório de campo acoplado aos eixos d/q.
+
+- **Referência:** RK4 independente das equações dq com campo (h = 2e-5 s) escrito no teste (versão não registrada); Fasor por fase E/\|Rs + RL + jωe·Ls\| e tensão de linha √3·Maf·if·ωe (versão não registrada). Tipo: interna-independente, analitica. Reexecutada no CI: não.
+- **Método:** Gerador a velocidade constante (J = 1e6), campo em degrau de 48 V, carga R em estrela; projeção dq das correntes com θe medido.
+- **Tolerância:** fem 1 %; frequência 3 %; if 1 %; corrente e potência 2 %; equivalência com pmsm 2 %; degrau de campo: if < 3 %, id < 5 %.
+- **Escopo:** Ld = Lq; κ² ≈ 0,29; RL 4 a 6 Ω; até 4 s.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** referencia-independente; regressão passou.
+- **Lacunas:**
+  - "Hipóteses: sem enrolamentos amortecedores, sem saturação nem saturação cruzada, `Ld`, `Lq` constantes."
+  - Inferido: transitório comparado só com Ld = Lq e a velocidade constante; sem referência externa e sem ensaio com retificador/excitatriz chaveada.
+- **Ação proposta:** ampliar (P2). Única máquina síncrona com transitório contra integração independente; falta saliência no transitório e referência externa. As comparações RMS × EMT da wfsm estão em SEP-RMS-EMT-SINCRONA-FALTA e SEP-RMS-EMT-SINCRONA-DEGRAUS.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-wfsm.test.mjs](../../tests/fastsim-wfsm.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/devices.js`, `assets/js/fastsim/network.js`
+- **Fontes:** `docs/FAST-SIM.md:764`, `docs/FAST-SIM.md:769`, `docs/FAST-SIM.md:770`, `docs/FAST-SIM.md:771`, `docs/FAST-SIM.md:772`, `tests/fastsim-wfsm.test.mjs:1`, `tests/fastsim-wfsm.test.mjs:47`, `tests/fastsim-wfsm.test.mjs:50`, `tests/fastsim-wfsm.test.mjs:58`, `tests/fastsim-wfsm.test.mjs:62`, `tests/fastsim-wfsm.test.mjs:77`, `tests/fastsim-wfsm.test.mjs:82`, `tests/fastsim-wfsm.test.mjs:113`, `tests/fastsim-wfsm.test.mjs:114`, `tests/fastsim-wfsm.test.mjs:125`
+
+### FASTSIM-MAQ-SINCRONA-GERADORES-PARALELO
+
+**Máquina síncrona em sistema: três geradores wfsm em paralelo com regulação (exemplo).** Regime de 60 Hz e 220 V, sincronismo, corrente da carga desbalanceada, balanço de potência, partida de motor e distúrbio de torque.
+
+- **Referência:** Fasores da carga em Y sem neutro (Vn = ΣYk·Vk/ΣYk) e 20 N·m × 188,5 rad/s (versão não registrada); Mesmo exemplo com dt = 2e-4 s contra 1e-4 s (versão não registrada). Tipo: analitica, interna-independente. Reexecutada no CI: não.
+- **Método:** Simula o exemplo synchronous-generators.evlm como abre; médias em janelas de 1 s no fim.
+- **Tolerância:** Tensão ±0,5 V; frequência ±0,05 rad/s; correntes da carga 5 %; ΔP entre 3,3 e 4,2 kW; convergência 0,3 V e 0,3 rad/s.
+- **Escopo:** Um exemplo; máquinas de 15 kVA, AVR, regulador com estatismo, CAG e CCT.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** regressao; regressão passou.
+- **Lacunas:**
+  - Inferido: a maior parte das verificações são faixas de plausibilidade do exemplo; o balanço de potência aceita qualquer geração entre a soma das cargas e essa soma mais 50 % da potência mecânica do motor.
+  - Inferido: no FastSim a "Máquina síncrona" é um item com duas excitações (pmsm e wfsm); não há modelo síncrono com amortecedores.
+- **Ação proposta:** ampliar (P2). Regressão de exemplo com poucas grandezas analíticas; uma comparação externa do sistema (ou RMS × EMT com o mesmo desenho) daria evidência independente.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-synchronous-generators.test.mjs](../../tests/fastsim-synchronous-generators.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/devices.js`, `assets/js/fastsim/runner.js`
+- **Fontes:** `docs/FAST-SIM.md:1177`, `tests/fastsim-synchronous-generators.test.mjs:1`, `tests/fastsim-synchronous-generators.test.mjs:36`, `tests/fastsim-synchronous-generators.test.mjs:39`, `tests/fastsim-synchronous-generators.test.mjs:40`, `tests/fastsim-synchronous-generators.test.mjs:52`, `tests/fastsim-synchronous-generators.test.mjs:58`, `tests/fastsim-synchronous-generators.test.mjs:77`, `tests/fastsim-synchronous-generators.test.mjs:78`, `tests/fastsim-synchronous-generators.test.mjs:66`, `tests/fastsim-synchronous-generators.test.mjs:82`, `tests/fastsim-wfsm.test.mjs:125`, `tests/fastsim-wfsm.test.mjs:134`
+
+## Frente: FastSim controle
+
+FastSim: blocos de controle, tempo discreto, eventos e subsistemas condicionados. Fonte: [docs/validation/inventario/controle.json](../../docs/validation/inventario/controle.json). Base consultada: `0157fd9be4c9` (2027-01-02).
+
+Observações gerais:
+
+- Nenhum bloco de controle discreto, evento ou subsistema condicionado do FastSim tem comparação com ferramenta externa; a auditoria lista Scilab/Xcos como referência prevista para "controle contínuo e discreto, diagramas de blocos e sistemas multitaxa" (auditoria-spice-fastsim.md:128), não executada. A única referência externa de controle discreto é o controlador FOC (FASTSIM-FOC-CONTROLE-DISCRETO).
+- Nos testes C1–C8 o oráculo é, em geral, uma sequência calculada à mão a partir do contrato documentado; semânticas de ordem (cadeias e anéis de registradores, instantes coincidentes, domínio auto, Ts herdado) são verificadas por autoconsistência: independência da ordem de declaração, igualdade entre métodos de integração ou entre Ts herdado e escrito.
+- Lacunas para a V1: cadeias multitaxa longas, eventos coincidentes entre fontes, relógios e triggers, enable/trigger aninhados (só dois níveis de enable testados; trigger não aceita blocos com período próprio) e pulsos menores que dt (só com origem rastreável e switchingEvents).
+- Limitação do C8b confirmada em FAST-SIM.md:1223 e :1225-1226: disparo observado só na grade nominal, duas bordas no mesmo dt contam uma vez, recusa de blocos com período próprio ou dependentes do passo; localização do instante da borda e sync=tick ficam para entregas futuras.
+- Reexecução na V0 (02/01/2027, Node v22.24.0, clone em a2463044 sobre a base 0157fd9b; não é relatório versionado): os 46 arquivos citados em testes, os 8 de nao_catalogados e tests/fastsim-steady-start.test.mjs (citado na frente SEP) passaram: 600/600 testes em 55 arquivos. tests/core-discretization.test.mjs e tests/core-timeresp.test.mjs, citados só como fonte, não foram reexecutados.
+- Os achados F1–F4 da auditoria Spice/FastSim (auditoria-spice-fastsim.md) não são os F1–F4 de fastsim-foc.md usados nos títulos de FASTSIM-INDUCAO-MAQUINA-ISOLADA, FASTSIM-CLARKE-PARK-ANALITICO, FASTSIM-FOC-CONTROLE-DISCRETO e FASTSIM-PWM-GATES; por isso os ids desta parte usam FASTSIM-AUDITORIA-SF-.
+- O C1–C8 só aparece numerado em comentários e títulos (timer.js:2, FAST-SIM.md:308, :312, :447, :1207, :1219 e cabeçalhos dos testes); ROADMAP.md não lista as etapas e o plano citado como #1055 não está no clone.
+
+| Caso | Referência | Nível | Estado | Teste no `npm test` | Ação |
+|---|---|---|---|---|---|
+| [FASTSIM-CTRL-TIMER](#fastsim-ctrl-timer) Timer lógico TON/TOF/TP contínuo e discreto (C1) | Sequências esperadas escritas à mão e área de pulso T/período (versão não registrada); Reimplementação da semântica discreta (última borda e início do pulso) no teste, 500 comandos pseudoaleatórios (versão não registrada) | analitico | regressão passou | sim | ampliar (P2) |
+| [FASTSIM-CTRL-SAMPLE-HOLD](#fastsim-ctrl-sample-hold) Triggered Sample and Hold contínuo e discreto, com localização da borda (C2/C2b) | Valores da rampa u = 1000·t nos instantes de borda calculados à mão (versão não registrada) | analitico | regressão passou | sim | ampliar (P2) |
+| [FASTSIM-CTRL-FLIPFLOP-LATCH](#fastsim-ctrl-flipflop-latch) Latch SR e flip-flops SR, D e JK, contínuos e discretos (C3/C3b) | Sequências de q calculadas à mão e razão cíclica/área (t − t0)/período (versão não registrada) | analitico | regressão passou | sim | ampliar (P2) |
+| [FASTSIM-CTRL-LUT](#fastsim-ctrl-lut) Tabela de consulta 1-D e 2-D, contínua e discreta (C4) | Superfície analítica amostrada na malha (2-D) (versão não registrada); Segmento por busca no teste e extrapolação do primeiro/último segmento (1-D) (versão não registrada) | analitico | regressão passou | sim | reusar (P3) |
+| [FASTSIM-CTRL-EDGE-DETECT](#fastsim-ctrl-edge-detect) Detector de bordas e passagem por zero (C5) | Sinal de sin(2πf·k·Ts) calculado nas mesmas amostras e sequências escritas à mão (versão não registrada) | analitico | regressão passou | sim | ampliar (P2) |
+| [FASTSIM-CTRL-COUNTER](#fastsim-ctrl-counter) Contador de eventos com passo, limites, volta e reset (C6) | Sequências escritas à mão e floor(1e-3/per) bordas (versão não registrada); Oráculo BigInt para o módulo perto de MAX_SAFE_INTEGER (versão não registrada) | analitico | regressão passou | sim | reusar (P3) |
+| [FASTSIM-CTRL-FSM](#fastsim-ctrl-fsm) Sequenciador / máquina de estados de Moore (C7) | Sequências de estados e saídas escritas à mão (versão não registrada) | analitico | regressão passou | sim | ampliar (P2) |
+| [FASTSIM-CTRL-ENABLE](#fastsim-ctrl-enable) Subsistema habilitado (enable, C8a) | Integral de 1000·t por passo de 0,1 ms (0,1 por passo) e degraus de 1000 por tick calculados à mão (versão não registrada) | analitico | regressão passou | sim | ampliar (P1) |
+| [FASTSIM-CTRL-TRIGGER](#fastsim-ctrl-trigger) Subsistema disparado (trigger, C8b, primeira entrega) | Valores da rampa 1000·t nas bordas do relógio (0,5, 2,5, 4,5 … ms) calculados à mão (versão não registrada) | analitico | regressão passou | sim | ampliar (P1) |
+| [FASTSIM-CTRL-TS-HERDADO-AUTO](#fastsim-ctrl-ts-herdado-auto) Ts herdado (Ts = -1), domínio automático e propagação de taxa por blocos algébricos | Mesmo modelo com o Ts escrito à mão (domain=discrete, Ts explícito) (versão não registrada) | regressao | regressão passou | sim | ampliar (P2) |
+| [FASTSIM-CTRL-MULTITAXA-AGENDA](#fastsim-ctrl-multitaxa-agenda) Tempo discreto, múltiplas taxas, offset e relógios fora da grade | Simulador passo a passo da mesma semântica escrito no teste (saídas em ordem topológica, depois updates) (versão não registrada); Instantes n·Ts + offset e carga ∑ retenções do ZOH calculados à mão (versão não registrada) | analitico | regressão passou | sim | ampliar (P1) |
+| [FASTSIM-CTRL-EVENTOS-COMUTACAO](#fastsim-ctrl-eventos-comutacao) Eventos de fontes, PWM, comparadores e lógica: instantes fora da grade | RL com evento único fora da grade: i = V/(R+Ron)(1 − e^(−(t−t*)/τ)); solução por trechos; área de pulso 5e-6 (versão não registrada) | analitico | regressão passou | sim | ampliar (P2) |
+| [FASTSIM-CTRL-NAO-LINEARES-SINAL](#fastsim-ctrl-nao-lineares-sinal) Unwrap/wrap, rate limiter, relé e folga: contínuos e discretos | Sequências fechadas (W·k·Ts, min(5, 0,4·k), 0,8·k − 0,2) escritas no teste (versão não registrada); Equivalência auto = discreto com Ts = -1 e auto = contínuo (versão não registrada) | analitico | regressão passou | sim | reusar (P3) |
+| [FASTSIM-CTRL-PID](#fastsim-ctrl-pid) Controlador PI/PID contínuo, discretizado e discreto, com anti-windup | Kp + Ki·t, Kp + Ki·t + (Kd/Tf)e^(−t/Tf), Ki·Ts·(n + 1/2), amplitude 1/ωc, recursão discreta escrita no teste (versão não registrada) | analitico | regressão passou | sim | ampliar (P2) |
+| [FASTSIM-CTRL-LINEARES-DISCRETIZACAO](#fastsim-ctrl-lineares-discretizacao) tf, ss, integrador, filtros, atrasos, quantizador: domínios contínuo, discretizado e discreto | c2d, step, lsim e initial do núcleo do EEVL Scripts (core/discretization, core/timeresp), por sua vez conferidos contra Octave 10.2.0/control 4.1.2 e SciPy 1.18.1 em outros testes (versão não registrada); Respostas ao degrau de 1ª e 2ª ordem, rampa integrada e decaimento e^(−t) (versão não registrada) | referencia-independente | regressão passou | sim | reusar (P3) |
+| [FASTSIM-CTRL-MEDIDAS-AMOSTRADAS-PLL](#fastsim-ctrl-medidas-amostradas-pll) Medidas amostradas (rms_mean e afins) e PLL SRF/DSOGI | windowMeasures de core/spectrum.js e soma discreta das últimas N amostras calculada no teste (versão não registrada); Ângulo 2πf·t − π/2 da fonte de 62 Hz (versão não registrada) | analitico | regressão passou | sim | reusar (P3) |
+| [FASTSIM-CTRL-DSP-SIMULADO](#fastsim-ctrl-dsp-simulado) DSP simulado: quantização ADC/DAC, atraso computacional e disparo do ADC no PWM | Sequências de liberação e razões cíclicas por período calculadas à mão (versão não registrada) | analitico | regressão passou | sim | reusar (P3) |
+
+### FASTSIM-CTRL-TIMER
+
+**Timer lógico TON/TOF/TP contínuo e discreto (C1).** Transições do temporizador por modo, quantização da duração no discreto, vencimentos dentro do passo no contínuo e cortes do passo por pulsos menores que dt.
+
+- **Referência:** Sequências esperadas escritas à mão e área de pulso T/período (versão não registrada); Reimplementação da semântica discreta (última borda e início do pulso) no teste, 500 comandos pseudoaleatórios (versão não registrada). Tipo: analitica, interna-independente. Reexecutada no CI: não.
+- **Método:** Núcleo timerAdvance com sequências de comando; reimplementação no teste para N = 0, 1, 2, 3, 17, 100 amostras; runModel com switchingEvents, chave física e média por período.
+- **Tolerância:** Igualdade exata das sequências; instante de vencimento contínuo < 1e-18 s; média do pulso curto < 1e-6 de T/período; instantes de comutação < 1e-12 s.
+- **Escopo:** Entradas escalares; TP de 5 µs em dt = 100 µs; PWM e portadora rastreáveis; comparadores com rampa e senoide.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "Sensores, scripts, modulação não rastreável e combinações temporais arbitrárias usam instantes aceitos com aviso; não há localização universal por rollback da rede."
+  - Inferido: sem comparação com ferramenta externa (Xcos/Simulink) nem cadeia multitaxa com Timer discreto e contínuo juntos.
+- **Ação proposta:** ampliar (P2). Oráculo analítico forte para o bloco isolado; falta exercitar cadeias multitaxa e coincidências com outros eventos (V1).
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-timer.test.mjs](../../tests/fastsim-timer.test.mjs), [tests/fastsim-timer-model.test.mjs](../../tests/fastsim-timer-model.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/timer.js`, `assets/js/fastsim/blocks.js`, `assets/js/fastsim/engine.js`
+- **Fontes:** `assets/js/fastsim/timer.js:2`, `docs/FAST-SIM.md:307`, `tests/fastsim-timer.test.mjs:10`, `tests/fastsim-timer.test.mjs:52`, `tests/fastsim-timer.test.mjs:128`, `tests/fastsim-timer-model.test.mjs:105`, `tests/fastsim-timer-model.test.mjs:119`, `tests/fastsim-timer-model.test.mjs:375`, `tests/fastsim-timer-model.test.mjs:17`, `tests/fastsim-timer-model.test.mjs:393`
+
+### FASTSIM-CTRL-SAMPLE-HOLD
+
+**Triggered Sample and Hold contínuo e discreto, com localização da borda (C2/C2b).** Captura na borda do trigger, retenção, x0, discreto só nos ticks, leitura pré-borda em cadeias e anéis de registradores e captura no instante exato da borda rastreável.
+
+- **Referência:** Valores da rampa u = 1000·t nos instantes de borda calculados à mão (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** runModel com rampa e trigger periódico (dt 100 µs); captura contínua entre passos com switchingEvents (u(t0) = 0,021).
+- **Tolerância:** 1e-12 nos valores capturados; igualdade nas sequências discretas.
+- **Escopo:** Trigger escalar real/int/bool; dados escalares, vetoriais e complexos; Ts = 2e-4 s; offset e relógio não comensurável.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "Discreto: `trigger` e `u` só nos ticks de Ts; pulso inteiramente entre ticks não é visto."
+  - "sem origem rastreável ou sem eventos, a borda é vista na grade do motor"
+  - Inferido: a ordem em cadeias, anéis e troca mútua é verificada só por independência da ordem de declaração (autoconsistência), sem oráculo externo.
+- **Ação proposta:** ampliar (P2). Casos elementares com oráculo analítico; cadeias e coincidências entram na V1.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-sample-hold.test.mjs](../../tests/fastsim-sample-hold.test.mjs), [tests/fastsim-edge-localization.test.mjs](../../tests/fastsim-edge-localization.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/fastsim/edge-detect.js`, `assets/js/fastsim/engine.js`
+- **Fontes:** `docs/FAST-SIM.md:308`, `tests/fastsim-sample-hold.test.mjs:29`, `tests/fastsim-sample-hold.test.mjs:52`, `tests/fastsim-sample-hold.test.mjs:61`, `tests/fastsim-sample-hold.test.mjs:115`, `tests/fastsim-sample-hold.test.mjs:147`, `tests/fastsim-edge-localization.test.mjs:1`, `tests/fastsim-edge-localization.test.mjs:19`, `tests/fastsim-edge-localization.test.mjs:31`
+
+### FASTSIM-CTRL-FLIPFLOP-LATCH
+
+**Latch SR e flip-flops SR, D e JK, contínuos e discretos (C3/C3b).** Tabela-verdade, mudança de q só na borda de clk, leitura pré-borda entre registradores, instante exato com eventos e pulso de reset menor que o passo.
+
+- **Referência:** Sequências de q calculadas à mão e razão cíclica/área (t − t0)/período (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** runModel com relógio de pulsos; registrador de deslocamento nas duas ordens de declaração; Euler, Heun e RK4 com flip-flop na malha; chave física comandada pelo flip-flop.
+- **Tolerância:** Igualdade das sequências; razão cíclica do latch < 1e-3; média da chave < 1e-6.
+- **Escopo:** Um relógio por circuito; janela de reset de 0,5 % do período com passo de 2,7 %.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "Contínuo: bordas vistas na instante exato da borda quando os eventos estão ligados e a origem de `clk` é rastreável (o passo é cortado nela); senão, grade do motor"
+  - Inferido: igualdade entre métodos de integração e entre ordens de declaração é autoconsistência.
+- **Ação proposta:** ampliar (P2). Contrato elementar coberto; faltam cadeias com relógios de taxas diferentes e eventos coincidentes.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-flipflop.test.mjs](../../tests/fastsim-flipflop.test.mjs), [tests/fastsim-latch.test.mjs](../../tests/fastsim-latch.test.mjs), [tests/fastsim-edge-localization.test.mjs](../../tests/fastsim-edge-localization.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/fastsim/engine.js`
+- **Fontes:** `docs/FAST-SIM.md:312`, `tests/fastsim-flipflop.test.mjs:1`, `tests/fastsim-flipflop.test.mjs:30`, `tests/fastsim-flipflop.test.mjs:46`, `tests/fastsim-flipflop.test.mjs:124`, `tests/fastsim-flipflop.test.mjs:140`, `tests/fastsim-latch.test.mjs:31`, `tests/fastsim-latch.test.mjs:38`, `tests/fastsim-edge-localization.test.mjs:38`, `tests/fastsim-edge-localization.test.mjs:48`
+
+### FASTSIM-CTRL-LUT
+
+**Tabela de consulta 1-D e 2-D, contínua e discreta (C4).** Interpolação linear/nearest/previous e bilinear, extrapolação, avaliação discreta nos ticks sem atraso de uma amostra.
+
+- **Referência:** Superfície analítica amostrada na malha (2-D) (versão não registrada); Segmento por busca no teste e extrapolação do primeiro/último segmento (1-D) (versão não registrada). Tipo: analitica, interna-independente. Reexecutada no CI: não.
+- **Método:** runModel com fontes de x e y; comparação ponto a ponto; discreto comparado ao contínuo no mesmo instante.
+- **Tolerância:** 2-D: 1e-9 absoluto; 1-D contra a referência: 1e-12 relativo.
+- **Escopo:** Malha não quadrada; Ts = 2e-4 s; LUT discreta comandando chave com switchingEvents.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - Inferido: sem cadeia multitaxa com LUT discreta alimentando outros blocos discretos.
+  - Inferido: o título do teste 1-D fala em "busca binária", mas o comentário da referência diz "busca linear"; em ambos os casos é uma reimplementação no teste.
+- **Ação proposta:** reusar (P3). Bloco algébrico com oráculo fechado; baixo risco numérico.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-lut2d.test.mjs](../../tests/fastsim-lut2d.test.mjs), [tests/fastsim-divide-lut.test.mjs](../../tests/fastsim-divide-lut.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/core/numeric.js`
+- **Fontes:** `docs/FAST-SIM.md:447`, `tests/fastsim-lut2d.test.mjs:1`, `tests/fastsim-lut2d.test.mjs:24`, `tests/fastsim-lut2d.test.mjs:31`, `tests/fastsim-lut2d.test.mjs:60`, `tests/fastsim-lut2d.test.mjs:83`, `tests/fastsim-divide-lut.test.mjs:25`, `tests/fastsim-divide-lut.test.mjs:119`, `tests/fastsim-divide-lut.test.mjs:124`
+
+### FASTSIM-CTRL-EDGE-DETECT
+
+**Detector de bordas e passagem por zero (C5).** Eventos lógicos e de passagem por zero, primeira observação sem evento, duas bordas no mesmo dt, pulso entre ticks no discreto.
+
+- **Referência:** Sinal de sin(2πf·k·Ts) calculado nas mesmas amostras e sequências escritas à mão (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** Senoide amostrada a 10 µs por 5 ms; degrau em t0 = 21 µs com e sem switchingEvents; JK e SR como consumidores.
+- **Tolerância:** Igualdade exata das sequências de eventos.
+- **Escopo:** Entrada escalar real, int ou bool; complexo e vetor recusados.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "rampa/senoide direta no tipo `zero` não é localizada (só na grade, com aviso do compilador)"
+  - "com `edge=both`, eventos consecutivos mantêm a saída bool em alto e um consumidor por borda os vê como um só"
+- **Ação proposta:** ampliar (P2). Contrato bem definido; a localização subpasso de zero de senoide/rampa não existe e pulsos menores que dt dependem da origem rastreável (V1).
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-edge-detect.test.mjs](../../tests/fastsim-edge-detect.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/edge-detect.js`, `assets/js/fastsim/blocks.js`
+- **Fontes:** `docs/FAST-SIM.md:309`, `tests/fastsim-edge-detect.test.mjs:1`, `tests/fastsim-edge-detect.test.mjs:40`, `tests/fastsim-edge-detect.test.mjs:48`, `tests/fastsim-edge-detect.test.mjs:75`, `tests/fastsim-edge-detect.test.mjs:85`, `tests/fastsim-edge-detect.test.mjs:97`
+
+### FASTSIM-CTRL-COUNTER
+
+**Contador de eventos com passo, limites, volta e reset (C6).** Uma contagem por borda, saturação e módulo exatos, reset por nível, eventos simultâneos em updown e bordas subpasso.
+
+- **Referência:** Sequências escritas à mão e floor(1e-3/per) bordas (versão não registrada); Oráculo BigInt para o módulo perto de MAX_SAFE_INTEGER (versão não registrada). Tipo: analitica, interna-independente. Reexecutada no CI: não.
+- **Método:** counterApply isolado e runModel com pulsos de 70 µs/35 µs em dt = 100 µs; composição detector → contador.
+- **Tolerância:** Igualdade exata.
+- **Escopo:** Inteiros até Number.MAX_SAFE_INTEGER; relógio periódico rastreável.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "updown com apenas um pino rastreável: o compilador avisa sobre o outro" (título do teste)
+  - Inferido: sem pulsos irregulares nem cadeia de contadores com relógios de taxas diferentes.
+- **Ação proposta:** reusar (P3). Aritmética inteira com oráculo BigInt e contagem subpasso verificada.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-counter.test.mjs](../../tests/fastsim-counter.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/blocks.js`
+- **Fontes:** `docs/FAST-SIM.md:310`, `tests/fastsim-counter.test.mjs:1`, `tests/fastsim-counter.test.mjs:32`, `tests/fastsim-counter.test.mjs:69`, `tests/fastsim-counter.test.mjs:79`, `tests/fastsim-counter.test.mjs:88`, `tests/fastsim-counter.test.mjs:96`
+
+### FASTSIM-CTRL-FSM
+
+**Sequenciador / máquina de estados de Moore (C7).** Prioridade pela ordem, uma mudança por instante, timeout after, reset e leitura do passo anterior.
+
+- **Referência:** Sequências de estados e saídas escritas à mão (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** runModel com condições por tick (discreto) e exemplo pré-carga → energização → operação → falha → reconexão.
+- **Tolerância:** Igualdade exata.
+- **Escopo:** Até 8 entradas e 8 saídas; discreto com offset; contínuo só com aviso.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "Contínuo: avaliado no passo aceito, o `after` vence no primeiro passo aceito ≥ T (o passo não é cortado no vencimento; aviso do compilador)."
+- **Ação proposta:** ampliar (P2). Discreto coberto; o modo contínuo tem tempo de permanência quantizado pelo passo aceito, sem oráculo de instante.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-fsm.test.mjs](../../tests/fastsim-fsm.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/fastsim/model.js`
+- **Fontes:** `docs/FAST-SIM.md:311`, `assets/js/fastsim/model.js:1707`, `tests/fastsim-fsm.test.mjs:1`, `tests/fastsim-fsm.test.mjs:48`, `tests/fastsim-fsm.test.mjs:60`, `tests/fastsim-fsm.test.mjs:68`, `tests/fastsim-fsm.test.mjs:76`, `tests/fastsim-fsm.test.mjs:88`
+
+### FASTSIM-CTRL-ENABLE
+
+**Subsistema habilitado (enable, C8a).** Sem avanço nem integração do período desligado, hold/reset de saídas e estados, aninhamento, blocos amostrados sem recuperar ticks e retenção do passo aceito.
+
+- **Referência:** Integral de 1000·t por passo de 0,1 ms (0,1 por passo) e degraus de 1000 por tick calculados à mão (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** Modelos .evlm com integrador e dintegrador dentro do subsistema; enable desliga em 3 ms e religa em 6 ms.
+- **Tolerância:** 1e-9 a 1e-6 nos valores; igualdade nas sequências.
+- **Escopo:** Blocos de sinais e controle; recusa componente físico, timer, pwm, carrier, código externo, integração de vários estágios e nlss.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "a simulação recusa, com o nome do bloco, componente físico, `timer`, `pwm`, `carrier`, `acgen`, `gatedelay`, `deadtime`, blocos de código externo, integração de vários estágios e `nlss`"
+  - Inferido: aninhamento testado só com dois níveis e integrador contínuo; sem enable combinado com relógios de taxas diferentes ou pulsos de enable menores que dt.
+- **Ação proposta:** ampliar (P1). Entrega recente; oráculo só em casos simples. Aninhamento, multitaxa e coincidências são o núcleo da V1.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-enable.test.mjs](../../tests/fastsim-enable.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/enable-gate.js`, `assets/js/fastsim/model.js`, `assets/js/fastsim/engine.js`
+- **Fontes:** `docs/FAST-SIM.md:1207`, `docs/FAST-SIM.md:1210`, `docs/FAST-SIM.md:1212`, `docs/FAST-SIM.md:1213`, `docs/FAST-SIM.md:1216`, `tests/fastsim-enable.test.mjs:1`, `tests/fastsim-enable.test.mjs:45`, `tests/fastsim-enable.test.mjs:99`, `tests/fastsim-enable.test.mjs:138`, `tests/fastsim-enable.test.mjs:150`, `tests/fastsim-enable.test.mjs:199`
+
+### FASTSIM-CTRL-TRIGGER
+
+**Subsistema disparado (trigger, C8b, primeira entrega).** Uma execução por borda aceita, retenção entre disparos, runAtStart, combinação com enable e observação só na grade nominal.
+
+- **Referência:** Valores da rampa 1000·t nas bordas do relógio (0,5, 2,5, 4,5 … ms) calculados à mão (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** Modelos .evlm com ganho dentro do subsistema; relógio de 500 Hz com 25 % de ciclo; amostrador de 0,35 ms cortando passos.
+- **Tolerância:** Valores arredondados a 1e-3 e igualdade das listas; 1e-9 no primeiro disparo.
+- **Escopo:** Só blocos de lógica algébrica e de eventos (TRIGGER_TYPES) e os que só registram; dt = 0,1 ms.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "Só os passos que **começam na grade nominal** `dt` observam e confirmam o disparo"; "duas bordas dentro do mesmo `dt` contam uma só vez; o compilador avisa a aproximação."
+  - "Um bloco que fica com período próprio por herança (`Ts` herdado, `domain=auto`) também é recusado"
+  - "o contrato de `Ts` efetivo pela origem do disparo, a localização do instante da borda e a portadora (`sync=tick`) ficam para as próximas entregas do C8."
+- **Ação proposta:** ampliar (P1). Limitação confirmada: sem localização subpasso da borda e recusa de blocos com período próprio ou dependência do passo. Pulsos menores que dt e triggers aninhados ficam para a V1.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-trigger.test.mjs](../../tests/fastsim-trigger.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/enable-gate.js`, `assets/js/fastsim/model.js`, `assets/js/fastsim/sub-controls.js`
+- **Fontes:** `docs/FAST-SIM.md:1219`, `docs/FAST-SIM.md:1222`, `docs/FAST-SIM.md:1223`, `docs/FAST-SIM.md:1225`, `docs/FAST-SIM.md:1226`, `tests/fastsim-trigger.test.mjs:1`, `tests/fastsim-trigger.test.mjs:43`, `tests/fastsim-trigger.test.mjs:67`, `tests/fastsim-trigger.test.mjs:83`, `tests/fastsim-trigger.test.mjs:92`, `tests/fastsim-trigger.test.mjs:99`, `tests/fastsim-trigger.test.mjs:105`
+
+### FASTSIM-CTRL-TS-HERDADO-AUTO
+
+**Ts herdado (Ts = -1), domínio automático e propagação de taxa por blocos algébricos.** Resolução do período herdado (menor Ts, laços, erros), domínio auto por ponto fixo independente da ordem e taxa passada por Clarke/Park.
+
+- **Referência:** Mesmo modelo com o Ts escrito à mão (domain=discrete, Ts explícito) (versão não registrada). Tipo: interna-independente. Reexecutada no CI: não.
+- **Método:** Equivalência de resultados entre Ts = -1/auto e Ts explícito; resolução nas duas ordens de declaração; estimativa do editor contra o motor.
+- **Tolerância:** Igualdade (deepEqual) das séries e das taxas.
+- **Escopo:** zoh, delay, delayn, circbuf, dtf, dss, dintegrator, quantizador, script, tf/ss/integrador, medidas; S/H e flip-flops em auto.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** regressao; regressão passou.
+- **Lacunas:**
+  - "Com várias entradas discretas de períodos diferentes, vale o **menor** `Ts` (o mais rápido)."
+  - Inferido: verificação por autoconsistência (herdado = escrito); não há oráculo independente da regra de herança em cadeias multitaxa longas.
+- **Ação proposta:** ampliar (P2). Contrato de compilação especificado e testado por equivalência; entra na V1 como cadeias multitaxa com herança.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-inherit-ts.test.mjs](../../tests/fastsim-inherit-ts.test.mjs), [tests/fastsim-auto-domain.test.mjs](../../tests/fastsim-auto-domain.test.mjs), [tests/fastsim-transform-rate.test.mjs](../../tests/fastsim-transform-rate.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/inherit-ts.js`, `assets/js/fastsim/inherit-ts-estimate.js`, `assets/js/fastsim/model.js`
+- **Fontes:** `docs/FAST-SIM.md:1026`, `docs/FAST-SIM.md:1043`, `docs/FAST-SIM.md:1044`, `docs/FAST-SIM.md:1045`, `tests/fastsim-inherit-ts.test.mjs:1`, `tests/fastsim-inherit-ts.test.mjs:79`, `tests/fastsim-inherit-ts.test.mjs:101`, `tests/fastsim-auto-domain.test.mjs:1`, `tests/fastsim-auto-domain.test.mjs:81`, `tests/fastsim-transform-rate.test.mjs:1`, `tests/fastsim-transform-rate.test.mjs:49`
+
+### FASTSIM-CTRL-MULTITAXA-AGENDA
+
+**Tempo discreto, múltiplas taxas, offset e relógios fora da grade.** Agenda offset + n·Ts, registro das amostras discretas, ordem determinística em instantes coincidentes, relógios fora e abaixo de dt com eventos e intervalos variáveis.
+
+- **Referência:** Simulador passo a passo da mesma semântica escrito no teste (saídas em ordem topológica, depois updates) (versão não registrada); Instantes n·Ts + offset e carga ∑ retenções do ZOH calculados à mão (versão não registrada). Tipo: interna-independente, analitica. Reexecutada no CI: não.
+- **Método:** Rampa em passos com atrasos a 2·dt e 6·dt (offset 3·dt); samplers de 50 µs, 1 ms e 5 µs (offset 2 µs) com dt = 13 µs; ZOH com offset comandando corrente em capacitor.
+- **Tolerância:** Igualdade das sequências; instantes 1e-11; valores 1e-10; carga 1e-16.
+- **Escopo:** Taxas 50/30 µs coincidentes; Ts menor que dt; razão inteira exigida sem eventos.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "Sem eventos, `Ts` e `offset` devem ser múltiplos inteiros de `dt`."
+  - Inferido: a referência da cadeia multitaxa com offset foi escrita a partir do próprio contrato (autoconsistência); a auditoria propõe Scilab/Xcos para "sistemas multitaxa", não executado.
+  - Inferido: docs/FASTSIM-RELEASE-READINESS.md cita tests/fastsim-sample-offset.test.mjs para "Ts fora da grade com erro explícito", mas esse teste só confere a visibilidade do campo offset no editor.
+- **Ação proposta:** ampliar (P1). Base da V1 (cadeias multitaxa e eventos coincidentes); hoje sem referência externa.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [docs/FASTSIM-RELEASE-READINESS.md](../../docs/FASTSIM-RELEASE-READINESS.md), [tests/fastsim-discrete-rates.test.mjs](../../tests/fastsim-discrete-rates.test.mjs), [tests/fastsim-independent-clocks.test.mjs](../../tests/fastsim-independent-clocks.test.mjs), [tests/fastsim-variable-interval.test.mjs](../../tests/fastsim-variable-interval.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/fastsim/model.js`, `assets/js/fastsim/engine.js`
+- **Fontes:** `docs/FAST-SIM.md:980`, `docs/FAST-SIM.md:1009`, `docs/FAST-SIM.md:1012`, `docs/FAST-SIM.md:1016`, `docs/FAST-SIM.md:1017`, `docs/FAST-SIM.md:1019`, `docs/FAST-SIM.md:1020`, `tests/fastsim-discrete-rates.test.mjs:64`, `tests/fastsim-discrete-rates.test.mjs:78`, `tests/fastsim-independent-clocks.test.mjs:33`, `tests/fastsim-independent-clocks.test.mjs:68`, `tests/fastsim-independent-clocks.test.mjs:91`, `tests/fastsim-variable-interval.test.mjs:9`, `docs/FASTSIM-RELEASE-READINESS.md:79`, `tests/fastsim-sample-offset.test.mjs:1`, `docs/validation/auditoria-spice-fastsim.md:128`
+
+### FASTSIM-CTRL-EVENTOS-COMUTACAO
+
+**Eventos de fontes, PWM, comparadores e lógica: instantes fora da grade.** Corte do passo no instante exato de degraus, início de senoides, cruzamentos de compare/pwm e combinações por logic, com área de pulso preservada.
+
+- **Referência:** RL com evento único fora da grade: i = V/(R+Ron)(1 − e^(−(t−t*)/τ)); solução por trechos; área de pulso 5e-6 (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** runModel com e sem switchingEvents; stepEvents com dois eventos no passo; duas bordas de fonte em três domínios físicos.
+- **Tolerância:** RL: erro < 1e-3·V/R e 20× menor que sem eventos; área 1e-12; razão cíclica do logic 1e-3.
+- **Escopo:** Fontes rastreáveis (step, sine, ramp) por gain/sum/product/saturation/mux/demux; PWM e compare.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "as de blocos amostrados (scripts, `dtf`, `zoh`), `rate_limiter`/`relay`/`backlash` e sensores são **mantidas constantes**"
+  - "Limitações: o erro é `O(ẍ dt²)` para modulantes curvas; o primeiro passo não extrapola"
+- **Ação proposta:** ampliar (P2). Instantes simples com oráculo analítico; coincidências entre fontes, relógios e triggers ficam para a V1.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-events.test.mjs](../../tests/fastsim-events.test.mjs), [tests/fastsim-logic-events.test.mjs](../../tests/fastsim-logic-events.test.mjs), [tests/fastsim-source-events.test.mjs](../../tests/fastsim-source-events.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/engine.js`, `assets/js/fastsim/network.js`, `assets/js/fastsim/blocks.js`
+- **Fontes:** `docs/FAST-SIM.md:796`, `docs/FAST-SIM.md:807`, `docs/FAST-SIM.md:809`, `docs/FAST-SIM.md:831`, `tests/fastsim-events.test.mjs:46`, `tests/fastsim-events.test.mjs:58`, `tests/fastsim-events.test.mjs:62`, `tests/fastsim-logic-events.test.mjs:1`, `tests/fastsim-logic-events.test.mjs:30`, `tests/fastsim-logic-events.test.mjs:37`, `tests/fastsim-source-events.test.mjs:93`, `tests/fastsim-source-events.test.mjs:146`
+
+### FASTSIM-CTRL-NAO-LINEARES-SINAL
+
+**Unwrap/wrap, rate limiter, relé e folga: contínuos e discretos.** Desenrolar ângulo, limite de variação taxa·Ts, histerese e folga avaliados só nas amostras no discreto; auto = taxa da entrada.
+
+- **Referência:** Sequências fechadas (W·k·Ts, min(5, 0,4·k), 0,8·k − 0,2) escritas no teste (versão não registrada); Equivalência auto = discreto com Ts = -1 e auto = contínuo (versão não registrada). Tipo: analitica, interna-independente. Reexecutada no CI: não.
+- **Método:** runModel com rampas amostradas; bloco isolado com intervalos desiguais (rate limiter).
+- **Tolerância:** 1e-9 nas sequências; igualdade nas equivalências.
+- **Escopo:** Entradas escalares e vetoriais; Ts 8e-4 s e herdado; offset.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - Inferido: sem caso com relé/folga em malha fechada contra referência independente.
+- **Ação proposta:** reusar (P3). Contratos simples com oráculo fechado.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-unwrap-ratelim-domain.test.mjs](../../tests/fastsim-unwrap-ratelim-domain.test.mjs), [tests/fastsim-unwrap-wrap.test.mjs](../../tests/fastsim-unwrap-wrap.test.mjs), [tests/fastsim-variable-interval.test.mjs](../../tests/fastsim-variable-interval.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/blocks.js`
+- **Fontes:** `docs/FAST-SIM.md:288`, `docs/FAST-SIM.md:290`, `docs/FAST-SIM.md:291`, `docs/FAST-SIM.md:292`, `tests/fastsim-unwrap-ratelim-domain.test.mjs:1`, `tests/fastsim-unwrap-ratelim-domain.test.mjs:44`, `tests/fastsim-unwrap-ratelim-domain.test.mjs:79`, `tests/fastsim-unwrap-ratelim-domain.test.mjs:87`, `tests/fastsim-unwrap-wrap.test.mjs:27`, `tests/fastsim-variable-interval.test.mjs:20`
+
+### FASTSIM-CTRL-PID
+
+**Controlador PI/PID contínuo, discretizado e discreto, com anti-windup.** Resposta ao degrau, Tustin e prewarp, recursão discreta com filtro do derivativo, anti-windup, hold e equivalência num/den.
+
+- **Referência:** Kp + Ki·t, Kp + Ki·t + (Kd/Tf)e^(−t/Tf), Ki·Ts·(n + 1/2), amplitude 1/ωc, recursão discreta escrita no teste (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** runModel com erro constante ou senoidal; anti-windup medido pelo tempo de saída da saturação.
+- **Tolerância:** PI contínuo 4e-3; PID contínuo 2e-2; Tustin 1e-9; discreto 1e-12; prewarp 1e-4; sem anti-windup 5e-3 s.
+- **Escopo:** Sinal real; PI e PID; três modos de anti-windup.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "Limitações: o integrador contínuo é de Euler (não usa `simulation.integration`); sem sinais complexos; `num`/`den` só com derivativo sobre o erro."
+  - Inferido: o efeito dos modos de anti-windup é verificado de forma qualitativa (mais cedo que sem anti-windup), sem trajetória de referência.
+- **Ação proposta:** ampliar (P2). Formas lineares com oráculo fechado; anti-windup em malha fechada sem referência independente (auditoria-spice-fastsim.md:13 pede avaliação independente de controle e anti-windup).
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-pid.test.mjs](../../tests/fastsim-pid.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/blocks.js`
+- **Fontes:** `docs/FAST-SIM.md:964`, `docs/FAST-SIM.md:968`, `docs/FAST-SIM.md:973`, `docs/FAST-SIM.md:978`, `tests/fastsim-pid.test.mjs:19`, `tests/fastsim-pid.test.mjs:56`, `tests/fastsim-pid.test.mjs:61`, `tests/fastsim-pid.test.mjs:74`, `tests/fastsim-pid.test.mjs:88`, `tests/fastsim-pid.test.mjs:246`, `docs/validation/auditoria-spice-fastsim.md:13`
+
+### FASTSIM-CTRL-LINEARES-DISCRETIZACAO
+
+**tf, ss, integrador, filtros, atrasos, quantizador: domínios contínuo, discretizado e discreto.** Discretização por método (tustin, zoh, euler, prewarp, matched), espaço de estados, regras do integrador, filtros LPF/HPF/BPF/BSF, delayn, circbuf, quantizador e atraso de transporte.
+
+- **Referência:** c2d, step, lsim e initial do núcleo do EEVL Scripts (core/discretization, core/timeresp), por sua vez conferidos contra Octave 10.2.0/control 4.1.2 e SciPy 1.18.1 em outros testes (versão não registrada); Respostas ao degrau de 1ª e 2ª ordem, rampa integrada e decaimento e^(−t) (versão não registrada). Tipo: interna-independente, analitica. Reexecutada no CI: não.
+- **Método:** runModel comparando ponto a ponto com equações de diferenças montadas a partir do c2d e com soluções fechadas; ordem e estabilidade das regras do integrador.
+- **Tolerância:** c2d 1e-9; LPF1 1e-9, LPF2 1e-8; discretizado 2e-4; ganho em frequência 2 %; rampa 1e-12; RK4 < 1e-10.
+- **Escopo:** SISO e MIMO 2x2; Ts = dt ou múltiplo; filtros com entrada vetorial por elemento.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** referencia-independente; regressão passou.
+- **Lacunas:**
+  - "um notch de zero exato discretizado por `euler`/`zoh` deixa de ser exato (use `tustin` ou `discrete`)"
+  - Inferido: a referência dos domínios discretizados compartilha o núcleo core/discretization com o motor; a ligação com Octave/SciPy é indireta (testes core-*).
+  - Casos tf/dtf elementares contra step/ode45 já estão em FASTSIM-CROSSCHECK-BASICO; métodos do integrador contra OpenModelica em FASTSIM-INTEGRADORES-SINAL.
+- **Ação proposta:** reusar (P3). Contrato linear bem coberto por fórmulas fechadas e por núcleo validado externamente.
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-linear-systems.test.mjs](../../tests/fastsim-linear-systems.test.mjs), [tests/fastsim-statespace.test.mjs](../../tests/fastsim-statespace.test.mjs), [tests/fastsim-filters.test.mjs](../../tests/fastsim-filters.test.mjs), [tests/fastsim-integrator-method.test.mjs](../../tests/fastsim-integrator-method.test.mjs), [tests/fastsim-integrador-limites-externos.test.mjs](../../tests/fastsim-integrador-limites-externos.test.mjs), [tests/fastsim-delay-n.test.mjs](../../tests/fastsim-delay-n.test.mjs), [tests/fastsim-circbuf.test.mjs](../../tests/fastsim-circbuf.test.mjs), [tests/fastsim-quantizer.test.mjs](../../tests/fastsim-quantizer.test.mjs), [tests/fastsim-transport-delay.test.mjs](../../tests/fastsim-transport-delay.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/core/discretization.js`, `assets/js/core/timeresp.js`
+- **Fontes:** `docs/FAST-SIM.md:895`, `docs/FAST-SIM.md:938`, `docs/FAST-SIM.md:961`, `tests/fastsim-linear-systems.test.mjs:56`, `tests/fastsim-linear-systems.test.mjs:87`, `tests/fastsim-statespace.test.mjs:8`, `tests/fastsim-statespace.test.mjs:32`, `tests/fastsim-filters.test.mjs:63`, `tests/fastsim-filters.test.mjs:72`, `tests/fastsim-filters.test.mjs:88`, `tests/fastsim-integrator-method.test.mjs:44`, `tests/fastsim-integrator-method.test.mjs:53`, `tests/core-discretization.test.mjs:9`, `tests/core-discretization.test.mjs:20`, `tests/core-timeresp.test.mjs:9`
+
+### FASTSIM-CTRL-MEDIDAS-AMOSTRADAS-PLL
+
+**Medidas amostradas (rms_mean e afins) e PLL SRF/DSOGI.** Medidas lidas só em offset + n·Ts com saída discreta; travamento da PLL em frequência e ângulo.
+
+- **Referência:** windowMeasures de core/spectrum.js e soma discreta das últimas N amostras calculada no teste (versão não registrada); Ângulo 2πf·t − π/2 da fonte de 62 Hz (versão não registrada). Tipo: interna-independente, analitica. Reexecutada no CI: não.
+- **Método:** runModel com seno + DC; PLL trifásica e monofásica com fonte de 62 Hz (f1 = 60), desequilíbrio e 5ª harmônica.
+- **Tolerância:** rms_mean discreto 1e-9 relativo; window 1e-6; fullcycle 1e-3; PLL f 1e-3 Hz e θ < 1e-3 rad.
+- **Escopo:** 32 amostras por ciclo; SRF, DSOGI e quadraturas SOGI/atraso.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "halfcycle com DC 2: o eficaz difere do verdadeiro em mais de 1% (limitação documentada do método)" (título do teste)
+  - Inferido: sem comparação com ferramenta externa da dinâmica de travamento da PLL.
+- **Ação proposta:** reusar (P3). Medidas com oráculo fechado; a dinâmica da PLL em rede já tem comparação RMS × EMT (SEP-RMS-EMT-INVERSOR-PLL).
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-rms-mean.test.mjs](../../tests/fastsim-rms-mean.test.mjs), [tests/fastsim-pll.test.mjs](../../tests/fastsim-pll.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/core/spectrum.js`
+- **Fontes:** `docs/FAST-SIM.md:1061`, `docs/FAST-SIM.md:1066`, `tests/fastsim-rms-mean.test.mjs:1`, `tests/fastsim-rms-mean.test.mjs:72`, `tests/fastsim-rms-mean.test.mjs:119`, `tests/fastsim-pll.test.mjs:41`, `tests/fastsim-pll.test.mjs:53`
+
+### FASTSIM-CTRL-DSP-SIMULADO
+
+**DSP simulado: quantização ADC/DAC, atraso computacional e disparo do ADC no PWM.** Saídas liberadas tConv + tComp após o disparo, sem dependência algébrica; ordem entre disparo do ADC e recarga do PWM.
+
+- **Referência:** Sequências de liberação e razões cíclicas por período calculadas à mão (versão não registrada). Tipo: analitica. Reexecutada no CI: não.
+- **Método:** Programa C com contador; Ts = 4 passos, atraso = 2 passos; PWM dente de serra de 1 kHz com disparo no vale ou deslocado.
+- **Tolerância:** Igualdade das sequências.
+- **Escopo:** Atraso inteiro em dt e menor que Ts; um programa por bloco.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
+- **Nível e estado:** analitico; regressão passou.
+- **Lacunas:**
+  - "Número inteiro de passos `dt` e menor que `Ts` (senão erro com a conta)."
+- **Ação proposta:** reusar (P3). Contrato temporal simples e verificado; baixo risco.
+- **Evidência:** [docs/C-CONTROLLER-ABI.md](../../docs/C-CONTROLLER-ABI.md), [tests/fastsim-dsp.test.mjs](../../tests/fastsim-dsp.test.mjs)
+- **Implementação exercitada:** `assets/js/fastsim/dsp-peripherals.js`, `assets/js/fastsim/blocks.js`
+- **Fontes:** `docs/C-CONTROLLER-ABI.md:76`, `tests/fastsim-dsp.test.mjs:1`, `tests/fastsim-dsp.test.mjs:47`, `tests/fastsim-dsp.test.mjs:109`, `tests/fastsim-dsp.test.mjs:175`
+
+#### Arquivos da frente deixados fora do inventário
+
+- [tests/fastsim-transforms.test.mjs](../../tests/fastsim-transforms.test.mjs): Regressão bit a bit dos seis blocos de Clarke/Park contra cópia congelada da implementação anterior; a validação analítica está em FASTSIM-CLARKE-PARK-ANALITICO e a taxa em FASTSIM-CTRL-TS-HERDADO-AUTO.
+- [tests/fastsim-lut-table.test.mjs](../../tests/fastsim-lut-table.test.mjs): Importação/exportação CSV e prévia 3-D da tabela do lut (C4b); formato de arquivo, não semântica temporal.
+- [tests/fastsim-control-pins.test.mjs](../../tests/fastsim-control-pins.test.mjs): Pinos Enable/Trigger no Canvas e persistência da configuração na porta (C8 visual); interface, a simulação é coberta por fastsim-enable e fastsim-trigger.
+- [tests/fastsim-fsm-diagram.test.mjs](../../tests/fastsim-fsm-diagram.test.mjs): Desenho do diagrama de estados do fsm no inspetor; interface.
+- [tests/fastsim-sample-offset.test.mjs](../../tests/fastsim-sample-offset.test.mjs): Só confere em quais blocos o campo offset aparece no editor; sem verificação numérica (ver lacuna em FASTSIM-CTRL-MULTITAXA-AGENDA).
+- [tests/fastsim-deadtime.test.mjs](../../tests/fastsim-deadtime.test.mjs): Só paleta, padrão compatível e parâmetros inválidos do deadtime; os instantes de tempo morto estão em FASTSIM-PWM-GATES.
+- [tests/fastsim-pwm-carrier.test.mjs](../../tests/fastsim-pwm-carrier.test.mjs): Pinos e compatibilidade de arquivo do pwm com portadora interna; sem verificação temporal.
+- [tests/fastsim-filter-bode.test.mjs](../../tests/fastsim-filter-bode.test.mjs): Dados da figura Bode do inspetor (resposta em frequência desenhada), não a simulação.
+
+## Frente: FastSim bibliotecas .evlib
+
+FastSim: bibliotecas .evlib (origem, fixação por sha256, atualização e remote sem rede). Fonte: [docs/validation/inventario/evlib.json](../../docs/validation/inventario/evlib.json). Base consultada: `0157fd9be4c9` (2027-01-02).
+
+Observações gerais:
+
+- Reexecução na V0 (02/01/2027, Node v22.24.0, sem rede; não é relatório versionado): os testes citados nas entradas .evlib passaram, 68/68.
+- As cinco entradas EVLIB de contrato (todas menos EVLIB-CARGA-DAS-PAGINAS) são testes de contrato, não validação numérica; o único comportamento pedido sem teste é o aviso na página quando remote(...) ou library(...) por link não baixam sem rede (EVLIB-REMOTE-SEM-REDE-AVISO).
+- O teste de simulação dos componentes de biblioteca do EEVL (BIBLIOTECAS-COMPONENTES.md:632) já está na parte 1 (FASTSIM-LIB-CC-CC e FASTSIM-LIB-INVERSORES).
+
+| Caso | Referência | Nível | Estado | Teste no `npm test` | Ação |
+|---|---|---|---|---|---|
+| [EVLIB-ORIGEM-NA-COPIA](#evlib-origem-na-copia) Cópia de componente guarda origin= (linha do library, com #sha256= se fixada) | Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md (não se aplica) | regressao | regressão passou | sim | reusar (P3) |
+| [EVLIB-FIXACAO-SHA256](#evlib-fixacao-sha256) Fixação por sha256= / #sha256=: outro conteúdo é recusado e não vira cópia nem atualização | Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md (não se aplica) | regressao | regressão passou | sim | reusar (P3) |
+| [EVLIB-ATUALIZACAO-MESMA-ORIGEM](#evlib-atualizacao-mesma-origem) Aviso de versão nova só a partir da mesma origem | Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md (não se aplica) | regressao | regressão passou | sim | reusar (P3) |
+| [EVLIB-LINK-SEM-REDE-NUCLEO](#evlib-link-sem-rede-nucleo) Biblioteca ou arquivo por link sem download: fica como referência (E116) ou como link | Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md (não se aplica) | regressao | regressão passou | sim | reusar (P3) |
+| [EVLIB-REMOTE-SEM-REDE-AVISO](#evlib-remote-sem-rede-aviso) remote(...) e library(...) por link sem rede: aviso claro na página | Contrato documentado em docs/evlm/PLANO.md (etapa 15, coluna de testes: «offline») e docs/evlm/README.md (não se aplica) | regressao | não executado | não | novo (P1) |
+| [EVLIB-CARGA-DAS-PAGINAS](#evlib-carga-das-paginas) Carga das páginas do FastSim e do EEVL Spice com e sem bibliotecas .evlib | Medição local em Chrome sem tela (Chrome 159, Node v22.24.0 (VM compartilhada, 2 núcleos)) | desempenho | inconclusivo | não | adiar (P3) |
+
+### EVLIB-ORIGEM-NA-COPIA
+
+**Cópia de componente guarda origin= (linha do library, com #sha256= se fixada).** Cada cópia de componente que o modelo faz a partir de library(...) registra na provenance o arquivo ou link de origem e, se a linha fixa, o #sha256=. Teste de contrato, não validação numérica.
+
+- **Referência:** Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md (não se aplica). Tipo: interna-independente. Reexecutada no CI: não.
+- **Método:** packModel sobre modelos com library(...) e confere o texto da provenance (library, version, component, sha256, origin).
+- **Tolerância:** Igualdade exata do texto gerado.
+- **Escopo:** Origem em arquivo da pasta; mesma biblioteca fixada numa linha e móvel noutra; cópia feita pela paleta (sem origin=).
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027): os 6 arquivos de teste da frente passaram (68 testes).
+- **Nível e estado:** regressao; regressão passou.
+- **Lacunas:**
+  - Inferido: a origin= por link (https:// ou github:) não aparece em nenhum assert; os testes citados usam caminhos da pasta.
+- **Ação proposta:** reusar (P3). Contrato já coberto por testes de regressão no npm test.
+- **Evidência:** [docs/BIBLIOTECAS-COMPONENTES.md](../../docs/BIBLIOTECAS-COMPONENTES.md), [docs/evlm/README.md](../../docs/evlm/README.md), [tests/evlm-library-evlib.test.mjs](../../tests/evlm-library-evlib.test.mjs), [tests/evlm-library-version.test.mjs](../../tests/evlm-library-version.test.mjs), [tests/component-library.test.mjs](../../tests/component-library.test.mjs)
+- **Implementação exercitada:** `assets/js/evlm/pack.js`, `assets/js/evlm/library-update.js`
+- **Fontes:** `docs/BIBLIOTECAS-COMPONENTES.md:716`, `tests/evlm-library-evlib.test.mjs:134`, `tests/evlm-library-version.test.mjs:135`, `tests/evlm-library-version.test.mjs:169`, `tests/evlm-library-version.test.mjs:187`, `tests/component-library.test.mjs:206`
+
+### EVLIB-FIXACAO-SHA256
+
+**Fixação por sha256= / #sha256=: outro conteúdo é recusado e não vira cópia nem atualização.** Um library(...) ou link de instalação com hash fixado só aceita conteúdo idêntico; outro conteúdo é recusado com motivo, não vai à paleta e não é oferecido como atualização. Teste de contrato, não validação numérica.
+
+- **Referência:** Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md (não se aplica). Tipo: interna-independente. Reexecutada no CI: não.
+- **Método:** Compila e empacota modelos com sha256= certo e errado (E119, refused com reason 'hash'); parseLink/fetchLibrary recusam #sha256= malformado ou divergente; remote(...) com sha256= errado fica como link.
+- **Tolerância:** Igualdade exata (código de erro, motivo e texto).
+- **Escopo:** Biblioteca da pasta e por link simulado; instalação por link na paleta; arquivos de files com remote(...).
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027): aprovado (68 testes nos 6 arquivos da frente).
+- **Nível e estado:** regressao; regressão passou.
+- **Ação proposta:** reusar (P3). Contrato coberto por testes de regressão no npm test.
+- **Evidência:** [docs/BIBLIOTECAS-COMPONENTES.md](../../docs/BIBLIOTECAS-COMPONENTES.md), [docs/evlm/README.md](../../docs/evlm/README.md), [tests/evlm-library-evlib.test.mjs](../../tests/evlm-library-evlib.test.mjs), [tests/evlm-library-link.test.mjs](../../tests/evlm-library-link.test.mjs), [tests/evlm-library-version.test.mjs](../../tests/evlm-library-version.test.mjs), [tests/component-library-link.test.mjs](../../tests/component-library-link.test.mjs), [tests/evlm-remote-files.test.mjs](../../tests/evlm-remote-files.test.mjs)
+- **Implementação exercitada:** `assets/js/evlm/pack.js`, `assets/js/evlm/compile-fastsim.js`, `assets/js/component-library/link.js`
+- **Fontes:** `docs/BIBLIOTECAS-COMPONENTES.md:300`, `docs/BIBLIOTECAS-COMPONENTES.md:625`, `docs/BIBLIOTECAS-COMPONENTES.md:714-715`, `docs/evlm/README.md:442`, `tests/evlm-library-evlib.test.mjs:247`, `tests/evlm-library-link.test.mjs:65`, `tests/evlm-library-version.test.mjs:87`, `tests/evlm-library-version.test.mjs:173`, `tests/component-library-link.test.mjs:25`, `tests/evlm-remote-files.test.mjs:49`
+
+### EVLIB-ATUALIZACAO-MESMA-ORIGEM
+
+**Aviso de versão nova só a partir da mesma origem.** A atualização de uma cópia só vem da origem registrada; origem ausente ou recusada não é substituída por outra de mesmo id; duas origens nunca dividem uma cópia. Teste de contrato, não validação numérica.
+
+- **Referência:** Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md (não se aplica). Tipo: interna-independente. Reexecutada no CI: não.
+- **Método:** Reabre modelos empacotados com bibliotecas alteradas e confere a lista changed: novo commit no mesmo link, mesma versão, origens divergentes, origem ausente ou recusada, cópia sem origin= e modelo empacotado antes de origin=.
+- **Tolerância:** Igualdade exata da lista de mudanças oferecidas.
+- **Escopo:** Bibliotecas na pasta e link móvel simulado.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027): aprovado.
+- **Nível e estado:** regressao; regressão passou.
+- **Ação proposta:** reusar (P3). Contrato coberto por testes de regressão no npm test.
+- **Evidência:** [docs/BIBLIOTECAS-COMPONENTES.md](../../docs/BIBLIOTECAS-COMPONENTES.md), [tests/evlm-library-version.test.mjs](../../tests/evlm-library-version.test.mjs)
+- **Implementação exercitada:** `assets/js/evlm/pack.js`, `assets/js/evlm/library-update.js`
+- **Fontes:** `docs/BIBLIOTECAS-COMPONENTES.md:716-719`, `tests/evlm-library-version.test.mjs:52`, `tests/evlm-library-version.test.mjs:102`, `tests/evlm-library-version.test.mjs:122`, `tests/evlm-library-version.test.mjs:147`, `tests/evlm-library-version.test.mjs:155`, `tests/evlm-library-version.test.mjs:222`
+
+### EVLIB-LINK-SEM-REDE-NUCLEO
+
+**Biblioteca ou arquivo por link sem download: fica como referência (E116) ou como link.** Sem rede, library(...) por link deixa as instâncias como referência (E116) e remote(...) deixa o arquivo como link, listado em left. Teste de contrato, não validação numérica.
+
+- **Referência:** Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md (não se aplica). Tipo: interna-independente. Reexecutada no CI: não.
+- **Método:** Compila sem o arquivo baixado e confere o problema do motor E116 (kind 'library') sem erro de validação; checkRemote sem corpo devolve reason 'missing'; packRemoteFiles deixa o nome em left.
+- **Tolerância:** Igualdade exata.
+- **Escopo:** Camada pura (compilador e empacotador); não exercita a página.
+- **Resultado registrado:** Reexecutado na V0 (02/01/2027): aprovado.
+- **Nível e estado:** regressao; regressão passou.
+- **Lacunas:**
+  - Inferido: o teste confere o código E116 e a lista left, não a mensagem mostrada à pessoa (ver EVLIB-REMOTE-SEM-REDE-AVISO).
+- **Ação proposta:** reusar (P3). A camada pura do caso sem rede já tem regressão.
+- **Evidência:** [docs/evlm/README.md](../../docs/evlm/README.md), [tests/evlm-library-link.test.mjs](../../tests/evlm-library-link.test.mjs), [tests/evlm-remote-files.test.mjs](../../tests/evlm-remote-files.test.mjs)
+- **Implementação exercitada:** `assets/js/evlm/pack.js`, `assets/js/evlm/compile-fastsim.js`
+- **Fontes:** `docs/evlm/README.md:442-443`, `docs/evlm/README.md:446-447`, `tests/evlm-library-link.test.mjs:71`, `tests/evlm-remote-files.test.mjs:56`, `assets/js/evlm/pack.js:261-262`
+
+### EVLIB-REMOTE-SEM-REDE-AVISO
+
+**remote(...) e library(...) por link sem rede: aviso claro na página.** Ao abrir um modelo sem rede, a página do FastSim deve dizer com clareza quais arquivos ou bibliotecas por link não vieram, sem erro silencioso. Teste de contrato, não validação numérica.
+
+- **Referência:** Contrato documentado em docs/evlm/PLANO.md (etapa 15, coluna de testes: «offline») e docs/evlm/README.md (não se aplica). Tipo: interna-independente. Reexecutada no CI: não.
+- **Método:** Proposto: abrir na página (checador de navegador) um modelo com remote(...) e library(...) por link com a busca falhando e conferir a mensagem files.left e o E116.
+- **Tolerância:** Não se aplica (contrato: mensagem presente, com os nomes dos arquivos).
+- **Escopo:** Página do FastSim; downloads simulados, sem rede real.
+- **Resultado registrado:** Não executado.
+- **Nível e estado:** regressao; não executado.
+- **Lacunas:**
+  - A página engole a falha do download e lista o arquivo em left (experiments/fast-sim/app.js:1711), exibido por files.left («Não foram encontrados: {files}.»), mas nenhum teste ou checador confere essa mensagem.
+  - docs/evlm/PLANO.md:35 pede «Downloads simulados: hash igual e diferente, site novo, offline, link do Drive convertido»; só hash e offline da camada pura estão testados.
+  - Inferido: a mensagem files.left é a mesma de arquivos ao lado que faltam; não distingue falta de rede de arquivo inexistente.
+- **Ação proposta:** novo (P1). Comportamento pedido pelo autor sem teste na página; contrato a testar, não validação numérica.
+- **Evidência:** [docs/evlm/PLANO.md](../../docs/evlm/PLANO.md), [docs/evlm/README.md](../../docs/evlm/README.md)
+- **Implementação exercitada:** `experiments/fast-sim/app.js`, `assets/js/evlm/pack.js`
+- **Fontes:** `docs/evlm/PLANO.md:35`, `docs/evlm/README.md:443`, `docs/evlm/README.md:447`, `experiments/fast-sim/app.js:1711`, `experiments/fast-sim/app.js:1713-1714`, `experiments/fast-sim/app.js:1719`, `experiments/fast-sim/locales.json:595`
+
+### EVLIB-CARGA-DAS-PAGINAS
+
+**Carga das páginas do FastSim e do EEVL Spice com e sem bibliotecas .evlib.** Bibliotecas .evlib não devem pesar na abertura das páginas.
+
+- **Referência:** Medição local em Chrome sem tela (Chrome 159, Node v22.24.0 (VM compartilhada, 2 núcleos)). Tipo: interna-independente. Reexecutada no CI: não.
+- **Método:** Séries de 8 a 12 cargas, cache vazio, sem service worker; mediana das medianas.
+- **Tolerância:** Não se aplica (desempenho).
+- **Escopo:** FastSim sem bibliotecas e com 10 bibliotecas de 20 componentes.
+- **Resultado registrado:** Página pronta (commit a229ec6): 1619 ms sem bibliotecas e 1772 ms com 10; módulos das bibliotecas 26 kB com gzip (1,5 % da página).
+- **Divergências registradas:** «As séries de uma mesma versão variaram até 20%.» A diferença de 8 % «não prova nem descarta um custo pequeno».
+- **Nível e estado:** desempenho; inconclusivo.
+- **Lacunas:**
+  - «só vale comparar linhas da mesma tabela, medidas de forma intercalada»
+  - «os tempos não incluem rede»
+- **Ação proposta:** adiar (P3). Desempenho, fora do escopo da validação numérica.
+- **Evidência:** [docs/validation/carga-das-paginas.md](../../docs/validation/carga-das-paginas.md), [scripts/bench-page-load.mjs](../../scripts/bench-page-load.mjs)
+- **Implementação exercitada:** `assets/js/component-library/catalog.js`
+- **Fontes:** `docs/validation/carga-das-paginas.md:9`, `docs/validation/carga-das-paginas.md:13`, `docs/validation/carga-das-paginas.md:15`, `docs/validation/carga-das-paginas.md:39`, `docs/validation/carga-das-paginas.md:41-42`
+
 ## Ainda não catalogado
 
 Arquivos de `scripts/validation/` e `docs/validation/` que nenhuma frente deste inventário cobre ainda. Ficam para as próximas partes da V0 (Spice, SISO, Scripts, biblioteca numérica, `.evlib` e demais).
@@ -1310,8 +1924,6 @@ Arquivos de `scripts/validation/` e `docs/validation/` que nenhuma frente deste 
 - [scripts/validation/spice-sin](../../scripts/validation/spice-sin/README.md)
 - [docs/validation/adaptive-streaming.md](../../docs/validation/adaptive-streaming.md)
 - [docs/validation/adc-sampling-quantization.md](../../docs/validation/adc-sampling-quantization.md)
-- [docs/validation/auditoria-spice-fastsim.md](../../docs/validation/auditoria-spice-fastsim.md)
-- [docs/validation/carga-das-paginas.md](../../docs/validation/carga-das-paginas.md)
 - [docs/validation/digital-modulation.md](../../docs/validation/digital-modulation.md)
 - [docs/validation/electrostatics.md](../../docs/validation/electrostatics.md)
 - [docs/validation/entropy-coding.md](../../docs/validation/entropy-coding.md)

@@ -154,7 +154,8 @@ async function prepareLinks(root, paths) {
   }
 }
 const refText = (r) => r.map((x) => (x.versao && x.versao !== 'não registrado' ? `${x.ferramenta} (${x.versao})` : `${x.ferramenta} (versão não registrada)`)).join('; ');
-const anchor = (id) => id.toLowerCase();
+// Âncora no estilo do GitHub: minúsculas, sem pontuação, espaços viram hífens.
+const anchor = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-');
 
 /** Caminhos de scripts/validation e docs/validation que nenhuma frente cataloga ainda (ficam para as próximas partes da V0). */
 export async function uncatalogued(root, fronts) {
@@ -187,11 +188,11 @@ export async function renderInventory(root, fronts) {
   for (const f of fronts) {
     const c = (pred) => f.entradas.filter(pred).length;
     const known = ['validado no escopo', 'regressão passou', 'divergente', 'inconclusivo'];
-    out.push(`| [${cell(f.titulo)}](#${anchor('frente-' + f.frente.replace(/\s+/g, '-'))}) | ${f.entradas.length} | ${c((e) => e.estado === 'validado no escopo')} | ${c((e) => e.estado === 'regressão passou')} | ${c((e) => e.estado === 'divergente')} | ${c((e) => e.estado === 'inconclusivo')} | ${c((e) => !known.includes(e.estado))} | ${c((e) => e.testes.length > 0)} | ${c((e) => e.referencia_reexecutada_no_ci)} | ${c((e) => e.acao === 'ampliar' || e.acao === 'novo')} |`);
+    out.push(`| [${cell(f.titulo)}](#${anchor(`frente ${f.frente}`)}) | ${f.entradas.length} | ${c((e) => e.estado === 'validado no escopo')} | ${c((e) => e.estado === 'regressão passou')} | ${c((e) => e.estado === 'divergente')} | ${c((e) => e.estado === 'inconclusivo')} | ${c((e) => !known.includes(e.estado))} | ${c((e) => e.testes.length > 0)} | ${c((e) => e.referencia_reexecutada_no_ci)} | ${c((e) => e.acao === 'ampliar' || e.acao === 'novo')} |`);
   }
   out.push('');
   out.push('## Lacunas prioritárias', '');
-  out.push('Casos com ação `ampliar` ou `novo` e prioridade P0 ou P1, com a primeira lacuna registrada. Ponto de partida das etapas V3 (conversores) e V4 (SEP).', '');
+  out.push('Casos com ação `ampliar` ou `novo` e prioridade P0 ou P1, com a primeira lacuna registrada. Ponto de partida das etapas V1 (controle e eventos), V3 (conversores) e V4 (SEP).', '');
   const prio = all.filter((e) => (e.acao === 'ampliar' || e.acao === 'novo') && (e.prioridade === 'P0' || e.prioridade === 'P1'));
   for (const e of prio) out.push(`- **[${e.id}](#${anchor(e.id)})** (${e.prioridade}): ${cell(e.lacunas[0] || e.justificativa)}`);
   if (!prio.length) out.push('- Nenhuma.');
