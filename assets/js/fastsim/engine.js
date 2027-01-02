@@ -559,6 +559,8 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   const pvs = E?.pvs ?? [];
   // voltage regulators (voltage-regulator.js): measure at the start of each step, then change the ratio of the ideal transformer of each phase and the recorded tap signals
   const regs = (E?.regs ?? []).map((r) => ({ ...r, driver: tapDriver(r.p, dt), v: new Float64Array(r.phases.length), i: new Float64Array(r.phases.length) }));
+  // the recorded tap signals start at the written positions, which the network already uses at t = 0 (before the first step runs applyRegs)
+  for (const r of regs) r.phases.forEach((q, k) => { sigs[q.tapSig][0] = r.p.taps[r.p.phases[k]]; });
   const applyRegs = (t) => {
     for (const r of regs) {
       r.phases.forEach((q, k) => { r.v[k] = ye[q.vOut]; r.i[k] = -ye[q.iOut]; });

@@ -1,5 +1,6 @@
 // Loaded with NODE_OPTIONS=--import=<this file> and EEVL_MODE_TRACE_DIR=<dir>.
-// Records every (component type, parameter, value) that a flattened model carries
+// Records every (component type, parameter, value) of the components a model is built from, as the editor and the
+// catalog write them (model.js normComp, before the engine's own aliases and normalization),
 // and writes one JSON file per process, keyed by the test file that ran.
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -15,8 +16,8 @@ if (dir) {
   // A parameter left out of a component takes the catalog default: record that value too.
   let catalog = {};
   try { catalog = JSON.parse(readFileSync(new URL('../../../docs/evlm/catalog.json', import.meta.url), 'utf8')).components ?? {}; } catch { /* trace explicit values only */ }
-  globalThis.__eevlFlattenTrace = (components) => {
-    for (const c of components ?? []) {
+  globalThis.__eevlModeTrace = (...components) => {
+    for (const c of components.flat()) {
       if (!c || typeof c.type !== 'string') continue;
       let byParam = seen.get(c.type);
       if (!byParam) seen.set(c.type, (byParam = new Map()));
