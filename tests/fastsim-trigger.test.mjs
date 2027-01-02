@@ -100,3 +100,13 @@ test('o disparo só é visto na grade nominal: um corte do passo por um relógio
   const y = await run(text({td: '0.00055', simx: ', switchingEvents=true', extra: '\n    SM = sampler(u=u1, y=sm, Ts=0.00035)\n    PS = probe(u=sm, name=\'sm\')'}));
   assert.deepEqual(distinct(y), [0, 0.6, 2.6, 4.6, 6.6, 8.6]);   // 4.55 would be a run at a cut (0.0455 s of the ramp), off the grid
 });
+
+test('a saída do subsistema disparado não herda a taxa da entrada discreta: a execução aparece no instante da borda, não no tick seguinte', async () => {
+  const v = evlmView(text({src: 'R1 = constant(y=u0, value=7)\n    DS = sampler(u=u0, y=u1, Ts=1e-3)'}));
+  assert.deepEqual(errors(v), []);
+  const r = await runModel(v.model, {}, {loader});
+  assert.equal(r.rates.out ?? null, null);
+  const out = Array.from(r.signals.out);
+  assert.equal(out[4], 0);
+  assert.equal(out[5], 7, 'the edge at 0.5 ms is recorded at 0.5 ms (the sampler only ticks at 1 ms)');
+});
