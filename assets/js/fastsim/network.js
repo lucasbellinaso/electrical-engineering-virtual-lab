@@ -162,11 +162,11 @@ export function createNetwork(spec) {
     if (kind === 'R') {
       const value = num(e.value, 'value', e);
       if (!(value > 0)) throw new Error(`fastsim: ${e.id}: R deve ser > 0`);
-      Rs.push({ ...base, g: 1 / value });
+      Rs.push({ ...base, value, g: 1 / value, ctl: !!e.ctl });
     } else if (kind === 'L') {
       const value = num(e.value, 'value', e);
       if (!(value > 0)) throw new Error(`fastsim: ${e.id}: L deve ser > 0`);
-      const o = { ...base, value, i0: num(e.i0, 'i0', e, 0), gpar: passive(e, 'rpar') ? 1 / e.rpar : 0 };
+      const o = { ...base, value, i0: num(e.i0, 'i0', e, 0), gpar: passive(e, 'rpar') ? 1 / e.rpar : 0, ctl: !!e.ctl };
       Ls.push(o);
     } else if (kind === 'NL') {
       const tbl = makeTable(e.x, e.y, `${e.id}`);
@@ -186,7 +186,7 @@ export function createNetwork(spec) {
     } else if (kind === 'C') {
       const value = num(e.value, 'value', e);
       if (!(value > 0)) throw new Error(`fastsim: ${e.id}: C deve ser > 0`);
-      Cs.push({ ...base, value, v0: num(e.v0, 'v0', e, 0), rser: passive(e, 'rser') });
+      Cs.push({ ...base, value, v0: num(e.v0, 'v0', e, 0), rser: passive(e, 'rser'), ctl: !!e.ctl });
     } else if (kind === 'V' || kind === 'I') {
       useInput(e);
       (kind === 'V' ? Vs : Is).push({ ...base, input: e.input, gain: num(e.gain, 'gain', e, 1) });
@@ -272,6 +272,12 @@ export function createNetwork(spec) {
     try { return inv(Cmat); } catch (err) { throw singularError('fastsim: matriz de capacitâncias singular', err); }
   };
   const Cinv = makeCinv(segInit), hasNC = Cs.some((c) => c.tbl);
+  // R, L and C whose value comes from a control signal (`ctl`; docs/FAST-SIM.md, "Valor por controle externo"): the value in use is part of the topology key
+  // and is set by the stepper's setControlledValue; the placeholder given here only serves the checks and the time constants before the first value.
+  const ctlEls = [...Rs, ...Ls, ...Cs].filter((e) => e.ctl), hasCtlL = Ls.some((l) => l.ctl);
+  const ctlIndexOf = new Map(ctlEls.map((e, k) => [e.id, k]));
+  for (const m of [...Ms, ...MRs]) for (const id of [m.l1, m.l2]) if (Ls[lIndex.get(id)]?.ctl) throw new Error(`fastsim: ${id}: indutor com valor por controle externo não pode ter acoplamento mútuo`);
+  for (const m of MCs) for (const id of [m.c1, m.c2]) if (Cs[cIndex.get(id)]?.ctl) throw new Error(`fastsim: ${id}: capacitor com valor por controle externo não pode ter capacitância mútua`);
 
   // Chaves e diodos
   const switchIds = [], diodeIds = [];
@@ -441,7 +447,7 @@ export function createNetwork(spec) {
     const vL = Ls.map((l) => { const va = V(l.a), vb = V(l.b); return va.map((x, c) => x - vb[c]); });
     for (const [i, j, r] of Rx) vL[i][j] -= r;   // coluna j do estado = corrente do indutor j
     const F = [];
-    const LinvC = hasNL ? makeLinv(seg) : Linv;
+    const LinvC = hasNL || hasCtlL ? makeLinv(seg) : Linv;
     for (let i = 0; i < nL; i++) {
       const r = new Array(ncol).fill(0);
       for (let j = 0; j < nL; j++) { const w = LinvC[i][j]; if (w) for (let c = 0; c < ncol; c++) r[c] += w * vL[j][c]; }
@@ -555,6 +561,9 @@ export function createNetwork(spec) {
     const nrV = new Float64Array(nbank);   // last voltage seen across each bank NR (to relocate the active segment when its table is replaced)
     const nrBin = new Int32Array(nbank), lastNrBin = new Int32Array(nbank), bankSet = new Uint8Array(nbank);
     const xfKey = new Int32Array(ntap), lastXfKey = new Int32Array(ntap), xfRatio = Float64Array.from(tapXF, (x) => x.ratio);   // tap in use of each one: part of the topology key
+    const nctl = ctlEls.length, ctlVal = Float64Array.from(ctlEls, (e) => e.value), lastCtl = new Float64Array(nctl), ctlSet = new Uint8Array(nctl);   // value in use of each R, L, C with `ctl`: part of the topology key
+    /** Writes the stepper's values into the elements that buildContinuous reads (R: conductance; L, C: value). */
+    const loadCtl = () => { for (let k = 0; k < nctl; k++) { const e = ctlEls[k]; e.value = ctlVal[k]; if (e.kind === 'R') e.g = 1 / ctlVal[k]; } };
     const dvf = Float64Array.from(dioList, (d) => d.vf);
     const splitQ = Math.max(1, Math.floor(Math.round(1 / (opts.tauQuant ?? 1e-6)) / 64));   // resolução do instante de cruzamento (unidades de dt/nq)
     const xs = new Float64Array(nx), xn = new Float64Array(nx), ys = new Float64Array(ny), y0 = new Float64Array(ny);
@@ -734,9 +743,10 @@ export function createNetwork(spec) {
         if (!changed) for (let k = 0; k < bins.length; k++) if (bins[k] !== lastBins[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < nbank; k++) if (nrBin[k] !== lastNrBin[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < ntap; k++) if (xfKey[k] !== lastXfKey[k]) { changed = true; break; }
+        if (!changed) for (let k = 0; k < nctl; k++) if (ctlVal[k] !== lastCtl[k]) { changed = true; break; }
       }
       if (!changed) { st.cacheHits++; return topo; }
-      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState); lastBins.set(bins); lastNrBin.set(nrBin); lastXfKey.set(xfKey);
+      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState); lastBins.set(bins); lastNrBin.set(nrBin); lastXfKey.set(xfKey); lastCtl.set(ctlVal);
       let key = '';
       for (let k = 0; k < nsw; k++) key += swNorm[k];
       key += '|';
@@ -745,10 +755,12 @@ export function createNetwork(spec) {
       if (nvar) key += `|T${bins.join(',')}`;     // bins de Ron/Vf dependentes da temperatura também
       if (nbank) key += `|N${nrBin.join(',')}`;   // curva em uso de cada NR com `bank`
       if (ntap) key += `|X${xfKey.join(',')}`;    // relação em uso de cada transformador ideal com `tapped`
+      if (nctl) key += `|V${ctlVal.join(',')}`;   // valor em uso de cada R, L, C com controle externo (texto exato do número: mesmo valor, mesma topologia)
       let t = cache.get(key);
       if (t) { cache.delete(key); cache.set(key, t); st.cacheHits++; topo = t; return t; }
       st.cacheMisses++;
       const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      if (nctl) loadCtl();
       const c = buildContinuous(swNorm, eff, segState, xfRatio);
       const dz = discretize(c, dt);
       t = { key, Ad: flat(dz.Ad, nx, nx), Bd: flat(dz.Bd, nx, nb), C: flat(c.C, ny, nx), D: flat(c.D, ny, nb), cont: { A: c.A, B: c.B } };
@@ -1394,6 +1406,29 @@ export function createNetwork(spec) {
           bins[2 * kc] = rb; bins[2 * kc + 1] = 0;   // the channel's own bins are part of the topology key like the parent's, so A -> B -> A returns to the cached topology
           ch.ron = ch.ron0 * (1 + binW * rb);
         }
+        return true;
+      },
+      /**
+       * Valor do R, L ou C `id` com controle externo (`ctl`), em Ω, H ou F, finito e > 0; vale do próximo passo em diante (o valor é constante no passo).
+       * A primeira chamada só fixa o valor (i0 e v0 são a corrente e a tensão com o primeiro valor). Nas seguintes, numa troca de L ou C o estado `x` é
+       * reescalado para conservar o fluxo λ = L·i (i ← i·L_antes/L_depois) ou a carga q = C·v (v ← v·C_antes/C_depois): a forma fisicamente consistente
+       * v = d(L·i)/dt, i = d(C·v)/dt com o valor constante por trechos. Devolve se algo mudou.
+       */
+      setControlledValue(id, value, x) {
+        const k = ctlIndexOf.get(id);
+        if (k === undefined) throw new Error(`fastsim: '${id}' não é um R, L ou C com valor por controle externo`);
+        const e = ctlEls[k], q = { R: 'R', L: 'L', C: 'C' }[e.kind];
+        if (typeof value !== 'number' || !Number.isFinite(value) || !(value > 0)) {
+          const err = new Error(`fastsim: ${id}: o valor de ${q} vindo do controle externo deve ser finito e > 0 (valor: ${value})`);
+          err.code = 'FASTSIM_CONTROL_VALUE';
+          throw err;
+        }
+        if (ctlSet[k] && ctlVal[k] === value) return false;
+        if (ctlSet[k] && x) {
+          if (e.kind === 'L') x[lIndex.get(id)] *= ctlVal[k] / value;
+          else if (e.kind === 'C') x[nL + cIndex.get(id)] *= ctlVal[k] / value;
+        }
+        ctlSet[k] = 1; ctlVal[k] = value;
         return true;
       },
       /** Troca a relação do transformador ideal `id` (elemento com `tapped`). `key`: inteiro que identifica a relação na chave de topologia (0 = a inicial). Devolve se algo mudou. */

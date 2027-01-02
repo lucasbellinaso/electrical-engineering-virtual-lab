@@ -176,9 +176,14 @@ const DIODE_PARAMS = ['Vf', 'rf', 'Err', 'Vf_2', 'rf_2', 'Err_2', 'bRr', 'kVf'];
 const withDiodeOnly = (params) => Object.fromEntries(Object.entries(params).map(([k, spec]) => [k, DIODE_PARAMS.includes(k) ? {...spec, when: {...spec.when, symbolStyle: ['with-diode']}} : spec]));
 const DIODE_STYLES = ['standard-diode', 'schottky', 'zener', 'tvs'];
 const rlcStyle = (type) => ({symbolStyle: {type: 'enum', options: RLC_STYLES[type], default: RLC_STYLES[type][0], since: true}});
-def('resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω'), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
-def('inductor', {measureOptions: INDUCTOR_MEASURES, prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H'], check: passiveCheck('rser', 'rpar')});
-def('capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F'], check: passiveCheck('rser')});
+// External control of the value (`extR`, `extL`, `extC`; docs/FAST-SIM.md, "Valor por controle externo"): the value is the signal on pin `u`, at the foot of the diagonal arrow drawn
+// across the symbol (bottom face, x = 10), and the written value is hidden. Off (the default, also for files saved before the option existed): the pins and the symbol are as before.
+const extOn = (p, q) => p[`ext${q}`] === true || p[`ext${q}`] === 'true';
+const rlcLayout = (q) => (p) => ({W: 60, H: 40, ports: [...E2(), ...(extOn(p, q) ? [port('in', 'u', 10, 40)] : [])]});
+const extValue = (q, spec) => ({[q]: {...spec, when: {[`ext${q}`]: [false]}}, [`ext${q}`]: {type: 'boolean', default: false, since: true}});
+def('resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'electrical', ports: E2(), layout: rlcLayout('R'), params: {...extValue('R', num('1', 'Ω')), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
+def('inductor', {measureOptions: INDUCTOR_MEASURES, prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), layout: rlcLayout('L'), params: {...extValue('L', num('1e-3', 'H')), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H'], check: passiveCheck('rser', 'rpar')});
+def('capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'electrical', ports: E2(), layout: rlcLayout('C'), params: {...extValue('C', num('1e-6', 'F')), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F'], check: passiveCheck('rser')});
 
 const VIEW = {view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}};
 // Phases present in a three-phase part of the SEP (docs/SEP-LATERALS.md): a single- or two-phase lateral has only the pins and the grouped ports of its phases, each keeping its name.
