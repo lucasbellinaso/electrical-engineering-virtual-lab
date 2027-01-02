@@ -8,6 +8,7 @@
  * da sua rede (atraso de um passo da rede para os blocos).
  * @module fastsim/engine
  */
+import { gateBlock } from './enable-gate.js';
 import { minSamplingPeriod } from './min-ts.js';
 import {traceTimerCuts, timerAdvance} from './timer.js';
 import { BLOCKS, WIDGET_SINKS, sigLength, sineFactor, sampleRate, latchNext, pairEdge, outputPair } from './blocks.js';
@@ -480,8 +481,10 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   /* blocos */
   const inst = plan.blocks.map((b) => {
     const B = BLOCKS[b.type];
-    const state = B.init(b.params, { id: b.id, dt, tStop: continuous ? Infinity : sim.tStop, clock: scheduler?.owners.get(b), variable: !!scheduler, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost, S0: b.S0, A: b.A, warn: (m) => log(`aviso: ${m}`) });
-    return { B, state, ins: b.inSig.map((i) => sigs[i]), outs: b.outSig.map((i) => sigs[i]), type: b.type, pb: b };
+    const ctx = { id: b.id, dt, tStop: continuous ? Infinity : sim.tStop, clock: scheduler?.owners.get(b), variable: !!scheduler, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost, S0: b.S0, A: b.A, warn: (m) => log(`aviso: ${m}`) };
+    const state = B.init(b.params, ctx), outs = b.outSig.map((i) => sigs[i]);
+    // subsystem with enable (C8a): the same block type, held or reset while off (enable-gate.js)
+    return { B: b.gate ? gateBlock(B, b, outs, sigs, (st) => Object.assign(st, B.init(b.params, ctx))) : B, state, ins: b.inSig.map((i) => sigs[i]), outs, type: b.type, pb: b };
   }).filter((b) => b.type !== 'probe' && b.type !== 'to_file' && !WIDGET_SINKS.has(b.type));
   const timerPlanner = timerCutPlanner(timerTrace, inst, sigs);
   const updaters = inst.filter((b) => b.B.update);

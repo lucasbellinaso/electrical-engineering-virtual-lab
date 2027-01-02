@@ -17,7 +17,7 @@
  * Errors come in three levels, and only the first stops the drawing:
  *   - syntax (E113): the view stays the last valid one (`stale: true`), so a half-typed line never erases the diagram;
  *   - meaning (validator errors): the model is still drawn and edited, with the problems listed;
- *   - engine (E116): what the FastSim does not simulate yet (library instances, bus, c_function, blackbox, enable, trigger, phasor ports,
+ *   - engine (E116): what the FastSim does not simulate yet (library instances, bus, c_function, blackbox, trigger, phasor ports,
  *     ports with size > 1, system, analysis) is drawn as a placeholder and only blocks Simulate (`canSimulate: false`).
  * @module evlm/fastsim-view
  */

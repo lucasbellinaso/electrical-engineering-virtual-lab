@@ -126,8 +126,8 @@ test('a syntax error keeps the last valid diagram; errors of meaning are drawn a
 });
 
 test('messages of what the FastSim does not run come in the page language', () => {
-  const en = evlmView(read('pll_lab.evlm'), { lang: 'en' });
-  assert.match(en.problems.engine[0].message, /^port en: enable is not simulated by the FastSim yet\.$/);
+  const en = evlmView(read('pll_lab.evlm').replace('en = enable(outputs=hold, states=hold)', 'en = trigger(edge=rising)'), { lang: 'en' });   // the enable pin runs (C8a); the trigger does not yet
+  assert.match(en.problems.engine[0].message, /^port en: trigger is not simulated by the FastSim yet\.$/);
   assert.equal(en.problems.engine[0].line, 13);
 });
 

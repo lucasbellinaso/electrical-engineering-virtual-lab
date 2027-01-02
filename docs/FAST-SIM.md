@@ -1204,6 +1204,18 @@ triangular de 20 kHz, `pwm` e um PI de tensão num bloco de script (`pictl`, amo
 Referência 12 V (D ≈ 0,25). O `init` do submodelo roda por instância e imprime a frequência de ressonância do filtro. Parâmetros ilustrativos (ganhos não otimizados).
 
 
+### Subsistema habilitado (`enable`, C8a)
+
+Um submodelo pode ter uma porta `enable` (`en = enable(outputs=hold, states=hold)` no texto; `enable: {port, outputs, states}` no JSON do submodelo). Enquanto o
+sinal ligado ao pino da instância vale ≤ 0,5, cada bloco do subsistema **não roda e não avança o estado**: as saídas mantêm o último valor (`outputs=hold`) ou valem 0
+(`reset`), e o estado fica (`states=hold`) ou volta à condição inicial (`reset`, no fim do passo desligado). Ao religar o bloco retoma a partir do estado
+que tinha, sem integrar o período suspenso, e os blocos amostrados continuam na grade do seu relógio, sem recuperar os instantes perdidos. Pino sem ligação:
+sempre habilitado. Subsistemas aninhados rodam quando todos os `enable` acima estão ligados. O sinal de habilitação é lido antes do bloco (entra na ordenação:
+um laço entre o sinal e um bloco do próprio subsistema é laço algébrico). Implementação: `flattenModel` guarda `scopes[].enable`, `compileModel` (`applyEnableGates`)
+põe `gate` nos blocos do escopo e o motor embrulha o bloco (`enable-gate.js`); as saídas do bloco que não tem `enable` não mudam. A primeira entrega é para blocos
+de sinais e controle; a simulação recusa, com o nome do bloco, componente físico, `timer`, `pwm`, `carrier`, `acgen`, `gatedelay`, `deadtime`, blocos de código
+externo, integração de vários estágios e `nlss`; `states=reset` não vale para `script`. Uma saída do subsistema precisa ser produzida por um bloco dentro dele (saída ligada direto a uma entrada, ou a uma rede de fora, é recusada: não há o que reter). Um bloco condicionado não leva adiante a taxa discreta das entradas (nem `constant`, nem os blocos puros), e um bloco com relógio próprio mantém o `Ts` dele mas, com `outputs=reset`, a saída deixa de ser marcada como discreta (o gate pode zerá-la entre os ticks), e quem lê essa saída a jusante a vê como sinal contínuo também na resolução do `Ts` herdado ou automático (um bloco com `Ts=-1` depois dela é recusado; com `outputs=hold` a herança continua valendo): a saída fica na grade contínua e o registro mostra os instantes reais da execução (`assignRates`, `inheritSampleTimes` e o estimador do editor). O valor retido é o do passo aceito (`update`), nunca o de uma avaliação provisória, e o bloco embrulhado deixa de ser `pure` para que a previsão e a localização não o avaliem à frente. Testes: `tests/fastsim-enable.test.mjs`.
+
 ## DAB com controle digital de corrente da bateria
 
 Abra [DAB com controle digital de corrente da bateria](../experiments/fast-sim/examples/dab-battery.json) no menu de exemplos. A referência cresce de 0 a 15 A em 2 ms e se mantém até 4 ms. Corrente positiva em AM3 carrega a bateria. Ajuste `Icmd` (A) e `Tramp` (s) para mudar a rampa. O ponto nominal foi verificado com os demais parâmetros abaixo.

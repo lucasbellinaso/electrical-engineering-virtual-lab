@@ -931,6 +931,13 @@ export function flattenModel(model, library) {
           sc.params[k] = over !== undefined && (follows || String(over).trim() !== fmt(p)) ? { raw: over, from: 'parent' } : { raw: dflt, from: 'self' };
         }
         flat.scopes.push(sc);
+        if (sub.enable) {   // enabled subsystem (C8a): the pin that turns it on, and what the outputs and the states do while it is off
+          const en = sub.enable, modes = ['hold', 'reset'];
+          if (!isObj(en) || typeof en.port !== 'string') throw new Error(`fastsim: ${cp}: enable deve nomear a porta de habilitação (enable.port)`);
+          for (const k of ['outputs', 'states']) if (en[k] !== undefined && !modes.includes(en[k])) throw new Error(`fastsim: ${cp}: enable.${k} deve ser 'hold' ou 'reset' (recebido '${en[k]}')`);
+          const pn = c.ports[en.port];   // an unconnected enable pin leaves the subsystem always on
+          sc.enable = { port: en.port, outputs: en.outputs ?? 'hold', states: en.states ?? 'hold', ...(pn !== undefined ? { pin: netKey(prefix, pn) } : {}) };
+        }
         for (const [k, e] of Object.entries(sub.states ?? {})) { flat.states[ctag + k] = e; flat.stateScope[ctag + k] = cp; }
         const def = defOf(sub, key);
         const childLibs = sub.submodels && Object.keys(sub.submodels).length ? [sub.submodels, ...libs] : libs;
@@ -944,7 +951,7 @@ export function flattenModel(model, library) {
           const set = groupsOf('port', sp.params)[0]?.set, pins = set ? [...set].map((k) => [`.${k}`, sp.ports[`p.${k}`] ?? (sp.ports.p !== undefined ? `${sp.ports.p}.${k}` : undefined)]) : [['', sp.ports[Object.keys(sp.ports)[0]]]];
           for (const [suffix, inner] of pins) {
             const pn = c.ports[name + suffix] ?? (suffix && c.ports[name] !== undefined ? `${c.ports[name]}${suffix}` : undefined);
-            if (pn !== undefined && inner !== undefined) { const pair = [netKey(prefix, pn), netKey(cp, inner)]; union(...pair); joined.set(`${prefix}${c.id}.${name}${suffix}`, pair); }
+            if (pn !== undefined && inner !== undefined) { const pair = [netKey(prefix, pn), netKey(cp, inner)]; union(...pair); joined.set(`${prefix}${c.id}.${name}${suffix}`, pair); if (sp.params.portKind === 'out') (sc.outNets ??= []).push({ name, pin: pair[0] }); }
           }
         }
         expand({ components: subNet.components.filter((sp) => sp.type !== 'port') }, cp, cp, ctag, new Set(Object.keys(sub.states ?? {})), depth + 1, [...chain, { sub, key, ...(version ? { version } : {}) }], childLibs, def.map);
@@ -977,6 +984,7 @@ export function flattenModel(model, library) {
     flat.components.push({ ...c, ports });
   }
   flat.nets = [...nets.values()];
+  for (const sc of flat.scopes) { if (sc.enable) { if (sc.enable.pin !== undefined) sc.enable.net = find(sc.enable.pin); delete sc.enable.pin; } for (const o of sc.outNets ?? []) { o.net = find(o.pin); delete o.pin; } }
   // pins of submodel instances that a probe reads (they are not components of the flat model): the net, and the component pins on the inner side of the pin,
   // which is where a series sensor goes. No inner side: another path joins both sides, or the pin is grounded inside, so its current is not one branch.
   const whole = parent;
@@ -1360,6 +1368,47 @@ export function withProbes(flat, resolved = {}) {   // eslint-disable-line no-pa
   return { flat: { ...flat, components: [...comps, ...extra], nets }, warnings };
 }
 
+/** Blocks that a subsystem with `enable` cannot hold or reset yet: they run their own clock, events or external code (C8a). */
+const ENABLE_UNSUPPORTED = new Set(['timer', 'pwm', 'carrier', 'acgen', 'gatedelay', 'deadtime', 'c_function', 'blackbox', 'simple_c', 'sim_dsp']);
+
+/**
+ * Enabled subsystems (C8a, scope `enable` of flattenModel): each signal block inside one gets `gate` = [{sig, outputs, states}] (the enable signals of its
+ * scope and of the scopes that hold it; it runs when all are on). The engine holds its outputs and state while off (engine.js gatedBlock). The first delivery
+ * is for signal and control blocks: a physical component inside, or a block with its own clock or external code, is refused here with its name.
+ */
+function applyEnableGates(flat, comps, blocks, sigOfNet, sim) {
+  const scopes = new Map((flat.scopes ?? []).map((s) => [s.tag, s]));
+  if (![...scopes.values()].some((s) => s.enable?.net !== undefined)) return;
+  const chain = (tag) => { const out = []; for (let s = scopes.get(tag); s; s = scopes.get(s.parent)) if (s.enable?.net !== undefined) out.push(s); return out; };   // an unconnected pin leaves it always on
+  const refuse = (c, why) => { throw new Error(`fastsim: subsistema com enable só aceita blocos de sinais e controle; ${c.id} (${c.type}) ${why}`); };
+  for (const c of comps.values()) {
+    if (!c.scope || !chain(c.scope).length) continue;
+    if (c.specs.some((s) => s.dir !== 'in' && s.dir !== 'out')) refuse(c, 'é um componente físico (elétrico, mecânico ou térmico)');
+    if (ENABLE_UNSUPPORTED.has(c.type)) refuse(c, 'tem relógio, eventos ou código externo próprios');
+  }
+  // an output of the subsystem must come from a block inside it: a pin wired straight to an input, or to a net of the outside, has no block to hold or reset
+  const inside = (tag, of) => { for (let s = scopes.get(tag); s; s = scopes.get(s.parent)) if (s.tag === of) return true; return false; };
+  for (const s of scopes.values()) {
+    if (s.enable?.net === undefined) continue;
+    for (const o of s.outNets ?? []) {
+      const sg = sigOfNet.get(o.net), driver = sg === undefined ? undefined : blocks.find((b) => b.outSig.includes(sg));
+      if (!driver || !driver.comp?.scope || !inside(driver.comp.scope, s.tag)) throw new Error(`fastsim: subsistema com enable só segura saídas produzidas por um bloco dentro dele; a saída '${o.name}' de ${s.tag} vem direto de uma entrada ou de fora do subsistema`);
+    }
+  }
+  for (const b of blocks) {
+    const list = b.comp?.scope ? chain(b.comp.scope) : [];
+    if (!list.length) continue;
+    if (ENABLE_UNSUPPORTED.has(b.type)) refuse(b.comp, 'tem relógio, eventos ou código externo próprios');
+    if ((b.type === 'integrator' && ['heun', 'rk4', 'rosenbrock'].includes(sim.integration)) || b.type === 'nlss') refuse(b.comp, `usa integração de vários estágios (${b.type === 'nlss' ? 'nlss' : sim.integration})`);
+    if (b.type === 'script' && list.some((s) => s.enable.states === 'reset')) refuse(b.comp, "guarda o estado no script e não pode voltar ao inicial (states=reset)");
+    b.gate = list.map((s) => {
+      const sig = sigOfNet.get(s.enable.net);
+      if (sig === undefined) throw new Error(`fastsim: ${s.tag}: o pino de habilitação '${s.enable.port}' está ligado à terra ou a uma rede sem fonte de sinal`);
+      return { sig, outputs: s.enable.outputs, states: s.enable.states };
+    });
+  }
+}
+
 /**
  * Compila o modelo achatado em um plano executável.
  * @param {object} flat  resultado de flattenModel
@@ -1521,6 +1570,8 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     }
   }
 
+  applyEnableGates(flat, comps, blocks, sigOfNet, sim);
+
   /* 1b) período herdado (Ts = -1): resolvido antes da ordenação, pois a passagem direta de alguns blocos depende de Ts (zpk/rpk, nlss) */
   inheritSampleTimes(blocks, signals);
   for (const b of blocks) if (b.type === 'timer') {
@@ -1537,9 +1588,13 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   for (;;) {
     const indeg = blocks.map(() => 0), succ = blocks.map(() => []);
     blocks.forEach((b, i) => {
-      if (!BLOCKS[b.type].feedthrough(b.params)) return;
-      const only = BLOCKS[b.type].feedIns?.(b.params);   // entradas com passagem direta (o resto, como reset e pausa do integrador, age pelo estado)
-      for (const s of only ? only.map((k) => b.inSig[k]).filter((x) => x !== undefined) : b.inSig) { const j = driverBlock.get(s); if (j !== undefined && j !== i) { succ[j].push(i); indeg[i]++; } else if (j === i) { indeg[i]++; } }
+      const deps = [];
+      if (BLOCKS[b.type].feedthrough(b.params)) {
+        const only = BLOCKS[b.type].feedIns?.(b.params);   // entradas com passagem direta (o resto, como reset e pausa do integrador, age pelo estado)
+        deps.push(...(only ? only.map((k) => b.inSig[k]).filter((x) => x !== undefined) : b.inSig));
+      }
+      if (b.gate) deps.push(...b.gate.map((g) => g.sig));   // the enable signal is read before the block runs
+      for (const s of deps) { const j = driverBlock.get(s); if (j !== undefined && j !== i) { succ[j].push(i); indeg[i]++; } else if (j === i) { indeg[i]++; } }
     });
     order = []; const q = [];
     indeg.forEach((d, i) => { if (d === 0) q.push(i); });
@@ -2077,7 +2132,8 @@ function assignRates(sorted, signals, independent) {
     const r = own(b);
     // the gate pins of a Simulated DSP are driven by its timer, not by its interrupt: they change at any step (and, with events, at exact instants)
     const dacOuts = b.type === 'sim_dsp' ? Math.max(0, Number(b.params.nout ?? 1) - (Number(b.params.npwm ?? 0) || 0)) : Infinity;
-    if (r) b.outSig.forEach((sg, i) => { signals[sg].rate = i < dacOuts ? r : null; });
+    // a block with its own clock keeps it (the schedule reads sampleRate, not this mark), but with `outputs=reset` the gate can zero the output between its ticks: it is not a discrete signal
+    if (r) b.outSig.forEach((sg, i) => { signals[sg].rate = i < dacOuts && !b.gate?.some((g) => g.outputs === 'reset') ? r : null; });
   }
   const driver = new Map();
   for (const b of sorted) for (const sg of b.outSig) driver.set(sg, b);
@@ -2097,7 +2153,8 @@ function assignRates(sorted, signals, independent) {
     if (own(b)) continue;
     const B = BLOCKS[b.type];
         let r = null;
-    if (b.type === 'constant') r = 'const';
+    if (b.gate) r = null;   // a conditioned block (enable/trigger) changes at the moments the gate allows, not on the rate of its inputs: its output is not a discrete signal of that rate
+    else if (b.type === 'constant') r = 'const';
     else if (carriesRate(b.type) && b.inSig.length) {
       r = 'const';
       for (const sg of b.inSig) {
@@ -2147,17 +2204,21 @@ function inheritSampleTimes(blocks, signals) {
     if (b.type === 'sampler' && isInheritTs(b.params?.Ts)) throw new Error(`fastsim: ${b.id}: o amostrador define o período de amostragem e não herda; defina o Ts dele`);
   }
   if (!blocks.some((b) => inheritsTs(b.type, b.params) || autoDomain(b.type, b.params))) return;
-  const driver = new Map();
-  for (const b of blocks) for (const sg of b.outSig) driver.set(sg, b.id);
+  // a block with its own clock (explicit, inherited or auto) inside `enable(outputs=reset)` keeps resolving that clock, but what its consumers see is a continuous signal (the gate can zero it between ticks)
+  const resets = (b) => !!b.gate?.some((g) => g.outputs === 'reset');
+  const driver = new Map(), observed = [];
+  for (const b of blocks) for (const sg of b.outSig) driver.set(sg, resets(b) && (autoDomain(b.type, b.params) || inheritsTs(b.type, b.params) || sampleRate(b.type, b.params)) ? `${b.id}#out` : b.id);
+  for (const b of blocks) if (resets(b) && (autoDomain(b.type, b.params) || inheritsTs(b.type, b.params) || sampleRate(b.type, b.params))) observed.push({ id: `${b.id}#out`, kind: 'continuous', ins: [] });
   const nodes = blocks.map((b) => {
     const ins = b.inSig.map((sg) => driver.get(sg) ?? signals[sg]?.name ?? `#${sg}`);
     if (autoDomain(b.type, b.params)) return { id: b.id, kind: 'auto', ins };
     if (inheritsTs(b.type, b.params)) return { id: b.id, kind: 'inherit', ins };
-    if (b.type === 'constant') return { id: b.id, kind: 'const', ins };
+    if (b.type === 'constant') return { id: b.id, kind: b.gate ? 'continuous' : 'const', ins };
     const r = sampleRate(b.type, b.params);   // zoh incluso: a saída muda só nos seus instantes
     if (r) return { id: b.id, kind: 'sampled', rate: r, ins };
-    return { id: b.id, kind: carriesRate(b.type) && b.inSig.length ? 'pure' : 'continuous', ins };
+    return { id: b.id, kind: !b.gate && carriesRate(b.type) && b.inSig.length ? 'pure' : 'continuous', ins };   // a conditioned block carries no rate (enable/trigger)
   });
+  nodes.push(...observed);
   const { rates, errors } = resolveInheritedTs(nodes);
   if (errors.length) throw new Error(`fastsim: ${inheritErrorText(errors[0])}`);
   for (const b of blocks) {
