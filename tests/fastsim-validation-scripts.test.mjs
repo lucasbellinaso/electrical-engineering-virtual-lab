@@ -11,8 +11,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const runScript = (path) => {
-  const r = spawnSync(process.execPath, [path], { cwd: root, encoding: 'utf8', timeout: 120000 });
+const runScript = (path, env = {}) => {
+  const r = spawnSync(process.execPath, [path], { cwd: root, encoding: 'utf8', timeout: 120000, env: { ...process.env, ...env } });
   assert.equal(r.status, 0, `${path} terminou com ${r.status}:\n${r.stderr}`);
   return r.stdout;
 };
@@ -65,4 +65,11 @@ test('máquina de indução contra o circuito equivalente fasorial: guarda de re
     const [a, b] = [1e-5, 5e-6].map((dt) => rows.find((r) => r.s === s && r.dt === dt).torqueErrorPct);
     assert.ok(a / b >= 1.8 && a / b <= 2.2, `s=${s}: razão ${a / b} (primeira ordem: ~2)`);
   }
+});
+
+test('DAB com recuperação de diodo em modo preciso (100 ns): 200 médias por período a 15 A ± 0,02 A, ZVS antes das 160 últimas ligações e análises sem efeito no resultado (critérios do script)', () => {
+  // o script roda 25, 50 e 100 ns à mão; na suíte, só 100 ns (~12 s). Ele também confere que tirar as análises por período não muda nenhum sinal.
+  const out = runScript('scripts/validation/fastsim-dab-recovery/compare.mjs', { DAB_DTS: '1e-7' });
+  assert.match(out, /gates: 160/);
+  assert.match(out, /periods: 200/);
 });

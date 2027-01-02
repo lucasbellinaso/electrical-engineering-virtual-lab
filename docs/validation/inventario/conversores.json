@@ -979,7 +979,9 @@
         "scripts/validation/fastsim-foc-precision/diode-study-results.json"
       ],
       "testes": [
-        "tests/fastsim-diode-localization.test.mjs"
+        "tests/fastsim-diode-localization.test.mjs",
+        "tests/fastsim-validation-scripts.test.mjs",
+        "tests/fastsim-analysis-strip.test.mjs"
       ],
       "referencia": [
         {
@@ -997,15 +999,14 @@
       "tolerancia": "Teste: instante ≤ 1e-13 s da raiz de referência, resíduo ≤ 1e-12 A, ≤ 8 cortes de recuperação.",
       "escopo": "Janelas de Q1/Q2 em 0,6016 s (FOC, 1 GΩ) e comutação de MQ6/MQ7 perto de 505 µs (DAB).",
       "resultado": "Precise a 1 µs/256: Δt −3,07 ps (Q1) e −10,94 ps (Q2) contra OpenModelica; recuperação: |Δt| ≤ 0,154 fs contra mpmath; matriz 45/45 após a correção; DAB 149,283274786 ps contra 149,283275171 ps.",
-      "resultado_negativo": "Antes da correção, precise completou 8/15 (sete falhas DIODE_REFINEMENT_FAILED); modo fast com Δt até +12.786,26 ps e Vab −539,796 V após a extinção. Na V3 (02/01/2027, base 0157fd9b) scripts/validation/fastsim-dab-recovery/compare.mjs não roda mais: o runner recusa o parâmetro analysisSwitch no amperímetro («Parâmetro desconhecido \"analysisSwitch\" para o tipo ammeter»); os números do README são de uma base anterior.",
+      "resultado_negativo": "Antes da correção, precise completou 8/15 (sete falhas DIODE_REFINEMENT_FAILED); modo fast com Δt até +12.786,26 ps e Vab −539,796 V após a extinção. Em 02/01/2027 o script de comparação do DAB falhava na main porque withoutPeriodAnalyses escrevia analysisSwitch num amperímetro; corrigido (assets/js/fastsim/analysis.js) e reexecutado: as verificações do script passaram em 25, 50 e 100 ns; em 100 ns, média final 15,0033 A, 160 ligações com ZVS e 12 recuperações.",
       "nivel": "referencia-independente",
       "estado": "validado no escopo",
       "referencia_reexecutada_no_ci": false,
       "lacunas": [
         "\"O modo continua experimental e ainda pode falhar quando o limite de cortes se esgota ou a subdivisão não avança o relógio.\"",
         "\"A montagem da rede e a física do motor não são validadas por essa comparação.\"",
-        "\"Não houve nova execução do OpenModelica nesta etapa.\"",
-        "Inferido: o script de comparação do DAB com recuperação precisa ser atualizado para o modelo atual antes de poder ser reexecutado ou entrar no npm test."
+        "\"Não houve nova execução do OpenModelica nesta etapa.\""
       ],
       "prioridade": "P2",
       "acao": "reusar",
@@ -1024,7 +1025,8 @@
         "tests/fastsim-diode-localization.test.mjs:104",
         "tests/fastsim-diode-localization.test.mjs:119",
         "tests/fastsim-diode-localization.test.mjs:127",
-        "docs/FAST-SIM.md:846"
+        "docs/FAST-SIM.md:846",
+        "tests/fastsim-validation-scripts.test.mjs:70"
       ]
     },
     {
@@ -2192,7 +2194,7 @@
     "Nenhum workflow em .github/workflows executa SciPy, OpenModelica, Scilab/Xcos ou ngspice; todas as referências externas estão congeladas em números de README ou em JSON (ex.: scripts/validation/fastsim-diode-merged/reference-results.json, fastsim-rectifier-12-pulse/openmodelica-1ms-metrics.json, fastsim-predictive-merged/accuracy-results.json). O Buck CCM/DCM foi executado uma vez em workflow de PR (OPENMODELICA.md:17, :44), não habilitado depois.",
     "No npm test só há comparação com referência independente congelada em tests/fastsim-diode-localization.test.mjs (raízes mpmath nas fixtures tests/fixtures/fastsim-diode-foc.json e fastsim-dab-extinction.json) e em tests/core-expm-taylor.test.mjs (dupla-dupla). Os demais testes citados usam fórmulas fechadas no próprio teste (buck-reference, crosscheck, library-cc-cc, library-inversores, audit-543) ou regressão/especificação (fastsim-dab, fastsim-buck-transition, reference-examples).",
     "Nenhum teste do npm lê os JSON de resultado em scripts/validation/fastsim-*; tests/fastsim-buck-transition.test.mjs importa só o gerador do modelo (scripts/validation/fastsim-buck-ccm-dcm/model.mjs) e tests/fastsim-expm-deviation.test.mjs e core-expm-taylor importam funções de scripts/validation/fastsim-expm-trajectories.mjs.",
-    "Scripts de validação que rodam só com Node: na V3 (02/01/2027) entraram no npm test, por tests/fastsim-validation-scripts.test.mjs, fastsim-thermal-analytic, fastsim-pwm-gates, fastsim-clarke-park-analytic, fastsim-dab/check.mjs, fastsim-rectifier-12-pulse/analytic-rl.mjs e fastsim-induction/validate.mjs; fastsim-dab-recovery/compare.mjs falha na main atual (parâmetro analysisSwitch recusado no amperímetro) e ficou de fora.",
+    "Scripts de validação que rodam só com Node: na V3 (02/01/2027) entraram no npm test, por tests/fastsim-validation-scripts.test.mjs, fastsim-thermal-analytic, fastsim-pwm-gates, fastsim-clarke-park-analytic, fastsim-dab/check.mjs, fastsim-rectifier-12-pulse/analytic-rl.mjs e fastsim-induction/validate.mjs; fastsim-dab-recovery/compare.mjs falhava (withoutPeriodAnalyses escrevia analysisSwitch no amperímetro), foi corrigido e entrou com o passo de 100 ns.",
     "Reexecução na V0 (02/01/2027, Node v22.24.0, base 0157fd9b; não é relatório versionado): os testes citados passaram (156/156 em dois lotes, mais tests/reference-examples.test.mjs 43/43); pwm-gates, clarke-park-analytic (1,33e-15), analytic-rl (4,857e-7/1,011e-6 A) e induction/validate.mjs reproduziram os números dos README; thermal-analytic deu erro máx. 2,20e-13 °C (README registra 3,00e-12 °C) com o mesmo resíduo de energia 0,001667 J.",
     "Famílias da tabela V3 do plano (#1101): Sem evidência própria no repositório: boost e buck-boost com transitório/DCM/malha fechada (só regime analítico da biblioteca .evlib), DAB contra referência independente, inversores de biblioteca (2 níveis/NPC) contra referência externa, máquinas síncronas/PMSM/WFSM em conversor (não catalogadas aqui), eletrotérmico com referência externa, balanço de energia completo do acionamento, PV/MPPT contra referência externa.",
     "docs/validation/fastsim-componentes.md é citado por testes (ex.: tests/fastsim-igbt-reverse.test.mjs:1) mas não existe na main; fastsim-auditoria-543.md:3 explica que ficou no ramo docs/fastsim-componentes-validacao.",
