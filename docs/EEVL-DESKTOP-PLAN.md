@@ -1,6 +1,6 @@
 # EEVL Desktop — plano do Launcher e integração com IA
 
-**Estado:** planejamento de 31/12/2026, implementado em 01/01/2027 nas PRs #1073 a #1093 (etapas D1 a D9), reunidas numa PR de integração com este plano. Cada etapa tem seu documento (`docs/EEVL-DESKTOP-D1.md` a `docs/EEVL-DESKTOP-D9.md`, mais `docs/EEVL-DESKTOP-D6-RELEASE.md`). **macOS:** fora do escopo, por decisão do Lucas em 01/01/2027; no Mac, o EEVL é o site instalado como app (PWA).
+**Estado:** planejamento de 31/12/2026, implementado em 01/01/2027 nas PRs #1073 a #1093 (etapas D1 a D9), reunidas com este plano na PR de integração #1095. Implementado não quer dizer pronto para uso nos laboratórios: o piloto institucional e a primeira release assinada com a chave institucional estão pendentes, o EEVL Spice ainda não é empacotado (D5) e, no chat de IA, a pasta autorizada e a edição dos outros aplicativos além do FastSim ficam para depois (D8). Cada etapa tem seu documento (`docs/EEVL-DESKTOP-D1.md` a `docs/EEVL-DESKTOP-D9.md`, mais `docs/EEVL-DESKTOP-D6-RELEASE.md`). **macOS:** fora do escopo, por decisão do Lucas em 01/01/2027; no Mac, o EEVL é o site instalado como app (PWA).
 **Direção aprovada pelo autor:** Electron, catálogo híbrido local/online, prioridade aos aplicativos principais realmente instalados no computador, operação offline independente do cache do navegador, multiplataforma e acesso por agentes de IA.
 
 ## 1. Objetivo e casos de uso
