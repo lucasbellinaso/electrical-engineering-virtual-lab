@@ -1222,8 +1222,18 @@ Um submodelo pode ter uma porta `trigger` (`sync = trigger(edge=rising, runAtSta
 os blocos do subsistema rodam **uma vez**, no mesmo passo (saídas e estados), e entre disparos retêm as saídas (0 antes do primeiro disparo). O disparo é decidido a partir do nível
 confirmado no passo anterior da grade e do nível atual (`commitTriggers`, `enable-gate.js`). Só os passos que **começam na grade nominal** `dt` observam e confirmam o disparo (`c.onGrid`); os cortes do passo por relógios desalinhados ou por temporizadores não executam o subsistema nem confirmam o nível, e duas bordas dentro do mesmo `dt` contam uma só vez; o compilador avisa a aproximação. Um bloco que fica com período próprio por herança (`Ts` herdado, `domain=auto`) também é recusado, depois da resolução da herança. Com `enable` (mesmo
 subsistema ou acima) o disparo com o subsistema desligado é descartado, sem fila. Só entram blocos de lógica algébrica e de eventos (`TRIGGER_TYPES` em `model.js`) e
-os que só registram; os que dependem do passo de tempo ou têm período próprio são recusados com o nome do bloco: o contrato de `Ts` efetivo pela origem do disparo, a localização do
-instante da borda e a portadora (`sync=tick`) ficam para as próximas entregas do C8. Testes: `tests/fastsim-trigger.test.mjs`.
+os que só registram; os outros que dependem do passo de tempo ou têm período próprio são recusados com o nome do bloco. Testes: `tests/fastsim-trigger.test.mjs`.
+
+#### O disparo como relógio dos blocos discretos (C8c)
+
+Dentro do subsistema disparado entram também `delay`, `delayn`, `dintegrator`, `dtf`, `dss`, `dfilter`, `pid`, `zoh` e `sampler` (`CLOCKED_TRIGGER_TYPES`). O **relógio** deles é o disparo: amostram **uma vez por borda aceita** (o motor entrega ao bloco um relógio `{due}` que o disparo liga, `enable-gate.js`), sem criar relógio no agendador nem cortes de passo. O `Ts` que o bloco leva é o período que as equações dele usam (ganho integral, atrasos, discretização):
+
+- **`Ts` vem da origem do disparo.** Com `Ts = -1` (herdar) ou `domain = auto`, o bloco usa o período 1/f da origem quando o disparo vem de um bloco `pulse` por frequência (`timing=freq`); é um número, não um relógio. Sem origem com período conhecido (comparador, lógica, entrada), `Ts = -1` é **recusado** com o nome do bloco e pede um `Ts` numérico.
+- **`Ts` numérico** vale como escrito; se diferir do período de uma origem conhecida há um aviso (as amostras continuam vindo nos disparos, as equações usam o `Ts` escrito).
+- A saída retém o valor entre disparos; a taxa registrada do sinal é a do `Ts` do bloco. Com `enable` acima, o disparo que chega com o subsistema desligado é descartado, como antes.
+- Um PI discreto disparado por um pulso de período T dá, amostra a amostra, o mesmo que o mesmo PI com relógio próprio de período T (teste `tests/fastsim-trigger-clock.test.mjs`).
+
+Limites desta entrega: o disparo continua visto **só na grade nominal** `dt` (origem com período múltiplo de `dt`); a saída `tick` do bloco `carrier`, a localização do instante da borda e o exemplo de DSP com PWM + ADC + PI ficam para a próxima entrega do C8c.
 
 ### Pinos de controle no Canvas (Enable e Trigger)
 

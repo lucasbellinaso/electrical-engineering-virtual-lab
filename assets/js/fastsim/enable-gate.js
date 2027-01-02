@@ -10,6 +10,9 @@
  * otherwise). Between triggers the outputs are held and the block does not advance. With `enable` too, a trigger that comes while it is off is discarded
  * (no queue): the edge is still watched, so the first step after it is on does not see an old edge. Outputs are written in the same step, for the consumers.
  *
+ * A block with its own sample period inside a triggered subsystem (C8c) takes the trigger as its clock: it samples once at each accepted edge, whatever the
+ * period `Ts` it carries (the `Ts` is the period its equations use: the one of the origin of the trigger, or the number written).
+ *
  * The wrapper keeps the contract of the block (same functions, the events only while running), so the engine, the edge localization and the
  * schedule read it as any other block. No DOM, no engine state.
  * @module fastsim/enable-gate
@@ -50,13 +53,13 @@ export function gateBlock(B, pb, outs, sigs, reinit, triggers = new Map()) {
   // `held` is the committed value: it is taken when the step is accepted (update), never in a provisional evaluation (dry pass, stage of a multi-stage rule, look-ahead)
   W.output = (state, ins, o, c) => {
     const off = down();
-    if (!off.length && (!trigs.length || fires(c))) { B.output(state, ins, o, c); return; }
+    if (!off.length && (!trigs.length || fires(c))) { if (state?.clock?.trig) state.clock.due = true; B.output(state, ins, o, c); return; }
     const zero = off.some((g) => g.outputs === 'reset');
     for (let i = 0; i < o.length; i++) { if (zero) o[i].fill(0); else o[i].set(held[i]); }
   };
   W.update = (state, ins, c) => {
     const off = down();
-    if (!off.length && (!trigs.length || fires(c))) { B.update?.(state, ins, c); for (let i = 0; i < outs.length; i++) held[i].set(outs[i]); return; }
+    if (!off.length && (!trigs.length || fires(c))) { if (state?.clock?.trig) state.clock.due = true; B.update?.(state, ins, c); for (let i = 0; i < outs.length; i++) held[i].set(outs[i]); return; }
     if (off.some((g) => g.states === 'reset')) reinit(state);
   };
   if (B.events) W.events = (state, samples, c, emit) => { if (!down().length && (!trigs.length || fires(c))) B.events(state, samples, c, emit); };
