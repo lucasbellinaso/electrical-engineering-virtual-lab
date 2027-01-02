@@ -662,7 +662,7 @@ ipcMain.handle('eevl-chat:send', async (event, {text, includeApp = true, files =
           }
           if (!approved) {
             const id = randomUUID();
-            emit(panel, {type: 'approval', id, tool: tool.name, title: tool.title, input: call.input, inputText, host: destinationHost(current)});
+            emit(panel, {type: 'approval', id, tool: tool.name, title: tool.title, input: call.input, inputText, host: destinationHost(current), destination: current});
             report('chat-approval', {tool: tool.id});
             approved = await new Promise(decide => {
               panel.approvals.set(id, decide);

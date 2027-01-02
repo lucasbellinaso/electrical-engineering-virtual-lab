@@ -67,7 +67,7 @@ function ready() {
   $('stop').hidden = !busy;
   $('attach').disabled = busy;
   const extra = ($('include-app').checked ? tx('sendsApp') : '') + (files.length ? tx('sendsFiles', {count: files.length, size: size(files.reduce((n, f) => n + f.size, 0))}) : '');
-  $('disclosure').textContent = s.provider ? tx('sends', {host: state.host, extra}) : '';
+  $('disclosure').textContent = s.provider ? tx('sends', {host: address(state.destination), extra}) : '';
   return {needsKey};
 }
 function showSettings() {
@@ -116,7 +116,7 @@ chat.onEvent(message => {
     card.className = 'card';
     card.dataset.tool = message.tool;
     const p = document.createElement('p');
-    p.textContent = tx('approval', {tool: message.title ?? message.tool, host: message.host ?? state.host});
+    p.textContent = tx('approval', {tool: message.title ?? message.tool, host: message.destination ? address(message.destination) : message.host ?? state.host});
     const pre = document.createElement('pre');
     pre.className = 'input';
     pre.textContent = message.inputText ?? JSON.stringify(message.input, null, 2);   // all of it: the box scrolls, nothing is cut
@@ -137,7 +137,7 @@ chat.onEvent(message => {
   else if (message.type === 'settings-changed') refresh().then(() => {
     // A history card shown for the old destination no longer holds: it goes, and its message returns to the box.
     for (const card of document.querySelectorAll('.card.history')) if (card.dataset.destination !== (state.destination ?? '')) { card.restore?.(); card.remove(); }
-    line('info', state.settings.provider ? tx('settingsChanged', {host: state.host}) : tx('configure'));
+    line('info', state.settings.provider ? tx('settingsChanged', {host: address(state.destination)}) : tx('configure'));
   });
   else if (message.type === 'tool') {
     const details = document.createElement('details');
@@ -177,8 +177,10 @@ $('attach').addEventListener('click', async () => {
 });
 $('stop').addEventListener('click', () => chat.cancel());
 const reason = error => String(error.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-// A destination as the person reads it: the model and the address it goes to (the same host can serve other models).
-const where = destination => { try { const [provider, model, url] = JSON.parse(destination); return `${model || provider} (${new URL(url).host})`; } catch { return '?'; } };
+// A destination as the person reads it: provider, model and the whole address (scheme, host, port and path, never a
+// user name, password or query), since one host can serve other models and other paths can be other accounts.
+const address = destination => { try { const u = new URL(JSON.parse(destination)[2]); return `${u.protocol}//${u.host}${u.pathname.replace(/\/$/, '')}`; } catch { return '?'; } };
+const where = destination => { try { const [provider, model] = JSON.parse(destination); return `${provider} · ${model || '?'} · ${address(destination)}`; } catch { return '?'; } };
 async function send({transfer = false, text: again = null, files: againFiles = null, destination = null} = {}) {
   const text = again ?? $('text').value.trim();
   if (!text || busy) return;
@@ -213,7 +215,13 @@ function historyCard(text, sent) {
   const card = document.createElement('div');
   card.className = 'card history';
   card.dataset.destination = shown ?? '';
-  card.restore = () => { if (!$('text').value) $('text').value = text; if (!files.length) { files = sent; files_(); } };
+  // The message goes back to the box without losing what the person may have typed since: the draft stays after it.
+  card.restore = () => {
+    const now = $('text').value;
+    if (!now.includes(text)) $('text').value = now.trim() ? `${text}\n\n${now}` : text;
+    const names = new Set(files.map(f => f.name));
+    files = [...files, ...sent.filter(f => !names.has(f.name))]; files_();
+  };
   const p = document.createElement('p');
   p.textContent = tx('historyCard', {count: state.history, old: state.historyDestination ? where(state.historyDestination) : state.historyHost ?? '?', host: where(shown)});
   const actions = document.createElement('div');
