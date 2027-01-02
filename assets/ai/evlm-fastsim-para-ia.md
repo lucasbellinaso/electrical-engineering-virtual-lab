@@ -412,7 +412,13 @@ nem na simulação nem na conferência da rede. A condição lê os parâmetros 
   componente físico (elétrico, mecânico, térmico), `timer`, `pwm`, `carrier`, `acgen`, `gatedelay`, `deadtime`, `c_function`, `blackbox`, `simple_c`,
   `sim_dsp`, integração de vários estágios (`heun`, `rk4`, `rosenbrock`) e `nlss` são recusados ao simular, com o nome do bloco. `states=reset` não vale
   para `script`.
-- **trigger**: `edge=rising|falling|both`; só blocos discretos dentro. Ideal para imitar a interrupção de um microcontrolador.
+- **trigger** (primeira entrega, C8b): cada borda aceita (`edge=rising|falling|both`, padrão `rising`) executa o subsistema **uma vez**, no mesmo passo, e as
+  saídas ficam retidas entre disparos (0 antes do primeiro). A borda é vista na grade do passo `dt` (duas bordas dentro de um passo contam uma só vez; a simulação
+  avisa); `runAtStart=true` roda uma vez no primeiro passo, e um nível alto inicial sem `runAtStart` não é borda. Com `enable` também, o disparo que chega com o
+  subsistema desligado é descartado, sem fila, e a borda continua sendo observada. Pino de disparo sem ligação é recusado. Por enquanto só entram lógica algébrica e de eventos
+  (ganhos, somas, comparações, seletores, `counter`, `latch`, `sample_hold`, `edge_detect`, `fsm`, `relay`, `lut`...); blocos que dependem do passo de tempo
+  ou têm período próprio (`integrator`, `tf`, `pid`, filtros, blocos discretos com `Ts`) são recusados com o nome do bloco, até o contrato de `Ts` do disparo
+  (ver abaixo). O texto abaixo descreve o plano completo: só blocos discretos dentro. Ideal para imitar a interrupção de um microcontrolador.
   `runAtStart=true` roda uma vez em t = 0, sem esperar a primeira borda; antes de cada saída ser calculada, ela vale `initial=` (0 se
   omitido). O `Ts` efetivo dentro do subsistema é o período da origem do disparo, quando ela o declara (o `tick` de uma portadora com
   `f=fsw` dá `1/fsw`), inclusive na primeira execução; se a origem não tem período, o bloco precisa de `Ts` numérico (erro E111).

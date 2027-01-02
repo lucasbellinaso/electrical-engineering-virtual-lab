@@ -54,7 +54,7 @@ test('every example is drawn, even when the FastSim cannot run it; what it canno
   const isr = evlmView(read('buck_isr.evlm'));
   assert.equal(isr.ok, true);
   assert.equal(isr.canSimulate, false);
-  assert.deepEqual(isr.problems.engine.map((e) => e.kind).sort(), ['analysis', 'library', 'port']);
+  assert.deepEqual(isr.problems.engine.map((e) => e.kind).sort(), ['analysis', 'library']);   // the trigger pin of the ISR runs now (C8b): what is left is the library and the analysis
   // the library instance is a box with its pins, drawn in the domain of its nets
   const X1 = isr.model.diagram.components.find((c) => c.id === 'X1');
   assert.match(X1.type, /^sub\.evlm_X1/);
@@ -126,9 +126,9 @@ test('a syntax error keeps the last valid diagram; errors of meaning are drawn a
 });
 
 test('messages of what the FastSim does not run come in the page language', () => {
-  const en = evlmView(read('pll_lab.evlm').replace('en = enable(outputs=hold, states=hold)', 'en = trigger(edge=rising)'), { lang: 'en' });   // the enable pin runs (C8a); the trigger does not yet
-  assert.match(en.problems.engine[0].message, /^port en: trigger is not simulated by the FastSim yet\.$/);
-  assert.equal(en.problems.engine[0].line, 13);
+  const en = evlmView(read('pll_lab.evlm').replace('en = enable(outputs=hold, states=hold)', 'en = enable(outputs=hold, states=hold)\n    en2 = enable()'), { lang: 'en' });   // the enable and trigger pins run (C8); a second one of the same kind does not
+  assert.match(en.problems.engine[0].message, /^port en2: enable is not simulated by the FastSim yet\.$/);
+  assert.equal(en.problems.engine[0].line, 14);
 });
 
 const devExample = (name) => readFileSync(new URL('../experiments/fast-sim/examples/' + name + '.evlm', import.meta.url), 'utf8');
