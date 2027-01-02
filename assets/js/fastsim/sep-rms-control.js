@@ -131,26 +131,30 @@ export function compileRmsControl(comps, net, machines, scope = {}) {   // scope
   /* conversões de unidade entre o comando do atuador e o que a RMS espera (campo: V de fase do enrolamento -> pu da fem; torque: N·m -> pu) */
   /* fonte shunt: medidas e comandos reais a partir dos fasores complexos (pu do sistema; o referencial dq é o do ângulo da tensão da última amostra) */
   const cmul = (a, b) => ({ re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }), rot = (z, th) => cmul(z, { re: Math.cos(th), im: Math.sin(th) });
+  /* referencial da rede (docs/SEP-RMS-INVERTER.md, decisão 1): o motor entrega fasores no referencial em que a fonte de referência da ilha está no seu `phase` (φ); medidas e comandos
+     em (re, im) são no referencial da ilha, com o zero nessa fonte: as medidas giram de −φ e os comandos de +φ (o eixo da tensão não muda) */
+  const invPhase = new Map(inverters.map((q) => [q.id, Number(q.phase) || 0]));
+  const local = (id, z) => { const f = invPhase.get(id) ?? 0; return f ? rot(z, -f) : z; }, network = (id, z) => { const f = invPhase.get(id) ?? 0; return f ? rot(z, f) : z; };
   const invValue = (q, m) => {
-    const th = Math.atan2(m.V.im, m.V.re), it = rot(m.I, -th);
-    return { vre: m.V.re, vim: m.V.im, vmag: Math.hypot(m.V.re, m.V.im), vang: th, itre: m.I.re, itim: m.I.im, ipt: it.re, iqt: -it.im, P: m.S.re, Q: m.S.im }[q.sig];
+    const V = local(q.inv, m.V), I = local(q.inv, m.I), th = Math.atan2(V.im, V.re), it = rot(I, -th);
+    return { vre: V.re, vim: V.im, vmag: Math.hypot(V.re, V.im), vang: th, itre: I.re, itim: I.im, ipt: it.re, iqt: -it.im, P: m.S.re, Q: m.S.im }[q.sig];
   };
   const invY = (m) => m.y ?? { re: 0, im: 0 };
   const invExpected = (a, m) => {
-    const th = Math.atan2(m.V.im, m.V.re), y = invY(m);
-    let w = m.cmd;   // corrente da fonte
+    const V = local(a.inv, m.V), th = Math.atan2(V.im, V.re), y = invY(m);
+    let w = local(a.inv, m.cmd);   // corrente da fonte
     if (a.invKind === 'voltage') { const d = y.re * y.re + y.im * y.im; w = cmul(w, { re: y.re / d, im: -y.im / d }); }   // fem = I/Y
     if (a.frame === 'ire' || a.frame === 'ere') return a.sig === a.frame ? w.re : w.im;
     const r = rot(w, -th);
     return a.invKind === 'current' ? (a.sig === 'ip' ? r.re : -r.im) : (a.sig === 'ed' ? r.re : r.im);
   };
-  /** Corrente da fonte (complexa, pu, rede) que os dois comandos do atuador pedem. */
+  /** Corrente da fonte (complexa, pu, no referencial do motor) que os dois comandos do atuador pedem. */
   const invInject = (first, vals, m) => {
-    const th = Math.atan2(m.V.im, m.V.re), y = invY(m);
+    const V = local(first.inv, m.V), th = Math.atan2(V.im, V.re), y = invY(m);
     let w;
     if (first.invKind === 'current') w = first.frame === 'ire' ? { re: vals[0], im: vals[1] } : rot({ re: vals[0], im: -vals[1] }, th);
     else { const e = first.frame === 'ere' ? { re: vals[0], im: vals[1] } : rot({ re: vals[0], im: vals[1] }, th); w = cmul(e, y); }
-    return w;
+    return network(first.inv, w);
   };
   const expectedCmd = (a, meas) => { if (a.kind === 'inv') return invExpected(a, meas[a.inv]); const v = machines.get(a.machine), m = meas[a.machine]; return a.kind === 'field' ? (m.eq ?? m.emf) * v.Vphase * v.Rf * Math.SQRT2 / (v.W * v.Maf) : m.pm * v.S / (v.wm * (1 + m.speed)); };
   const commandOut = (a, cmd, meas) => { if (a.kind === 'inv') return cmd; const v = machines.get(a.machine); return a.kind === 'field' ? (v.W * v.Maf * cmd / (v.Rf * Math.SQRT2)) / v.Vphase : cmd * v.wm * (1 + meas[a.machine].speed) / v.S; };

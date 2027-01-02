@@ -2426,7 +2426,7 @@
       "exemplos": 1,
       "proposta": "",
       "prioridade": "",
-      "nota": "Fechado em 02/01/2027 (lote 2). Com a fase da fonte de referência ≠ 0 a leitura sai no referencial absoluto, não no relativo que SEP-RMS-INVERTER.md:18 descreve: em análise."
+      "nota": "Fechado em 02/01/2027 (lote 2). A leitura com a fonte de referência em fase ≠ 0 foi corrigida para o referencial relativo (tests/sep-rms-referencial-fase.test.mjs)."
     },
     {
       "tipo": "sep_shunt_current",

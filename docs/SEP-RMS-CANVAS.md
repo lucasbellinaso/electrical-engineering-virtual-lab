@@ -37,7 +37,7 @@ está em `AVAILABLE_ANALYSES`.
 ## Saída
 `{ok, diagnostics, method, time, sides, signals, stats}`. Em `signals`, alinhados a `time` (instantes de evento aparecem duas vezes,
 `sides` = `before`/`after`/`normal`): `<máquina>.delta` (rad), `.speed` (pu), `.f` (Hz), `.Pe` e `.Pm` (W), `.Vt` (V de linha),
-`.Efd`; `<barra>.V` (V de linha) e `.angle` (graus). Diagnósticos: `rms-method`, `rms-needs-positive`, `rms-machine-type`,
+`.Efd`; `<barra>.V` (V de linha) e `.angle` (graus). Os ângulos (`delta` e `angle`) são no referencial da ilha: zero na fonte de referência do fluxo de partida, qualquer que seja a fase dela (ver `SEP-RMS-INVERTER.md`, decisão 1). Diagnósticos: `rms-method`, `rms-needs-positive`, `rms-machine-type`,
 `rms-parameter`, `rms-no-machine`, `rms-flow-failed`, `rms-failed`, além dos do fluxo.
 
 ## Verificação e limites

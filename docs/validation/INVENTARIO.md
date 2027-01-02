@@ -393,7 +393,7 @@ Observações gerais:
 - **Ação proposta:** reusar (P3). Conferência independente aprovada e guardada por teste; a lacuna de modelo de dois eixos é de implementação futura.
 - **Evidência:** [docs/SEP-RMS-ANATEM.md](../../docs/SEP-RMS-ANATEM.md), [docs/SEP-RMS-INVERTER.md](../../docs/SEP-RMS-INVERTER.md), [tests/sep-rms-sincrona-3a-ordem.test.mjs](../../tests/sep-rms-sincrona-3a-ordem.test.mjs), [tests/sep-rms-reference.test.mjs](../../tests/sep-rms-reference.test.mjs), [tests/sep-rms-inverter.test.mjs](../../tests/sep-rms-inverter.test.mjs)
 - **Implementação exercitada:** `assets/js/power-systems/rms-simulation.js`, `assets/js/fastsim/sep-rms.js`
-- **Fontes:** `docs/SEP-RMS-ANATEM.md:72`, `docs/SEP-RMS-ANATEM.md:74`, `docs/SEP-RMS-ANATEM.md:79`, `docs/SEP-RMS-ANATEM.md:96`, `docs/SEP-RMS-ANATEM.md:98`, `docs/SEP-RMS-ANATEM.md:99`, `docs/SEP-RMS-INVERTER.md:51`, `tests/sep-rms-sincrona-3a-ordem.test.mjs:80`, `tests/sep-rms-sincrona-3a-ordem.test.mjs:81`, `tests/sep-rms-reference.test.mjs:68`, `tests/sep-rms-reference.test.mjs:77`, `tests/sep-rms-reference.test.mjs:78`, `tests/sep-rms-inverter.test.mjs:94`, `tests/sep-rms-inverter.test.mjs:95`
+- **Fontes:** `docs/SEP-RMS-ANATEM.md:72`, `docs/SEP-RMS-ANATEM.md:74`, `docs/SEP-RMS-ANATEM.md:79`, `docs/SEP-RMS-ANATEM.md:96`, `docs/SEP-RMS-ANATEM.md:98`, `docs/SEP-RMS-ANATEM.md:99`, `docs/SEP-RMS-INVERTER.md:52`, `tests/sep-rms-sincrona-3a-ordem.test.mjs:80`, `tests/sep-rms-sincrona-3a-ordem.test.mjs:81`, `tests/sep-rms-reference.test.mjs:68`, `tests/sep-rms-reference.test.mjs:77`, `tests/sep-rms-reference.test.mjs:78`, `tests/sep-rms-inverter.test.mjs:94`, `tests/sep-rms-inverter.test.mjs:95`
 
 ### SEP-RMS-NUCLEO-ANALITICO
 
