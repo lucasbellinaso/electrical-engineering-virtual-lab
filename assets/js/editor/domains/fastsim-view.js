@@ -572,7 +572,9 @@ const BLOCK = {
   quantizer: ({path}) => path('M20 {H-12}H28V{H-18}H36V{H-24}H44V12H52'),
   // wrap / unwrap angle: sawtooth -> ramp (unwrap) or ramp -> sawtooth (wrap)
   unwrap: ({path, p}) => path(p.mode === 'wrap' ? 'M15 {H-10}L31 12M39 20H47M44.5 17L47 20L44.5 23M51 {H-12}L57 12V{H-12}L63 12V{H-12}L69 12' : 'M17 {H-12}L23 12V{H-12}L29 12V{H-12}L35 12M39 20H47M44.5 17L47 20L44.5 23M51 {H-12}L65 12'),
-  lut: ({path}) => path('M16 {H-12}L30 {H-22}L40 {H-16}L52 12H62'),   // tabela 1-D: curva por trechos
+  lut: ({path, p}) => (String(p.dimension) === '2'
+    ? path('M14 {H-16}L34 {H-28}L60 {H-16}L40 {H-4}ZM24 {H-22}L50 {H-10}M44 {H-22}L30 {H-10}')   // tabela 2-D: malha (superfície)
+    : path('M16 {H-12}L30 {H-22}L40 {H-16}L52 12H62')),   // tabela 1-D: curva por trechos
   integrator: ({text, p, W, H}) => {
     const rule = p.domain === 'discrete' ? p.imethod : null;
     // External limits have a top and bottom lead; center the function between their labels.
