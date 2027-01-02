@@ -1772,6 +1772,400 @@
         "scripts/validation/fastsim-diode-merged/benchmark.md:9",
         "scripts/validation/fastsim-diode-recovery/README.md:35"
       ]
+    },
+    {
+      "id": "FASTSIM-AUDITORIA-SF-F1-INSTANTE-MEDICAO",
+      "frente": "FastSim conversores",
+      "titulo": "Auditoria Spice/FastSim F1: instante das medições elétricas",
+      "requisito": "Medição no instante registrado (não no ponto médio usado para integrar) em fontes senoidais, inclusive t = 0.",
+      "implementacao": [
+        "assets/js/fastsim/engine.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/validation/auditoria-spice-fastsim.md",
+        "docs/FAST-SIM.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-engine-domains.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "sin(2π·1000·t) no instante registrado",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Achado (12/12/2026): vsine 1 V, 1 kHz, 1 kΩ, dt 100 µs, medição 0,3090 V em t = 0 e defasagem de 18°. Regressão: mesmo circuito com voltímetro e amperímetro, dt 1e-4 e 5e-5, e caso preditivo a 50 Hz.",
+      "tolerancia": "1e-10 em tensão e corrente (×1000) contra o seno analítico.",
+      "escopo": "Fontes senoidais nativas; carga resistiva.",
+      "resultado": "Tratado na PR #318 (tabela de acompanhamento de 15/12). Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).",
+      "resultado_negativo": "Achado original: medição 0,3090 V em t = 0 (referência 0) e −0,3090 V em 1 ms.",
+      "nivel": "analitico",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Verificar também fontes controladas, eventos e realimentação para evitar alterar a causalidade.\" (aceite proposto)",
+        "Inferido: o teste da regressão cobre só fontes senoidais nativas com carga resistiva; fontes controladas aparecem em tests/fastsim-source-events.test.mjs (FASTSIM-CTRL-EVENTOS-COMUTACAO)."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Achado corrigido e guardado por teste analítico no npm test.",
+      "fontes": [
+        "docs/validation/auditoria-spice-fastsim.md:21",
+        "docs/validation/auditoria-spice-fastsim.md:51",
+        "docs/validation/auditoria-spice-fastsim.md:53",
+        "docs/validation/auditoria-spice-fastsim.md:57",
+        "docs/validation/auditoria-spice-fastsim.md:60",
+        "docs/validation/auditoria-spice-fastsim.md:62",
+        "docs/validation/auditoria-spice-fastsim.md:64",
+        "docs/FAST-SIM.md:581",
+        "tests/fastsim-engine-domains.test.mjs:89",
+        "tests/fastsim-engine-domains.test.mjs:157",
+        "tests/fastsim-engine-domains.test.mjs:167"
+      ]
+    },
+    {
+      "id": "FASTSIM-AUDITORIA-SF-F2-LIMITE-ITERACOES",
+      "frente": "FastSim conversores",
+      "titulo": "Auditoria Spice/FastSim F2: limite de iterações de dispositivos",
+      "requisito": "Ao esgotar maxSwitchIter com inconsistência, falhar com dispositivo, motivo e instante, também em subpassos de eventos.",
+      "implementacao": [
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/engine.js"
+      ],
+      "relatorios": [
+        "docs/validation/auditoria-spice-fastsim.md",
+        "docs/FAST-SIM.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-network.test.mjs",
+        "tests/fastsim-engine-domains.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Retificador de meia onda: vo = 9,3·100/100,001 V",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Achado: com maxSwitchIter = 1 a saída foi 0,0001 V sem diagnóstico. Regressão: limites 1, 2 e 8, com e sem evento no passo; segmentos NR; runModel com erro no instante 2 ms e dispositivo D1.",
+      "tolerancia": "Limite 1: erro FASTSIM_CONVERGENCE com D1 e subpasso; limites 2 e 8: vo dentro de 1e-8 V.",
+      "escopo": "Diodos e segmentos NR; rede mínima.",
+      "resultado": "Tratado na PR #318. Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).",
+      "resultado_negativo": "Achado original: 0,0001 V sem diagnóstico com maxSwitchIter = 1 (padrão 8 convergiu em duas iterações para 9,2999 V).",
+      "nivel": "analitico",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"impedir que uma execução inválida entre como sucesso numa otimização\" (aceite proposto)",
+        "Inferido: não foi localizado teste que confirme a exclusão de uma execução com FASTSIM_CONVERGENCE numa varredura ou otimização."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Diagnóstico implementado e testado; falta só confirmar a propagação em otimizações.",
+      "fontes": [
+        "docs/validation/auditoria-spice-fastsim.md:21",
+        "docs/validation/auditoria-spice-fastsim.md:66",
+        "docs/validation/auditoria-spice-fastsim.md:68",
+        "docs/validation/auditoria-spice-fastsim.md:70",
+        "docs/FAST-SIM.md:47",
+        "tests/fastsim-network.test.mjs:194",
+        "tests/fastsim-network.test.mjs:205",
+        "tests/fastsim-network.test.mjs:206",
+        "tests/fastsim-network.test.mjs:211",
+        "tests/fastsim-network.test.mjs:221",
+        "tests/fastsim-engine-domains.test.mjs:173",
+        "tests/fastsim-engine-domains.test.mjs:181"
+      ]
+    },
+    {
+      "id": "FASTSIM-AUDITORIA-SF-F3-MEMORIA-DISCRETOS",
+      "frente": "FastSim conversores",
+      "titulo": "Auditoria Spice/FastSim F3: orçamento de memória dos sinais discretos",
+      "requisito": "Conferir o limite MAX_RECORDED (5e7 números) antes de alocar, contando discretos, complexos e eixos compartilhados.",
+      "implementacao": [
+        "assets/js/fastsim/engine.js"
+      ],
+      "relatorios": [
+        "docs/validation/auditoria-spice-fastsim.md",
+        "docs/FAST-SIM.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-record-budget.test.mjs",
+        "tests/fastsim-review.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Contagem de números gravados feita à mão (72 no total, 36 discretos)",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Achado por inspeção (sem esgotamento provocado). Regressão: recordingLayout abaixo, no limite e acima de um orçamento reduzido; mensagem específica quando só os discretos excedem.",
+      "tolerancia": "Contagens exatas; erro /excede o limite/ e mensagem que decimation não reduz as amostras discretas.",
+      "escopo": "Sinais reais e complexos, discretos com eixo de tempo compartilhado, recordInterval.",
+      "resultado": "Tratado na PR #319. Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).",
+      "resultado_negativo": "",
+      "nivel": "regressao",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "Inferido: docs/FAST-SIM.md:1263 ainda descreve só o erro \"sugerindo `decimation` maior\", sem a mensagem para excesso só de discretos."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Verificação de contrato (não numérica) fechada pelos critérios de aceite.",
+      "fontes": [
+        "docs/validation/auditoria-spice-fastsim.md:22",
+        "docs/validation/auditoria-spice-fastsim.md:100",
+        "docs/validation/auditoria-spice-fastsim.md:102",
+        "docs/validation/auditoria-spice-fastsim.md:104",
+        "docs/FAST-SIM.md:1263",
+        "assets/js/fastsim/engine.js:387",
+        "assets/js/fastsim/engine.js:390",
+        "tests/fastsim-record-budget.test.mjs:13",
+        "tests/fastsim-record-budget.test.mjs:21",
+        "tests/fastsim-record-budget.test.mjs:24",
+        "tests/fastsim-review.test.mjs:66"
+      ]
+    },
+    {
+      "id": "FASTSIM-AUDITORIA-SF-F4-DURACAO-EFETIVA",
+      "frente": "FastSim conversores",
+      "titulo": "Auditoria Spice/FastSim F4: duração efetiva da simulação",
+      "requisito": "Mostrar a duração efetiva (passo mais próximo) e a última amostra gravada antes de simular.",
+      "implementacao": [
+        "experiments/fast-sim/model-core.js",
+        "experiments/fast-sim/app.js",
+        "assets/js/fastsim/engine.js"
+      ],
+      "relatorios": [
+        "docs/validation/auditoria-spice-fastsim.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-time-preview.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "steps = round(tStop/dt) e último ponto da grade de gravação calculados à mão",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Achado: dt 100 µs, durações 1000, 960 e 40 µs resultaram em 1000, 1000 e 0 µs. Regressão: simulationTimes com os mesmos casos, decimação 3 e recordInterval.",
+      "tolerancia": "Igualdade exata de steps, stop e last.",
+      "escopo": "Prévia da interface; o motor continua arredondando para o passo mais próximo.",
+      "resultado": "Tratado na PR #319 pela opção \"mostrar duração efetiva\" do aceite. Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).",
+      "resultado_negativo": "Achado original: 960 µs → 1000 µs e 40 µs → 0 µs sem aviso.",
+      "nivel": "regressao",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "Inferido: o motor continua com N = round(tStop/dt) (engine.js:455); a correção escolhida foi exibir a duração efetiva (app.js:928), não recusar valores fora da grade."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Contrato de apresentação fechado e coberto por teste.",
+      "fontes": [
+        "docs/validation/auditoria-spice-fastsim.md:22",
+        "docs/validation/auditoria-spice-fastsim.md:108",
+        "docs/validation/auditoria-spice-fastsim.md:110",
+        "docs/validation/auditoria-spice-fastsim.md:112",
+        "experiments/fast-sim/model-core.js:10",
+        "experiments/fast-sim/model-core.js:11",
+        "experiments/fast-sim/app.js:928",
+        "assets/js/fastsim/engine.js:455",
+        "tests/fastsim-time-preview.test.mjs:5",
+        "tests/fastsim-time-preview.test.mjs:12"
+      ]
+    },
+    {
+      "id": "FASTSIM-MAQ-PMSM",
+      "frente": "FastSim conversores",
+      "titulo": "Máquina síncrona de ímãs permanentes (pmsm): regime dq, saliência, Rc e fem",
+      "requisito": "Correntes dq e torque em regime a velocidade fixa, polos lisos e salientes, perdas no ferro, fem em vazio λ·ωe e Te = 1,5·p·λ·iq.",
+      "implementacao": [
+        "assets/js/fastsim/devices.js",
+        "assets/js/fastsim/network.js"
+      ],
+      "relatorios": [
+        "docs/FAST-SIM.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-phase2.test.mjs",
+        "tests/fastsim-components.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Solução algébrica dq em regime (com Ld, Lq e Rc), λ·ωe e 1,5·p·λ·iq escritas no teste",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Fonte trifásica, J = 1e6 (velocidade fixa), médias nos últimos 20 % de 0,3 s; dt 1e-5, 2e-4 e 5× o limite antigo de estabilidade; modo preditivo.",
+      "tolerancia": "id, iq 1 %; Te 2 %; dt grande 1 %; 5× o limite 5 %; Pfe e balanço 2 %; fem e torque 0,5 %.",
+      "escopo": "Velocidade constante; Ld < Lq e Ld > Lq; Rc = 60 Ω; linha π nos terminais.",
+      "resultado": "Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Hipóteses: indutâncias constantes (sem saturação nem saturação cruzada), sem harmônicas de espaço, sem amortecimento.\"",
+        "Inferido: o relatório declara \"dentro de 0,1 % da solução dq algébrica\" e o teste aceita 1 % (id, iq) e 2 % (Te).",
+        "Inferido: sem transitório contra referência independente, sem referência externa (OpenModelica etc.) e sem ensaio da pmsm com inversor/FOC."
+      ],
+      "prioridade": "P2",
+      "acao": "ampliar",
+      "justificativa": "Regime verificado analiticamente; falta transitório e acionamento com referência externa (tabela V3).",
+      "fontes": [
+        "docs/FAST-SIM.md:747",
+        "docs/FAST-SIM.md:762",
+        "docs/FAST-SIM.md:763",
+        "tests/fastsim-phase2.test.mjs:1",
+        "tests/fastsim-phase2.test.mjs:60",
+        "tests/fastsim-phase2.test.mjs:64",
+        "tests/fastsim-phase2.test.mjs:65",
+        "tests/fastsim-phase2.test.mjs:74",
+        "tests/fastsim-phase2.test.mjs:89",
+        "tests/fastsim-phase2.test.mjs:177",
+        "tests/fastsim-components.test.mjs:174",
+        "tests/fastsim-components.test.mjs:182",
+        "tests/fastsim-components.test.mjs:198"
+      ]
+    },
+    {
+      "id": "FASTSIM-MAQ-WFSM",
+      "frente": "FastSim conversores",
+      "titulo": "Máquina síncrona de campo externo (wfsm): fem, balanço, equivalência com a pmsm e degrau de campo contra RK4",
+      "requisito": "fem em vazio Maf·if·ωe, if = Vf/Rf em carga, balanço Te·ωm, equivalência com pmsm de λ = Maf·if e transitório de campo acoplado aos eixos d/q.",
+      "implementacao": [
+        "assets/js/fastsim/devices.js",
+        "assets/js/fastsim/network.js"
+      ],
+      "relatorios": [
+        "docs/FAST-SIM.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-wfsm.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "RK4 independente das equações dq com campo (h = 2e-5 s) escrito no teste",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        },
+        {
+          "ferramenta": "Fasor por fase E/|Rs + RL + jωe·Ls| e tensão de linha √3·Maf·if·ωe",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Gerador a velocidade constante (J = 1e6), campo em degrau de 48 V, carga R em estrela; projeção dq das correntes com θe medido.",
+      "tolerancia": "fem 1 %; frequência 3 %; if 1 %; corrente e potência 2 %; equivalência com pmsm 2 %; degrau de campo: if < 3 %, id < 5 %.",
+      "escopo": "Ld = Lq; κ² ≈ 0,29; RL 4 a 6 Ω; até 4 s.",
+      "resultado": "Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Hipóteses: sem enrolamentos amortecedores, sem saturação nem saturação cruzada, `Ld`, `Lq` constantes.\"",
+        "Inferido: transitório comparado só com Ld = Lq e a velocidade constante; sem referência externa e sem ensaio com retificador/excitatriz chaveada."
+      ],
+      "prioridade": "P2",
+      "acao": "ampliar",
+      "justificativa": "Única máquina síncrona com transitório contra integração independente; falta saliência no transitório e referência externa. As comparações RMS × EMT da wfsm estão em SEP-RMS-EMT-SINCRONA-FALTA e SEP-RMS-EMT-SINCRONA-DEGRAUS.",
+      "fontes": [
+        "docs/FAST-SIM.md:764",
+        "docs/FAST-SIM.md:769",
+        "docs/FAST-SIM.md:770",
+        "docs/FAST-SIM.md:771",
+        "docs/FAST-SIM.md:772",
+        "tests/fastsim-wfsm.test.mjs:1",
+        "tests/fastsim-wfsm.test.mjs:47",
+        "tests/fastsim-wfsm.test.mjs:50",
+        "tests/fastsim-wfsm.test.mjs:58",
+        "tests/fastsim-wfsm.test.mjs:62",
+        "tests/fastsim-wfsm.test.mjs:77",
+        "tests/fastsim-wfsm.test.mjs:82",
+        "tests/fastsim-wfsm.test.mjs:113",
+        "tests/fastsim-wfsm.test.mjs:114",
+        "tests/fastsim-wfsm.test.mjs:125"
+      ]
+    },
+    {
+      "id": "FASTSIM-MAQ-SINCRONA-GERADORES-PARALELO",
+      "frente": "FastSim conversores",
+      "titulo": "Máquina síncrona em sistema: três geradores wfsm em paralelo com regulação (exemplo)",
+      "requisito": "Regime de 60 Hz e 220 V, sincronismo, corrente da carga desbalanceada, balanço de potência, partida de motor e distúrbio de torque.",
+      "implementacao": [
+        "assets/js/fastsim/devices.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/FAST-SIM.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-synchronous-generators.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Fasores da carga em Y sem neutro (Vn = ΣYk·Vk/ΣYk) e 20 N·m × 188,5 rad/s",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        },
+        {
+          "ferramenta": "Mesmo exemplo com dt = 2e-4 s contra 1e-4 s",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Simula o exemplo synchronous-generators.evlm como abre; médias em janelas de 1 s no fim.",
+      "tolerancia": "Tensão ±0,5 V; frequência ±0,05 rad/s; correntes da carga 5 %; ΔP entre 3,3 e 4,2 kW; convergência 0,3 V e 0,3 rad/s.",
+      "escopo": "Um exemplo; máquinas de 15 kVA, AVR, regulador com estatismo, CAG e CCT.",
+      "resultado": "Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).",
+      "resultado_negativo": "",
+      "nivel": "regressao",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "Inferido: a maior parte das verificações são faixas de plausibilidade do exemplo; o balanço de potência aceita qualquer geração entre a soma das cargas e essa soma mais 50 % da potência mecânica do motor.",
+        "Inferido: no FastSim a \"Máquina síncrona\" é um item com duas excitações (pmsm e wfsm); não há modelo síncrono com amortecedores."
+      ],
+      "prioridade": "P2",
+      "acao": "ampliar",
+      "justificativa": "Regressão de exemplo com poucas grandezas analíticas; uma comparação externa do sistema (ou RMS × EMT com o mesmo desenho) daria evidência independente.",
+      "fontes": [
+        "docs/FAST-SIM.md:1177",
+        "tests/fastsim-synchronous-generators.test.mjs:1",
+        "tests/fastsim-synchronous-generators.test.mjs:36",
+        "tests/fastsim-synchronous-generators.test.mjs:39",
+        "tests/fastsim-synchronous-generators.test.mjs:40",
+        "tests/fastsim-synchronous-generators.test.mjs:52",
+        "tests/fastsim-synchronous-generators.test.mjs:58",
+        "tests/fastsim-synchronous-generators.test.mjs:77",
+        "tests/fastsim-synchronous-generators.test.mjs:78",
+        "tests/fastsim-synchronous-generators.test.mjs:66",
+        "tests/fastsim-synchronous-generators.test.mjs:82",
+        "tests/fastsim-wfsm.test.mjs:125",
+        "tests/fastsim-wfsm.test.mjs:134"
+      ]
     }
   ],
   "nao_catalogados": [],

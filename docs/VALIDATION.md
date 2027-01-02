@@ -25,7 +25,7 @@ Nova amostra de compatibilidade com arquivos SPICE da Diodes Inc.: [resultados e
 
 ## Evidências atuais
 
-O [inventário de evidências](validation/INVENTARIO.md) (etapa V0 do plano de validação numérica, PR #1101) cataloga caso a caso, com referência, versão, tolerância, escopo, lacunas e a linha de onde veio cada número, as frentes SEP e FastSim conversores. Ele é gerado por `scripts/build-validation-inventory.mjs` a partir de `docs/validation/inventario/*.json` e conferido por `tests/validation-inventory.test.mjs`; as demais frentes entram em partes seguintes. Nenhuma referência externa (OpenDSS, SciPy, OpenModelica, Scilab/Xcos) é reexecutada no CI: os testes comparam com saídas congeladas ou com formulações escritas no próprio teste.
+O [inventário de evidências](validation/INVENTARIO.md) (etapa V0 do plano de validação numérica, PR #1101) cataloga caso a caso, com referência, versão, tolerância, escopo, lacunas e a linha de onde veio cada número, as frentes SEP e FastSim (conversores, controle e eventos, bibliotecas `.evlib`). Ele é gerado por `scripts/build-validation-inventory.mjs` a partir de `docs/validation/inventario/*.json` e conferido por `tests/validation-inventory.test.mjs`; Spice e as demais frentes ficam para depois. Nenhuma referência externa (OpenDSS, SciPy, OpenModelica, Scilab/Xcos) é reexecutada no CI: os testes comparam com saídas congeladas ou com formulações escritas no próprio teste.
 
 | Modelo | Relatório | Limite da evidência |
 |---|---|---|

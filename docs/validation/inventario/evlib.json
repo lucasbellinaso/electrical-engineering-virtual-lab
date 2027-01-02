@@ -1,0 +1,309 @@
+{
+  "ordem": 4,
+  "frente": "FastSim bibliotecas .evlib",
+  "titulo": "FastSim: bibliotecas .evlib (origem, fixação por sha256, atualização e remote sem rede)",
+  "base": "0157fd9be4c9d8c44d49ab8390d0c34d6a285949",
+  "data": "2027-01-02",
+  "cobertura": [],
+  "entradas": [
+    {
+      "id": "EVLIB-ORIGEM-NA-COPIA",
+      "frente": "FastSim bibliotecas .evlib",
+      "titulo": "Cópia de componente guarda origin= (linha do library, com #sha256= se fixada)",
+      "requisito": "Cada cópia de componente que o modelo faz a partir de library(...) registra na provenance o arquivo ou link de origem e, se a linha fixa, o #sha256=. Teste de contrato, não validação numérica.",
+      "implementacao": [
+        "assets/js/evlm/pack.js",
+        "assets/js/evlm/library-update.js"
+      ],
+      "relatorios": [
+        "docs/BIBLIOTECAS-COMPONENTES.md",
+        "docs/evlm/README.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/evlm-library-evlib.test.mjs",
+        "tests/evlm-library-version.test.mjs",
+        "tests/component-library.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md",
+          "versao": "não se aplica",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "packModel sobre modelos com library(...) e confere o texto da provenance (library, version, component, sha256, origin).",
+      "tolerancia": "Igualdade exata do texto gerado.",
+      "escopo": "Origem em arquivo da pasta; mesma biblioteca fixada numa linha e móvel noutra; cópia feita pela paleta (sem origin=).",
+      "resultado": "Reexecutado na V0 (02/01/2027): os 6 arquivos de teste da frente passaram (68 testes).",
+      "resultado_negativo": "",
+      "nivel": "regressao",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "Inferido: a origin= por link (https:// ou github:) não aparece em nenhum assert; os testes citados usam caminhos da pasta."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Contrato já coberto por testes de regressão no npm test.",
+      "fontes": [
+        "docs/BIBLIOTECAS-COMPONENTES.md:716",
+        "tests/evlm-library-evlib.test.mjs:134",
+        "tests/evlm-library-version.test.mjs:135",
+        "tests/evlm-library-version.test.mjs:169",
+        "tests/evlm-library-version.test.mjs:187",
+        "tests/component-library.test.mjs:206"
+      ]
+    },
+    {
+      "id": "EVLIB-FIXACAO-SHA256",
+      "frente": "FastSim bibliotecas .evlib",
+      "titulo": "Fixação por sha256= / #sha256=: outro conteúdo é recusado e não vira cópia nem atualização",
+      "requisito": "Um library(...) ou link de instalação com hash fixado só aceita conteúdo idêntico; outro conteúdo é recusado com motivo, não vai à paleta e não é oferecido como atualização. Teste de contrato, não validação numérica.",
+      "implementacao": [
+        "assets/js/evlm/pack.js",
+        "assets/js/evlm/compile-fastsim.js",
+        "assets/js/component-library/link.js"
+      ],
+      "relatorios": [
+        "docs/BIBLIOTECAS-COMPONENTES.md",
+        "docs/evlm/README.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/evlm-library-evlib.test.mjs",
+        "tests/evlm-library-link.test.mjs",
+        "tests/evlm-library-version.test.mjs",
+        "tests/component-library-link.test.mjs",
+        "tests/evlm-remote-files.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md",
+          "versao": "não se aplica",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Compila e empacota modelos com sha256= certo e errado (E119, refused com reason 'hash'); parseLink/fetchLibrary recusam #sha256= malformado ou divergente; remote(...) com sha256= errado fica como link.",
+      "tolerancia": "Igualdade exata (código de erro, motivo e texto).",
+      "escopo": "Biblioteca da pasta e por link simulado; instalação por link na paleta; arquivos de files com remote(...).",
+      "resultado": "Reexecutado na V0 (02/01/2027): aprovado (68 testes nos 6 arquivos da frente).",
+      "resultado_negativo": "",
+      "nivel": "regressao",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Contrato coberto por testes de regressão no npm test.",
+      "fontes": [
+        "docs/BIBLIOTECAS-COMPONENTES.md:300",
+        "docs/BIBLIOTECAS-COMPONENTES.md:625",
+        "docs/BIBLIOTECAS-COMPONENTES.md:714-715",
+        "docs/evlm/README.md:442",
+        "tests/evlm-library-evlib.test.mjs:247",
+        "tests/evlm-library-link.test.mjs:65",
+        "tests/evlm-library-version.test.mjs:87",
+        "tests/evlm-library-version.test.mjs:173",
+        "tests/component-library-link.test.mjs:25",
+        "tests/evlm-remote-files.test.mjs:49"
+      ]
+    },
+    {
+      "id": "EVLIB-ATUALIZACAO-MESMA-ORIGEM",
+      "frente": "FastSim bibliotecas .evlib",
+      "titulo": "Aviso de versão nova só a partir da mesma origem",
+      "requisito": "A atualização de uma cópia só vem da origem registrada; origem ausente ou recusada não é substituída por outra de mesmo id; duas origens nunca dividem uma cópia. Teste de contrato, não validação numérica.",
+      "implementacao": [
+        "assets/js/evlm/pack.js",
+        "assets/js/evlm/library-update.js"
+      ],
+      "relatorios": [
+        "docs/BIBLIOTECAS-COMPONENTES.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/evlm-library-version.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md",
+          "versao": "não se aplica",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Reabre modelos empacotados com bibliotecas alteradas e confere a lista changed: novo commit no mesmo link, mesma versão, origens divergentes, origem ausente ou recusada, cópia sem origin= e modelo empacotado antes de origin=.",
+      "tolerancia": "Igualdade exata da lista de mudanças oferecidas.",
+      "escopo": "Bibliotecas na pasta e link móvel simulado.",
+      "resultado": "Reexecutado na V0 (02/01/2027): aprovado.",
+      "resultado_negativo": "",
+      "nivel": "regressao",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Contrato coberto por testes de regressão no npm test.",
+      "fontes": [
+        "docs/BIBLIOTECAS-COMPONENTES.md:716-719",
+        "tests/evlm-library-version.test.mjs:52",
+        "tests/evlm-library-version.test.mjs:102",
+        "tests/evlm-library-version.test.mjs:122",
+        "tests/evlm-library-version.test.mjs:147",
+        "tests/evlm-library-version.test.mjs:155",
+        "tests/evlm-library-version.test.mjs:222"
+      ]
+    },
+    {
+      "id": "EVLIB-LINK-SEM-REDE-NUCLEO",
+      "frente": "FastSim bibliotecas .evlib",
+      "titulo": "Biblioteca ou arquivo por link sem download: fica como referência (E116) ou como link",
+      "requisito": "Sem rede, library(...) por link deixa as instâncias como referência (E116) e remote(...) deixa o arquivo como link, listado em left. Teste de contrato, não validação numérica.",
+      "implementacao": [
+        "assets/js/evlm/pack.js",
+        "assets/js/evlm/compile-fastsim.js"
+      ],
+      "relatorios": [
+        "docs/evlm/README.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/evlm-library-link.test.mjs",
+        "tests/evlm-remote-files.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md",
+          "versao": "não se aplica",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Compila sem o arquivo baixado e confere o problema do motor E116 (kind 'library') sem erro de validação; checkRemote sem corpo devolve reason 'missing'; packRemoteFiles deixa o nome em left.",
+      "tolerancia": "Igualdade exata.",
+      "escopo": "Camada pura (compilador e empacotador); não exercita a página.",
+      "resultado": "Reexecutado na V0 (02/01/2027): aprovado.",
+      "resultado_negativo": "",
+      "nivel": "regressao",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "Inferido: o teste confere o código E116 e a lista left, não a mensagem mostrada à pessoa (ver EVLIB-REMOTE-SEM-REDE-AVISO)."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "A camada pura do caso sem rede já tem regressão.",
+      "fontes": [
+        "docs/evlm/README.md:442-443",
+        "docs/evlm/README.md:446-447",
+        "tests/evlm-library-link.test.mjs:71",
+        "tests/evlm-remote-files.test.mjs:56",
+        "assets/js/evlm/pack.js:261-262"
+      ]
+    },
+    {
+      "id": "EVLIB-REMOTE-SEM-REDE-AVISO",
+      "frente": "FastSim bibliotecas .evlib",
+      "titulo": "remote(...) e library(...) por link sem rede: aviso claro na página",
+      "requisito": "Ao abrir um modelo sem rede, a página do FastSim deve dizer com clareza quais arquivos ou bibliotecas por link não vieram, sem erro silencioso. Teste de contrato, não validação numérica.",
+      "implementacao": [
+        "experiments/fast-sim/app.js",
+        "assets/js/evlm/pack.js"
+      ],
+      "relatorios": [
+        "docs/evlm/PLANO.md",
+        "docs/evlm/README.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "Contrato documentado em docs/evlm/PLANO.md (etapa 15, coluna de testes: «offline») e docs/evlm/README.md",
+          "versao": "não se aplica",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Proposto: abrir na página (checador de navegador) um modelo com remote(...) e library(...) por link com a busca falhando e conferir a mensagem files.left e o E116.",
+      "tolerancia": "Não se aplica (contrato: mensagem presente, com os nomes dos arquivos).",
+      "escopo": "Página do FastSim; downloads simulados, sem rede real.",
+      "resultado": "Não executado.",
+      "resultado_negativo": "",
+      "nivel": "regressao",
+      "estado": "não executado",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "A página engole a falha do download e lista o arquivo em left (experiments/fast-sim/app.js:1711), exibido por files.left («Não foram encontrados: {files}.»), mas nenhum teste ou checador confere essa mensagem.",
+        "docs/evlm/PLANO.md:35 pede «Downloads simulados: hash igual e diferente, site novo, offline, link do Drive convertido»; só hash e offline da camada pura estão testados.",
+        "Inferido: a mensagem files.left é a mesma de arquivos ao lado que faltam; não distingue falta de rede de arquivo inexistente."
+      ],
+      "prioridade": "P1",
+      "acao": "novo",
+      "justificativa": "Comportamento pedido pelo autor sem teste na página; contrato a testar, não validação numérica.",
+      "fontes": [
+        "docs/evlm/PLANO.md:35",
+        "docs/evlm/README.md:443",
+        "docs/evlm/README.md:447",
+        "experiments/fast-sim/app.js:1711",
+        "experiments/fast-sim/app.js:1713-1714",
+        "experiments/fast-sim/app.js:1719",
+        "experiments/fast-sim/locales.json:595"
+      ]
+    },
+    {
+      "id": "EVLIB-CARGA-DAS-PAGINAS",
+      "frente": "FastSim bibliotecas .evlib",
+      "titulo": "Carga das páginas do FastSim e do EEVL Spice com e sem bibliotecas .evlib",
+      "requisito": "Bibliotecas .evlib não devem pesar na abertura das páginas.",
+      "implementacao": [
+        "assets/js/component-library/catalog.js"
+      ],
+      "relatorios": [
+        "docs/validation/carga-das-paginas.md"
+      ],
+      "scripts": [
+        "scripts/bench-page-load.mjs"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "Medição local em Chrome sem tela",
+          "versao": "Chrome 159, Node v22.24.0 (VM compartilhada, 2 núcleos)",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Séries de 8 a 12 cargas, cache vazio, sem service worker; mediana das medianas.",
+      "tolerancia": "Não se aplica (desempenho).",
+      "escopo": "FastSim sem bibliotecas e com 10 bibliotecas de 20 componentes.",
+      "resultado": "Página pronta (commit a229ec6): 1619 ms sem bibliotecas e 1772 ms com 10; módulos das bibliotecas 26 kB com gzip (1,5 % da página).",
+      "resultado_negativo": "«As séries de uma mesma versão variaram até 20%.» A diferença de 8 % «não prova nem descarta um custo pequeno».",
+      "nivel": "desempenho",
+      "estado": "inconclusivo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«só vale comparar linhas da mesma tabela, medidas de forma intercalada»",
+        "«os tempos não incluem rede»"
+      ],
+      "prioridade": "P3",
+      "acao": "adiar",
+      "justificativa": "Desempenho, fora do escopo da validação numérica.",
+      "fontes": [
+        "docs/validation/carga-das-paginas.md:9",
+        "docs/validation/carga-das-paginas.md:13",
+        "docs/validation/carga-das-paginas.md:15",
+        "docs/validation/carga-das-paginas.md:39",
+        "docs/validation/carga-das-paginas.md:41-42"
+      ]
+    }
+  ],
+  "nao_catalogados": [],
+  "observacoes": [
+    "Reexecução na V0 (02/01/2027, Node v22.24.0, sem rede; não é relatório versionado): os testes citados nas entradas .evlib passaram, 68/68.",
+    "As cinco entradas EVLIB de contrato (todas menos EVLIB-CARGA-DAS-PAGINAS) são testes de contrato, não validação numérica; o único comportamento pedido sem teste é o aviso na página quando remote(...) ou library(...) por link não baixam sem rede (EVLIB-REMOTE-SEM-REDE-AVISO).",
+    "O teste de simulação dos componentes de biblioteca do EEVL (BIBLIOTECAS-COMPONENTES.md:632) já está na parte 1 (FASTSIM-LIB-CC-CC e FASTSIM-LIB-INVERSORES)."
+  ]
+}
