@@ -292,6 +292,11 @@
           "arquivo": "tests/sep-bank3ph.test.mjs",
           "linha": 91,
           "oraculo": "potência nominal Qn = 1,2 Mvar a 13,8 kV/60 Hz (Y, Yg, Δ) medida na EMT, erro < 1,5 %"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-fases.test.mjs",
+          "linha": 177,
+          "oraculo": "phases BC, AC, A, B e C: fasores em regime (mínimos quadrados em 5 períodos) contra MNA fasorial; 2e-11 da escala; controle C + 1 %"
         }
       ],
       "inventario": [],
@@ -1058,6 +1063,11 @@
           "arquivo": "tests/sep-fault.test.mjs",
           "linha": 68,
           "oraculo": "corrente de falta trifásica analítica Vf/|Z1 + Rf| na EMT, erro ≤ 0,4 %"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-fases.test.mjs",
+          "linha": 208,
+          "oraculo": "phases BC, AC e C: MNA em CC com Rf das fases do tipo e Rg depois de t_on, fuga de 1 GΩ antes; 1e-12; controle Rf + 1 %"
         }
       ],
       "inventario": [
@@ -1076,6 +1086,11 @@
           "arquivo": "tests/sep-dc-fault.test.mjs",
           "linha": 57,
           "oraculo": "divisor resistivo Rl‖Rf contra Rs após a falta polo–terra, erro relativo ≤ 1e-6"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-fases.test.mjs",
+          "linha": 228,
+          "oraculo": "faultType mg e nm (PMN): MNA em CC, fuga de 1 GΩ antes de t_on; 1e-12; controle Rf + 1 %"
         }
       ],
       "inventario": [],
@@ -1402,6 +1417,11 @@
           "arquivo": "tests/sep-flow-canvas.test.mjs",
           "linha": 116,
           "oraculo": "banco série em fluxo com carga Z constante: divisor V = V·R/|R + jωL| analítico, erro relativo ≤ 1e-7"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-fases.test.mjs",
+          "linha": 193,
+          "oraculo": "phases A: fasores em regime de um indutor fase a–n contra MNA fasorial; 2e-11 da escala; controle L + 1 %"
         }
       ],
       "inventario": [
@@ -2311,6 +2331,11 @@
           "arquivo": "tests/sep-bank3ph.test.mjs",
           "linha": 108,
           "oraculo": "divisor analítico 8/(8+2) no banco série, erro < 0,1 %"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-fases.test.mjs",
+          "linha": 151,
+          "oraculo": "phases AB e BC (Δ, Y e Yg) contra MNA em CC escrita no teste; fases ausentes sem corrente; 1e-12; controle R + 1 %"
         }
       ],
       "inventario": [],
@@ -2743,6 +2768,11 @@
           "arquivo": "tests/fastsim-events.test.mjs",
           "linha": 58,
           "oraculo": "RL com chaveamento fora da grade: i = V/(R+Ron)(1 − e^{−(t−t*)/τ}), erro < 1e-3·V/R"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-fases.test.mjs",
+          "linha": 249,
+          "oraculo": "2 polos e 3 polos com phases AB, BC, A, B, C: Ron/Roff por polo presente contra MNA em CC; 1e-12; controle Ron + 1 %"
         }
       ],
       "inventario": [
@@ -2766,6 +2796,16 @@
           "arquivo": "tests/sep-switch-poles.test.mjs",
           "linha": 115,
           "oraculo": "lei de Ohm com Ron e Roff no contato aberto e fechado, erro ≤ 1e-4 V"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-fases.test.mjs",
+          "linha": 249,
+          "oraculo": "2 polos e 3 polos com phases AB, BC, AC, A, B, C: Ron/Roff por polo presente contra MNA em CC; 1e-12; controle Ron + 1 %"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-fases.test.mjs",
+          "linha": 268,
+          "oraculo": "flowState closed e open no fluxo ABC: divisor E·R/(R + Ron) ou barra sem tensão; 1e-12 e 1e-9°"
         }
       ],
       "inventario": [],
@@ -3049,6 +3089,16 @@
           "arquivo": "tests/fastsim-transformer3ph.test.mjs",
           "linha": 39,
           "oraculo": "Δ-Y: defasagem de 30° a 0,5° e √3 no módulo"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-fases.test.mjs",
+          "linha": 293,
+          "oraculo": "phases BC e AC (Δ–Y e Y–Δ, ideal) contra MNA em CC com transformadores ideais por unidade; 1e-12; controle n2 + 1 %"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-fases.test.mjs",
+          "linha": 313,
+          "oraculo": "três enrolamentos com grounding3 = open: terciário com neutro flutuante contra MNA em CC; 1e-12"
         }
       ],
       "inventario": [
@@ -3201,6 +3251,11 @@
           "arquivo": "tests/sep-voltage-regulator.test.mjs",
           "linha": 61,
           "oraculo": "relação a = 1 + tap·0,625 % e divisor com a impedância série escritos à mão, erro 1e-9"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-fases.test.mjs",
+          "linha": 333,
+          "oraculo": "phases AB, BC, AC, A e C, posições fixas: autotransformador ideal por fase contra MNA em CC; 1e-12; controle uma posição acima"
         }
       ],
       "inventario": [
