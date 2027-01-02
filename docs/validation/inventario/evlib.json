@@ -217,7 +217,9 @@
         "docs/evlm/PLANO.md",
         "docs/evlm/README.md"
       ],
-      "scripts": [],
+      "scripts": [
+        "scripts/check-fastsim-link-browser.mjs"
+      ],
       "fixtures": [],
       "testes": [],
       "referencia": [
@@ -227,22 +229,21 @@
           "tipo": "interna-independente"
         }
       ],
-      "metodo": "Proposto: abrir na página (checador de navegador) um modelo com remote(...) e library(...) por link com a busca falhando e conferir a mensagem files.left e o E116.",
+      "metodo": "Checador de navegador (scripts/check-fastsim-link-browser.mjs, job «FastSim editor and component libraries in Chromium»): modelo aberto por link com library(...) e remote(...) cuja busca falha como fetch sem rede; confere que o modelo abre, que a página tentou os dois endereços, a mensagem files.left com o link da biblioteca e limit.h, e que nenhuma cerca é escrita.",
       "tolerancia": "Não se aplica (contrato: mensagem presente, com os nomes dos arquivos).",
       "escopo": "Página do FastSim; downloads simulados, sem rede real.",
-      "resultado": "Não executado.",
+      "resultado": "PASS no CI da PR #1106 (02/01/2027): «without network: a library and a file by link that do not come are named, and the model opens».",
       "resultado_negativo": "",
       "nivel": "regressao",
-      "estado": "não executado",
+      "estado": "regressão passou",
       "referencia_reexecutada_no_ci": false,
       "lacunas": [
-        "A página engole a falha do download e lista o arquivo em left (experiments/fast-sim/app.js:1711), exibido por files.left («Não foram encontrados: {files}.»), mas nenhum teste ou checador confere essa mensagem.",
-        "docs/evlm/PLANO.md:35 pede «Downloads simulados: hash igual e diferente, site novo, offline, link do Drive convertido»; só hash e offline da camada pura estão testados.",
+        "docs/evlm/PLANO.md:35 pede «Downloads simulados: hash igual e diferente, site novo, offline, link do Drive convertido»; hash e offline estão testados (offline também na página, PR #1106); site novo e link do Drive convertido, não.",
         "Inferido: a mensagem files.left é a mesma de arquivos ao lado que faltam; não distingue falta de rede de arquivo inexistente."
       ],
-      "prioridade": "P1",
-      "acao": "novo",
-      "justificativa": "Comportamento pedido pelo autor sem teste na página; contrato a testar, não validação numérica.",
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "O aviso pedido passou a ter checador no navegador; resta só a pergunta de produto sobre dizer que a causa foi a rede.",
       "fontes": [
         "docs/evlm/PLANO.md:35",
         "docs/evlm/README.md:443",
@@ -250,7 +251,8 @@
         "experiments/fast-sim/app.js:1711",
         "experiments/fast-sim/app.js:1713-1714",
         "experiments/fast-sim/app.js:1719",
-        "experiments/fast-sim/locales.json:595"
+        "experiments/fast-sim/locales.json:595",
+        "scripts/check-fastsim-link-browser.mjs:135"
       ]
     },
     {
@@ -303,7 +305,7 @@
   "nao_catalogados": [],
   "observacoes": [
     "Reexecução na V0 (02/01/2027, Node v22.24.0, sem rede; não é relatório versionado): os testes citados nas entradas .evlib passaram, 68/68.",
-    "As cinco entradas EVLIB de contrato (todas menos EVLIB-CARGA-DAS-PAGINAS) são testes de contrato, não validação numérica; o único comportamento pedido sem teste é o aviso na página quando remote(...) ou library(...) por link não baixam sem rede (EVLIB-REMOTE-SEM-REDE-AVISO).",
+    "As cinco entradas EVLIB de contrato (todas menos EVLIB-CARGA-DAS-PAGINAS) são testes de contrato, não validação numérica; o aviso na página quando remote(...) ou library(...) por link não baixam sem rede ganhou checador de navegador na PR #1106 (EVLIB-REMOTE-SEM-REDE-AVISO).",
     "O teste de simulação dos componentes de biblioteca do EEVL (BIBLIOTECAS-COMPONENTES.md:632) já está na parte 1 (FASTSIM-LIB-CC-CC e FASTSIM-LIB-INVERSORES)."
   ]
 }

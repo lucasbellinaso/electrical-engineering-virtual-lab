@@ -13,7 +13,7 @@ Legenda. **Nível**: `analitico` (solução fechada), `referencia-independente` 
 | [SEP: fluxo de potência, faltas, RMS e EMT](#frente-sep) | 31 | 30 | 1 | 0 | 0 | 0 | 27 | 0 | 6 |
 | [FastSim: conversores, acionamentos, máquinas e eletrotérmica](#frente-fastsim-conversores) | 39 | 20 | 14 | 1 | 4 | 0 | 24 | 0 | 13 |
 | [FastSim: blocos de controle, tempo discreto, eventos e subsistemas condicionados](#frente-fastsim-controle) | 17 | 0 | 17 | 0 | 0 | 0 | 17 | 0 | 11 |
-| [FastSim: bibliotecas .evlib (origem, fixação por sha256, atualização e remote sem rede)](#frente-fastsim-bibliotecas-evlib) | 6 | 0 | 4 | 0 | 1 | 1 | 4 | 0 | 1 |
+| [FastSim: bibliotecas .evlib (origem, fixação por sha256, atualização e remote sem rede)](#frente-fastsim-bibliotecas-evlib) | 6 | 0 | 5 | 0 | 1 | 0 | 4 | 0 | 0 |
 
 ## Lacunas prioritárias
 
@@ -32,7 +32,6 @@ Casos com ação `ampliar` ou `novo` e prioridade P0 ou P1, com a primeira lacun
 - **[FASTSIM-CTRL-ENABLE](#fastsim-ctrl-enable)** (P1): "a simulação recusa, com o nome do bloco, componente físico, `timer`, `pwm`, `carrier`, `acgen`, `gatedelay`, `deadtime`, blocos de código externo, integração de vários estágios e `nlss`"
 - **[FASTSIM-CTRL-TRIGGER](#fastsim-ctrl-trigger)** (P1): "Só os passos que **começam na grade nominal** `dt` observam e confirmam o disparo"; "duas bordas dentro do mesmo `dt` contam uma só vez; o compilador avisa a aproximação."
 - **[FASTSIM-CTRL-MULTITAXA-AGENDA](#fastsim-ctrl-multitaxa-agenda)** (P1): "Sem eventos, `Ts` e `offset` devem ser múltiplos inteiros de `dt`."
-- **[EVLIB-REMOTE-SEM-REDE-AVISO](#evlib-remote-sem-rede-aviso)** (P1): A página engole a falha do download e lista o arquivo em left (experiments/fast-sim/app.js:1711), exibido por files.left («Não foram encontrados: {files}.»), mas nenhum teste ou checador confere essa mensagem.
 
 ## Frente: SEP
 
@@ -1800,7 +1799,7 @@ FastSim: bibliotecas .evlib (origem, fixação por sha256, atualização e remot
 Observações gerais:
 
 - Reexecução na V0 (02/01/2027, Node v22.24.0, sem rede; não é relatório versionado): os testes citados nas entradas .evlib passaram, 68/68.
-- As cinco entradas EVLIB de contrato (todas menos EVLIB-CARGA-DAS-PAGINAS) são testes de contrato, não validação numérica; o único comportamento pedido sem teste é o aviso na página quando remote(...) ou library(...) por link não baixam sem rede (EVLIB-REMOTE-SEM-REDE-AVISO).
+- As cinco entradas EVLIB de contrato (todas menos EVLIB-CARGA-DAS-PAGINAS) são testes de contrato, não validação numérica; o aviso na página quando remote(...) ou library(...) por link não baixam sem rede ganhou checador de navegador na PR #1106 (EVLIB-REMOTE-SEM-REDE-AVISO).
 - O teste de simulação dos componentes de biblioteca do EEVL (BIBLIOTECAS-COMPONENTES.md:632) já está na parte 1 (FASTSIM-LIB-CC-CC e FASTSIM-LIB-INVERSORES).
 
 | Caso | Referência | Nível | Estado | Teste no `npm test` | Ação |
@@ -1809,7 +1808,7 @@ Observações gerais:
 | [EVLIB-FIXACAO-SHA256](#evlib-fixacao-sha256) Fixação por sha256= / #sha256=: outro conteúdo é recusado e não vira cópia nem atualização | Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md (não se aplica) | regressao | regressão passou | sim | reusar (P3) |
 | [EVLIB-ATUALIZACAO-MESMA-ORIGEM](#evlib-atualizacao-mesma-origem) Aviso de versão nova só a partir da mesma origem | Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md (não se aplica) | regressao | regressão passou | sim | reusar (P3) |
 | [EVLIB-LINK-SEM-REDE-NUCLEO](#evlib-link-sem-rede-nucleo) Biblioteca ou arquivo por link sem download: fica como referência (E116) ou como link | Contrato documentado em docs/BIBLIOTECAS-COMPONENTES.md (Decisão 24, Questão 24) e docs/evlm/README.md (não se aplica) | regressao | regressão passou | sim | reusar (P3) |
-| [EVLIB-REMOTE-SEM-REDE-AVISO](#evlib-remote-sem-rede-aviso) remote(...) e library(...) por link sem rede: aviso claro na página | Contrato documentado em docs/evlm/PLANO.md (etapa 15, coluna de testes: «offline») e docs/evlm/README.md (não se aplica) | regressao | não executado | não | novo (P1) |
+| [EVLIB-REMOTE-SEM-REDE-AVISO](#evlib-remote-sem-rede-aviso) remote(...) e library(...) por link sem rede: aviso claro na página | Contrato documentado em docs/evlm/PLANO.md (etapa 15, coluna de testes: «offline») e docs/evlm/README.md (não se aplica) | regressao | regressão passou | não | reusar (P3) |
 | [EVLIB-CARGA-DAS-PAGINAS](#evlib-carga-das-paginas) Carga das páginas do FastSim e do EEVL Spice com e sem bibliotecas .evlib | Medição local em Chrome sem tela (Chrome 159, Node v22.24.0 (VM compartilhada, 2 núcleos)) | desempenho | inconclusivo | não | adiar (P3) |
 
 ### EVLIB-ORIGEM-NA-COPIA
@@ -1881,19 +1880,18 @@ Observações gerais:
 **remote(...) e library(...) por link sem rede: aviso claro na página.** Ao abrir um modelo sem rede, a página do FastSim deve dizer com clareza quais arquivos ou bibliotecas por link não vieram, sem erro silencioso. Teste de contrato, não validação numérica.
 
 - **Referência:** Contrato documentado em docs/evlm/PLANO.md (etapa 15, coluna de testes: «offline») e docs/evlm/README.md (não se aplica). Tipo: interna-independente. Reexecutada no CI: não.
-- **Método:** Proposto: abrir na página (checador de navegador) um modelo com remote(...) e library(...) por link com a busca falhando e conferir a mensagem files.left e o E116.
+- **Método:** Checador de navegador (scripts/check-fastsim-link-browser.mjs, job «FastSim editor and component libraries in Chromium»): modelo aberto por link com library(...) e remote(...) cuja busca falha como fetch sem rede; confere que o modelo abre, que a página tentou os dois endereços, a mensagem files.left com o link da biblioteca e limit.h, e que nenhuma cerca é escrita.
 - **Tolerância:** Não se aplica (contrato: mensagem presente, com os nomes dos arquivos).
 - **Escopo:** Página do FastSim; downloads simulados, sem rede real.
-- **Resultado registrado:** Não executado.
-- **Nível e estado:** regressao; não executado.
+- **Resultado registrado:** PASS no CI da PR #1106 (02/01/2027): «without network: a library and a file by link that do not come are named, and the model opens».
+- **Nível e estado:** regressao; regressão passou.
 - **Lacunas:**
-  - A página engole a falha do download e lista o arquivo em left (experiments/fast-sim/app.js:1711), exibido por files.left («Não foram encontrados: {files}.»), mas nenhum teste ou checador confere essa mensagem.
-  - docs/evlm/PLANO.md:35 pede «Downloads simulados: hash igual e diferente, site novo, offline, link do Drive convertido»; só hash e offline da camada pura estão testados.
+  - docs/evlm/PLANO.md:35 pede «Downloads simulados: hash igual e diferente, site novo, offline, link do Drive convertido»; hash e offline estão testados (offline também na página, PR #1106); site novo e link do Drive convertido, não.
   - Inferido: a mensagem files.left é a mesma de arquivos ao lado que faltam; não distingue falta de rede de arquivo inexistente.
-- **Ação proposta:** novo (P1). Comportamento pedido pelo autor sem teste na página; contrato a testar, não validação numérica.
-- **Evidência:** [docs/evlm/PLANO.md](../../docs/evlm/PLANO.md), [docs/evlm/README.md](../../docs/evlm/README.md)
+- **Ação proposta:** reusar (P3). O aviso pedido passou a ter checador no navegador; resta só a pergunta de produto sobre dizer que a causa foi a rede.
+- **Evidência:** [docs/evlm/PLANO.md](../../docs/evlm/PLANO.md), [docs/evlm/README.md](../../docs/evlm/README.md), [scripts/check-fastsim-link-browser.mjs](../../scripts/check-fastsim-link-browser.mjs)
 - **Implementação exercitada:** `experiments/fast-sim/app.js`, `assets/js/evlm/pack.js`
-- **Fontes:** `docs/evlm/PLANO.md:35`, `docs/evlm/README.md:443`, `docs/evlm/README.md:447`, `experiments/fast-sim/app.js:1711`, `experiments/fast-sim/app.js:1713-1714`, `experiments/fast-sim/app.js:1719`, `experiments/fast-sim/locales.json:595`
+- **Fontes:** `docs/evlm/PLANO.md:35`, `docs/evlm/README.md:443`, `docs/evlm/README.md:447`, `experiments/fast-sim/app.js:1711`, `experiments/fast-sim/app.js:1713-1714`, `experiments/fast-sim/app.js:1719`, `experiments/fast-sim/locales.json:595`, `scripts/check-fastsim-link-browser.mjs:135`
 
 ### EVLIB-CARGA-DAS-PAGINAS
 
