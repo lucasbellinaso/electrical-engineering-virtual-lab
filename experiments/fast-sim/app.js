@@ -34,6 +34,7 @@ import {fastsimSymbolRenderer, refreshWidgetFaces} from '../../assets/js/editor/
 import {channelOf, initialValue, isScope} from '../../assets/js/editor/widgets/contract.js?v=1.1.183';
 import {isFastSimWidget, isFastSimCommand, contractTypeOf, scenarioCommands, widgetParamsOf, widgetSignalNames} from '../../assets/js/editor/domains/fastsim-widgets.js?v=1.1.183';
 import {attachFaceController} from '../../assets/js/editor/widgets/face-controller.js?v=1.1.183';
+import {controlPortItems} from '../../assets/js/editor/control-port-commands.js?v=1.1.183';
 import {mountModeToggle} from '../../assets/js/editor/widgets/dom.js?v=1.1.183';
 import {widgetRunState} from '../../assets/js/editor/widgets/run-state.js?v=1.1.183';
 import {sinkState, seriesFromSnapshot, seriesFromResult} from '../../assets/js/editor/widgets/sink-feed.js?v=1.1.183';
@@ -3690,6 +3691,8 @@ async function boot() {
     if (c?.type !== 'busbar') return [];
     return [{id: 'bus-base', label: tr('bus.base.menu'), run: () => { view.inspector.show(c.id); view.inspector.focus?.(); setTimeout(() => document.getElementById(`bus-base-${c.id}`)?.focus(), 80); }}];
   });
+  // menu de contexto dentro de um submodelo aberto: criar/mudar/remover a porta de controle (Enable ou Trigger; editor/control-port-commands.js)
+  view.addContextMenuProvider(({selection, world}) => (path.length && !symbolView && !lock ? controlPortItems({stack, doc, selection, world, tr, say}) : []));
   shell = initFastSimShell();
   buildPalette();
 
