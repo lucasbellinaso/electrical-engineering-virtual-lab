@@ -223,9 +223,9 @@ function historyCard(text, sent) {
   // The message goes back to the box without losing what the person may have typed since: the draft stays after it.
   card.restore = () => {
     const now = $('text').value;
-    if (!now.includes(text)) $('text').value = now.trim() ? `${text}\n\n${now}` : text;
-    const names = new Set(files.map(f => f.name));
-    files = [...files, ...sent.filter(f => !names.has(f.name))]; files_();
+    if (now !== text && !now.startsWith(`${text}\n\n`)) $('text').value = now.trim() ? `${text}\n\n${now}` : text;
+    // A file is the same only with the same name and the same text: two different files with one name both stay.
+    files = [...files, ...sent.filter(f => !files.some(g => g.name === f.name && g.text === f.text))]; files_();
   };
   const p = document.createElement('p');
   p.textContent = tx('historyCard', {count: state.history, old: state.historyDestination ? where(state.historyDestination) : state.historyHost ?? '?', host: where(shown)});
