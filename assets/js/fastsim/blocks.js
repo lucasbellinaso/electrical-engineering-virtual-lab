@@ -235,8 +235,9 @@ BLOCKS.carrier = {
     let x = s.f * c.t + s.ph; x -= Math.floor(x);
     if (x > 1 - 1e-9) x = 0;
     if (s.tick) {   // sync pulse (C8c): one step in the step grid that crosses the start of a period, whatever the phase, the ratio period/dt or the duty (0 or 1 included); never in the left limit
-      const x1 = s.f * c.t + s.ph, e = 1e-9;
-      outs[1][0] = !c.left && Math.floor(x1 + e) > Math.floor(x1 - s.f * s.dt + e) ? 1 : 0;
+      const e = 1e-9, x1 = s.f * Math.ceil(c.t / s.dt - e) * s.dt + s.ph;   // the nominal grid point of the step (cuts by another clock's instants do not change it)
+      const onGrid = Math.abs(c.t - Math.ceil(c.t / s.dt - e) * s.dt) <= e * s.dt;   // the pulse exists at the nominal grid instants only: an instant of another clock between two grid points sees 0
+      outs[1][0] = onGrid && !c.left && Math.floor(x1 + e) > Math.floor(x1 - s.f * s.dt + e) ? 1 : 0;
     }
     if (c.left && x < 1e-9 && s.d === 1) x = 1;   // left limit of the sawtooth jump
     if (c.left && x < 1e-9 && s.d === 0) { outs[0][0] = s.lo; return; }

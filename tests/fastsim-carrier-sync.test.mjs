@@ -133,3 +133,22 @@ test('off-grid carriers run the triggered subsystem once per period: f = 4700 Hz
   const start = await run(sampled().replace('trigger(edge=rising)', 'trigger(edge=rising, runAtStart=true)'));
   assert.ok(Array.from(start.signals.out).some((x) => x > 1));
 });
+
+test('the sync level follows the nominal grid, not the cuts of another clock: the sampled values do not depend on an unrelated block', async () => {
+  const model = (extra) => `evlm 1
+model m
+  simulation = transient(tStop=0.002, dt=2e-5, decimation=1, switchingEvents=true)
+  netlist
+    C = carrier(y=c, sync=tk, f=4700, phase=10, min=0, max=1)
+    R = ramp(y=u1, slope=1000)
+    SH = sample_hold(u=u1, trigger=tk, y=out, domain=continuous)
+    P1 = probe(u=out, name='out')${extra}
+  end
+end
+`;
+  const without = Array.from((await run(model(''))).signals.out);
+  const withCuts = Array.from((await run(model("\n    Z = sampler(u=u1, y=zz, Ts=13e-6)\n    P2 = probe(u=zz, name='zz')"))).signals.out);
+  const vals = (a) => [...new Set(a.filter((x) => x > 0).map((x) => +x.toFixed(9)))];
+  assert.ok(vals(without).length >= 8);
+  assert.deepEqual(vals(withCuts), vals(without), 'same sampled values with and without the cuts');
+});
