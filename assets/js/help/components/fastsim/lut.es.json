@@ -4,7 +4,7 @@
   "type": "lut",
   "lang": "es",
   "status": "draft-for-review",
-  "title": "Tabla 1-D (consulta)",
+  "title": "Tabla de consulta 1-D / 2-D",
   "summary": "Entrega $y = f(u)$ a partir de una tabla de puntos $(x_k, y_k)$: interpolación lineal, punto más cercano o escalón, y tres reglas fuera de la tabla. Sirve para curvas medidas (B–H, eficiencia, característica de un sensor) y para mapeos no lineales.",
   "ports": [
     {
@@ -14,6 +14,14 @@
       "unit": "la de la abscisa de la tabla (`xtab`)",
       "text": "Valor buscado en la tabla, elemento a elemento. NaN da NaN.",
       "example": "u=i"
+    },
+    {
+      "id": "v",
+      "kind": "signal (input)",
+      "var": "real (or integer/logic) scalar or vector; complex is not accepted",
+      "unit": "that of the Y axis (`ytab`)",
+      "text": "Segunda coordenada (Y) de la tabla 2-D, elemento a elemento; una entrada escalar se replica. Solo con dimension = 2.",
+      "example": "v=w"
     },
     {
       "id": "y",
@@ -36,28 +44,40 @@
     {
       "tex": "u < x_1 \\text{ ou } u > x_n:\\quad \\text{clamp: } y_1 \\text{ ou } y_n; \\qquad \\text{linear: } y = y_a + (u - x_a)\\,\\frac{y_{a+1} - y_a}{x_{a+1} - x_a},\\ a \\in \\{1,\\ n-1\\}",
       "text": "Fuera de la tabla: «clamp» (predeterminado) mantiene el valor del extremo; «linear» prolonga el primer o el último segmento (cualquiera que sea el método); «error» detiene la simulación con el id del bloque y el valor de $u$."
+    },
+    {
+      "tex": "a=\\frac{x-x_i}{x_{i+1}-x_i},\\ b=\\frac{y-y_j}{y_{j+1}-y_j}:\\quad z=(1-a)(1-b)z_{ji}+a(1-b)z_{j,i+1}+(1-a)b\\,z_{j+1,i}+ab\\,z_{j+1,i+1}",
+      "text": "Método «linear» 2-D: interpolación bilineal en la celda hallada por búsqueda binaria en cada eje, $O(\\log n_x+\\log n_y)$ por consulta y sin asignaciones."
     }
   ],
   "variations": {},
   "common": {
     "params": {
+      "dimension": "1 (predeterminado, heredado): y = f(u). 2: y = f(u, v) en malla rectangular; pines u (X), v (Y), y (Z).",
       "xtab": {
         "text": "Abscisas $x_1 < x_2 < \\dots < x_n$: vector (fila o columna) finito y estrictamente creciente, con al menos 2 puntos. Acepta expresiones (`linspace(0, 10, 11)`).",
         "example": "[0 1 2 5]"
       },
       "ytab": {
-        "text": "Valores $y_k$, uno por abscisa (misma longitud que `xtab`).",
+        "text": "Valores $y_k$, uno por abscisa (misma longitud que `xtab`). | 1-D: valores $y_k$, uno por abscisa. 2-D: el eje Y $y_1 < \\dots < y_{ny}$ (finito, estrictamente creciente, al menos 2 puntos).",
         "example": "[0 0.8 1.2 1.5]"
       },
-      "method": "Interpolación dentro de la tabla: «linear» (predeterminada), «nearest» (punto más cercano) o «previous» (escalón a la izquierda).",
-      "extrapolation": "Fuera de la tabla: «clamp» (valor del extremo, predeterminado), «linear» (prolonga el segmento extremo) o «error» (detiene la simulación; en el paso de inicialización no se detiene)."
+      "method": "Interpolación dentro de la tabla: «linear» (predeterminada), «nearest» (punto más cercano) o «previous» (escalón a la izquierda). En 2-D: «linear» es bilineal, «nearest» toma el nodo más cercano en cada eje (el empate va a la coordenada mayor); «previous» solo existe en 1-D y se rechaza con dimension = 2.",
+      "extrapolation": "Fuera de la tabla: «clamp» (valor del extremo, predeterminado), «linear» (prolonga el segmento extremo) o «error» (detiene la simulación; en el paso de inicialización no se detiene). En 2-D cada coordenada se trata por separado: «clamp» la limita a su eje; «linear» prolonga la celda extrema bilinealmente (también en las esquinas); «error» detiene la simulación con el id, las coordenadas, el elemento y el instante.",
+      "ztab": {
+        "text": "Solo 2-D: matriz con ny filas y nx columnas, $z_{ji} = f(x_i, y_j)$ (las filas siguen a Y, las columnas a X). Finita, al menos 2 × 2. Una malla no cuadrada no se transpone. En el editor, «Importar CSV…» rellena xtab, ytab y ztab desde un archivo (primera fila: celda de esquina y valores de X; primera columna: valores de Y; interior: Z; delimitador «;» o tabulación con punto o coma decimal, o «,» solo con punto decimal); un archivo inválido se rechaza y la tabla no cambia. Una tabla literal aparece como vista previa de superficie 3D en las propiedades, y «Exportar CSV» escribe el mismo formato.",
+        "example": "[1 2 3; 4 5.25 6.5]"
+      },
+      "domain": "Continuo (predeterminado, heredado): sin estado, evaluado según se necesite. Discreto: las entradas se leen y la tabla se evalúa una vez por tick de Ts; la salida real se retiene entre ticks, sin retardo de una muestra. Una excursión fuera de la tabla entre ticks no es una consulta.",
+      "Ts": "Período de muestreo positivo, o -1 para heredarlo de las entradas (u y v en 2-D).",
+      "offset": "Instante de la primera muestra en segundos; se hereda junto con Ts."
     },
     "equations": [],
     "notes": [
       "Errores de construcción: menos de 2 puntos, `xtab` y `ytab` con longitudes distintas, `xtab` no estrictamente creciente o no finito, matriz en lugar de vector, método o extrapolación no válidos.",
       "Sin estado y con paso directo. La tabla es fija durante la simulación (los parámetros se evalúan antes del paso 0).",
-      "Solo 1-D: no hay tabla 2-D, spline ni interpolación cúbica. Para una curva analítica, el bloque Ecuación puede ser más simple.",
-      "Una entrada compleja es un error de compilación; conviértala antes (por ejemplo, con el bloque de módulo y ángulo)."
+      "Una entrada compleja es un error de compilación; conviértala antes (por ejemplo, con el bloque de módulo y ángulo).",
+      "La tabla 2-D se valida y aplana una vez al preparar la simulación; queda fija durante la ejecución. Una entrada compleja es un error de compilación, NaN da NaN."
     ]
   },
   "examples": [
@@ -65,6 +85,11 @@
       "title": "Clamp y extrapolación lineal",
       "text": "Tabla con $x = [-1\\ 0\\ 1]$ y $y = [-0{,}5\\ 0\\ 2]$ y una entrada de amplitud 1.5. En t = 3 ms ($u \\approx 1{,}21$) el «clamp» da 2 y el «linear» da 2.43.",
       "code": "S1 = sine(y=v, amp=1.5, f=50)\nL1 = lut(u=v, y=vo, xtab=[-1 0 1], ytab=[-0.5 0 2], method='linear', extrapolation='clamp')\nL2 = lut(u=v, y=ve, xtab=[-1 0 1], ytab=[-0.5 0 2], extrapolation='linear')\nP1 = probe(u=vo, name='vo')\nP2 = probe(u=ve, name='ve')"
+    },
+    {
+      "title": "Tabla 2-D: una rampa en cada eje",
+      "text": "La superficie es $z = 1 + 2x + 3y + 0{,}5xy$ muestreada en 3 × 2 nodos; la interpolación bilineal la reproduce exactamente, incluida la extrapolación «linear».",
+      "code": "RX = ramp(y=x, slope=1e3)\nRY = ramp(y=yy, slope=2e3)\nL1 = lut(u=x, v=yy, y=z, dimension=2, xtab=[0 0.5 1], ytab=[0 1], ztab=[1 2 3; 4 5.25 6.5])"
     }
   ],
   "seeAlso": [
