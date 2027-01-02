@@ -218,6 +218,7 @@ export function toNetlist(model, lib, { keepGroups = false, resolvePu = false, l
   const isBundle = (c) => (c.type === 'mux' || c.type === 'demux') && isBundleBlock(c.params ?? {});   // Agrupar/Separar carrying a bundle (visual)
   const isTie = (c) => reg.getType(c.type).tie === true;   // busbar: computeNets already made its pins one net
   const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isDrawingType(c.type) && !isBundle(c) && !isTie(c) && c.type !== 'phase_order' && c.type !== 'phase_select' && !off.has(c.id));
+  globalThis.__eevlModeTrace?.(comps);   // validation only (scripts/validation/mode-trace/): the diagram's components, as the editor writes them
   let out = comps.map((c) => { const n = normalizeComponent({ id: c.id, type: c.type, params: c.params }); return { id: n.id, type: n.type, params: { ...n.params }, ports: {}, ...(c.disabled === true ? { disabled: true } : {}), ...(c.bypass === true ? { bypass: true } : {}), ...(c.group ? { group: c.group } : {}) }; });
   const byId = new Map(out.map((c) => [c.id, c]));
   for (const n of nets) for (const p of n.ports) if (byId.has(p.componentId)) byId.get(p.componentId).ports[p.portId] = n.id;

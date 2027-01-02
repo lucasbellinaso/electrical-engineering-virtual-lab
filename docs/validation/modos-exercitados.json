@@ -1,8 +1,8 @@
 {
-  "base": "fdc47212819a1a3dd67f7f73c07de12c69b227b6",
+  "base": "9f714943d7b778566230da2594a38d7bd5e63fa4",
   "data": "2027-01-02",
   "geradoPor": "node scripts/validation/mode-trace/run.mjs",
-  "arquivos": 283,
+  "arquivos": 313,
   "modos": {
     "ab2abc": {
       "scaling": {
@@ -212,6 +212,32 @@
         ]
       }
     },
+    "breaker_dc": {
+      "conductors": {
+        "PN": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-breaker.test.mjs"
+        ],
+        "PR": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-breaker.test.mjs"
+        ],
+        "PMN": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-breaker.test.mjs"
+        ]
+      },
+      "control": {
+        "time": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-breaker.test.mjs"
+        ],
+        "signal": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-breaker.test.mjs"
+        ]
+      }
+    },
     "capacitor3ph": {
       "role": {
         "shunt": [
@@ -232,6 +258,7 @@
           "tests/fastsim-modos-fases.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
+          "tests/sep-bank3ph.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
@@ -243,6 +270,9 @@
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-voltage-control.test.mjs"
+        ],
+        "series": [
+          "tests/fastsim-modos-restantes.test.mjs"
         ]
       },
       "phases": {
@@ -261,8 +291,10 @@
           "tests/fastsim-ieee30-faults.test.mjs",
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
+          "tests/sep-bank3ph.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
@@ -310,8 +342,10 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
+          "tests/sep-bank3ph.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-machines.test.mjs",
@@ -322,6 +356,7 @@
         ],
         "Yg": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/sep-bank3ph.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-laterals.test.mjs",
@@ -329,6 +364,7 @@
         ],
         "D": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/sep-bank3ph.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-pu-fields.test.mjs",
           "tests/sep-radial-sweep.test.mjs"
@@ -337,6 +373,7 @@
       "input": {
         "element": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-machines.test.mjs",
@@ -362,6 +399,7 @@
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
+          "tests/sep-bank3ph.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-ieee30-opendss.test.mjs",
@@ -454,14 +492,18 @@
           "tests/evlm-fastsim-examples.test.mjs",
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-counter.test.mjs",
+          "tests/fastsim-dab.test.mjs",
           "tests/fastsim-deadtime.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-dtypes.test.mjs",
           "tests/fastsim-fsm.test.mjs",
           "tests/fastsim-latch.test.mjs",
           "tests/fastsim-logic-events.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-text-model.test.mjs",
-          "tests/fastsim-v1-integracao-temporal.test.mjs"
+          "tests/fastsim-v1-integracao-temporal.test.mjs",
+          "tests/fastsim-validation-scripts.test.mjs",
+          "tests/reference-examples.test.mjs"
         ],
         "<=": [
           "tests/fastsim-modos-sinais.test.mjs"
@@ -800,6 +842,7 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
@@ -918,6 +961,7 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
@@ -995,6 +1039,7 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
@@ -1082,6 +1127,7 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
@@ -1153,6 +1199,7 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
@@ -1218,6 +1265,7 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
@@ -1283,6 +1331,7 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
@@ -1378,7 +1427,8 @@
         ],
         "P": [
           "tests/fastsim-cpl-ac3.test.mjs",
-          "tests/fastsim-modos-dispositivos.test.mjs"
+          "tests/fastsim-modos-dispositivos.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs"
         ],
         "Q": [
           "tests/fastsim-cpl-ac3.test.mjs"
@@ -1395,6 +1445,7 @@
           "tests/fastsim-cpl-ac3.test.mjs",
           "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-grounding.test.mjs",
@@ -1481,6 +1532,7 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
@@ -1547,6 +1599,7 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
@@ -1618,6 +1671,7 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
@@ -1725,6 +1779,7 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
@@ -1855,9 +1910,13 @@
           "tests/evlm-compile-fastsim.test.mjs",
           "tests/evlm-fastsim-examples.test.mjs",
           "tests/fastsim-autolayout.test.mjs",
+          "tests/fastsim-dab.test.mjs",
           "tests/fastsim-deadtime.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
-          "tests/fastsim-text-model.test.mjs"
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-text-model.test.mjs",
+          "tests/fastsim-validation-scripts.test.mjs",
+          "tests/reference-examples.test.mjs"
         ],
         "overlap": [
           "tests/component-help.test.mjs",
@@ -1867,6 +1926,9 @@
     },
     "dfilter": {
       "kind": {
+        "lpf": [
+          "tests/fastsim-modos-restantes.test.mjs"
+        ],
         "hpf": [
           "tests/fastsim-modos-sinais.test.mjs"
         ],
@@ -1880,7 +1942,11 @@
       "order": {
         "1": [
           "tests/fastsim-filters.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-modos-sinais.test.mjs"
+        ],
+        "2": [
+          "tests/fastsim-modos-restantes.test.mjs"
         ]
       },
       "pole": {
@@ -1888,6 +1954,7 @@
           "tests/fastsim-modos-sinais.test.mjs"
         ],
         "complex": [
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-modos-sinais.test.mjs"
         ],
         "notch": [
@@ -1895,8 +1962,12 @@
         ]
       },
       "hold": {
+        "true": [
+          "tests/fastsim-modos-restantes.test.mjs"
+        ],
         "false": [
           "tests/fastsim-filters.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-modos-sinais.test.mjs"
         ]
       }
@@ -1907,6 +1978,18 @@
           "tests/fastsim-enable.test.mjs",
           "tests/fastsim-help-review-fixes.test.mjs",
           "tests/fastsim-inherit-ts.test.mjs"
+        ],
+        "reset": [
+          "tests/fastsim-modos-restantes.test.mjs"
+        ],
+        "reset-pause": [
+          "tests/fastsim-modos-restantes.test.mjs"
+        ],
+        "wrap-pause": [
+          "tests/fastsim-modos-restantes.test.mjs"
+        ],
+        "ext-limits": [
+          "tests/fastsim-modos-restantes.test.mjs"
         ]
       }
     },
@@ -1941,19 +2024,24 @@
           "tests/fastsim-input-slope.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-dispositivos.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-pv-generator.test.mjs",
           "tests/fastsim-pv-integration.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-submodel.test.mjs",
           "tests/fastsim-text-model.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/library-cc-cc.test.mjs",
           "tests/library-inversores.test.mjs",
+          "tests/meter-symbols.test.mjs",
           "tests/papers.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-table-buck.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
-          "tests/sep-regions-persistence.test.mjs"
+          "tests/sep-regions-persistence.test.mjs",
+          "tests/wasm-kernels.test.mjs"
         ],
         "ideal": [
           "tests/fastsim-components.test.mjs"
@@ -1997,18 +2085,23 @@
           "tests/fastsim-input-slope.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-dispositivos.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-pv-generator.test.mjs",
           "tests/fastsim-pv-integration.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-submodel.test.mjs",
           "tests/fastsim-text-model.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/library-cc-cc.test.mjs",
           "tests/library-inversores.test.mjs",
+          "tests/meter-symbols.test.mjs",
           "tests/papers.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
-          "tests/sep-regions-persistence.test.mjs"
+          "tests/sep-regions-persistence.test.mjs",
+          "tests/wasm-kernels.test.mjs"
         ]
       }
     },
@@ -2273,10 +2366,18 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
+          "tests/sep-busbar.test.mjs",
           "tests/sep-combined-region.test.mjs",
           "tests/sep-converter-station-independente.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-emt-vs-rms.test.mjs",
+          "tests/sep-equivalent-grid.test.mjs",
+          "tests/sep-fault-command.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
+          "tests/sep-fault-rl.test.mjs",
+          "tests/sep-fault.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-grounding.test.mjs",
@@ -2286,6 +2387,7 @@
           "tests/sep-laterals.test.mjs",
           "tests/sep-line-grounding.test.mjs",
           "tests/sep-line-impedance.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-mrt.test.mjs",
           "tests/sep-neutral.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
@@ -2377,11 +2479,19 @@
           "tests/hvdc-elo-examples.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
+          "tests/sep-busbar.test.mjs",
           "tests/sep-combined-region.test.mjs",
           "tests/sep-converter-station-independente.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-emt-vs-rms.test.mjs",
+          "tests/sep-equivalent-grid.test.mjs",
+          "tests/sep-fault-command.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
+          "tests/sep-fault-rl.test.mjs",
+          "tests/sep-fault.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-grounding.test.mjs",
@@ -2392,6 +2502,7 @@
           "tests/sep-laterals.test.mjs",
           "tests/sep-line-grounding.test.mjs",
           "tests/sep-line-impedance.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-mrt.test.mjs",
           "tests/sep-neutral.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
@@ -2488,11 +2599,18 @@
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar.test.mjs",
           "tests/sep-combined-region.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-fault-command.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
+          "tests/sep-fault-rl.test.mjs",
+          "tests/sep-fault.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-ieee30-opendss.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-rms-cache-rede.test.mjs",
@@ -2510,6 +2628,7 @@
           "tests/sep-rms-switch.test.mjs",
           "tests/sep-rms-zip.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-switch-poles.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-voltage-control.test.mjs",
           "tests/sep-voltage-regulator.test.mjs"
@@ -2558,12 +2677,19 @@
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar.test.mjs",
           "tests/sep-combined-region.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-fault-command.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
+          "tests/sep-fault-rl.test.mjs",
+          "tests/sep-fault.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-ieee30-opendss.test.mjs",
           "tests/sep-laterals.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-mrt.test.mjs",
           "tests/sep-neutral.test.mjs",
           "tests/sep-region-usage.test.mjs",
@@ -2583,14 +2709,18 @@
           "tests/sep-rms-switch.test.mjs",
           "tests/sep-rms-zip.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-switch-poles.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-voltage-control.test.mjs",
           "tests/sep-voltage-regulator.test.mjs"
         ],
         "signal": [
+          "tests/sep-fault-command.test.mjs",
           "tests/sep-laterals.test.mjs"
         ],
         "vector": [
+          "tests/sep-fault-command.test.mjs",
+          "tests/sep-fault-rl.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-short-circuit.test.mjs"
         ]
@@ -2619,10 +2749,14 @@
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-fault-command.test.mjs",
+          "tests/sep-fault-rl.test.mjs",
+          "tests/sep-fault.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-ieee30-opendss.test.mjs",
           "tests/sep-laterals.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-rms-control.test.mjs",
           "tests/sep-rms-example-inverter.test.mjs",
@@ -2634,6 +2768,9 @@
         ],
         "abcg": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/sep-fault-command.test.mjs",
+          "tests/sep-fault-rl.test.mjs",
+          "tests/sep-fault.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-rms-cache-rede.test.mjs",
@@ -2652,20 +2789,28 @@
           "tests/fastsim-modos-fases.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-fault-command.test.mjs",
+          "tests/sep-fault-rl.test.mjs",
+          "tests/sep-fault.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-laterals.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-mrt.test.mjs",
           "tests/sep-neutral.test.mjs",
           "tests/sep-region-usage.test.mjs",
           "tests/sep-rms-region.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-switch-poles.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-voltage-control.test.mjs"
         ],
         "bg": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/sep-busbar.test.mjs",
           "tests/sep-laterals.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-short-circuit.test.mjs"
         ],
         "cg": [
@@ -2673,10 +2818,14 @@
           "tests/sep-short-circuit.test.mjs"
         ],
         "ab": [
+          "tests/sep-fault-command.test.mjs",
           "tests/sep-short-circuit.test.mjs"
         ],
         "bc": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/sep-fault-command.test.mjs",
+          "tests/sep-fault-rl.test.mjs",
+          "tests/sep-fault.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-short-circuit.test.mjs"
@@ -2687,10 +2836,14 @@
           "tests/sep-short-circuit.test.mjs"
         ],
         "abg": [
+          "tests/sep-fault-command.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-short-circuit.test.mjs"
         ],
         "bcg": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/sep-fault-rl.test.mjs",
+          "tests/sep-fault.test.mjs",
           "tests/sep-short-circuit.test.mjs"
         ],
         "cag": [
@@ -2710,17 +2863,25 @@
           "tests/fastsim-modos-fases.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar.test.mjs",
           "tests/sep-combined-region.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-fault-command.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
+          "tests/sep-fault-rl.test.mjs",
+          "tests/sep-fault.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-laterals.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-mrt.test.mjs",
           "tests/sep-neutral.test.mjs",
           "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-rms-example-inverter.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-switch-poles.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-voltage-regulator.test.mjs"
         ],
@@ -2770,18 +2931,50 @@
     "fault_dc": {
       "conductors": {
         "PN": [
-          "tests/fastsim-modos-fases.test.mjs"
+          "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-fault.test.mjs"
+        ],
+        "PR": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-fault.test.mjs"
         ],
         "PMN": [
-          "tests/fastsim-modos-fases.test.mjs"
+          "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-fault.test.mjs"
         ]
       },
       "faultType": {
+        "pg": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-fault.test.mjs"
+        ],
+        "ng": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-fault.test.mjs"
+        ],
         "mg": [
           "tests/fastsim-modos-fases.test.mjs"
         ],
+        "pn": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-fault.test.mjs"
+        ],
+        "pm": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-fault.test.mjs"
+        ],
         "nm": [
           "tests/fastsim-modos-fases.test.mjs"
+        ],
+        "pr": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-fault.test.mjs"
+        ],
+        "png": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-fault.test.mjs"
         ]
       }
     },
@@ -3131,12 +3324,20 @@
           "tests/fastsim-components.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-engine.test.mjs",
+          "tests/fastsim-example.test.mjs",
           "tests/fastsim-hierarchy-diagnosis.test.mjs",
           "tests/fastsim-igbt-reverse.test.mjs",
+          "tests/fastsim-independent-clocks.test.mjs",
           "tests/fastsim-modos-dispositivos.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-text-model.test.mjs",
-          "tests/script-table-buck.test.mjs"
+          "tests/fastsim-widgets-examples.test.mjs",
+          "tests/meter-symbols.test.mjs",
+          "tests/reference-examples.test.mjs",
+          "tests/script-table-buck.test.mjs",
+          "tests/wasm-kernels.test.mjs"
         ],
         "ideal": [
           "tests/fastsim-modos-dispositivos.test.mjs"
@@ -3156,12 +3357,20 @@
           "tests/fastsim-components.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-engine.test.mjs",
+          "tests/fastsim-example.test.mjs",
           "tests/fastsim-hierarchy-diagnosis.test.mjs",
           "tests/fastsim-igbt-reverse.test.mjs",
+          "tests/fastsim-independent-clocks.test.mjs",
           "tests/fastsim-modos-dispositivos.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-text-model.test.mjs",
-          "tests/script-table-buck.test.mjs"
+          "tests/fastsim-widgets-examples.test.mjs",
+          "tests/meter-symbols.test.mjs",
+          "tests/reference-examples.test.mjs",
+          "tests/script-table-buck.test.mjs",
+          "tests/wasm-kernels.test.mjs"
         ],
         "label": [
           "tests/fastsim-modos-dispositivos.test.mjs"
@@ -3177,6 +3386,7 @@
           "tests/fastsim-modos-fases.test.mjs",
           "tests/fastsim-probe-inductor.test.mjs",
           "tests/sep-custom-profile.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-pu-fields.test.mjs"
@@ -3191,6 +3401,7 @@
         "ABC": [
           "tests/fastsim-probe-inductor.test.mjs",
           "tests/sep-custom-profile.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-machines.test.mjs",
@@ -3220,6 +3431,7 @@
           "tests/fastsim-modos-fases.test.mjs",
           "tests/fastsim-probe-inductor.test.mjs",
           "tests/sep-custom-profile.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-machines.test.mjs",
@@ -3246,6 +3458,7 @@
           "tests/sep-pu-fields.test.mjs"
         ],
         "power": [
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas.test.mjs"
         ]
       }
@@ -3381,7 +3594,8 @@
       "beforeStart": {
         "initial": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-fontes-analitico.test.mjs"
+          "tests/fastsim-fontes-analitico.test.mjs",
+          "tests/sep-sources-uni.test.mjs"
         ],
         "offset": [
           "tests/fastsim-modos-sinais.test.mjs"
@@ -3401,12 +3615,16 @@
           "tests/fastsim-auto-domain.test.mjs",
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-comando-aberto.test.mjs",
+          "tests/fastsim-dab.test.mjs",
           "tests/fastsim-deadtime.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-edge-detect.test.mjs",
           "tests/fastsim-flipflop.test.mjs",
           "tests/fastsim-latch.test.mjs",
-          "tests/fastsim-text-model.test.mjs"
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-text-model.test.mjs",
+          "tests/fastsim-validation-scripts.test.mjs",
+          "tests/reference-examples.test.mjs"
         ],
         "srff": [
           "tests/fastsim-flipflop.test.mjs"
@@ -3436,13 +3654,17 @@
           "tests/fastsim-auto-domain.test.mjs",
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-comando-aberto.test.mjs",
+          "tests/fastsim-dab.test.mjs",
           "tests/fastsim-deadtime.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-edge-detect.test.mjs",
           "tests/fastsim-edge-localization.test.mjs",
           "tests/fastsim-flipflop.test.mjs",
           "tests/fastsim-latch.test.mjs",
-          "tests/fastsim-text-model.test.mjs"
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-text-model.test.mjs",
+          "tests/fastsim-validation-scripts.test.mjs",
+          "tests/reference-examples.test.mjs"
         ],
         "set": [
           "tests/component-help.test.mjs",
@@ -3462,13 +3684,17 @@
           "tests/fastsim-auto-domain.test.mjs",
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-comando-aberto.test.mjs",
+          "tests/fastsim-dab.test.mjs",
           "tests/fastsim-deadtime.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-edge-detect.test.mjs",
           "tests/fastsim-edge-localization.test.mjs",
           "tests/fastsim-flipflop.test.mjs",
           "tests/fastsim-latch.test.mjs",
-          "tests/fastsim-text-model.test.mjs"
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-text-model.test.mjs",
+          "tests/fastsim-validation-scripts.test.mjs",
+          "tests/reference-examples.test.mjs"
         ],
         "falling": [
           "tests/fastsim-flipflop.test.mjs"
@@ -3486,13 +3712,17 @@
           "tests/fastsim-auto-domain.test.mjs",
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-comando-aberto.test.mjs",
+          "tests/fastsim-dab.test.mjs",
           "tests/fastsim-deadtime.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-edge-detect.test.mjs",
           "tests/fastsim-edge-localization.test.mjs",
           "tests/fastsim-flipflop.test.mjs",
           "tests/fastsim-latch.test.mjs",
-          "tests/fastsim-text-model.test.mjs"
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-text-model.test.mjs",
+          "tests/fastsim-validation-scripts.test.mjs",
+          "tests/reference-examples.test.mjs"
         ],
         "1": [
           "tests/fastsim-comando-aberto.test.mjs",
@@ -3512,13 +3742,17 @@
           "tests/fastsim-auto-domain.test.mjs",
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-comando-aberto.test.mjs",
+          "tests/fastsim-dab.test.mjs",
           "tests/fastsim-deadtime.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-edge-detect.test.mjs",
           "tests/fastsim-edge-localization.test.mjs",
           "tests/fastsim-flipflop.test.mjs",
           "tests/fastsim-latch.test.mjs",
-          "tests/fastsim-text-model.test.mjs"
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-text-model.test.mjs",
+          "tests/fastsim-validation-scripts.test.mjs",
+          "tests/reference-examples.test.mjs"
         ],
         "discrete": [
           "tests/fastsim-auto-domain.test.mjs",
@@ -3543,6 +3777,7 @@
           "tests/fastsim-phase2.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
+          "tests/sep-busbar.test.mjs",
           "tests/sep-combined-region.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
@@ -3550,6 +3785,7 @@
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-line-grounding.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-mrt.test.mjs",
           "tests/sep-neutral.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
@@ -3578,14 +3814,17 @@
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-emt-vs-rms.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-laterals-canvas.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-line-impedance.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-mrt.test.mjs",
           "tests/sep-neutral.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
@@ -3675,9 +3914,12 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
+          "tests/sep-busbar.test.mjs",
           "tests/sep-combined-region.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-emt-vs-rms.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-switch.test.mjs",
@@ -3686,6 +3928,7 @@
           "tests/sep-laterals.test.mjs",
           "tests/sep-line-grounding.test.mjs",
           "tests/sep-line-impedance.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-neutral.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-region-usage.test.mjs",
@@ -3810,15 +4053,19 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
+          "tests/sep-busbar.test.mjs",
           "tests/sep-combined-region.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-emt-vs-rms.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-ieee30-opendss.test.mjs",
           "tests/sep-line-grounding.test.mjs",
           "tests/sep-line-impedance.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-neutral.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-region-usage.test.mjs",
@@ -3909,9 +4156,11 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-combined-region.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-emt-vs-rms.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-switch.test.mjs",
@@ -3919,6 +4168,7 @@
           "tests/sep-laterals.test.mjs",
           "tests/sep-line-grounding.test.mjs",
           "tests/sep-line-impedance.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
@@ -3966,10 +4216,12 @@
           "tests/fastsim-hierarchy-diagnosis.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-laterals-canvas.test.mjs",
           "tests/sep-laterals.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-neutral.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
@@ -4020,10 +4272,13 @@
           "tests/script-help-forms.test.mjs",
           "tests/script-powerflow.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
+          "tests/sep-busbar.test.mjs",
           "tests/sep-combined-region.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-emt-vs-rms.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-switch.test.mjs",
@@ -4032,6 +4287,7 @@
           "tests/sep-laterals.test.mjs",
           "tests/sep-line-grounding.test.mjs",
           "tests/sep-line-impedance.test.mjs",
+          "tests/sep-line.test.mjs",
           "tests/sep-mrt.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-region-usage.test.mjs",
@@ -4084,23 +4340,32 @@
           "tests/evlm-fastsim-sync.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-examples-open.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/hvdc-elo-examples.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-converter-station-independente.test.mjs",
+          "tests/sep-dc-line.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs",
           "tests/sep-hybrid-region.test.mjs",
           "tests/sep-regions-persistence.test.mjs"
         ],
         "PR": [
+          "tests/sep-dc-line.test.mjs",
           "tests/sep-hybrid-region.test.mjs"
         ],
         "PMN": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-line.test.mjs",
           "tests/sep-hybrid-region.test.mjs"
         ]
       },
       "lineModel": {
+        "pi": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-dc-line.test.mjs"
+        ],
         "series": [
           "tests/editor-wire-finish.test.mjs",
           "tests/editor-wire-quality.test.mjs",
@@ -4354,14 +4619,17 @@
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-components.test.mjs",
           "tests/fastsim-converter-layout.test.mjs",
+          "tests/fastsim-dab.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-example-pv-boost.test.mjs",
           "tests/fastsim-examples-open.test.mjs",
           "tests/fastsim-hierarchy-diagnosis.test.mjs",
           "tests/fastsim-igbt-reverse.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
           "tests/fastsim-text-model.test.mjs",
+          "tests/fastsim-validation-scripts.test.mjs",
           "tests/papers.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-table-buck.test.mjs",
@@ -4416,9 +4684,13 @@
           "tests/evlm-compile-fastsim.test.mjs",
           "tests/evlm-fastsim-examples.test.mjs",
           "tests/fastsim-autolayout.test.mjs",
+          "tests/fastsim-dab.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
-          "tests/fastsim-text-model.test.mjs"
+          "tests/fastsim-text-model.test.mjs",
+          "tests/fastsim-validation-scripts.test.mjs",
+          "tests/reference-examples.test.mjs"
         ]
       }
     },
@@ -4774,7 +5046,10 @@
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-example-pv-boost.test.mjs",
           "tests/fastsim-examples-open.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-pv-integration.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/papers.test.mjs",
           "tests/reference-examples.test.mjs"
@@ -4998,18 +5273,27 @@
           "tests/fastsim-dtypes.test.mjs",
           "tests/fastsim-engine.test.mjs",
           "tests/fastsim-events.test.mjs",
+          "tests/fastsim-example.test.mjs",
           "tests/fastsim-hierarchy-diagnosis.test.mjs",
+          "tests/fastsim-independent-clocks.test.mjs",
           "tests/fastsim-instruments.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-review.test.mjs",
+          "tests/fastsim-submodel.test.mjs",
           "tests/fastsim-text-model.test.mjs",
           "tests/fastsim-timer-model.test.mjs",
+          "tests/fastsim-widgets-examples.test.mjs",
           "tests/fastsim-widgets.test.mjs",
+          "tests/meter-symbols.test.mjs",
+          "tests/reference-examples.test.mjs",
           "tests/script-evlm.test.mjs",
           "tests/script-help-forms.test.mjs",
           "tests/script-table-buck.test.mjs",
-          "tests/sep-rms-control.test.mjs"
+          "tests/sep-rms-control.test.mjs",
+          "tests/wasm-kernels.test.mjs"
         ],
         "triangle": [
           "tests/component-help.test.mjs",
@@ -5074,19 +5358,26 @@
           "tests/fastsim-engine.test.mjs",
           "tests/fastsim-events.test.mjs",
           "tests/fastsim-example-pv-boost.test.mjs",
+          "tests/fastsim-example.test.mjs",
           "tests/fastsim-examples-open.test.mjs",
           "tests/fastsim-hierarchy-diagnosis.test.mjs",
+          "tests/fastsim-independent-clocks.test.mjs",
           "tests/fastsim-instruments.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-pwm-carrier.test.mjs",
           "tests/fastsim-review.test.mjs",
+          "tests/fastsim-submodel.test.mjs",
           "tests/fastsim-text-model.test.mjs",
           "tests/fastsim-timer-model.test.mjs",
           "tests/fastsim-validation-scripts.test.mjs",
+          "tests/fastsim-widgets-examples.test.mjs",
           "tests/fastsim-widgets.test.mjs",
           "tests/library-cc-cc.test.mjs",
           "tests/library-inversores.test.mjs",
+          "tests/meter-symbols.test.mjs",
           "tests/papers.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-evlm.test.mjs",
@@ -5094,7 +5385,8 @@
           "tests/script-table-buck.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
-          "tests/sep-rms-control.test.mjs"
+          "tests/sep-rms-control.test.mjs",
+          "tests/wasm-kernels.test.mjs"
         ],
         "overlap": [
           "tests/fastsim-deadtime.test.mjs"
@@ -5153,7 +5445,9 @@
           "tests/evlm-uni-roundtrip.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/sep-bank3ph.test.mjs",
           "tests/sep-custom-profile.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-machines.test.mjs",
@@ -5171,6 +5465,7 @@
           "tests/sep-voltage-regulator.test.mjs"
         ],
         "series": [
+          "tests/sep-bank3ph.test.mjs",
           "tests/sep-pu-fields.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-short-circuit.test.mjs"
@@ -5183,7 +5478,9 @@
           "tests/evlm-uni-roundtrip.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/sep-bank3ph.test.mjs",
           "tests/sep-custom-profile.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-machines.test.mjs",
@@ -5228,7 +5525,9 @@
           "tests/evlm-uni-roundtrip.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/sep-bank3ph.test.mjs",
           "tests/sep-custom-profile.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-machines.test.mjs",
@@ -5246,6 +5545,7 @@
           "tests/fastsim-modos-fases.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-switch.test.mjs",
+          "tests/sep-line-impedance.test.mjs",
           "tests/sep-neutral.test.mjs",
           "tests/sep-pu-fields.test.mjs",
           "tests/sep-short-circuit.test.mjs",
@@ -5253,6 +5553,7 @@
         ],
         "D": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/sep-bank3ph.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-pu-fields.test.mjs"
         ]
@@ -5264,6 +5565,7 @@
           "tests/evlm-uni-roundtrip.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/sep-bank3ph.test.mjs",
           "tests/sep-custom-profile.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
@@ -5282,6 +5584,8 @@
           "tests/sep-voltage-regulator.test.mjs"
         ],
         "power": [
+          "tests/sep-bank3ph.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas.test.mjs"
         ]
       }
@@ -5672,6 +5976,7 @@
           "tests/fastsim-inherit-ts.test.mjs",
           "tests/fastsim-input-slope.test.mjs",
           "tests/fastsim-modos-medidores.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-phase1.test.mjs",
           "tests/fastsim-pid.test.mjs",
@@ -5720,6 +6025,7 @@
           "tests/fastsim-count-params.test.mjs",
           "tests/fastsim-cpl-ac1.test.mjs",
           "tests/fastsim-cpl-ac3.test.mjs",
+          "tests/fastsim-dab.test.mjs",
           "tests/fastsim-discrete-rates.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-dtypes.test.mjs",
@@ -5735,8 +6041,10 @@
           "tests/fastsim-linear-systems.test.mjs",
           "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-modos-medidores.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-motor-afundamento-examples.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-nlss.test.mjs",
           "tests/fastsim-pid.test.mjs",
           "tests/fastsim-pll.test.mjs",
@@ -5752,11 +6060,13 @@
           "tests/fastsim-text-model.test.mjs",
           "tests/fastsim-timer-model.test.mjs",
           "tests/fastsim-v1-integracao-temporal.test.mjs",
+          "tests/fastsim-validation-scripts.test.mjs",
           "tests/fastsim-widgets-examples.test.mjs",
           "tests/hvdc-elo-examples.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-fault-command.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
@@ -5766,7 +6076,8 @@
           "tests/sep-rms-inverter-implicit-misto.test.mjs",
           "tests/sep-rms-inverter-implicit.test.mjs",
           "tests/sep-rms-referencial-fase.test.mjs",
-          "tests/sep-rms-script.test.mjs"
+          "tests/sep-rms-script.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ],
         "elements": [
           "tests/component-help.test.mjs",
@@ -5809,13 +6120,16 @@
           "tests/fastsim-logic-events.test.mjs",
           "tests/fastsim-lut2d.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-pv-integration.test.mjs",
           "tests/fastsim-pwm-carrier.test.mjs",
           "tests/fastsim-review.test.mjs",
           "tests/fastsim-shaft-layout.test.mjs",
           "tests/fastsim-source-events.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-submodel.test.mjs",
           "tests/fastsim-switch-topologies.test.mjs",
           "tests/fastsim-synchronous-generators.test.mjs",
           "tests/fastsim-text-model.test.mjs",
@@ -5823,19 +6137,24 @@
           "tests/fastsim-validation-scripts.test.mjs",
           "tests/library-cc-cc.test.mjs",
           "tests/library-inversores.test.mjs",
+          "tests/meter-symbols.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-evlm.test.mjs",
           "tests/script-help-forms.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
-          "tests/sep-rms-switch.test.mjs"
+          "tests/sep-rms-switch.test.mjs",
+          "tests/sep-switch-poles.test.mjs",
+          "tests/wasm-kernels.test.mjs"
         ],
         "open": [
           "tests/fastsim-steady-start.test.mjs",
@@ -5874,13 +6193,16 @@
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-logic-events.test.mjs",
           "tests/fastsim-lut2d.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-pv-integration.test.mjs",
           "tests/fastsim-pwm-carrier.test.mjs",
           "tests/fastsim-review.test.mjs",
           "tests/fastsim-shaft-layout.test.mjs",
           "tests/fastsim-source-events.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-submodel.test.mjs",
           "tests/fastsim-switch-topologies.test.mjs",
           "tests/fastsim-synchronous-generators.test.mjs",
           "tests/fastsim-text-model.test.mjs",
@@ -5888,13 +6210,18 @@
           "tests/fastsim-validation-scripts.test.mjs",
           "tests/library-cc-cc.test.mjs",
           "tests/library-inversores.test.mjs",
+          "tests/meter-symbols.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-evlm.test.mjs",
           "tests/script-help-forms.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs",
-          "tests/sep-regions-persistence.test.mjs"
+          "tests/sep-regions-persistence.test.mjs",
+          "tests/sep-switch-poles.test.mjs",
+          "tests/wasm-kernels.test.mjs"
         ],
         "2": [
           "tests/fastsim-modos-fases.test.mjs"
@@ -5918,16 +6245,19 @@
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-combined-region.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
-          "tests/sep-rms-switch.test.mjs"
+          "tests/sep-rms-switch.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ],
         "4": [
           "tests/fastsim-switch-topologies.test.mjs",
-          "tests/sep-flow-switch.test.mjs"
+          "tests/sep-flow-switch.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ]
       },
       "phases": {
@@ -5964,13 +6294,16 @@
           "tests/fastsim-logic-events.test.mjs",
           "tests/fastsim-lut2d.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-pv-integration.test.mjs",
           "tests/fastsim-pwm-carrier.test.mjs",
           "tests/fastsim-review.test.mjs",
           "tests/fastsim-shaft-layout.test.mjs",
           "tests/fastsim-source-events.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-submodel.test.mjs",
           "tests/fastsim-switch-topologies.test.mjs",
           "tests/fastsim-synchronous-generators.test.mjs",
           "tests/fastsim-text-model.test.mjs",
@@ -5978,18 +6311,23 @@
           "tests/fastsim-validation-scripts.test.mjs",
           "tests/library-cc-cc.test.mjs",
           "tests/library-inversores.test.mjs",
+          "tests/meter-symbols.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-evlm.test.mjs",
           "tests/script-help-forms.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs",
           "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
-          "tests/sep-rms-switch.test.mjs"
+          "tests/sep-rms-switch.test.mjs",
+          "tests/sep-switch-poles.test.mjs",
+          "tests/wasm-kernels.test.mjs"
         ],
         "AB": [
           "tests/fastsim-modos-fases.test.mjs"
@@ -6044,13 +6382,16 @@
           "tests/fastsim-logic-events.test.mjs",
           "tests/fastsim-lut2d.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-pv-integration.test.mjs",
           "tests/fastsim-pwm-carrier.test.mjs",
           "tests/fastsim-review.test.mjs",
           "tests/fastsim-shaft-layout.test.mjs",
           "tests/fastsim-source-events.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-submodel.test.mjs",
           "tests/fastsim-switch-topologies.test.mjs",
           "tests/fastsim-synchronous-generators.test.mjs",
           "tests/fastsim-text-model.test.mjs",
@@ -6058,22 +6399,28 @@
           "tests/fastsim-validation-scripts.test.mjs",
           "tests/library-cc-cc.test.mjs",
           "tests/library-inversores.test.mjs",
+          "tests/meter-symbols.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-evlm.test.mjs",
           "tests/script-help-forms.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
-          "tests/sep-rms-switch.test.mjs"
+          "tests/sep-rms-switch.test.mjs",
+          "tests/sep-switch-poles.test.mjs",
+          "tests/wasm-kernels.test.mjs"
         ],
         "vector": [
-          "tests/sep-flow-switch.test.mjs"
+          "tests/sep-flow-switch.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ]
       },
       "opening": {
@@ -6108,13 +6455,16 @@
           "tests/fastsim-logic-events.test.mjs",
           "tests/fastsim-lut2d.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-pv-integration.test.mjs",
           "tests/fastsim-pwm-carrier.test.mjs",
           "tests/fastsim-review.test.mjs",
           "tests/fastsim-shaft-layout.test.mjs",
           "tests/fastsim-source-events.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-submodel.test.mjs",
           "tests/fastsim-switch-topologies.test.mjs",
           "tests/fastsim-synchronous-generators.test.mjs",
           "tests/fastsim-text-model.test.mjs",
@@ -6122,17 +6472,22 @@
           "tests/fastsim-validation-scripts.test.mjs",
           "tests/library-cc-cc.test.mjs",
           "tests/library-inversores.test.mjs",
+          "tests/meter-symbols.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-evlm.test.mjs",
           "tests/script-help-forms.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
-          "tests/sep-rms-switch.test.mjs"
+          "tests/sep-rms-switch.test.mjs",
+          "tests/sep-switch-poles.test.mjs",
+          "tests/wasm-kernels.test.mjs"
         ],
         "zero": [
           "tests/editor-wire-finish.test.mjs",
@@ -6151,7 +6506,8 @@
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
           "tests/sep-region-usage.test.mjs",
-          "tests/sep-regions-persistence.test.mjs"
+          "tests/sep-regions-persistence.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ]
       },
       "flowState": {
@@ -6188,13 +6544,16 @@
           "tests/fastsim-logic-events.test.mjs",
           "tests/fastsim-lut2d.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase1.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-pv-integration.test.mjs",
           "tests/fastsim-pwm-carrier.test.mjs",
           "tests/fastsim-review.test.mjs",
           "tests/fastsim-shaft-layout.test.mjs",
           "tests/fastsim-source-events.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-submodel.test.mjs",
           "tests/fastsim-switch-topologies.test.mjs",
           "tests/fastsim-synchronous-generators.test.mjs",
           "tests/fastsim-text-model.test.mjs",
@@ -6202,19 +6561,24 @@
           "tests/fastsim-validation-scripts.test.mjs",
           "tests/library-cc-cc.test.mjs",
           "tests/library-inversores.test.mjs",
+          "tests/meter-symbols.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-evlm.test.mjs",
           "tests/script-help-forms.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-flow-machines.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
-          "tests/sep-rms-switch.test.mjs"
+          "tests/sep-rms-switch.test.mjs",
+          "tests/sep-switch-poles.test.mjs",
+          "tests/wasm-kernels.test.mjs"
         ],
         "closed": [
           "tests/sep-combined-region.test.mjs",
@@ -6231,9 +6595,12 @@
       "contact0": {
         "closed": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-switch-topologies.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-flow-switch.test.mjs",
-          "tests/sep-region-usage.test.mjs"
+          "tests/sep-region-usage.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ],
         "open": [
           "tests/sep-region-usage.test.mjs"
@@ -6241,15 +6608,21 @@
       },
       "poles": {
         "1": [
-          "tests/fastsim-switch-topologies.test.mjs"
+          "tests/fastsim-switch-topologies.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ],
         "2": [
-          "tests/fastsim-modos-fases.test.mjs"
+          "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs"
         ],
         "3": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-flow-switch.test.mjs",
-          "tests/sep-region-usage.test.mjs"
+          "tests/sep-region-usage.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ],
         "4": [
           "tests/fastsim-switch-topologies.test.mjs"
@@ -6258,9 +6631,12 @@
       "phases": {
         "ABC": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-switch-topologies.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-flow-switch.test.mjs",
-          "tests/sep-region-usage.test.mjs"
+          "tests/sep-region-usage.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ],
         "AB": [
           "tests/fastsim-modos-fases.test.mjs"
@@ -6285,26 +6661,39 @@
         "common": [
           "tests/fastsim-modos-fases.test.mjs",
           "tests/fastsim-switch-topologies.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-flow-switch.test.mjs",
-          "tests/sep-region-usage.test.mjs"
+          "tests/sep-region-usage.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
+        ],
+        "vector": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ]
       },
       "opening": {
         "immediate": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-switch-topologies.test.mjs",
-          "tests/sep-flow-switch.test.mjs"
+          "tests/sep-fault-pu.test.mjs",
+          "tests/sep-flow-switch.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ],
         "zero": [
-          "tests/sep-region-usage.test.mjs"
+          "tests/sep-region-usage.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ]
       },
       "flowState": {
         "auto": [
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-switch-topologies.test.mjs",
+          "tests/sep-fault-pu.test.mjs",
           "tests/sep-flow-switch.test.mjs",
-          "tests/sep-region-usage.test.mjs"
+          "tests/sep-region-usage.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ],
         "closed": [
           "tests/fastsim-modos-fases.test.mjs"
@@ -6326,8 +6715,11 @@
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-components.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-thyristor-holding.test.mjs",
-          "tests/fastsim-transformer3ph.test.mjs"
+          "tests/fastsim-transformer3ph.test.mjs",
+          "tests/reference-examples.test.mjs"
         ],
         "on": [
           "tests/fastsim-thyristor-holding.test.mjs"
@@ -6400,10 +6792,14 @@
           "tests/fastsim-audit-543-parasitics.test.mjs",
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-components.test.mjs",
+          "tests/fastsim-dab.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
           "tests/fastsim-phase2.test.mjs",
           "tests/fastsim-text-model.test.mjs",
-          "tests/fastsim-transformer-levels.test.mjs"
+          "tests/fastsim-transformer-levels.test.mjs",
+          "tests/fastsim-validation-scripts.test.mjs",
+          "tests/reference-examples.test.mjs"
         ],
         "coupled": [
           "tests/component-help.test.mjs",
@@ -6428,6 +6824,7 @@
         "ideal": [
           "tests/component-help.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/sep-short-circuit.test.mjs"
         ],
         "equivalent": [
@@ -6450,15 +6847,22 @@
           "tests/fastsim-ieee30-faults.test.mjs",
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-interface.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-custom-profile.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-grounding.test.mjs",
@@ -6467,11 +6871,14 @@
           "tests/sep-laterals-canvas.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-mrt.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
+          "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-rms-oltc-sequencia.test.mjs",
           "tests/sep-rms-oltc.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
@@ -6498,15 +6905,19 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-interface.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-custom-profile.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-grounding.test.mjs",
@@ -6515,11 +6926,14 @@
           "tests/sep-laterals-canvas.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-mrt.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
+          "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-rms-oltc-sequencia.test.mjs",
           "tests/sep-rms-oltc.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
@@ -6534,9 +6948,15 @@
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
+          "tests/reference-examples.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
@@ -6562,24 +6982,34 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-interface.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-custom-profile.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-grounding.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-ieee30-opendss.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
+          "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-rms-oltc-sequencia.test.mjs",
           "tests/sep-rms-oltc.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
@@ -6643,6 +7073,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-interface.test.mjs",
@@ -6657,11 +7088,14 @@
           "tests/sep-laterals-canvas.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-mrt.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
+          "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-rms-oltc-sequencia.test.mjs",
           "tests/sep-rms-oltc.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
@@ -6680,19 +7114,28 @@
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-examples-open.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/reference-examples.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-mrt.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
         ]
@@ -6711,24 +7154,33 @@
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-examples-open.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-interface.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-custom-profile.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-mrt.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-rms-oltc-sequencia.test.mjs",
           "tests/sep-rms-oltc.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
         ],
@@ -6751,6 +7203,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
@@ -6758,12 +7211,14 @@
           "tests/sep-ieee30-opendss.test.mjs",
           "tests/sep-laterals-canvas.test.mjs",
           "tests/sep-laterals.test.mjs",
+          "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
         ],
         "open": [
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs"
         ]
       },
@@ -6789,15 +7244,22 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-interface.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-custom-profile.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-grounding.test.mjs",
@@ -6806,11 +7268,14 @@
           "tests/sep-laterals-canvas.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-mrt.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
+          "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-rms-oltc-sequencia.test.mjs",
           "tests/sep-rms-oltc.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
@@ -6818,9 +7283,12 @@
         "D": [
           "tests/component-help.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/sep-laterals.test.mjs",
-          "tests/sep-radial-sweep.test.mjs"
+          "tests/sep-port-profile.test.mjs",
+          "tests/sep-radial-sweep.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
         ]
       },
       "grounding2": {
@@ -6838,25 +7306,34 @@
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-examples-open.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-interface.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-custom-profile.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-grounding.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-mrt.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-rms-oltc-sequencia.test.mjs",
           "tests/sep-rms-oltc.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
@@ -6880,6 +7357,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
           "tests/sep-diagonal.test.mjs",
@@ -6889,6 +7367,7 @@
           "tests/sep-laterals-canvas.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-mrt.test.mjs",
+          "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-short-circuit.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
@@ -6922,15 +7401,19 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-interface.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-custom-profile.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-grounding.test.mjs",
@@ -6940,10 +7423,12 @@
           "tests/sep-laterals.test.mjs",
           "tests/sep-mrt.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
+          "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-rms-oltc-sequencia.test.mjs",
           "tests/sep-rms-oltc.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
@@ -6957,9 +7442,14 @@
           "tests/evlm-fastsim-examples.test.mjs",
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
+          "tests/reference-examples.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs"
         ]
@@ -6986,15 +7476,22 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-interface.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-custom-profile.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-grounding.test.mjs",
@@ -7003,25 +7500,77 @@
           "tests/sep-laterals-canvas.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-mrt.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-rms-oltc-sequencia.test.mjs",
           "tests/sep-rms-oltc.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
+        ],
+        "solid": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-region-usage.test.mjs"
         ],
         "open": [
           "tests/fastsim-modos-fases.test.mjs"
         ]
       },
       "clock": {
+        "0": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
+        ],
+        "1": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
+        ],
+        "2": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
+        ],
+        "3": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
+        ],
+        "4": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
+        ],
         "5": [
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
-          "tests/sep-short-circuit.test.mjs"
+          "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
+        ],
+        "6": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
+        ],
+        "7": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
+        ],
+        "8": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
+        ],
+        "9": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
+        ],
+        "10": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
+        ],
+        "11": [
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/sep-transformer-clock.test.mjs"
         ],
         "auto": [
           "tests/component-help.test.mjs",
@@ -7044,15 +7593,22 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-interface.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-custom-profile.test.mjs",
           "tests/sep-diagonal.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-grounding.test.mjs",
@@ -7061,11 +7617,14 @@
           "tests/sep-laterals-canvas.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-mrt.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
+          "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-rms-oltc-sequencia.test.mjs",
           "tests/sep-rms-oltc.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
@@ -7091,25 +7650,35 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/sep-bases-interface.test.mjs",
           "tests/sep-bases-persistence.test.mjs",
+          "tests/sep-busbar-base.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
           "tests/sep-custom-profile.test.mjs",
           "tests/sep-drawing-rules.test.mjs",
+          "tests/sep-feeder-integration.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
           "tests/sep-flow-grounding.test.mjs",
           "tests/sep-flow-switch.test.mjs",
           "tests/sep-ieee30-opendss.test.mjs",
           "tests/sep-laterals.test.mjs",
+          "tests/sep-port-profile.test.mjs",
           "tests/sep-radial-sweep.test.mjs",
+          "tests/sep-region-usage.test.mjs",
           "tests/sep-regions-persistence.test.mjs",
           "tests/sep-rms-oltc-sequencia.test.mjs",
           "tests/sep-rms-oltc.test.mjs",
           "tests/sep-short-circuit.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding-flow.test.mjs",
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs"
@@ -7305,6 +7874,7 @@
           "tests/fastsim-input-slope.test.mjs",
           "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
+          "tests/fastsim-modos-restantes.test.mjs",
           "tests/fastsim-nonlinear.test.mjs",
           "tests/fastsim-phase1.test.mjs",
           "tests/fastsim-phase2.test.mjs",
@@ -7315,7 +7885,8 @@
           "tests/fastsim-transformadores-multienrolamento.test.mjs",
           "tests/fastsim-transformer-levels.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
-          "tests/sep-region-usage.test.mjs"
+          "tests/sep-region-usage.test.mjs",
+          "tests/sep-switch-poles.test.mjs"
         ],
         "offset": [
           "tests/component-help.test.mjs",
@@ -7375,10 +7946,14 @@
           "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
           "tests/fastsim-phase2.test.mjs",
+          "tests/sep-bank3ph.test.mjs",
+          "tests/sep-cpl-ac3-uni.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs",
           "tests/sep-line-grounding.test.mjs",
           "tests/sep-line-impedance.test.mjs",
+          "tests/sep-machines-uni.test.mjs",
           "tests/sep-neutral.test.mjs",
+          "tests/sep-switch-poles.test.mjs",
           "tests/sep-three-phase-flow.test.mjs",
           "tests/sep-voltage-regulator.test.mjs"
         ],
@@ -7408,7 +7983,16 @@
           "tests/fastsim-autolayout.test.mjs",
           "tests/fastsim-domain-moves.test.mjs",
           "tests/fastsim-menu-sources.test.mjs",
+          "tests/fastsim-network-simd.test.mjs",
+          "tests/fastsim-probe-inductor.test.mjs",
+          "tests/fastsim-thyristor-holding.test.mjs",
           "tests/fastsim-transformer3ph.test.mjs",
+          "tests/reference-examples.test.mjs",
+          "tests/sep-conductors-flatten.test.mjs",
+          "tests/sep-line.test.mjs",
+          "tests/sep-port-profile.test.mjs",
+          "tests/sep-sources-uni.test.mjs",
+          "tests/sep-transformer-clock.test.mjs",
           "tests/sep-transformer-grounding.test.mjs",
           "tests/sep-transformer-plate.test.mjs",
           "tests/sep-voltage-control.test.mjs"
@@ -7440,6 +8024,7 @@
           "tests/sep-combined-region.test.mjs",
           "tests/sep-emt-vs-rms.test.mjs",
           "tests/sep-flow-machines.test.mjs",
+          "tests/sep-machines-uni.test.mjs",
           "tests/sep-voltage-control.test.mjs"
         ],
         "voltage": [

@@ -4,27 +4,15 @@
 
 Um **modo** é um valor de um parâmetro de escolha (lista ou sim/não) de um componente numérico do [catálogo](../evlm/catalog.json): `level=ideal`, `domain=discrete`, `method=dsogi`. Parâmetros que só mudam o desenho, quais saídas aparecem, os pinos de medição ou as análises por período não contam (`view`, `symbolStyle`, `connIcon`, `show_*`, `measure*`, `analysisSwitch`, `portKind`). Um parâmetro que um modelo não escreve conta com o valor padrão do catálogo. Ficam de fora `cpl_ac1_core` e `cpl_ac3_core` (o motor os monta a partir de `cpl_ac1` e `cpl_ac3`, onde os modos contam) e `port` (some quando o submodelo é achatado; o enable e o trigger de submodelo têm testes próprios).
 
-A contagem vem de uma execução instrumentada de `npm test` (`node scripts/validation/mode-trace/run.mjs`, base `fdc47212819a`, 2027-01-02; 283 arquivos de teste montam modelos): um gancho em `normComp` (`assets/js/fastsim/model.js`) anota cada modo de cada componente de um modelo que um teste montou, como o editor e o catálogo o escrevem (antes dos apelidos e da normalização do motor, que trocam, por exemplo, `domain = discrete` de um medidor pela simples presença de `Ts`), e o que um script de validação roda conta para o teste que o chamou. **Rodado** diz só que algum teste simulou o modo; **no teste independente** diz que o modo aparece num modelo de um arquivo citado como evidência independente do componente em [COBERTURA-COMPONENTES.md](COBERTURA-COMPONENTES.md), o que aponta onde há oráculo, mas não prova que aquele modo específico tem asserção. Testes que chamam funções internas sem montar modelo não entram.
+A contagem vem de uma execução instrumentada de `npm test` (`node scripts/validation/mode-trace/run.mjs`, base `9f714943d7b7`, 2027-01-02; 313 arquivos de teste montam modelos): um gancho em `assets/js/fastsim/model.js` (em `normComp`, para a netlist, e na leitura do diagrama do editor) anota cada modo de cada componente de um modelo que um teste montou, como o editor e o catálogo o escrevem (antes dos apelidos e da normalização do motor, que trocam, por exemplo, `domain = discrete` de um medidor pela simples presença de `Ts`), e o que um script de validação roda conta para o teste que o chamou. **Rodado** diz só que algum teste simulou o modo; **no teste independente** diz que o modo aparece num modelo de um arquivo citado como evidência independente do componente em [COBERTURA-COMPONENTES.md](COBERTURA-COMPONENTES.md), o que aponta onde há oráculo, mas não prova que aquele modo específico tem asserção. Testes que chamam funções internas sem montar modelo não entram.
 
-**639 de 673 modos (95 %)** são rodados por algum teste; **515 (77 %)** aparecem num teste independente do componente. Dos 170 componentes numéricos, 92 têm parâmetro de modo, e 84 desses têm todos os modos rodados.
+**673 de 673 modos (100 %)** são rodados por algum teste; **570 (85 %)** aparecem num teste independente do componente. Dos 170 componentes numéricos, 92 têm parâmetro de modo, e 92 desses têm todos os modos rodados.
 
 ## Modos nunca rodados
 
 | Componente | Tipo | Modos rodados | Parâmetro | Valores sem teste |
 |---|---|---|---|---|
-| Disjuntor CC | `breaker_dc` | 0 de 5 | conductors (`conductors`) | `PN`, `PR`, `PMN` |
-| Disjuntor CC | `breaker_dc` | 0 de 5 | control (`control`) | `time`, `signal` |
-| capacitor3ph | `capacitor3ph` | 13 de 14 | Posição no circuito (`role`) | `series` |
-| dfilter | `dfilter` | 8 de 11 | Forma (`kind`) | `lpf` |
-| dfilter | `dfilter` | 8 de 11 | Ordem (`order`) | `2` |
-| dfilter | `dfilter` | 8 de 11 | hold (`hold`) | `true` |
-| dintegrator | `dintegrator` | 1 de 5 | Tipo (`layout`) | `reset`, `reset-pause`, `wrap-pause`, `ext-limits` |
-| Falta CC | `fault_dc` | 4 de 11 | conductors (`conductors`) | `PR` |
-| Falta CC | `fault_dc` | 4 de 11 | faultType (`faultType`) | `pg`, `ng`, `pn`, `pm`, `pr`, `png` |
-| Linha CC | `line_dc` | 4 de 5 | lineModel (`lineModel`) | `pi` |
-| Chave | `switch_nc` | 19 de 20 | Comando dos polos (`poleControl`) | `vector` |
-| Transformador trifásico | `transformer3ph` | 29 de 41 | Neutro do terciário (Y) (`grounding3`) | `solid` |
-| Transformador trifásico | `transformer3ph` | 29 de 41 | Defasagem (relógio, ×30°) (`clock`) | `0`, `1`, `2`, `3`, `4`, `6`, `7`, `8`, `9`, `10`, `11` |
+| — | — | — | — | — |
 
 ## Todos os componentes
 
@@ -35,8 +23,8 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | abc → αβ | `abc2ab` | 4 | 4 | 4 |
 | abc → dq | `abc2dq` | 8 | 8 | 8 |
 | Folga (backlash) | `backlash` | 3 | 3 | 1 |
-| Disjuntor CC | `breaker_dc` | 5 | 0 | 0 |
-| capacitor3ph | `capacitor3ph` | 14 | 13 | 10 |
+| Disjuntor CC | `breaker_dc` | 5 | 5 | 5 |
+| capacitor3ph | `capacitor3ph` | 14 | 14 | 13 |
 | Entrada numérica (comando) | `cmd_numeric` | 2 | 2 | 2 |
 | Chave (comando) | `cmd_switch` | 2 | 2 | 2 |
 | Comparador | `compare` | 4 | 4 | 3 |
@@ -47,16 +35,16 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Carga/gerador de potência constante | `cpl_dc` | 8 | 8 | 8 |
 | Conversão de tipo (bool/int/real) | `datatype` | 8 | 8 | 5 |
 | Tempo morto / tempo vivo | `deadtime` | 2 | 2 | 2 |
-| dfilter | `dfilter` | 11 | 8 | 8 |
-| dintegrator | `dintegrator` | 5 | 1 | 0 |
+| dfilter | `dfilter` | 11 | 11 | 11 |
+| dintegrator | `dintegrator` | 5 | 5 | 4 |
 | Diodo | `diode` | 5 | 5 | 4 |
 | Divisão | `divide` | 3 | 3 | 3 |
 | dq0 → αβ0 | `dq2ab` | 6 | 6 | 6 |
 | dq → abc | `dq2abc` | 8 | 8 | 8 |
 | Detector de bordas / passagem por zero | `edge_detect` | 10 | 10 | 10 |
-| Rede equivalente | `equivalent_grid` | 5 | 5 | 0 |
-| Falta | `fault` | 23 | 23 | 14 |
-| Falta CC | `fault_dc` | 11 | 4 | 4 |
+| Rede equivalente | `equivalent_grid` | 5 | 5 | 2 |
+| Falta | `fault` | 23 | 23 | 15 |
+| Falta CC | `fault_dc` | 11 | 11 | 11 |
 | Filtro | `filter` | 11 | 11 | 11 |
 | Leitura de arquivo | `from_file` | 4 | 4 | 4 |
 | Sequenciador (FSM) | `fsm` | 3 | 3 | 3 |
@@ -70,8 +58,8 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Fonte CA de corrente bifásica controlada | `isine2pc` | 3 | 3 | 3 |
 | Fonte CA de corrente trifásica | `isine3p` | 2 | 2 | 2 |
 | Latch SR | `latch` | 13 | 13 | 7 |
-| Linha de transmissão | `line` | 18 | 18 | 0 |
-| Linha CC | `line_dc` | 5 | 4 | 0 |
+| Linha de transmissão | `line` | 18 | 18 | 7 |
+| Linha CC | `line_dc` | 5 | 5 | 4 |
 | Lógica (E/OU/XOU...) | `logic` | 5 | 5 | 5 |
 | Tabela de consulta 1-D / 2-D | `lut` | 10 | 10 | 10 |
 | Função matemática | `mathfn` | 17 | 17 | 17 |
@@ -93,7 +81,7 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Sinal aleatório | `random` | 2 | 2 | 2 |
 | Limitador de derivada | `rate_limiter` | 3 | 3 | 1 |
 | Relé (histerese) | `relay` | 3 | 3 | 1 |
-| resistor3ph | `resistor3ph` | 14 | 14 | 8 |
+| resistor3ph | `resistor3ph` | 14 | 14 | 10 |
 | Valor eficaz / média | `rms_mean` | 11 | 11 | 8 |
 | Amostrar e reter por disparo | `sample_hold` | 5 | 5 | 4 |
 | Indutor saturável | `sat_inductor` | 3 | 3 | 3 |
@@ -105,12 +93,12 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Seno | `sine` | 2 | 2 | 1 |
 | Soma | `sum` | 2 | 2 | 1 |
 | Chave | `switch` | 20 | 20 | 13 |
-| Chave | `switch_nc` | 20 | 19 | 15 |
+| Chave | `switch_nc` | 20 | 20 | 18 |
 | Tiristor (SCR) | `thyristor` | 2 | 2 | 1 |
 | Temporizador lógico | `timer` | 7 | 7 | 7 |
 | Transformador / indutores acoplados | `transformer` | 3 | 3 | 2 |
 | Transformador (3 enrolamentos) | `transformer3` | 2 | 2 | 1 |
-| Transformador trifásico | `transformer3ph` | 41 | 29 | 21 |
+| Transformador trifásico | `transformer3ph` | 41 | 41 | 35 |
 | Transformador (4 enrolamentos) | `transformer4` | 2 | 2 | 2 |
 | Transformador (5 enrolamentos) | `transformer5` | 2 | 2 | 2 |
 | Transformador (6 enrolamentos) | `transformer6` | 2 | 2 | 2 |
