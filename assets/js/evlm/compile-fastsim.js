@@ -11,7 +11,7 @@
  * (fastsim-engine.js gives the FastSim's).
  *
  * What the FastSim does not run yet is one list, ENGINE_LIMITS: each case is drawn as a box with the pins of its line and stops Simulate
- * with E116 and the line (library instances, bus, c_function, blackbox, enable and trigger ports, phasor ports, physical ports with
+ * with E116 and the line (library instances, bus, c_function, blackbox, trigger ports, phasor ports, physical ports with
  * size > 1, system, analysis). An unknown type stops Simulate too.
  * @module evlm/compile-fastsim
  */
@@ -212,7 +212,10 @@ class Compiler {
     for (const p of m.ports) {
       let kind = PORT_KIND[p.kind];
       if (p.kind === 'ph') { this.block(p.source, 'phasor', { name: p.name }); kind = 'e'; }
-      else if (!kind) { this.block(p.source, 'port', { name: p.name, kind: p.kind }); kind = 'in'; }   // enable, trigger: drawn as an input
+      else if (p.kind === 'enable' && !out.enable) {   // runs while the pin is on (fastsim/model.js flattenModel); drawn and joined like an input
+        kind = 'in';
+        out.enable = { port: p.name, outputs: p.outputs ?? 'hold', states: p.states ?? 'hold' };
+      } else if (!kind) { this.block(p.source, 'port', { name: p.name, kind: p.kind }); kind = 'in'; }   // trigger (and a second enable): drawn as an input
       else if (typeof p.size === 'number' && p.size > 1 && p.kind === 'e' && p.conductors && p.conductors.length === p.size) {
         // a grouped port with named conductors: one port component with `conductors` on the bundle net `hv` (D12); its conductors are the nets `hv.A`, ... (the names `hv.A` gives a pin inside the model)
         portKinds[p.name] = kind;

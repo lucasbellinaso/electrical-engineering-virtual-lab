@@ -134,7 +134,13 @@ nem na simulação nem na conferência da rede. A condição lê os parâmetros 
 - O editor recusa misturar porta elétrica com sinal ou domínios físicos diferentes; uma rede de sinal tem uma só saída.
 - `size=N` numa porta física são N terminais do mesmo domínio. Portas ligadas na mesma rede precisam do mesmo `size` (E118); um pino do
   catálogo é um terminal só.
-- **enable**: desligado, as saídas mantêm o valor (`outputs=hold`) ou voltam ao inicial (`reset`); `states=` idem ao religar.
+- **enable**: desligado, o subsistema não roda e não avança os estados. As saídas mantêm o último valor (`outputs=hold`) ou valem 0 (`reset`); os estados
+  ficam (`states=hold`) ou voltam à condição inicial (`reset`). Ao religar, retoma sem integrar o período suspenso, e os instantes de amostragem continuam na
+  grade do relógio (os perdidos não são recuperados). O pino é opcional: sem ligação o subsistema fica sempre habilitado. Uma só porta `enable` por
+  modelo; subsistemas aninhados rodam só quando todos os `enable` acima estão ligados. A primeira entrega é para blocos de sinais e controle:
+  componente físico (elétrico, mecânico, térmico), `timer`, `pwm`, `carrier`, `acgen`, `gatedelay`, `deadtime`, `c_function`, `blackbox`, `simple_c`,
+  `sim_dsp`, integração de vários estágios (`heun`, `rk4`, `rosenbrock`) e `nlss` são recusados ao simular, com o nome do bloco. `states=reset` não vale
+  para `script`.
 - **trigger**: `edge=rising|falling|both`; só blocos discretos dentro. Ideal para imitar a interrupção de um microcontrolador.
   `runAtStart=true` roda uma vez em t = 0, sem esperar a primeira borda; antes de cada saída ser calculada, ela vale `initial=` (0 se
   omitido). O `Ts` efetivo dentro do subsistema é o período da origem do disparo, quando ela o declara (o `tick` de uma portadora com
@@ -680,7 +686,7 @@ O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.
 - **Variantes:** o desenho mostra o `case` da opção ativa; editar um componente dele muda a linha desse `case`.
 - **Erros em três níveis:** um erro de sintaxe (E113) mantém o último diagrama válido, para que uma linha digitada pela metade não apague
   o desenho; um erro de significado (E101 a E118) não impede abrir, desenhar e editar, e fica na lista de problemas; o que o motor ainda não
-  roda (E116: bibliotecas, `bus`, `c_function`, `blackbox`, `enable`, `trigger`, portas fasoriais ou com `size` > 1, `system`, `analysis`)
+  roda (E116: bibliotecas, `bus`, `c_function`, `blackbox`, `trigger`, portas fasoriais ou com `size` > 1, `system`, `analysis`)
   aparece como uma caixa com os pinos e só bloqueia Simular.
 
 A vista do editor do FastSim é `evlmView(texto, {previous})` em `assets/js/evlm/fastsim-view.js`: o modelo desenhado, a origem de cada
