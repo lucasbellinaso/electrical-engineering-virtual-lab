@@ -18,6 +18,7 @@
  *  - `events(state, samples, c, emit)`  (opcional; pwm, compare) instantes de comutação dentro de [t, t+dt]: `samples = [{tau, ins}]`
  *    (tau crescente, o primeiro em 0 com as entradas reais; os demais são extrapolações exatas por avaliação antecipada dos blocos
  *    `pure`), chama `emit(port, elem, tau, newValue)` com o instante por interpolação linear;
+ *  - `algebraic: true`  álgebra sem estado que não é `pure` (não é avaliada antecipadamente pelo motor): só propaga a taxa das entradas (`carriesRate`)
  *  - `pure: true`  saída sem estado (função só de t e das entradas), avaliável antecipadamente em t+τ; `breaks(state, t, dt) -> tau[]`
  *    (opcional) instantes de quebra da linearidade por trecho (portadora triangular).
  * Sinais complexos são `Float64Array` intercalados [re,im] com largura = número de elementos complexos (comprimento 2·width).
@@ -2882,7 +2883,7 @@ BLOCKS.sigswitch = {
  */
 function clarkePark(from, to) {
   return {
-    feedthrough: () => true, sampleTime: () => 0,
+    feedthrough: () => true, sampleTime: () => 0, algebraic: true,   // stateless algebra: carries the rate of its inputs like a pure block (`carriesRate`), without the early evaluation of `pure`
     widths: (p, inW, c) => {
       const n = from === 'abc' ? 3 : p.zeroseq === 'yes' ? 3 : 2;
       if (inW[0] !== undefined && inW[0] !== n) throw new Error(`fastsim: ${c.id}: a entrada ${from === 'ab' ? 'αβ' : from} deve ter largura ${n}`);
@@ -3428,3 +3429,6 @@ BLOCKS.cmd_xy = {
 
 export { BLOCKS };
 export const BLOCK_TYPES = new Set(Object.keys(BLOCKS));
+
+/** O bloco é álgebra sem estado e leva adiante a taxa comum das suas entradas (herança automática; docs/FAST-SIM.md, diretriz geral da biblioteca de controle). */
+export const carriesRate = (type) => !!(BLOCKS[type]?.pure || BLOCKS[type]?.algebraic);
