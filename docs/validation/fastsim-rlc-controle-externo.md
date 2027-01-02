@@ -20,6 +20,13 @@ Registro de validação conforme [VALIDATION.md](../VALIDATION.md). Contrato em 
 | C(t) = C0(1 + 0,5 sen 2π·1 kHz·t) descarregando em 1 kΩ | `q(t) = q0·exp(−∫ds/(R·C(s)))` | 2e-3 relativo em 1 µs; razão de 1,8 a 2,2 ao dividir dt por 2 | 2,37e-4 (1 µs), 1,19e-4 (0,5 µs), 5,9e-5 (0,25 µs): primeira ordem |
 | L(t) = L0(1 + 0,5 sen 2π·1 kHz·t) descarregando em 1 kΩ | `λ(t) = λ0·exp(−∫R·ds/L(s))` | idem | mesmos valores |
 | Sinal que chega a 0 ou é negativo | erro com componente, valor e instante | — | `R1 … (valor: 0) (t=0.0005 s …)` |
+| Revisão da PR #1119: sinal complexo e vetor em `u` (R, L, C) | recusados na compilação, com `<id>.u` | — | recusados |
+| Revisão: sinal discreto sem `zoh` em `u` | aviso de ZOH implícito, como nas outras entradas físicas | — | 1 aviso por componente; nenhum com `zoh` |
+| Revisão: L e C trocados por 1e6, 1e-6, 1e12, 1e-12 e de volta | `L·i`, `C·v` conservados e estado de volta ao original | 1e-12 relativo | atendido |
+| Revisão: troca de C de 1 F para o menor número positivo | recusada (tensão não finita), estado e valor intactos | — | recusada |
+| Revisão: `zoh` com período fora da grade (200,04 µs), eventos ligados | troca no instante do relógio | 1e-12 | 8,9e-16 |
+| Revisão: degrau com `t0` fora da grade | troca no início do passo seguinte (201 µs), com e sem eventos | 1e-12 | atendido |
+| Revisão: amostra no instante da troca | valor à esquerda; o sinal de comando já tem o valor novo | 1e-12 | atendido |
 
 Teste: `tests/fastsim-rlc-external-control.test.mjs` (descritor e pinos, desenho da seta, igualdade com o valor fixo, soluções fechadas, conservação na rede,
 variação contínua com estudo de passo, valores inválidos, partida em regime, `.evlm` lido, simulado e reescrito pela impressora).

@@ -1424,9 +1424,14 @@ export function createNetwork(spec) {
           throw err;
         }
         if (ctlSet[k] && ctlVal[k] === value) return false;
-        if (ctlSet[k] && x) {
-          if (e.kind === 'L') x[lIndex.get(id)] *= ctlVal[k] / value;
-          else if (e.kind === 'C') x[nL + cIndex.get(id)] *= ctlVal[k] / value;
+        if (ctlSet[k] && x && e.kind !== 'R') {
+          const j = e.kind === 'L' ? lIndex.get(id) : nL + cIndex.get(id), next = x[j] * (ctlVal[k] / value);
+          if (!Number.isFinite(next)) {   // a change so large that the conserved flux or charge no longer fits a finite current or voltage: refused, never clipped
+            const err = new Error(`fastsim: ${id}: a troca de ${q} de ${ctlVal[k]} para ${value} leva ${e.kind === 'L' ? 'a corrente' : 'a tensão'} a um valor não finito (conservação de ${e.kind === 'L' ? 'fluxo' : 'carga'})`);
+            err.code = 'FASTSIM_CONTROL_VALUE';
+            throw err;
+          }
+          x[j] = next;
         }
         ctlSet[k] = 1; ctlVal[k] = value;
         return true;

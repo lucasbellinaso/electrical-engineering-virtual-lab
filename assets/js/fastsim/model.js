@@ -2183,12 +2183,14 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const physIns = [];   // entradas físicas comandadas por sinais: {who: elemento, sig}
   for (const dom of [E, M, T]) for (const e of dom.elements) { const i = dom.inputs[e.input]; if (i?.kind === 'sig') physIns.push({ who: e.id, sig: i.sig }); }
   for (const [id, sg] of Object.entries(E.gates ?? {})) physIns.push({ who: id, sig: sg });
+  for (const q of E.ctls) physIns.push({ who: q.id, sig: q.sig });   // value of R, L or C by external control
   implicitHoldWarnings(sorted, signals, physIns, warnings);
   // sinais complexos não podem comandar as redes físicas (fontes, chaves, torque, potência)
   const physIn = [...(plan.elec?.inputs ?? []), ...(plan.mech?.inputs ?? []), ...(plan.therm?.inputs ?? [])].filter((i) => i.kind === 'sig').map((i) => i.sig);
   for (const sg of [...physIn, ...(plan.elec?.swSig ?? [])]) {
     if (sg !== undefined && signals[sg].dtype === 'complex') throw new Error(`fastsim: o sinal complexo '${signals[sg].name}' não pode comandar uma fonte/chave/entrada física (use complex2real ou abs_angle)`);
   }
+  for (const q of E.ctls) if (signals[q.sig].dtype === 'complex') throw new Error(`fastsim: ${q.id}.u: o sinal complexo '${signals[q.sig].name}' não pode ser o valor de R, L ou C (use complex2real ou abs_angle)`);   // int and bool are real values
   return plan;
 }
 /**

@@ -241,3 +241,83 @@ test('topology signature: the control off (false) and absent are the same pins; 
   assert.ok(!sameTopology(nl({extR: true}, {p: 'a', n: '0', u: 'k'}), nl({})));
   assert.ok(sameTopology(nl({extR: true}, {p: 'a', n: '0', u: 'k'}), nl({extR: 'true'}, {p: 'a', n: '0', u: 'x'})));
 });
+
+// Review of PR #1119 (ChatGPT, 2027-01-02): signal type of the pin u, implicit hold, numeric limits of the change, off-grid clocks, the sample at the change.
+const HOSTS = [
+  ['R1', 'resistor', 'R', (u) => [C('V1', 'vdc', {p: 'in', n: '0'}, {V: 1}), C('R1', 'resistor', {p: 'in', n: '0', u}, {extR: true})]],
+  ['L1', 'inductor', 'L', (u) => [C('V1', 'vdc', {p: 'in', n: '0'}, {V: 1}), C('R0', 'resistor', {p: 'in', n: 'a'}, {R: 1}), C('L1', 'inductor', {p: 'a', n: '0', u}, {extL: true, i0: 0})]],
+  ['C1', 'capacitor', 'C', (u) => [C('V1', 'vdc', {p: 'in', n: '0'}, {V: 1}), C('R0', 'resistor', {p: 'in', n: 'a'}, {R: 1}), C('C1', 'capacitor', {p: 'a', n: '0', u}, {extC: true, v0: 0})]],
+];
+
+test('pin u: a complex signal and a vector are refused for R, L and C; int and bool are real values', async () => {
+  for (const [id, , q, host] of HOSTS) {
+    const value = q === 'R' ? 10 : q === 'L' ? 1e-3 : 1e-6;
+    await assert.rejects(run([...host('z'), C('KR', 'constant', {y: 're'}, {value}), C('KI', 'constant', {y: 'im'}, {value: value / 2}), C('RC', 'real2complex', {re: 're', im: 'im', z: 'z'}), G0], {tStop: 1e-5}),
+      (e) => e.message.includes(`${id}.u`) && /complexo/.test(e.message), `${id} complex`);
+    await assert.rejects(run([...host('w'), C('KV', 'constant', {y: 'w'}, {value: `[${value} ${value}]`}), G0], {tStop: 1e-5}), (e) => e.message.includes(`${id}.u`) && /largura 1/.test(e.message), `${id} vector`);
+    await assert.rejects(run([...host('k'), C('K1', 'constant', {y: 'k'}, {value: -value}), G0], {tStop: 1e-5}), (e) => e.message.includes(id) && /finito e > 0/.test(e.message), `${id} negative`);
+  }
+  // a logic level is a real value: R = 1 + b (a level of 0 alone would be refused), so the level high gives 2 Ω
+  const r = await run([C('V1', 'vdc', {p: 'in', n: '0'}, {V: 1}), C('AM', 'ammeter', {p: 'in', n: 'a', i: 'i'}), C('R1', 'resistor', {p: 'a', n: '0', u: 'rv'}, {extR: true}),
+    C('K1', 'constant', {y: 'one'}, {value: 1}), C('B1', 'compare', {a: 'one', b: 'half', y: 'b'}, {op: '>'}), C('KH', 'constant', {y: 'half'}, {value: 0.5}),
+    C('S1', 'sum', {u1: 'one', u2: 'b', y: 'rv'}, {signs: '++'}), G0], {tStop: 1e-5});
+  assert.ok(Math.abs(r.signals.AM.at(-1) - 0.5) < 1e-12, 'bool high: R = 2 Ω');
+});
+
+test('pin u: a discrete signal without a ZOH gets the implicit-hold warning, as the other physical inputs', async () => {
+  for (const [id, , q, host] of HOSTS) {
+    const value = q === 'R' ? 10 : q === 'L' ? 1e-3 : 1e-6;
+    const warned = async (parts) => { const log = []; await run(parts, {tStop: 1e-4}, {onLog: (m) => log.push(m)}); return log.filter((m) => m.startsWith(`aviso: ${id}: recebe o sinal discreto`)); };
+    assert.equal((await warned([...host('d'), C('K1', 'constant', {y: 'k'}, {value}), C('D1', 'dtf', {u: 'k', y: 'd'}, {num: '1', den: '1', Ts: '1e-5'}), G0])).length, 1, id);
+    assert.equal((await warned([...host('y'), C('K1', 'constant', {y: 'k'}, {value}), C('D1', 'dtf', {u: 'k', y: 'd'}, {num: '1', den: '1', Ts: '1e-5'}), C('Z1', 'zoh', {u: 'd', y: 'y'}, {Ts: '1e-5'}), G0])).length, 0, `${id} with a zoh: no warning`);
+  }
+});
+
+test('numeric limits: changes of L and C by 1e6 and back keep the flux and the charge, and the state returns to its value (1e-12 relative)', () => {
+  const net = createNetwork({elements: [{id: 'R1', kind: 'R', a: 'a', b: '0', value: 1}, {id: 'L1', kind: 'L', a: 'a', b: '0', value: 1e-3, i0: 2, ctl: true},
+    {id: 'R2', kind: 'R', a: 'b', b: '0', value: 1}, {id: 'C1', kind: 'C', a: 'b', b: '0', value: 1e-6, v0: 3, ctl: true}]});
+  const st = net.stepper(1e-9), x = net.x0(), iL = net.stateNames.indexOf('i(L1)'), vC = net.stateNames.indexOf('v(C1)');
+  st.setControlledValue('L1', 1e-3, x); st.setControlledValue('C1', 1e-6, x);
+  for (const f of [1e6, 1e-6, 1e12, 1e-12]) {
+    const i0 = x[iL], v0 = x[vC];
+    st.setControlledValue('L1', 1e-3 * f, x); st.setControlledValue('C1', 1e-6 * f, x);
+    assert.ok(Math.abs(x[iL] * 1e-3 * f - i0 * 1e-3) <= 1e-12 * Math.abs(i0 * 1e-3) && Math.abs(x[vC] * 1e-6 * f - v0 * 1e-6) <= 1e-12 * Math.abs(v0 * 1e-6), `factor ${f}`);
+    assert.ok(Number.isFinite(x[iL]) && Number.isFinite(x[vC]));
+    st.setControlledValue('L1', 1e-3, x); st.setControlledValue('C1', 1e-6, x);
+    assert.ok(Math.abs(x[iL] - i0) <= 1e-12 * Math.abs(i0) && Math.abs(x[vC] - v0) <= 1e-12 * Math.abs(v0), `back from ${f}`);
+  }
+  // no hidden limit: a tiny positive value is a value, but a change whose conserved charge would need an infinite voltage is refused and leaves state and value as they were
+  const st2 = net.stepper(1e-9), x2 = net.x0();
+  st2.setControlledValue('C1', 1e-6, x2);
+  assert.doesNotThrow(() => st2.setControlledValue('C1', 1e-300, Float64Array.from(x2)));
+  const x3 = net.x0(), st3 = net.stepper(1e-9);
+  st3.setControlledValue('C1', 1, x3);
+  assert.throws(() => st3.setControlledValue('C1', Number.MIN_VALUE, x3), (e) => e.code === 'FASTSIM_CONTROL_VALUE' && /C1/.test(e.message) && /não finito/.test(e.message));
+  assert.deepEqual(Array.from(x3), Array.from(net.x0()), 'refused change: state untouched');
+  assert.equal(st3.setControlledValue('C1', 1, x3), false, 'refused change: value untouched');
+});
+
+test('clocks: a value from an off-grid clock acts from the clock instant with events on; a source between grid points acts from the next step', async () => {
+  const R = 100, C1 = 1e-6, C2 = 2e-6, tc = 2.0004e-4;
+  const exact = (t0) => { const vm = 1 - Math.exp(-t0 / (R * C1)), vp = vm * C1 / C2; return (t) => (t <= t0 + SQ ? 1 - Math.exp(-t / (R * C1)) : 1 + (vp - 1) * Math.exp(-(t - t0) / (R * C2))); };
+  const circuit = (src) => [C('V1', 'vdc', {p: 'in', n: '0'}, {V: 1}), C('R1', 'resistor', {p: 'in', n: 'a'}, {R}), C('C1', 'capacitor', {p: 'a', n: '0', u: 'cc'}, {extC: true, v0: 0}), ...src, C('VM', 'voltmeter', {p: 'a', n: '0', v: 'vc'}), G0];
+  // a zoh whose period is off the grid: with events the step is cut at 200.04 µs and the new value acts from there (the sample at 201 µs is already after the cut)
+  const clocked = await run(circuit([C('S1', 'step', {y: 's'}, {t0: 1.5e-4, before: C1, after: C2}), C('Z1', 'zoh', {u: 's', y: 'cc'}, {Ts: tc, offset: 0})]), {switchingEvents: true});
+  assert.ok(maxErr(clocked.t, clocked.signals.VM, exact(tc)) <= 1e-12, `off-grid clock ${maxErr(clocked.t, clocked.signals.VM, exact(tc))}`);
+  assert.ok(clocked.stats.clockCuts > 0);
+  // a step source between grid points is read at the start of the next step (201 µs), with or without events
+  for (const switchingEvents of [false, true]) {
+    const r = await run(circuit([C('S1', 'step', {y: 'cc'}, {t0: tc, before: C1, after: C2})]), {switchingEvents});
+    assert.ok(maxErr(r.t, r.signals.VM, exact(2.01e-4)) <= 1e-12, `source off the grid, events ${switchingEvents}`);
+  }
+});
+
+test('the sample recorded at the change instant is the left value: the new value acts from that instant on', async () => {
+  const t0 = 2e-4, R = 100, C1 = 1e-6, C2 = 2e-6;
+  const r = await run([C('V1', 'vdc', {p: 'in', n: '0'}, {V: 1}), C('R1', 'resistor', {p: 'in', n: 'a'}, {R}), C('C1', 'capacitor', {p: 'a', n: '0', u: 'cc'}, {extC: true, v0: 0}),
+    C('S1', 'step', {y: 'cc'}, {t0, before: C1, after: C2}), C('P1', 'probe', {u: 'cc'}, {name: 'cval'}), C('VM', 'voltmeter', {p: 'a', n: '0', v: 'vc'}), G0]);
+  const k = r.t.findIndex((t) => Math.abs(t - t0) < SQ);
+  assert.equal(r.signals.cval[k], C2, 'the control signal already has the new value at t0');
+  assert.ok(Math.abs(r.signals.VM[k] - (1 - Math.exp(-t0 / (R * C1)))) <= 1e-12, 'the voltage at t0 is the one before the change (left value)');
+  assert.ok(Math.abs(r.signals.VM[k + 1] - (1 + ((1 - Math.exp(-t0 / (R * C1))) * C1 / C2 - 1) * Math.exp(-1e-6 / (R * C2)))) <= 1e-12, 'one step later it follows the new value');
+});
