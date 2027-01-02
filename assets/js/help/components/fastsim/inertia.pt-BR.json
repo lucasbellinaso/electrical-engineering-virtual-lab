@@ -43,7 +43,7 @@
     },
     {
       "tex": "T_J = \\frac{J}{h_m}\\,\\bigl(\\omega_{\\text{eixo}} - \\omega_J\\bigr)",
-      "text": "Regularização automática: quando duas ou mais inércias ficam no mesmo eixo rígido (no mesmo nó, ou ligadas por `p2`, mancal, medidor ou engrenagem), o problema seria singular (dois estados para uma só velocidade). O motor liga então cada uma dessas inércias ao eixo por um acoplamento com constante de tempo de um passo mecânico, $J \\cdot (h_m/J) = h_m$. As velocidades diferem menos que um passo de aceleração e o medidor de torque lê o torque correto."
+      "text": "Regularização automática: quando duas ou mais inércias ficam no mesmo eixo rígido (no mesmo nó, ou ligadas por `p2`, mancal, medidor ou engrenagem), o problema seria singular (dois estados para uma só velocidade). O motor liga então cada uma dessas inércias ao eixo por um acoplamento com constante de tempo de um passo mecânico, $J \\cdot (h_m/J) = h_m$. As velocidades diferem menos que um passo de aceleração e o medidor de torque lê o torque correto. O nó do eixo fica um passo de aceleração à frente das inércias ($\\omega + h_m\\,\\alpha$, a queda no acoplamento); o medidor de velocidade lê a velocidade das inércias no instante da amostra, $\\omega(t_k)$, levada ao seu eixo pelas ligações e engrenagens."
     }
   ],
   "variations": {},

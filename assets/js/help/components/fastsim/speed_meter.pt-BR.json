@@ -52,6 +52,7 @@
     "notes": [
       "Mede sempre em relação à carcaça. Para a velocidade relativa entre dois eixos, use dois medidores e um somador.",
       "Também se pode gravar a velocidade sem desenhar o medidor: a opção «Medição» = w da inércia, do atrito e do gearbox, ou a Sonda num fio mecânico.",
+      "Num eixo rígido com duas ou mais inércias (regularização descrita na página da inércia), a leitura continua sendo $\\omega(t_k)$, também através de engrenagens: é a velocidade das inércias no instante da amostra, não a do nó do acoplamento, que fica um passo de aceleração à frente. Se as velocidades iniciais `w0` das inércias não forem compatíveis com as engrenagens, em $t = 0$ o medidor lê a velocidade comum ponderada pelas inércias (conservação do momento angular).",
       "Substitui o antigo «Sensor de velocidade» (`speed_sensor`), que tinha só um pino de eixo."
     ]
   },

@@ -3,11 +3,11 @@
 // matriz de cobertura por componente (docs/validation/COBERTURA-COMPONENTES.md), que antes nenhum teste simulava.
 //
 // Comportamento usado (citações):
-// - docs/FAST-SIM.md:218 e :695: pinos w1a, w1b … wNa, wNb; níveis `ideal` e `equivalent` nos transformadores de 3 a 6 enrolamentos.
-// - docs/FAST-SIM.md:679 e assets/js/help/components/fastsim/transformer.pt-BR.json:181: nível ideal, v_k/n_k iguais e Σ n_k·i_k = 0.
-// - docs/FAST-SIM.md:680 e transformer.pt-BR.json:208, :212: nível equivalente, v_k = r_k i_k + ℓ_k di_k/dt + e_k, e_k = (n_k/n_1) e_1,
+// - docs/FAST-SIM.md:230 e :695: pinos w1a, w1b … wNa, wNb; níveis `ideal` e `equivalent` nos transformadores de 3 a 6 enrolamentos.
+// - docs/FAST-SIM.md:693 e assets/js/help/components/fastsim/transformer.pt-BR.json:181: nível ideal, v_k/n_k iguais e Σ n_k·i_k = 0.
+// - docs/FAST-SIM.md:694 e transformer.pt-BR.json:208, :212: nível equivalente, v_k = r_k i_k + ℓ_k di_k/dt + e_k, e_k = (n_k/n_1) e_1,
 //   e_1 = L_m di_m/dt, i_c = e_1/r_par, n_1 (i_1 − i_m − i_c) + Σ_{k≥2} n_k i_k = 0; correntes de indutância começam em zero.
-// - transformer.pt-BR.json:216-217 (docs/FAST-SIM.md:686): cada dispersão ℓ_k > 0 recebe 1 GΩ em paralelo; com ℓ_k = 0 nada é acrescentado.
+// - transformer.pt-BR.json:216-217 (docs/FAST-SIM.md:700): cada dispersão ℓ_k > 0 recebe 1 GΩ em paralelo; com ℓ_k = 0 nada é acrescentado.
 // - transformer.pt-BR.json:366: o primeiro terminal de cada enrolamento (wka) é o do ponto e a corrente é positiva entrando por ele.
 // - assets/js/help/components/fastsim/vsine.pt-BR.json:183 e :191: a fonte é V·sen(ωt + φ) e o valor gravado é o exato do instante.
 import test from 'node:test';

@@ -682,7 +682,7 @@ Observações gerais:
 - Reexecução na V0 (02/01/2027, Node v22.24.0, base 0157fd9b; não é relatório versionado): os testes citados passaram (156/156 em dois lotes, mais tests/reference-examples.test.mjs 43/43); pwm-gates, clarke-park-analytic (1,33e-15), analytic-rl (4,857e-7/1,011e-6 A) e induction/validate.mjs reproduziram os números dos README; thermal-analytic deu erro máx. 2,20e-13 °C (README registra 3,00e-12 °C) com o mesmo resíduo de energia 0,001667 J.
 - Famílias da tabela V3 do plano (#1101): Sem evidência própria no repositório: boost e buck-boost com transitório/DCM/malha fechada (só regime analítico da biblioteca .evlib), DAB contra referência independente, inversores de biblioteca (2 níveis/NPC) contra referência externa, máquinas síncronas/PMSM/WFSM em conversor (não catalogadas aqui), eletrotérmico com referência externa, balanço de energia completo do acionamento, PV/MPPT contra referência externa.
 - docs/validation/fastsim-componentes.md é citado por testes (ex.: tests/fastsim-igbt-reverse.test.mjs:1) mas não existe na main; fastsim-auditoria-543.md:3 explica que ficou no ramo docs/fastsim-componentes-validacao.
-- docs/FAST-SIM.md:848 cita um estudo V2 de refinamento de diodos em scripts/validation/fastsim-diode-refinement, que só existe em commit histórico (link externo), não no clone.
+- docs/FAST-SIM.md:862 cita um estudo V2 de refinamento de diodos em scripts/validation/fastsim-diode-refinement, que só existe em commit histórico (link externo), não no clone.
 - Quase todos os ensaios externos declaram não ter limite de aceite prévio ('exploratórios'); só halfbridge (1e-4 A/1e-3 V), threephase-* (0,03 A, 0,1 V, 1e-3 N·m, 1e-4 rad/s), pwm-gates, thermal-analytic e foc-control (1e-9) têm critério programado.
 - Várias versões do OpenModelica foram usadas (1.26.1 e 1.28.0-dev.beta.1.19 a .1.29) e três de Scilab (2024.1.0, 2027.0.0); a maioria das bases é 7bc9490c ou a3f7b8d3, anteriores às mudanças de expmTaylor (#902) e de IGBT (#553): Inferido que os números históricos podem não refletir a main atual.
 
@@ -985,7 +985,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P1). Malha fechada é lacuna documentada: referência ainda não convergida, sem critério por grandeza e sem casos de saturação/recuperação.
 - **Evidência:** [scripts/validation/fastsim-foc/README.md](../../scripts/validation/fastsim-foc/README.md), [scripts/validation/fastsim-foc-recheck/README.md](../../scripts/validation/fastsim-foc-recheck/README.md), [docs/validation/fastsim-foc.md](../../docs/validation/fastsim-foc.md), [scripts/validation/fastsim-foc](../../scripts/validation/fastsim-foc/README.md), [scripts/validation/fastsim-foc-recheck](../../scripts/validation/fastsim-foc-recheck/README.md)
 - **Implementação exercitada:** `assets/js/fastsim/runner.js`, `assets/js/fastsim/engine.js`, `assets/js/fastsim/devices.js`, `assets/js/fastsim/network.js`
-- **Fontes:** `scripts/validation/fastsim-foc/README.md:3`, `scripts/validation/fastsim-foc/README.md:13`, `scripts/validation/fastsim-foc/README.md:15`, `scripts/validation/fastsim-foc/README.md:37`, `scripts/validation/fastsim-foc-recheck/README.md:3`, `scripts/validation/fastsim-foc-recheck/README.md:48`, `docs/validation/fastsim-foc.md:25`, `docs/validation/fastsim-foc.md:84`, `docs/validation/fastsim-foc.md:88`, `docs/validation/fastsim-foc.md:95`, `docs/FAST-SIM.md:597`
+- **Fontes:** `scripts/validation/fastsim-foc/README.md:3`, `scripts/validation/fastsim-foc/README.md:13`, `scripts/validation/fastsim-foc/README.md:15`, `scripts/validation/fastsim-foc/README.md:37`, `scripts/validation/fastsim-foc-recheck/README.md:3`, `scripts/validation/fastsim-foc-recheck/README.md:48`, `docs/validation/fastsim-foc.md:25`, `docs/validation/fastsim-foc.md:84`, `docs/validation/fastsim-foc.md:88`, `docs/validation/fastsim-foc.md:95`, `docs/FAST-SIM.md:611`
 
 ### FASTSIM-FOC-CONTROLE-DISCRETO
 
@@ -1060,7 +1060,7 @@ Observações gerais:
 - **Ação proposta:** reusar (P2). Regressão numérica automática com raízes independentes congeladas; reexecutar OpenModelica só se o localizador mudar.
 - **Evidência:** [scripts/validation/fastsim-diode-merged/README.md](../../scripts/validation/fastsim-diode-merged/README.md), [scripts/validation/fastsim-diode-merged/reference-notes.md](../../scripts/validation/fastsim-diode-merged/reference-notes.md), [scripts/validation/fastsim-diode-merged/diagnosis.md](../../scripts/validation/fastsim-diode-merged/diagnosis.md), [scripts/validation/fastsim-diode-recovery/README.md](../../scripts/validation/fastsim-diode-recovery/README.md), [scripts/validation/fastsim-dab-recovery/README.md](../../scripts/validation/fastsim-dab-recovery/README.md), [scripts/validation/fastsim-foc-precision/README.md](../../scripts/validation/fastsim-foc-precision/README.md), [scripts/validation/fastsim-diode-merged](../../scripts/validation/fastsim-diode-merged/README.md), [scripts/validation/fastsim-diode-recovery](../../scripts/validation/fastsim-diode-recovery/README.md), [scripts/validation/fastsim-dab-recovery](../../scripts/validation/fastsim-dab-recovery/README.md), [scripts/validation/fastsim-foc-precision](../../scripts/validation/fastsim-foc-precision/README.md), [tests/fixtures/fastsim-diode-foc.json](../../tests/fixtures/fastsim-diode-foc.json), [tests/fixtures/fastsim-dab-extinction.json](../../tests/fixtures/fastsim-dab-extinction.json), [scripts/validation/fastsim-diode-merged/reference-results.json](../../scripts/validation/fastsim-diode-merged/reference-results.json), [scripts/validation/fastsim-diode-merged/boundaries.json](../../scripts/validation/fastsim-diode-merged/boundaries.json), [scripts/validation/fastsim-diode-merged/matrix-final-0.json](../../scripts/validation/fastsim-diode-merged/matrix-final-0.json), [scripts/validation/fastsim-diode-merged/matrix-final-1.json](../../scripts/validation/fastsim-diode-merged/matrix-final-1.json), [scripts/validation/fastsim-foc-precision/diode-study-results.json](../../scripts/validation/fastsim-foc-precision/diode-study-results.json), [tests/fastsim-diode-localization.test.mjs](../../tests/fastsim-diode-localization.test.mjs), [tests/fastsim-validation-scripts.test.mjs](../../tests/fastsim-validation-scripts.test.mjs), [tests/fastsim-analysis-strip.test.mjs](../../tests/fastsim-analysis-strip.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/network.js`, `assets/js/fastsim/engine.js`, `assets/js/fastsim/analysis.js`, `assets/js/fastsim/period-analysis.js`
-- **Fontes:** `scripts/validation/fastsim-diode-merged/README.md:5`, `scripts/validation/fastsim-diode-merged/README.md:14`, `scripts/validation/fastsim-diode-merged/README.md:40`, `scripts/validation/fastsim-diode-merged/reference-notes.md:11`, `scripts/validation/fastsim-diode-recovery/README.md:15`, `scripts/validation/fastsim-diode-recovery/README.md:19`, `scripts/validation/fastsim-diode-recovery/README.md:29`, `scripts/validation/fastsim-dab-recovery/README.md:14`, `scripts/validation/fastsim-dab-recovery/README.md:26`, `tests/fastsim-diode-localization.test.mjs:86`, `tests/fastsim-diode-localization.test.mjs:104`, `tests/fastsim-diode-localization.test.mjs:119`, `tests/fastsim-diode-localization.test.mjs:127`, `docs/FAST-SIM.md:846`, `tests/fastsim-validation-scripts.test.mjs:70`
+- **Fontes:** `scripts/validation/fastsim-diode-merged/README.md:5`, `scripts/validation/fastsim-diode-merged/README.md:14`, `scripts/validation/fastsim-diode-merged/README.md:40`, `scripts/validation/fastsim-diode-merged/reference-notes.md:11`, `scripts/validation/fastsim-diode-recovery/README.md:15`, `scripts/validation/fastsim-diode-recovery/README.md:19`, `scripts/validation/fastsim-diode-recovery/README.md:29`, `scripts/validation/fastsim-dab-recovery/README.md:14`, `scripts/validation/fastsim-dab-recovery/README.md:26`, `tests/fastsim-diode-localization.test.mjs:86`, `tests/fastsim-diode-localization.test.mjs:104`, `tests/fastsim-diode-localization.test.mjs:119`, `tests/fastsim-diode-localization.test.mjs:127`, `docs/FAST-SIM.md:860`, `tests/fastsim-validation-scripts.test.mjs:70`
 
 ### FASTSIM-DAB-ZVS
 
@@ -1078,7 +1078,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P1). DAB está na tabela V3 e só tem verificação interna; falta referência independente de correntes e potência.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [scripts/validation/fastsim-dab-recovery/README.md](../../scripts/validation/fastsim-dab-recovery/README.md), `scripts/validation/fastsim-dab`, [scripts/validation/fastsim-dab-recovery](../../scripts/validation/fastsim-dab-recovery/README.md), [tests/fastsim-dab.test.mjs](../../tests/fastsim-dab.test.mjs), [tests/fastsim-validation-scripts.test.mjs](../../tests/fastsim-validation-scripts.test.mjs)
 - **Implementação exercitada:** `experiments/fast-sim/examples/dab-battery.json`, `assets/js/fastsim/engine.js`, `assets/js/fastsim/runner.js`
-- **Fontes:** `docs/FAST-SIM.md:1251`, `tests/fastsim-dab.test.mjs:23`, `tests/fastsim-dab.test.mjs:41`, `tests/fastsim-dab.test.mjs:42`, `tests/fastsim-dab.test.mjs:50`, `scripts/validation/fastsim-dab-recovery/README.md:22`, `tests/fastsim-validation-scripts.test.mjs:44`
+- **Fontes:** `docs/FAST-SIM.md:1265`, `tests/fastsim-dab.test.mjs:23`, `tests/fastsim-dab.test.mjs:41`, `tests/fastsim-dab.test.mjs:42`, `tests/fastsim-dab.test.mjs:50`, `scripts/validation/fastsim-dab-recovery/README.md:22`, `tests/fastsim-validation-scripts.test.mjs:44`
 
 ### FASTSIM-SCR-RL-ANALITICO
 
@@ -1117,7 +1117,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P1). Lacuna explícita em VALIDATION.md: comparação externa completa do retificador pendente.
 - **Evidência:** [scripts/validation/fastsim-rectifier-12-pulse/README.md](../../scripts/validation/fastsim-rectifier-12-pulse/README.md), [docs/VALIDATION.md](../../docs/VALIDATION.md), [scripts/validation/fastsim-rectifier-12-pulse](../../scripts/validation/fastsim-rectifier-12-pulse/README.md), [scripts/validation/fastsim-rectifier-12-pulse/domain.json](../../scripts/validation/fastsim-rectifier-12-pulse/domain.json), [scripts/validation/fastsim-rectifier-12-pulse/fastsim-300ms-metrics.json](../../scripts/validation/fastsim-rectifier-12-pulse/fastsim-300ms-metrics.json), [scripts/validation/fastsim-rectifier-12-pulse/openmodelica-1ms-metrics.json](../../scripts/validation/fastsim-rectifier-12-pulse/openmodelica-1ms-metrics.json), [scripts/validation/fastsim-rectifier-12-pulse/replay-partial-metrics.json](../../scripts/validation/fastsim-rectifier-12-pulse/replay-partial-metrics.json)
 - **Implementação exercitada:** `experiments/fast-sim/examples/rectifier-12-pulse-scr.json`, `assets/js/fastsim/network.js`, `assets/js/fastsim/engine.js`
-- **Fontes:** `scripts/validation/fastsim-rectifier-12-pulse/README.md:3`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:22`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:24`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:26`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:28`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:36`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:40`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:42`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:43`, `docs/VALIDATION.md:32`, `docs/FAST-SIM.md:1201`
+- **Fontes:** `scripts/validation/fastsim-rectifier-12-pulse/README.md:3`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:22`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:24`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:26`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:28`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:36`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:40`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:42`, `scripts/validation/fastsim-rectifier-12-pulse/README.md:43`, `docs/VALIDATION.md:32`, `docs/FAST-SIM.md:1215`
 
 ### FASTSIM-CLARKE-PARK-ANALITICO
 
@@ -1275,7 +1275,7 @@ Observações gerais:
 - **Ação proposta:** reusar (P3). Protege contra mudanças involuntárias; não é evidência de exatidão.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [data/reference-examples.json](../../data/reference-examples.json), [tests/reference-examples.test.mjs](../../tests/reference-examples.test.mjs)
 - **Implementação exercitada:** `scripts/reference-examples.mjs`, `assets/js/fastsim/runner.js`
-- **Fontes:** `docs/FAST-SIM.md:1536`, `docs/FAST-SIM.md:1537`, `docs/FAST-SIM.md:1541`, `tests/reference-examples.test.mjs:21`, `tests/reference-examples.test.mjs:23`
+- **Fontes:** `docs/FAST-SIM.md:1550`, `docs/FAST-SIM.md:1551`, `docs/FAST-SIM.md:1555`, `tests/reference-examples.test.mjs:21`, `tests/reference-examples.test.mjs:23`
 
 ### FASTSIM-PV-BOOST-MPPT
 
@@ -1330,7 +1330,7 @@ Observações gerais:
 - **Ação proposta:** reusar (P3). Achado corrigido e guardado por teste analítico no npm test.
 - **Evidência:** [docs/validation/auditoria-spice-fastsim.md](../../docs/validation/auditoria-spice-fastsim.md), [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-engine-domains.test.mjs](../../tests/fastsim-engine-domains.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/engine.js`, `assets/js/fastsim/runner.js`
-- **Fontes:** `docs/validation/auditoria-spice-fastsim.md:21`, `docs/validation/auditoria-spice-fastsim.md:51`, `docs/validation/auditoria-spice-fastsim.md:53`, `docs/validation/auditoria-spice-fastsim.md:57`, `docs/validation/auditoria-spice-fastsim.md:60`, `docs/validation/auditoria-spice-fastsim.md:62`, `docs/validation/auditoria-spice-fastsim.md:64`, `docs/FAST-SIM.md:581`, `tests/fastsim-engine-domains.test.mjs:89`, `tests/fastsim-engine-domains.test.mjs:157`, `tests/fastsim-engine-domains.test.mjs:167`
+- **Fontes:** `docs/validation/auditoria-spice-fastsim.md:21`, `docs/validation/auditoria-spice-fastsim.md:51`, `docs/validation/auditoria-spice-fastsim.md:53`, `docs/validation/auditoria-spice-fastsim.md:57`, `docs/validation/auditoria-spice-fastsim.md:60`, `docs/validation/auditoria-spice-fastsim.md:62`, `docs/validation/auditoria-spice-fastsim.md:64`, `docs/FAST-SIM.md:595`, `tests/fastsim-engine-domains.test.mjs:89`, `tests/fastsim-engine-domains.test.mjs:157`, `tests/fastsim-engine-domains.test.mjs:167`
 
 ### FASTSIM-AUDITORIA-SF-F2-LIMITE-ITERACOES
 
@@ -1362,11 +1362,11 @@ Observações gerais:
 - **Resultado registrado:** Tratado na PR #319. Reexecutado na V0 (02/01/2027, Node v22.24.0): teste(s) aprovados; valores medidos não registrados em relatório (só os limites do teste).
 - **Nível e estado:** regressao; regressão passou.
 - **Lacunas:**
-  - Inferido: docs/FAST-SIM.md:1263 ainda descreve só o erro "sugerindo `decimation` maior", sem a mensagem para excesso só de discretos.
+  - Inferido: docs/FAST-SIM.md:1277 ainda descreve só o erro "sugerindo `decimation` maior", sem a mensagem para excesso só de discretos.
 - **Ação proposta:** reusar (P3). Verificação de contrato (não numérica) fechada pelos critérios de aceite.
 - **Evidência:** [docs/validation/auditoria-spice-fastsim.md](../../docs/validation/auditoria-spice-fastsim.md), [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-record-budget.test.mjs](../../tests/fastsim-record-budget.test.mjs), [tests/fastsim-review.test.mjs](../../tests/fastsim-review.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/engine.js`
-- **Fontes:** `docs/validation/auditoria-spice-fastsim.md:22`, `docs/validation/auditoria-spice-fastsim.md:100`, `docs/validation/auditoria-spice-fastsim.md:102`, `docs/validation/auditoria-spice-fastsim.md:104`, `docs/FAST-SIM.md:1263`, `assets/js/fastsim/engine.js:387`, `assets/js/fastsim/engine.js:390`, `tests/fastsim-record-budget.test.mjs:13`, `tests/fastsim-record-budget.test.mjs:21`, `tests/fastsim-record-budget.test.mjs:24`, `tests/fastsim-review.test.mjs:66`
+- **Fontes:** `docs/validation/auditoria-spice-fastsim.md:22`, `docs/validation/auditoria-spice-fastsim.md:100`, `docs/validation/auditoria-spice-fastsim.md:102`, `docs/validation/auditoria-spice-fastsim.md:104`, `docs/FAST-SIM.md:1277`, `assets/js/fastsim/engine.js:387`, `assets/js/fastsim/engine.js:390`, `tests/fastsim-record-budget.test.mjs:13`, `tests/fastsim-record-budget.test.mjs:21`, `tests/fastsim-record-budget.test.mjs:24`, `tests/fastsim-review.test.mjs:66`
 
 ### FASTSIM-AUDITORIA-SF-F4-DURACAO-EFETIVA
 
@@ -1402,7 +1402,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P2). Regime verificado analiticamente; falta transitório e acionamento com referência externa (tabela V3).
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-phase2.test.mjs](../../tests/fastsim-phase2.test.mjs), [tests/fastsim-components.test.mjs](../../tests/fastsim-components.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/devices.js`, `assets/js/fastsim/network.js`
-- **Fontes:** `docs/FAST-SIM.md:747`, `docs/FAST-SIM.md:762`, `docs/FAST-SIM.md:763`, `tests/fastsim-phase2.test.mjs:1`, `tests/fastsim-phase2.test.mjs:60`, `tests/fastsim-phase2.test.mjs:64`, `tests/fastsim-phase2.test.mjs:65`, `tests/fastsim-phase2.test.mjs:74`, `tests/fastsim-phase2.test.mjs:89`, `tests/fastsim-phase2.test.mjs:177`, `tests/fastsim-components.test.mjs:174`, `tests/fastsim-components.test.mjs:182`, `tests/fastsim-components.test.mjs:198`
+- **Fontes:** `docs/FAST-SIM.md:761`, `docs/FAST-SIM.md:776`, `docs/FAST-SIM.md:777`, `tests/fastsim-phase2.test.mjs:1`, `tests/fastsim-phase2.test.mjs:60`, `tests/fastsim-phase2.test.mjs:64`, `tests/fastsim-phase2.test.mjs:65`, `tests/fastsim-phase2.test.mjs:74`, `tests/fastsim-phase2.test.mjs:89`, `tests/fastsim-phase2.test.mjs:177`, `tests/fastsim-components.test.mjs:174`, `tests/fastsim-components.test.mjs:182`, `tests/fastsim-components.test.mjs:198`
 
 ### FASTSIM-MAQ-WFSM
 
@@ -1420,7 +1420,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P2). Única máquina síncrona com transitório contra integração independente; falta saliência no transitório e referência externa. As comparações RMS × EMT da wfsm estão em SEP-RMS-EMT-SINCRONA-FALTA e SEP-RMS-EMT-SINCRONA-DEGRAUS.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-wfsm.test.mjs](../../tests/fastsim-wfsm.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/devices.js`, `assets/js/fastsim/network.js`
-- **Fontes:** `docs/FAST-SIM.md:764`, `docs/FAST-SIM.md:769`, `docs/FAST-SIM.md:770`, `docs/FAST-SIM.md:771`, `docs/FAST-SIM.md:772`, `tests/fastsim-wfsm.test.mjs:1`, `tests/fastsim-wfsm.test.mjs:47`, `tests/fastsim-wfsm.test.mjs:50`, `tests/fastsim-wfsm.test.mjs:58`, `tests/fastsim-wfsm.test.mjs:62`, `tests/fastsim-wfsm.test.mjs:77`, `tests/fastsim-wfsm.test.mjs:82`, `tests/fastsim-wfsm.test.mjs:113`, `tests/fastsim-wfsm.test.mjs:114`, `tests/fastsim-wfsm.test.mjs:125`
+- **Fontes:** `docs/FAST-SIM.md:778`, `docs/FAST-SIM.md:783`, `docs/FAST-SIM.md:784`, `docs/FAST-SIM.md:785`, `docs/FAST-SIM.md:786`, `tests/fastsim-wfsm.test.mjs:1`, `tests/fastsim-wfsm.test.mjs:47`, `tests/fastsim-wfsm.test.mjs:50`, `tests/fastsim-wfsm.test.mjs:58`, `tests/fastsim-wfsm.test.mjs:62`, `tests/fastsim-wfsm.test.mjs:77`, `tests/fastsim-wfsm.test.mjs:82`, `tests/fastsim-wfsm.test.mjs:113`, `tests/fastsim-wfsm.test.mjs:114`, `tests/fastsim-wfsm.test.mjs:125`
 
 ### FASTSIM-MAQ-SINCRONA-GERADORES-PARALELO
 
@@ -1438,7 +1438,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P2). Regressão de exemplo com poucas grandezas analíticas; uma comparação externa do sistema (ou RMS × EMT com o mesmo desenho) daria evidência independente.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-synchronous-generators.test.mjs](../../tests/fastsim-synchronous-generators.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/devices.js`, `assets/js/fastsim/runner.js`
-- **Fontes:** `docs/FAST-SIM.md:1177`, `tests/fastsim-synchronous-generators.test.mjs:1`, `tests/fastsim-synchronous-generators.test.mjs:36`, `tests/fastsim-synchronous-generators.test.mjs:39`, `tests/fastsim-synchronous-generators.test.mjs:40`, `tests/fastsim-synchronous-generators.test.mjs:52`, `tests/fastsim-synchronous-generators.test.mjs:58`, `tests/fastsim-synchronous-generators.test.mjs:77`, `tests/fastsim-synchronous-generators.test.mjs:78`, `tests/fastsim-synchronous-generators.test.mjs:66`, `tests/fastsim-synchronous-generators.test.mjs:82`, `tests/fastsim-wfsm.test.mjs:125`, `tests/fastsim-wfsm.test.mjs:134`
+- **Fontes:** `docs/FAST-SIM.md:1191`, `tests/fastsim-synchronous-generators.test.mjs:1`, `tests/fastsim-synchronous-generators.test.mjs:36`, `tests/fastsim-synchronous-generators.test.mjs:39`, `tests/fastsim-synchronous-generators.test.mjs:40`, `tests/fastsim-synchronous-generators.test.mjs:52`, `tests/fastsim-synchronous-generators.test.mjs:58`, `tests/fastsim-synchronous-generators.test.mjs:77`, `tests/fastsim-synchronous-generators.test.mjs:78`, `tests/fastsim-synchronous-generators.test.mjs:66`, `tests/fastsim-synchronous-generators.test.mjs:82`, `tests/fastsim-wfsm.test.mjs:125`, `tests/fastsim-wfsm.test.mjs:134`
 
 ## Frente: FastSim controle
 
@@ -1449,10 +1449,10 @@ Observações gerais:
 - Nenhum bloco de controle discreto, evento ou subsistema condicionado do FastSim tem comparação com ferramenta externa; a auditoria lista Scilab/Xcos como referência prevista para "controle contínuo e discreto, diagramas de blocos e sistemas multitaxa" (auditoria-spice-fastsim.md:128), não executada. A única referência externa de controle discreto é o controlador FOC (FASTSIM-FOC-CONTROLE-DISCRETO).
 - Nos testes C1–C8 o oráculo é, em geral, uma sequência calculada à mão a partir do contrato documentado; semânticas de ordem (cadeias e anéis de registradores, instantes coincidentes, domínio auto, Ts herdado) são verificadas por autoconsistência: independência da ordem de declaração, igualdade entre métodos de integração ou entre Ts herdado e escrito.
 - Lacunas para a V1: cadeias multitaxa longas, eventos coincidentes entre fontes, relógios e triggers, enable/trigger aninhados (só dois níveis de enable testados; trigger não aceita blocos com período próprio) e pulsos menores que dt (só com origem rastreável e switchingEvents).
-- Limitação do C8b confirmada em FAST-SIM.md:1223 e :1225-1226: disparo observado só na grade nominal, duas bordas no mesmo dt contam uma vez, recusa de blocos com período próprio ou dependentes do passo; localização do instante da borda e sync=tick ficam para entregas futuras.
+- Limitação do C8b confirmada em FAST-SIM.md:1237 e :1225-1226: disparo observado só na grade nominal, duas bordas no mesmo dt contam uma vez, recusa de blocos com período próprio ou dependentes do passo; localização do instante da borda e sync=tick ficam para entregas futuras.
 - Reexecução na V0 (02/01/2027, Node v22.24.0, clone em a2463044 sobre a base 0157fd9b; não é relatório versionado): os 46 arquivos citados em testes, os 8 de nao_catalogados e tests/fastsim-steady-start.test.mjs (citado na frente SEP) passaram: 600/600 testes em 55 arquivos. tests/core-discretization.test.mjs e tests/core-timeresp.test.mjs, citados só como fonte, não foram reexecutados.
 - Os achados F1–F4 da auditoria Spice/FastSim (auditoria-spice-fastsim.md) não são os F1–F4 de fastsim-foc.md usados nos títulos de FASTSIM-INDUCAO-MAQUINA-ISOLADA, FASTSIM-CLARKE-PARK-ANALITICO, FASTSIM-FOC-CONTROLE-DISCRETO e FASTSIM-PWM-GATES; por isso os ids desta parte usam FASTSIM-AUDITORIA-SF-.
-- O C1–C8 só aparece numerado em comentários e títulos (timer.js:2, FAST-SIM.md:308, :312, :447, :1207, :1219 e cabeçalhos dos testes); ROADMAP.md não lista as etapas e o plano citado como #1055 não está no clone.
+- O C1–C8 só aparece numerado em comentários e títulos (timer.js:2, FAST-SIM.md:320, :312, :447, :1207, :1219 e cabeçalhos dos testes); ROADMAP.md não lista as etapas e o plano citado como #1055 não está no clone.
 
 | Caso | Referência | Nível | Estado | Teste no `npm test` | Ação |
 |---|---|---|---|---|---|
@@ -1491,7 +1491,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P2). Oráculo analítico forte para o bloco isolado; falta exercitar cadeias multitaxa e coincidências com outros eventos (V1).
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-timer.test.mjs](../../tests/fastsim-timer.test.mjs), [tests/fastsim-timer-model.test.mjs](../../tests/fastsim-timer-model.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/timer.js`, `assets/js/fastsim/blocks.js`, `assets/js/fastsim/engine.js`
-- **Fontes:** `assets/js/fastsim/timer.js:2`, `docs/FAST-SIM.md:307`, `tests/fastsim-timer.test.mjs:10`, `tests/fastsim-timer.test.mjs:52`, `tests/fastsim-timer.test.mjs:128`, `tests/fastsim-timer-model.test.mjs:105`, `tests/fastsim-timer-model.test.mjs:119`, `tests/fastsim-timer-model.test.mjs:375`, `tests/fastsim-timer-model.test.mjs:17`, `tests/fastsim-timer-model.test.mjs:393`
+- **Fontes:** `assets/js/fastsim/timer.js:2`, `docs/FAST-SIM.md:319`, `tests/fastsim-timer.test.mjs:10`, `tests/fastsim-timer.test.mjs:52`, `tests/fastsim-timer.test.mjs:128`, `tests/fastsim-timer-model.test.mjs:105`, `tests/fastsim-timer-model.test.mjs:119`, `tests/fastsim-timer-model.test.mjs:375`, `tests/fastsim-timer-model.test.mjs:17`, `tests/fastsim-timer-model.test.mjs:393`
 
 ### FASTSIM-CTRL-SAMPLE-HOLD
 
@@ -1510,7 +1510,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P2). Casos elementares com oráculo analítico; cadeias e coincidências entram na V1.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-sample-hold.test.mjs](../../tests/fastsim-sample-hold.test.mjs), [tests/fastsim-edge-localization.test.mjs](../../tests/fastsim-edge-localization.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/fastsim/edge-detect.js`, `assets/js/fastsim/engine.js`
-- **Fontes:** `docs/FAST-SIM.md:308`, `tests/fastsim-sample-hold.test.mjs:29`, `tests/fastsim-sample-hold.test.mjs:52`, `tests/fastsim-sample-hold.test.mjs:61`, `tests/fastsim-sample-hold.test.mjs:115`, `tests/fastsim-sample-hold.test.mjs:147`, `tests/fastsim-edge-localization.test.mjs:1`, `tests/fastsim-edge-localization.test.mjs:19`, `tests/fastsim-edge-localization.test.mjs:31`
+- **Fontes:** `docs/FAST-SIM.md:320`, `tests/fastsim-sample-hold.test.mjs:29`, `tests/fastsim-sample-hold.test.mjs:52`, `tests/fastsim-sample-hold.test.mjs:61`, `tests/fastsim-sample-hold.test.mjs:115`, `tests/fastsim-sample-hold.test.mjs:147`, `tests/fastsim-edge-localization.test.mjs:1`, `tests/fastsim-edge-localization.test.mjs:19`, `tests/fastsim-edge-localization.test.mjs:31`
 
 ### FASTSIM-CTRL-FLIPFLOP-LATCH
 
@@ -1528,7 +1528,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P2). Contrato elementar coberto; faltam cadeias com relógios de taxas diferentes e eventos coincidentes.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-flipflop.test.mjs](../../tests/fastsim-flipflop.test.mjs), [tests/fastsim-latch.test.mjs](../../tests/fastsim-latch.test.mjs), [tests/fastsim-edge-localization.test.mjs](../../tests/fastsim-edge-localization.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/fastsim/engine.js`
-- **Fontes:** `docs/FAST-SIM.md:312`, `tests/fastsim-flipflop.test.mjs:1`, `tests/fastsim-flipflop.test.mjs:30`, `tests/fastsim-flipflop.test.mjs:46`, `tests/fastsim-flipflop.test.mjs:124`, `tests/fastsim-flipflop.test.mjs:140`, `tests/fastsim-latch.test.mjs:31`, `tests/fastsim-latch.test.mjs:38`, `tests/fastsim-edge-localization.test.mjs:38`, `tests/fastsim-edge-localization.test.mjs:48`
+- **Fontes:** `docs/FAST-SIM.md:324`, `tests/fastsim-flipflop.test.mjs:1`, `tests/fastsim-flipflop.test.mjs:30`, `tests/fastsim-flipflop.test.mjs:46`, `tests/fastsim-flipflop.test.mjs:124`, `tests/fastsim-flipflop.test.mjs:140`, `tests/fastsim-latch.test.mjs:31`, `tests/fastsim-latch.test.mjs:38`, `tests/fastsim-edge-localization.test.mjs:38`, `tests/fastsim-edge-localization.test.mjs:48`
 
 ### FASTSIM-CTRL-LUT
 
@@ -1546,7 +1546,7 @@ Observações gerais:
 - **Ação proposta:** reusar (P3). Bloco algébrico com oráculo fechado; baixo risco numérico.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-lut2d.test.mjs](../../tests/fastsim-lut2d.test.mjs), [tests/fastsim-divide-lut.test.mjs](../../tests/fastsim-divide-lut.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/core/numeric.js`
-- **Fontes:** `docs/FAST-SIM.md:447`, `tests/fastsim-lut2d.test.mjs:1`, `tests/fastsim-lut2d.test.mjs:24`, `tests/fastsim-lut2d.test.mjs:31`, `tests/fastsim-lut2d.test.mjs:60`, `tests/fastsim-lut2d.test.mjs:83`, `tests/fastsim-divide-lut.test.mjs:25`, `tests/fastsim-divide-lut.test.mjs:119`, `tests/fastsim-divide-lut.test.mjs:124`
+- **Fontes:** `docs/FAST-SIM.md:459`, `tests/fastsim-lut2d.test.mjs:1`, `tests/fastsim-lut2d.test.mjs:24`, `tests/fastsim-lut2d.test.mjs:31`, `tests/fastsim-lut2d.test.mjs:60`, `tests/fastsim-lut2d.test.mjs:83`, `tests/fastsim-divide-lut.test.mjs:25`, `tests/fastsim-divide-lut.test.mjs:119`, `tests/fastsim-divide-lut.test.mjs:124`
 
 ### FASTSIM-CTRL-EDGE-DETECT
 
@@ -1564,7 +1564,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P2). Contrato bem definido; a localização subpasso de zero de senoide/rampa não existe e pulsos menores que dt dependem da origem rastreável (V1).
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-edge-detect.test.mjs](../../tests/fastsim-edge-detect.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/edge-detect.js`, `assets/js/fastsim/blocks.js`
-- **Fontes:** `docs/FAST-SIM.md:309`, `tests/fastsim-edge-detect.test.mjs:1`, `tests/fastsim-edge-detect.test.mjs:40`, `tests/fastsim-edge-detect.test.mjs:48`, `tests/fastsim-edge-detect.test.mjs:75`, `tests/fastsim-edge-detect.test.mjs:85`, `tests/fastsim-edge-detect.test.mjs:97`
+- **Fontes:** `docs/FAST-SIM.md:321`, `tests/fastsim-edge-detect.test.mjs:1`, `tests/fastsim-edge-detect.test.mjs:40`, `tests/fastsim-edge-detect.test.mjs:48`, `tests/fastsim-edge-detect.test.mjs:75`, `tests/fastsim-edge-detect.test.mjs:85`, `tests/fastsim-edge-detect.test.mjs:97`
 
 ### FASTSIM-CTRL-COUNTER
 
@@ -1582,7 +1582,7 @@ Observações gerais:
 - **Ação proposta:** reusar (P3). Aritmética inteira com oráculo BigInt e contagem subpasso verificada.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-counter.test.mjs](../../tests/fastsim-counter.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/blocks.js`
-- **Fontes:** `docs/FAST-SIM.md:310`, `tests/fastsim-counter.test.mjs:1`, `tests/fastsim-counter.test.mjs:32`, `tests/fastsim-counter.test.mjs:69`, `tests/fastsim-counter.test.mjs:79`, `tests/fastsim-counter.test.mjs:88`, `tests/fastsim-counter.test.mjs:96`
+- **Fontes:** `docs/FAST-SIM.md:322`, `tests/fastsim-counter.test.mjs:1`, `tests/fastsim-counter.test.mjs:32`, `tests/fastsim-counter.test.mjs:69`, `tests/fastsim-counter.test.mjs:79`, `tests/fastsim-counter.test.mjs:88`, `tests/fastsim-counter.test.mjs:96`
 
 ### FASTSIM-CTRL-FSM
 
@@ -1599,7 +1599,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P2). Discreto coberto; o modo contínuo tem tempo de permanência quantizado pelo passo aceito, sem oráculo de instante.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-fsm.test.mjs](../../tests/fastsim-fsm.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/fastsim/model.js`
-- **Fontes:** `docs/FAST-SIM.md:311`, `assets/js/fastsim/model.js:1707`, `tests/fastsim-fsm.test.mjs:1`, `tests/fastsim-fsm.test.mjs:48`, `tests/fastsim-fsm.test.mjs:60`, `tests/fastsim-fsm.test.mjs:68`, `tests/fastsim-fsm.test.mjs:76`, `tests/fastsim-fsm.test.mjs:88`
+- **Fontes:** `docs/FAST-SIM.md:323`, `assets/js/fastsim/model.js:1707`, `tests/fastsim-fsm.test.mjs:1`, `tests/fastsim-fsm.test.mjs:48`, `tests/fastsim-fsm.test.mjs:60`, `tests/fastsim-fsm.test.mjs:68`, `tests/fastsim-fsm.test.mjs:76`, `tests/fastsim-fsm.test.mjs:88`
 
 ### FASTSIM-CTRL-ENABLE
 
@@ -1617,7 +1617,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P1). Entrega recente; oráculo só em casos simples. Aninhamento, multitaxa e coincidências são o núcleo da V1.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-enable.test.mjs](../../tests/fastsim-enable.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/enable-gate.js`, `assets/js/fastsim/model.js`, `assets/js/fastsim/engine.js`
-- **Fontes:** `docs/FAST-SIM.md:1207`, `docs/FAST-SIM.md:1210`, `docs/FAST-SIM.md:1212`, `docs/FAST-SIM.md:1213`, `docs/FAST-SIM.md:1216`, `tests/fastsim-enable.test.mjs:1`, `tests/fastsim-enable.test.mjs:45`, `tests/fastsim-enable.test.mjs:99`, `tests/fastsim-enable.test.mjs:138`, `tests/fastsim-enable.test.mjs:150`, `tests/fastsim-enable.test.mjs:199`
+- **Fontes:** `docs/FAST-SIM.md:1221`, `docs/FAST-SIM.md:1224`, `docs/FAST-SIM.md:1226`, `docs/FAST-SIM.md:1227`, `docs/FAST-SIM.md:1230`, `tests/fastsim-enable.test.mjs:1`, `tests/fastsim-enable.test.mjs:45`, `tests/fastsim-enable.test.mjs:99`, `tests/fastsim-enable.test.mjs:138`, `tests/fastsim-enable.test.mjs:150`, `tests/fastsim-enable.test.mjs:199`
 
 ### FASTSIM-CTRL-TRIGGER
 
@@ -1636,7 +1636,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P1). Limitação confirmada: sem localização subpasso da borda e recusa de blocos com período próprio ou dependência do passo. Pulsos menores que dt e triggers aninhados ficam para a V1.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-trigger.test.mjs](../../tests/fastsim-trigger.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/enable-gate.js`, `assets/js/fastsim/model.js`, `assets/js/fastsim/sub-controls.js`
-- **Fontes:** `docs/FAST-SIM.md:1219`, `docs/FAST-SIM.md:1222`, `docs/FAST-SIM.md:1223`, `docs/FAST-SIM.md:1225`, `docs/FAST-SIM.md:1226`, `tests/fastsim-trigger.test.mjs:1`, `tests/fastsim-trigger.test.mjs:43`, `tests/fastsim-trigger.test.mjs:67`, `tests/fastsim-trigger.test.mjs:83`, `tests/fastsim-trigger.test.mjs:92`, `tests/fastsim-trigger.test.mjs:99`, `tests/fastsim-trigger.test.mjs:105`
+- **Fontes:** `docs/FAST-SIM.md:1233`, `docs/FAST-SIM.md:1236`, `docs/FAST-SIM.md:1237`, `docs/FAST-SIM.md:1239`, `docs/FAST-SIM.md:1240`, `tests/fastsim-trigger.test.mjs:1`, `tests/fastsim-trigger.test.mjs:43`, `tests/fastsim-trigger.test.mjs:67`, `tests/fastsim-trigger.test.mjs:83`, `tests/fastsim-trigger.test.mjs:92`, `tests/fastsim-trigger.test.mjs:99`, `tests/fastsim-trigger.test.mjs:105`
 
 ### FASTSIM-CTRL-TS-HERDADO-AUTO
 
@@ -1654,7 +1654,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P2). Contrato de compilação especificado e testado por equivalência; entra na V1 como cadeias multitaxa com herança.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-inherit-ts.test.mjs](../../tests/fastsim-inherit-ts.test.mjs), [tests/fastsim-auto-domain.test.mjs](../../tests/fastsim-auto-domain.test.mjs), [tests/fastsim-transform-rate.test.mjs](../../tests/fastsim-transform-rate.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/inherit-ts.js`, `assets/js/fastsim/inherit-ts-estimate.js`, `assets/js/fastsim/model.js`
-- **Fontes:** `docs/FAST-SIM.md:1026`, `docs/FAST-SIM.md:1043`, `docs/FAST-SIM.md:1044`, `docs/FAST-SIM.md:1045`, `tests/fastsim-inherit-ts.test.mjs:1`, `tests/fastsim-inherit-ts.test.mjs:79`, `tests/fastsim-inherit-ts.test.mjs:101`, `tests/fastsim-auto-domain.test.mjs:1`, `tests/fastsim-auto-domain.test.mjs:81`, `tests/fastsim-transform-rate.test.mjs:1`, `tests/fastsim-transform-rate.test.mjs:49`
+- **Fontes:** `docs/FAST-SIM.md:1040`, `docs/FAST-SIM.md:1057`, `docs/FAST-SIM.md:1058`, `docs/FAST-SIM.md:1059`, `tests/fastsim-inherit-ts.test.mjs:1`, `tests/fastsim-inherit-ts.test.mjs:79`, `tests/fastsim-inherit-ts.test.mjs:101`, `tests/fastsim-auto-domain.test.mjs:1`, `tests/fastsim-auto-domain.test.mjs:81`, `tests/fastsim-transform-rate.test.mjs:1`, `tests/fastsim-transform-rate.test.mjs:49`
 
 ### FASTSIM-CTRL-MULTITAXA-AGENDA
 
@@ -1673,7 +1673,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P1). Base da V1 (cadeias multitaxa e eventos coincidentes); hoje sem referência externa.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [docs/FASTSIM-RELEASE-READINESS.md](../../docs/FASTSIM-RELEASE-READINESS.md), [tests/fastsim-discrete-rates.test.mjs](../../tests/fastsim-discrete-rates.test.mjs), [tests/fastsim-independent-clocks.test.mjs](../../tests/fastsim-independent-clocks.test.mjs), [tests/fastsim-variable-interval.test.mjs](../../tests/fastsim-variable-interval.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/fastsim/model.js`, `assets/js/fastsim/engine.js`
-- **Fontes:** `docs/FAST-SIM.md:980`, `docs/FAST-SIM.md:1009`, `docs/FAST-SIM.md:1012`, `docs/FAST-SIM.md:1016`, `docs/FAST-SIM.md:1017`, `docs/FAST-SIM.md:1019`, `docs/FAST-SIM.md:1020`, `tests/fastsim-discrete-rates.test.mjs:64`, `tests/fastsim-discrete-rates.test.mjs:78`, `tests/fastsim-independent-clocks.test.mjs:33`, `tests/fastsim-independent-clocks.test.mjs:68`, `tests/fastsim-independent-clocks.test.mjs:91`, `tests/fastsim-variable-interval.test.mjs:9`, `docs/FASTSIM-RELEASE-READINESS.md:79`, `tests/fastsim-sample-offset.test.mjs:1`, `docs/validation/auditoria-spice-fastsim.md:128`
+- **Fontes:** `docs/FAST-SIM.md:994`, `docs/FAST-SIM.md:1023`, `docs/FAST-SIM.md:1026`, `docs/FAST-SIM.md:1030`, `docs/FAST-SIM.md:1031`, `docs/FAST-SIM.md:1033`, `docs/FAST-SIM.md:1034`, `tests/fastsim-discrete-rates.test.mjs:64`, `tests/fastsim-discrete-rates.test.mjs:78`, `tests/fastsim-independent-clocks.test.mjs:33`, `tests/fastsim-independent-clocks.test.mjs:68`, `tests/fastsim-independent-clocks.test.mjs:91`, `tests/fastsim-variable-interval.test.mjs:9`, `docs/FASTSIM-RELEASE-READINESS.md:79`, `tests/fastsim-sample-offset.test.mjs:1`, `docs/validation/auditoria-spice-fastsim.md:128`
 
 ### FASTSIM-CTRL-EVENTOS-COMUTACAO
 
@@ -1691,7 +1691,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P2). Instantes simples com oráculo analítico; coincidências entre fontes, relógios e triggers ficam para a V1.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-events.test.mjs](../../tests/fastsim-events.test.mjs), [tests/fastsim-logic-events.test.mjs](../../tests/fastsim-logic-events.test.mjs), [tests/fastsim-source-events.test.mjs](../../tests/fastsim-source-events.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/engine.js`, `assets/js/fastsim/network.js`, `assets/js/fastsim/blocks.js`
-- **Fontes:** `docs/FAST-SIM.md:796`, `docs/FAST-SIM.md:807`, `docs/FAST-SIM.md:809`, `docs/FAST-SIM.md:831`, `tests/fastsim-events.test.mjs:46`, `tests/fastsim-events.test.mjs:58`, `tests/fastsim-events.test.mjs:62`, `tests/fastsim-logic-events.test.mjs:1`, `tests/fastsim-logic-events.test.mjs:30`, `tests/fastsim-logic-events.test.mjs:37`, `tests/fastsim-source-events.test.mjs:93`, `tests/fastsim-source-events.test.mjs:146`
+- **Fontes:** `docs/FAST-SIM.md:810`, `docs/FAST-SIM.md:821`, `docs/FAST-SIM.md:823`, `docs/FAST-SIM.md:845`, `tests/fastsim-events.test.mjs:46`, `tests/fastsim-events.test.mjs:58`, `tests/fastsim-events.test.mjs:62`, `tests/fastsim-logic-events.test.mjs:1`, `tests/fastsim-logic-events.test.mjs:30`, `tests/fastsim-logic-events.test.mjs:37`, `tests/fastsim-source-events.test.mjs:93`, `tests/fastsim-source-events.test.mjs:146`
 
 ### FASTSIM-CTRL-NAO-LINEARES-SINAL
 
@@ -1708,7 +1708,7 @@ Observações gerais:
 - **Ação proposta:** reusar (P3). Contratos simples com oráculo fechado.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-unwrap-ratelim-domain.test.mjs](../../tests/fastsim-unwrap-ratelim-domain.test.mjs), [tests/fastsim-unwrap-wrap.test.mjs](../../tests/fastsim-unwrap-wrap.test.mjs), [tests/fastsim-variable-interval.test.mjs](../../tests/fastsim-variable-interval.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/blocks.js`
-- **Fontes:** `docs/FAST-SIM.md:288`, `docs/FAST-SIM.md:290`, `docs/FAST-SIM.md:291`, `docs/FAST-SIM.md:292`, `tests/fastsim-unwrap-ratelim-domain.test.mjs:1`, `tests/fastsim-unwrap-ratelim-domain.test.mjs:44`, `tests/fastsim-unwrap-ratelim-domain.test.mjs:79`, `tests/fastsim-unwrap-ratelim-domain.test.mjs:87`, `tests/fastsim-unwrap-wrap.test.mjs:27`, `tests/fastsim-variable-interval.test.mjs:20`
+- **Fontes:** `docs/FAST-SIM.md:300`, `docs/FAST-SIM.md:302`, `docs/FAST-SIM.md:303`, `docs/FAST-SIM.md:304`, `tests/fastsim-unwrap-ratelim-domain.test.mjs:1`, `tests/fastsim-unwrap-ratelim-domain.test.mjs:44`, `tests/fastsim-unwrap-ratelim-domain.test.mjs:79`, `tests/fastsim-unwrap-ratelim-domain.test.mjs:87`, `tests/fastsim-unwrap-wrap.test.mjs:27`, `tests/fastsim-variable-interval.test.mjs:20`
 
 ### FASTSIM-CTRL-PID
 
@@ -1726,7 +1726,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P2). Formas lineares com oráculo fechado; anti-windup em malha fechada sem referência independente (auditoria-spice-fastsim.md:13 pede avaliação independente de controle e anti-windup).
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-pid.test.mjs](../../tests/fastsim-pid.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/blocks.js`
-- **Fontes:** `docs/FAST-SIM.md:964`, `docs/FAST-SIM.md:968`, `docs/FAST-SIM.md:973`, `docs/FAST-SIM.md:978`, `tests/fastsim-pid.test.mjs:19`, `tests/fastsim-pid.test.mjs:56`, `tests/fastsim-pid.test.mjs:61`, `tests/fastsim-pid.test.mjs:74`, `tests/fastsim-pid.test.mjs:88`, `tests/fastsim-pid.test.mjs:246`, `docs/validation/auditoria-spice-fastsim.md:13`
+- **Fontes:** `docs/FAST-SIM.md:978`, `docs/FAST-SIM.md:982`, `docs/FAST-SIM.md:987`, `docs/FAST-SIM.md:992`, `tests/fastsim-pid.test.mjs:19`, `tests/fastsim-pid.test.mjs:56`, `tests/fastsim-pid.test.mjs:61`, `tests/fastsim-pid.test.mjs:74`, `tests/fastsim-pid.test.mjs:88`, `tests/fastsim-pid.test.mjs:246`, `docs/validation/auditoria-spice-fastsim.md:13`
 
 ### FASTSIM-CTRL-LINEARES-DISCRETIZACAO
 
@@ -1745,7 +1745,7 @@ Observações gerais:
 - **Ação proposta:** reusar (P3). Contrato linear bem coberto por fórmulas fechadas e por núcleo validado externamente.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-linear-systems.test.mjs](../../tests/fastsim-linear-systems.test.mjs), [tests/fastsim-statespace.test.mjs](../../tests/fastsim-statespace.test.mjs), [tests/fastsim-filters.test.mjs](../../tests/fastsim-filters.test.mjs), [tests/fastsim-integrator-method.test.mjs](../../tests/fastsim-integrator-method.test.mjs), [tests/fastsim-integrador-limites-externos.test.mjs](../../tests/fastsim-integrador-limites-externos.test.mjs), [tests/fastsim-delay-n.test.mjs](../../tests/fastsim-delay-n.test.mjs), [tests/fastsim-circbuf.test.mjs](../../tests/fastsim-circbuf.test.mjs), [tests/fastsim-quantizer.test.mjs](../../tests/fastsim-quantizer.test.mjs), [tests/fastsim-transport-delay.test.mjs](../../tests/fastsim-transport-delay.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/core/discretization.js`, `assets/js/core/timeresp.js`
-- **Fontes:** `docs/FAST-SIM.md:895`, `docs/FAST-SIM.md:938`, `docs/FAST-SIM.md:961`, `tests/fastsim-linear-systems.test.mjs:56`, `tests/fastsim-linear-systems.test.mjs:87`, `tests/fastsim-statespace.test.mjs:8`, `tests/fastsim-statespace.test.mjs:32`, `tests/fastsim-filters.test.mjs:63`, `tests/fastsim-filters.test.mjs:72`, `tests/fastsim-filters.test.mjs:88`, `tests/fastsim-integrator-method.test.mjs:44`, `tests/fastsim-integrator-method.test.mjs:53`, `tests/core-discretization.test.mjs:9`, `tests/core-discretization.test.mjs:20`, `tests/core-timeresp.test.mjs:9`
+- **Fontes:** `docs/FAST-SIM.md:909`, `docs/FAST-SIM.md:952`, `docs/FAST-SIM.md:975`, `tests/fastsim-linear-systems.test.mjs:56`, `tests/fastsim-linear-systems.test.mjs:87`, `tests/fastsim-statespace.test.mjs:8`, `tests/fastsim-statespace.test.mjs:32`, `tests/fastsim-filters.test.mjs:63`, `tests/fastsim-filters.test.mjs:72`, `tests/fastsim-filters.test.mjs:88`, `tests/fastsim-integrator-method.test.mjs:44`, `tests/fastsim-integrator-method.test.mjs:53`, `tests/core-discretization.test.mjs:9`, `tests/core-discretization.test.mjs:20`, `tests/core-timeresp.test.mjs:9`
 
 ### FASTSIM-CTRL-MEDIDAS-AMOSTRADAS-PLL
 
@@ -1763,7 +1763,7 @@ Observações gerais:
 - **Ação proposta:** reusar (P3). Medidas com oráculo fechado; a dinâmica da PLL em rede já tem comparação RMS × EMT (SEP-RMS-EMT-INVERSOR-PLL).
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-rms-mean.test.mjs](../../tests/fastsim-rms-mean.test.mjs), [tests/fastsim-pll.test.mjs](../../tests/fastsim-pll.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/blocks.js`, `assets/js/core/spectrum.js`
-- **Fontes:** `docs/FAST-SIM.md:1061`, `docs/FAST-SIM.md:1066`, `tests/fastsim-rms-mean.test.mjs:1`, `tests/fastsim-rms-mean.test.mjs:72`, `tests/fastsim-rms-mean.test.mjs:119`, `tests/fastsim-pll.test.mjs:41`, `tests/fastsim-pll.test.mjs:53`
+- **Fontes:** `docs/FAST-SIM.md:1075`, `docs/FAST-SIM.md:1080`, `tests/fastsim-rms-mean.test.mjs:1`, `tests/fastsim-rms-mean.test.mjs:72`, `tests/fastsim-rms-mean.test.mjs:119`, `tests/fastsim-pll.test.mjs:41`, `tests/fastsim-pll.test.mjs:53`
 
 ### FASTSIM-CTRL-DSP-SIMULADO
 
@@ -1798,7 +1798,7 @@ Observações gerais:
 - **Ação proposta:** ampliar (P2). Cobre as composições que faltavam na V0; o que falta depende de contrato ainda não escrito ou de entregas futuras do C8.
 - **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-v1-integracao-temporal.test.mjs](../../tests/fastsim-v1-integracao-temporal.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/runner.js`, `assets/js/fastsim/engine.js`
-- **Fontes:** `tests/fastsim-v1-integracao-temporal.test.mjs:90`, `tests/fastsim-v1-integracao-temporal.test.mjs:158`, `tests/fastsim-v1-integracao-temporal.test.mjs:244`, `tests/fastsim-v1-integracao-temporal.test.mjs:381`, `tests/fastsim-v1-integracao-temporal.test.mjs:455`, `tests/fastsim-v1-integracao-temporal.test.mjs:474`, `tests/fastsim-v1-integracao-temporal.test.mjs:488`, `docs/FAST-SIM.md:1226`
+- **Fontes:** `tests/fastsim-v1-integracao-temporal.test.mjs:90`, `tests/fastsim-v1-integracao-temporal.test.mjs:158`, `tests/fastsim-v1-integracao-temporal.test.mjs:244`, `tests/fastsim-v1-integracao-temporal.test.mjs:381`, `tests/fastsim-v1-integracao-temporal.test.mjs:455`, `tests/fastsim-v1-integracao-temporal.test.mjs:474`, `tests/fastsim-v1-integracao-temporal.test.mjs:488`, `docs/FAST-SIM.md:1240`
 
 #### Arquivos da frente deixados fora do inventário
 

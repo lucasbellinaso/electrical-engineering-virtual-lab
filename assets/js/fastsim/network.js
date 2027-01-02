@@ -319,13 +319,24 @@ export function createNetwork(spec) {
   let sealed = false;
 
   /**
-   * Registra uma sonda. `{id, type:'v', a, b}` (tensão a−b) ou `{id, type:'i', element}`.
+   * Registra uma sonda. `{id, type:'v', a, b}` (tensão a−b), `{id, type:'i', element}` ou `{id, type:'state', terms:[{element, gain}]}`
+   * (combinação linear Σ gain·x dos estados de capacitores, v_C sem a queda no `rser`, e de indutores, i_L).
    * Deve ser chamada antes de `stepper()`. @returns {number} índice da saída
    */
   function addProbe(p) {
     if (sealed) throw new Error('fastsim: addProbe deve ser chamado antes de stepper()');
     if (!p || p.id === undefined) throw new Error('fastsim: sonda sem id');
     if (p.type === 'v') return addOutput({ name: p.id, kind: 'v', a: node(p.a), b: node(p.b ?? '0') });
+    if (p.type === 'state') {
+      if (!Array.isArray(p.terms) || !p.terms.length) throw new Error(`fastsim: sonda '${p.id}': sem termos`);
+      const terms = p.terms.map(({ element, gain }) => {
+        const col = lIndex.has(element) ? lIndex.get(element) : cIndex.has(element) ? nL + cIndex.get(element) : -1;
+        if (col < 0) throw new Error(`fastsim: sonda '${p.id}': '${element}' não é capacitor nem indutor`);
+        if (!Number.isFinite(gain)) throw new Error(`fastsim: sonda '${p.id}': ganho não finito`);
+        return { col, gain };
+      });
+      return addOutput({ name: p.id, kind: 'state', terms });
+    }
     if (p.type === 'i') {
       const el = elementById.get(p.element);
       if (!el) throw new Error(`fastsim: sonda '${p.id}': elemento '${p.element}' inexistente`);
@@ -467,6 +478,8 @@ export function createNetwork(spec) {
       if (o.kind === 'v') {
         const va = V(o.a), vb = V(o.b);
         for (let c = 0; c < ncol; c++) r[c] = va[c] - vb[c];
+      } else if (o.kind === 'state') {
+        for (const { col, gain } of o.terms) r[col] += gain;
       } else {
         const e = o.el;
         const dv = () => { const va = V(e.a), vb = V(e.b); return va.map((x, c) => x - vb[c]); };

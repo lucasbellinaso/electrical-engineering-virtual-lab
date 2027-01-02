@@ -111,7 +111,7 @@ test('V1.1 cadeia multitaxa delay → dtf → zoh → delayn com offsets: cada a
 });
 
 test('V1.1 sem eventos a mesma cadeia é recusada na primeira razão fracionária, com o bloco, a entrada e a razão', async () => {
-  // docs/FAST-SIM.md:1020-1021: "Sem eventos, o período do receptor deve ser múltiplo inteiro do período da entrada discreta."
+  // docs/FAST-SIM.md:1034-1035: "Sem eventos, o período do receptor deve ser múltiplo inteiro do período da entrada discreta."
   await assert.rejects(run(chainComps(), {tStop: 60 * dt, switchingEvents: false}), /B: Ts=.*não é múltiplo inteiro.*de A\).*razão 1\.5/);
 });
 
@@ -270,7 +270,7 @@ test('V1.3 Timer TON → detector → contador (módulo 10, reset) → FSM → l
 //   mid: enable(outputs=reset, states=hold), A2 = dtf 1/(z − 1) de 1 (conta os ticks executados; Ts 3dt);
 //     inner: enable(outputs=hold, states=reset), A3 = dtf 1/(z − 1) de u (soma das entradas passadas; Ts 2dt, offset dt).
 // Janelas desligadas (ticks, inclusivo), uma camada por vez: e1 [10, 15]; e2 [24, 30] e [70, 70]; e3 [40, 46] e [60, 60].
-// Contrato (docs/FAST-SIM.md:1209-1217): desligado (≤ 0,5), cada bloco do subsistema (inclusive os aninhados nele) não roda nem avança;
+// Contrato (docs/FAST-SIM.md:1223-1231): desligado (≤ 0,5), cada bloco do subsistema (inclusive os aninhados nele) não roda nem avança;
 // saídas retidas (hold) ou 0 (reset); estado retido (hold) ou de volta à condição inicial no fim do passo desligado (reset); religado,
 // retoma do estado que tinha, sem integrar o período suspenso, e o bloco amostrado segue a grade do seu relógio sem recuperar os
 // instantes perdidos; aninhados rodam quando todos os enable acima estão ligados. Com outputs=reset acima, a saída não é marcada como
@@ -399,7 +399,7 @@ test('V1.4 enable aninhado em 3 níveis (hold/hold, reset/hold, hold/reset) com 
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 /* 5. Trigger (C8b, contrato atual)                                                                                                */
 /* ------------------------------------------------------------------------------------------------------------------------------ */
-// Contrato (docs/FAST-SIM.md:1221-1226): a cada borda aceita os blocos rodam uma vez, no mesmo passo; entre disparos retêm (0 antes do
+// Contrato (docs/FAST-SIM.md:1235-1240): a cada borda aceita os blocos rodam uma vez, no mesmo passo; entre disparos retêm (0 antes do
 // primeiro); o disparo é decidido do nível confirmado no passo anterior da grade e do nível atual; só passos na grade nominal dt
 // observam; duas bordas dentro do mesmo dt contam uma vez e o compilador avisa; com enable acima, disparo com o subsistema desligado
 // é descartado, sem fila; blocos com período próprio (Ts, domain discrete/auto, herdado) ou que dependem do passo são recusados pelo
