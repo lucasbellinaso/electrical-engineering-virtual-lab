@@ -5,23 +5,45 @@
   "componentes": [
     {
       "tipo": "ab2abc",
-      "classe": "regressao",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-transforms-analitico.test.mjs",
+          "linha": 56,
+          "oraculo": "αβ girante → conjunto trifásico equilibrado, duas escalas, com e sem zero, 1e-9, pelo runModel"
+        },
+        {
+          "arquivo": "tests/fastsim-validation-scripts.test.mjs",
+          "linha": 41,
+          "oraculo": "projeções analíticas em 16 configurações (scripts/validation/fastsim-clarke-park-analytic), 1e-12, saída algébrica do bloco"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "αβ de conjunto equilibrado (A cos θ, A sen θ) → abc = A·cos(θ − k·2π/3), tolerância 1e-9, nas duas escalas e com/sem sequência zero",
-      "prioridade": "P2",
-      "nota": "só ida e volta (fastsim-clarke-park.test.mjs:33) e cópia congelada da implementação anterior (fastsim-transforms.test.mjs:50)"
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (cobertura por componente, lote 1)."
     },
     {
       "tipo": "ab2dq",
-      "classe": "regressao",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-transforms-analitico.test.mjs",
+          "linha": 72,
+          "oraculo": "αβ girante com θ = ωt + φ projetado nos eixos d e q, oito combinações, 1e-9, pelo runModel"
+        },
+        {
+          "arquivo": "tests/fastsim-validation-scripts.test.mjs",
+          "linha": 41,
+          "oraculo": "projeções analíticas em 16 configurações (scripts/validation/fastsim-clarke-park-analytic), 1e-12, saída algébrica do bloco"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "αβ girante A·(cos ωt, sen ωt) com θ = ωt + φ → dq = A·(cos φ, −sen φ), tolerância 1e-9, em refaxis/qaxis",
-      "prioridade": "P2",
-      "nota": "só composição abc2dq = ab2dq∘abc2ab (fastsim-clarke-park.test.mjs:34) e cópia congelada"
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (cobertura por componente, lote 1)."
     },
     {
       "tipo": "abc2ab",
@@ -828,23 +850,45 @@
     },
     {
       "tipo": "dq2ab",
-      "classe": "regressao",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-transforms-analitico.test.mjs",
+          "linha": 89,
+          "oraculo": "dq constante → αβ = d·(cos θd, sen θd) + q·(cos θq, sen θq), oito combinações, 1e-9, pelo runModel"
+        },
+        {
+          "arquivo": "tests/fastsim-validation-scripts.test.mjs",
+          "linha": 41,
+          "oraculo": "projeções analíticas em 16 configurações (scripts/validation/fastsim-clarke-park-analytic), 1e-12, saída algébrica do bloco"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "dq constante (A, 0) com θ = ωt → αβ = A·(cos ωt, sen ωt), tolerância 1e-9, em refaxis/qaxis",
-      "prioridade": "P3",
-      "nota": "só ida e volta com ab2dq (fastsim-clarke-park.test.mjs:35) e cópia congelada"
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (cobertura por componente, lote 1)."
     },
     {
       "tipo": "dq2abc",
-      "classe": "regressao",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-transforms-analitico.test.mjs",
+          "linha": 40,
+          "oraculo": "projeção inversa de dq constante com θ = ωt nas 16 combinações de opções, 1e-9, pelo runModel"
+        },
+        {
+          "arquivo": "tests/fastsim-validation-scripts.test.mjs",
+          "linha": 41,
+          "oraculo": "projeções analíticas em 16 configurações (scripts/validation/fastsim-clarke-park-analytic), 1e-12, saída algébrica do bloco"
+        }
+      ],
       "inventario": [],
       "exemplos": 1,
-      "proposta": "dq constante (A, 0) com θ = ωt → abc = A·cos(ωt − k·2π/3), tolerância 1e-9, nas duas escalas e convenções de eixo",
-      "prioridade": "P1",
-      "nota": "só ida e volta com abc2dq (fastsim-clarke-park.test.mjs:32) e cópia congelada; usado no comando de inversores/FOC"
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (cobertura por componente, lote 1)."
     },
     {
       "tipo": "dss",

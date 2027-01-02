@@ -1218,7 +1218,8 @@
       "fixtures": [],
       "testes": [
         "tests/fastsim-clarke-park.test.mjs",
-        "tests/fastsim-validation-scripts.test.mjs"
+        "tests/fastsim-validation-scripts.test.mjs",
+        "tests/fastsim-transforms-analitico.test.mjs"
       ],
       "referencia": [
         {
@@ -1246,7 +1247,8 @@
         "scripts/validation/fastsim-clarke-park-analytic/README.md:5",
         "tests/fastsim-clarke-park.test.mjs:16",
         "tests/fastsim-clarke-park.test.mjs:41",
-        "tests/fastsim-validation-scripts.test.mjs:38"
+        "tests/fastsim-validation-scripts.test.mjs:38",
+        "tests/fastsim-transforms-analitico.test.mjs:1"
       ]
     },
     {
