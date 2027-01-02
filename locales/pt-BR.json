@@ -394,7 +394,7 @@
   "desktopRequirementsTitle": "Requisitos",
   "desktopRequirementsText": "Windows 10 ou 11 (x64), Windows 11 em ARM64, ou Linux x64 ou ARM64; cerca de 300 MB de disco. A instalação no Windows pede administrador, e o instalador precisa da chave pública da instituição (abaixo).",
   "desktopMacTitle": "No Mac",
-  "desktopMacText": "Ainda não há versão para macOS. No Mac, use o site instalado como app (PWA): no Safari, Arquivo → Adicionar ao Dock; no Chrome ou no Edge, o botão de instalar na barra de endereço. Em cada aplicativo, o botão \"Disponibilizar offline\" guarda o que ele precisa para funcionar sem internet.",
+  "desktopMacText": "Não há versão do EEVL Desktop para macOS. No Mac, use o site instalado como app (PWA): no Safari, Arquivo → Adicionar ao Dock; no Chrome ou no Edge, o botão de instalar na barra de endereço. Em cada aplicativo, o botão \"Disponibilizar offline\" guarda o que ele precisa para funcionar sem internet.",
   "desktopItTitle": "Para a TI e os laboratórios",
   "desktopItText": "Depois da conferência acima, a TI copia uma vez a chave pública da instituição para o computador e instala em modo silencioso; sem a chave, nada é instalado, e o instalador confere de novo cada arquivo com ela. As atualizações podem ser desligadas ou fixadas numa versão (policy.json).",
   "desktopGuide": "Guia completo para a TI",

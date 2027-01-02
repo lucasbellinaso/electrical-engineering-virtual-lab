@@ -1,6 +1,6 @@
-# EEVL Desktop — D9: ARM64 (Windows e Linux); macOS adiado
+# EEVL Desktop — D9: ARM64 (Windows e Linux); macOS fora do escopo
 
-**Estado:** etapa D9 do plano do EEVL Desktop (`docs/EEVL-DESKTOP-PLAN.md`, seção 9; na [PR #1050](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/1050)): "macOS e ARM64 por demanda e recursos; instaladores somente para alvos efetivamente verificados". Esta etapa traz o ARM64, verificado em máquinas ARM64 de verdade no CI. O macOS fica para depois, por decisão do Lucas em 1º/01/2027 (abaixo).
+**Estado:** etapa D9 do plano do EEVL Desktop (`docs/EEVL-DESKTOP-PLAN.md`, seção 9; na [PR #1050](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/1050)): "macOS e ARM64 por demanda e recursos; instaladores somente para alvos efetivamente verificados". Esta etapa traz o ARM64, verificado em máquinas ARM64 de verdade no CI. O macOS foi descartado por decisão do Lucas em 1º/01/2027 (abaixo).
 
 ## O que entrega
 
@@ -18,13 +18,11 @@
 
 Na nuvem (Linux x64), o `.exe` ARM64 foi montado a partir de uma release com os runtimes oficiais (155,6 MiB). O teste de Node (`tests/desktop-release-platforms.test.mjs`) cobre o `install.cmd` com as duas arquiteturas, a pasta ARM64 só com o seu runtime e a recusa do `.exe` a partir de uma pasta com dois runtimes. Os jobs ARM64 rodam no CI desta PR.
 
-## macOS: adiado
+## macOS: fora do escopo
 
-**Decisão (Lucas, 1º/01/2027): sem macOS por agora.** As releases do EEVL Desktop saem só para Windows e Linux (x64 e ARM64), e nenhum alvo do macOS entra no workflow de release nem na página `desktop.html`. No Mac, por agora, o EEVL funciona só pelo site instalado como app (PWA), com o botão "Disponibilizar offline" de cada aplicativo para usar sem internet; a página `desktop.html` diz isso nos três idiomas.
+**Decisão (Lucas, 1º/01/2027): o EEVL Desktop não terá versão para macOS.** As releases saem só para Windows e Linux (x64 e ARM64), e nenhum alvo do macOS entra no workflow de release nem na página `desktop.html`. No Mac, o EEVL funciona pelo site instalado como app (PWA), com o botão "Disponibilizar offline" de cada aplicativo para usar sem internet; a página `desktop.html` diz isso nos três idiomas.
 
-Por que foi adiado: um app de macOS que não seja assinado e notarizado pela Apple é bloqueado pelo Gatekeeper no primeiro uso, e cada pessoa teria de liberar à mão nas configurações de segurança. Assinar e notarizar exige uma conta no Apple Developer Program (US$ 99 por ano), em nome do Lucas ou da instituição, com o certificado guardado como segredo do ambiente de release.
-
-O que falta quando houver a conta: o app do macOS é um pacote com links simbólicos (os frameworks do Electron), que o formato dos pacotes do EEVL ainda não guarda, e o layout do runtime é outro (`Contents/MacOS`, `Contents/Resources/app`). A retomada seria: pacote com links simbólicos, runtime do macOS (x64 e arm64), assinatura e notarização no job de assinatura, e teste no runner `macos-latest`.
+O motivo registrado: um app de macOS que não seja assinado e notarizado pela Apple é bloqueado pelo Gatekeeper no primeiro uso, e assinar exige uma conta paga no Apple Developer Program. O formato dos pacotes do EEVL também não guarda os links simbólicos que o app do macOS usa.
 
 ## ARM64 nas releases
 

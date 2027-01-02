@@ -67,7 +67,7 @@ Linux x64 na nuvem, Xvfb, rede da máquina removida com `unshare -n`, usuário c
 - Os testes de interrupção matam o processo em cada fase; a durabilidade numa queda de energia real vem do `fsync` do diário e dos ponteiros e não foi testada com corte físico.
 - No Linux com restrição de user namespaces (Ubuntu 24.04 ou mais novo), o sandbox do Chromium precisa do auxiliar `chrome-sandbox` com setuid de root ou de um perfil do AppArmor. A instalação por máquina deve fazer isso com privilégio de administrador. Ainda não faz: fica junto com o instalador do sistema (decisão 2).
 - O estado **Instalável** no Launcher depende de um índice de pacotes disponível para o computador (atualização online, D6).
-- macOS (estrutura `.app`, links no runtime) fica para a D9.
+- macOS: fora do escopo (decisão de 1º/01/2027, registrada na D9); no Mac, a PWA.
 - Só testado em Linux x64; Windows é a próxima prova que só você pode fazer.
 
 ## Decisões

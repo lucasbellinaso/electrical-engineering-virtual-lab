@@ -85,7 +85,7 @@ O Wine não roda neste contêiner, então aqui o `.exe` não foi executado. Quem
 
 - **Sem assinatura Authenticode:** o Windows mostra "editor desconhecido" (SmartScreen). Isso não é motivo para ignorar o aviso: a conferência obrigatória é a do guia acima (assinatura Ed25519 do `SHA256SUMS` e o hash do `.exe`), antes de executar.
 - **Runtime online:** continua pelo instalador completo (o `.exe` novo por cima), como na primeira parte.
-- **macOS e ARM:** etapa D9.
+- **ARM64:** etapa D9. **macOS:** fora do escopo (no Mac, a PWA).
 
 ## Decisões para o Lucas (com a recomendação seguida até a resposta)
 
