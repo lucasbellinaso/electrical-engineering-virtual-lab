@@ -344,6 +344,60 @@ export function interp1(x, y, xq) {
 }
 
 
+/** Index `lo` of the cell [axis[lo], axis[lo+1]] that holds `value` on a strictly monotonic axis (`sign` = +1 increasing, -1 decreasing); values outside give the end cells, NaN gives -1. O(log n). */
+export function locateCell(axis, sign, value) {
+  if (Number.isNaN(value)) return -1;
+  let lo=0, hi=axis.length-1;
+  while (hi-lo>1) { const mid=(lo+hi)>>>1; if (sign*(value-axis[mid])>=0) lo=mid; else hi=mid; }
+  return lo;
+}
+/** Bilinear value in a cell: z00 = Z[j][i], z01 = Z[j][i+1], z10 = Z[j+1][i], z11 = Z[j+1][i+1]; tx, ty = normalized coordinates (they may leave [0, 1] to extrapolate). */
+export function bilinear(z00, z01, z10, z11, tx, ty) {
+  const a=z00*(1-tx)+z01*tx, b=z10*(1-tx)+z11*tx;
+  return a*(1-ty)+b*ty;
+}
+export const MAX_GRID2_CELLS = 4e6;
+/**
+ * Table for repeated 2-D queries (lookup tables): validates once and keeps the data in flat typed arrays, so a query allocates nothing.
+ * Axes strictly increasing (>= 2 points), `z` = rows (ny) of nx finite numbers, Z[row][col] = f(x[col], y[row]) as in interp2.
+ * @returns {{x:Float64Array, y:Float64Array, z:Float64Array, nx:number, ny:number}}
+ */
+export function prepareGrid2(x, y, z) {
+  vetor(x, 'x'); vetor(y, 'y');
+  if (x.length < 2 || y.length < 2) throw new RangeError('A 2-D table needs at least two coordinates per axis.');
+  for (const [v, name] of [[x, 'x'], [y, 'y']]) for (let i=0; i<v.length; i++) {
+    if (!Number.isFinite(v[i])) throw new RangeError(`${name}[${i}] must be finite.`);
+    if (i && !(v[i] > v[i-1])) throw new RangeError(`${name} must be strictly increasing (fails at ${name}[${i}]).`);
+  }
+  if (!Array.isArray(z) || z.length !== y.length) throw new RangeError('z must have one row per y coordinate.');
+  if (x.length * y.length > MAX_GRID2_CELLS) throw new RangeError(`A 2-D table is limited to ${MAX_GRID2_CELLS} cells (got ${x.length * y.length}).`);
+  const nx = x.length, ny = y.length, flat = new Float64Array(nx*ny);
+  z.forEach((row, j) => {
+    vetor(row, 'z row');
+    if (row.length !== nx) throw new RangeError('z must have one column per x coordinate.');
+    for (let i=0; i<nx; i++) { if (!Number.isFinite(row[i])) throw new RangeError(`z[${j}][${i}] must be finite.`); flat[j*nx+i] = row[i]; }
+  });
+  return {x: Float64Array.from(x), y: Float64Array.from(y), z: flat, nx, ny};
+}
+/**
+ * Value of a prepared 2-D table at (qx, qy). `method` 'linear' (bilinear) or 'nearest' (nearest node per axis, tie to the higher coordinate);
+ * `extrapolation` 'clamp' (each coordinate limited to its axis) or 'linear' (the extreme cell is extended bilinearly, whatever the method).
+ * NaN in either coordinate gives NaN. O(log nx + log ny).
+ */
+export function interp2Grid(g, qx, qy, method='linear', extrapolation='clamp') {
+  if (Number.isNaN(qx) || Number.isNaN(qy)) return NaN;
+  const {x, y, z, nx, ny} = g;
+  const outX = qx < x[0] || qx > x[nx-1], outY = qy < y[0] || qy > y[ny-1];
+  if (extrapolation === 'clamp') { qx = Math.min(Math.max(qx, x[0]), x[nx-1]); qy = Math.min(Math.max(qy, y[0]), y[ny-1]); }
+  const i = locateCell(x, 1, qx), j = locateCell(y, 1, qy);
+  if (method === 'nearest' && (extrapolation === 'clamp' || (!outX && !outY))) {
+    const ii = qx - x[i] < x[i+1] - qx ? i : i+1, jj = qy - y[j] < y[j+1] - qy ? j : j+1;
+    return z[jj*nx+ii];
+  }
+  const tx = (qx-x[i])/(x[i+1]-x[i]), ty = (qy-y[j])/(y[j+1]-y[j]);
+  return bilinear(z[j*nx+i], z[j*nx+i+1], z[(j+1)*nx+i], z[(j+1)*nx+i+1], tx, ty);
+}
+
 /** Bilinear interpolation over a rectilinear grid; Z[row][col] = f(x[col], y[row]). */
 export function interp2(x, y, z, xq, yq) {
   vetor(x, 'x'); vetor(y, 'y');
@@ -357,13 +411,7 @@ export function interp2(x, y, z, xq, yq) {
   const dx = direction(x, 'x'), dy = direction(y, 'y');
   if (!Array.isArray(z) || z.length !== y.length) throw new RangeError('z must have one row per y coordinate.');
   for (const row of z) { vetor(row, 'z row'); if (row.length !== x.length) throw new RangeError('z must have one column per x coordinate.'); }
-  const locate = (axis, sign, value) => {
-    if (typeof value !== 'number') throw new TypeError('Query coordinates must be numbers.');
-    if (Number.isNaN(value)) return -1;
-    let lo=0, hi=axis.length-1;
-    while (hi-lo>1) { const mid=(lo+hi)>>>1; if (sign*(value-axis[mid])>=0) lo=mid; else hi=mid; }
-    return lo;
-  };
+  const locate = (axis, sign, value) => { if (typeof value !== 'number') throw new TypeError('Query coordinates must be numbers.'); return locateCell(axis, sign, value); };
   const point = (qx, qy) => {
     if (typeof qx !== 'number' || typeof qy !== 'number') throw new TypeError('Query coordinates must be numbers.');
     if (Number.isNaN(qx) || Number.isNaN(qy)) return NaN;
@@ -371,8 +419,7 @@ export function interp2(x, y, z, xq, yq) {
     qy=Math.max(Math.min(y[0],y[y.length-1]),Math.min(Math.max(y[0],y[y.length-1]),qy));
     const i=locate(x,dx,qx), j=locate(y,dy,qy);
     const tx=(qx-x[i])/(x[i+1]-x[i]), ty=(qy-y[j])/(y[j+1]-y[j]);
-    const a=z[j][i]*(1-tx)+z[j][i+1]*tx, b=z[j+1][i]*(1-tx)+z[j+1][i+1]*tx;
-    return a*(1-ty)+b*ty;
+    return bilinear(z[j][i], z[j][i+1], z[j+1][i], z[j+1][i+1], tx, ty);
   };
   const query = (a,b) => {
     const av=isVec(a), bv=isVec(b);

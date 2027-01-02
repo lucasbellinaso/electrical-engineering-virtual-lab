@@ -10598,9 +10598,9 @@
    "palette": true,
    "prefix": "LUT",
    "name": {
-    "pt-BR": "Tabela 1-D (consulta)",
-    "en": "1-D lookup table",
-    "es": "Tabla 1-D (consulta)"
+    "pt-BR": "Tabela de consulta 1-D / 2-D",
+    "en": "1-D / 2-D lookup table",
+    "es": "Tabla de consulta 1-D / 2-D"
    },
    "ports": [
     {
@@ -10612,8 +10612,23 @@
      "kind": "out"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "dimension"
+   ],
    "params": {
+    "dimension": {
+     "kind": "choice",
+     "default": "1",
+     "choices": [
+      "1",
+      "2"
+     ],
+     "label": {
+      "pt-BR": "Dimensão da tabela",
+      "en": "Table dimension",
+      "es": "Dimensión de la tabla"
+     }
+    },
     "xtab": {
      "kind": "number",
      "default": "[0 1]",
@@ -10630,6 +10645,20 @@
       "pt-BR": "Valores (y)",
       "en": "Values (y)",
       "es": "Valores (y)"
+     }
+    },
+    "ztab": {
+     "kind": "number",
+     "default": "[0 0; 0 0]",
+     "when": {
+      "dimension": [
+       "2"
+      ]
+     },
+     "label": {
+      "pt-BR": "Matriz Z (ny linhas × nx colunas)",
+      "en": "Z matrix (ny rows × nx columns)",
+      "es": "Matriz Z (ny filas × nx columnas)"
      }
     },
     "method": {
@@ -10659,6 +10688,40 @@
       "en": "Extrapolation",
       "es": "Extrapolación"
      }
+    },
+    "domain": {
+     "kind": "choice",
+     "default": "continuous",
+     "choices": [
+      "continuous",
+      "discrete"
+     ],
+     "label": {
+      "pt-BR": "Domínio",
+      "en": "Domain",
+      "es": "Dominio"
+     }
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     }
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     },
+     "hidden": true
     }
    }
   },
