@@ -169,13 +169,15 @@ function physicalInputs(plan, inst, sigs, c, sources, trajectories) {
 const timeSlack = (a, b) => 8 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b));
 const sameTime = (a, b) => Math.abs(a - b) <= timeSlack(a, b);
 const clockKey = ({Ts, offset}) => Ts + ',' + (offset || 0);
+/** A block with its own sample period inside a triggered subsystem (C8c): the trigger is its clock (enable-gate.js), not the scheduler's. */
+const viaTrigger = (b) => !!b.gate?.some((g) => g.kind === 'trigger') && !!sampleRate(b.type, b.params);
 function digitalClocks(blocks, dt, force = false) {
   const clocks = new Map(), owners = new Map();
   let variable = false;
   const aligned = t => sameTime(t, Math.round(t / dt) * dt);
   for (const b of blocks) {
     const rate = sampleRate(b.type, b.params);
-    if (!rate) continue;
+    if (!rate || viaTrigger(b)) continue;
     const {Ts, offset} = rate;
     if (!aligned(Ts) || !aligned(offset)) variable = true;
     const key = clockKey(rate);
@@ -482,7 +484,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   const triggers = new Map();   // the trigger signals of the subsystems with `trigger` (enable-gate.js)
   const inst = plan.blocks.map((b) => {
     const B = BLOCKS[b.type];
-    const ctx = { id: b.id, dt, tStop: continuous ? Infinity : sim.tStop, clock: scheduler?.owners.get(b), variable: !!scheduler, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost, S0: b.S0, A: b.A, warn: (m) => log(`aviso: ${m}`) };
+    const ctx = { id: b.id, dt, tStop: continuous ? Infinity : sim.tStop, clock: viaTrigger(b) ? { due: false, trig: true } : scheduler?.owners.get(b), variable: !!scheduler, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost, S0: b.S0, A: b.A, warn: (m) => log(`aviso: ${m}`) };
     const state = B.init(b.params, ctx), outs = b.outSig.map((i) => sigs[i]);
     // subsystem with enable (C8a): the same block type, held or reset while off (enable-gate.js)
     return { B: b.gate ? gateBlock(B, b, outs, sigs, (st) => Object.assign(st, B.init(b.params, ctx)), triggers) : B, state, ins: b.inSig.map((i) => sigs[i]), outs, type: b.type, pb: b };
@@ -648,7 +650,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
       }
       for (const i of b.outSig) {
         blockSignals.add(i);
-        if (b.type === 'timer' || timerTrace?.consumers.has(b.id) || (rate && (offGrid(rate.Ts) || offGrid(rate.offset || 0)))) eventSignals.add(i);
+        if (b.type === 'timer' || timerTrace?.consumers.has(b.id) || (rate && !viaTrigger(b) && (offGrid(rate.Ts) || offGrid(rate.offset || 0)))) eventSignals.add(i);
       }
     }
     const queue = [...eventSignals];

@@ -47,3 +47,16 @@ export function controlOf(sub, c) {
   if (trigger?.port === name) return 'trigger';
   return null;
 }
+
+/**
+ * The period of the origin of a trigger, only when it can be shown (C8c), for the compiler (model.js) and the editor's estimate (inherit-ts-estimate.js): ONE trigger above
+ * the block (`edges` = the edge of each one), on one edge (`rising` or `falling`, not `both`), from a `pulse` by frequency (`src` = {type, params} with numbers) with a duty
+ * cycle strictly between 0 and 1 and levels on the two sides of the threshold 0.5 (one accepted edge per period 1/f). Null for anything else.
+ */
+export function triggerPeriod(edges, src) {
+  if (edges.length !== 1 || !['rising', 'falling'].includes(edges[0] ?? 'rising')) return null;
+  if (src?.type !== 'pulse' || String(src.params?.timing ?? 'freq') !== 'freq') return null;
+  const p = src.params ?? {}, f = Number(p.f), duty = Number(p.duty ?? 0.5), v1 = Number(p.v1 ?? 0), v2 = Number(p.v2 ?? 1);
+  if (!(f > 0 && Number.isFinite(f)) || !(duty > 0 && duty < 1) || !Number.isFinite(v1) || !Number.isFinite(v2) || !((v1 > 0.5) !== (v2 > 0.5))) return null;
+  return 1 / f;
+}
