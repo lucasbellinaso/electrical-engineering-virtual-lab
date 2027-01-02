@@ -20,15 +20,18 @@ export function gateBlock(B, pb, outs, sigs, reinit) {
   const held = outs.map((o) => new Float64Array(o.length));
   const off = () => gates.filter((g) => !(g.s[0] > 0.5));   // the gates that are off now
   const W = { ...B };
+  // a gated block is not pure: the prediction and localization paths would evaluate it ahead in shadow buffers, with the gate read from the real signals
+  delete W.pure; delete W.breaks; delete W.extrap;
+  // `held` is the committed value: it is taken when the step is accepted (update), never in a provisional evaluation (dry pass, stage of a multi-stage rule, look-ahead)
   W.output = (state, ins, o, c) => {
     const down = off();
-    if (!down.length) { B.output(state, ins, o, c); for (let i = 0; i < o.length; i++) held[i].set(o[i]); return; }
+    if (!down.length) { B.output(state, ins, o, c); return; }
     const zero = down.some((g) => g.outputs === 'reset');
     for (let i = 0; i < o.length; i++) { if (zero) o[i].fill(0); else o[i].set(held[i]); }
   };
   W.update = (state, ins, c) => {
     const down = off();
-    if (!down.length) { B.update?.(state, ins, c); return; }
+    if (!down.length) { B.update?.(state, ins, c); for (let i = 0; i < outs.length; i++) held[i].set(outs[i]); return; }
     if (down.some((g) => g.states === 'reset')) reinit(state);
   };
   if (B.events) W.events = (state, samples, c, emit) => { if (!off().length) B.events(state, samples, c, emit); };

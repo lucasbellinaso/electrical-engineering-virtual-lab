@@ -951,7 +951,7 @@ export function flattenModel(model, library) {
           const set = groupsOf('port', sp.params)[0]?.set, pins = set ? [...set].map((k) => [`.${k}`, sp.ports[`p.${k}`] ?? (sp.ports.p !== undefined ? `${sp.ports.p}.${k}` : undefined)]) : [['', sp.ports[Object.keys(sp.ports)[0]]]];
           for (const [suffix, inner] of pins) {
             const pn = c.ports[name + suffix] ?? (suffix && c.ports[name] !== undefined ? `${c.ports[name]}${suffix}` : undefined);
-            if (pn !== undefined && inner !== undefined) { const pair = [netKey(prefix, pn), netKey(cp, inner)]; union(...pair); joined.set(`${prefix}${c.id}.${name}${suffix}`, pair); }
+            if (pn !== undefined && inner !== undefined) { const pair = [netKey(prefix, pn), netKey(cp, inner)]; union(...pair); joined.set(`${prefix}${c.id}.${name}${suffix}`, pair); if (sp.params.portKind === 'out') (sc.outNets ??= []).push({ name, pin: pair[0] }); }
           }
         }
         expand({ components: subNet.components.filter((sp) => sp.type !== 'port') }, cp, cp, ctag, new Set(Object.keys(sub.states ?? {})), depth + 1, [...chain, { sub, key, ...(version ? { version } : {}) }], childLibs, def.map);
@@ -984,7 +984,7 @@ export function flattenModel(model, library) {
     flat.components.push({ ...c, ports });
   }
   flat.nets = [...nets.values()];
-  for (const sc of flat.scopes) if (sc.enable) { if (sc.enable.pin !== undefined) sc.enable.net = find(sc.enable.pin); delete sc.enable.pin; }
+  for (const sc of flat.scopes) { if (sc.enable) { if (sc.enable.pin !== undefined) sc.enable.net = find(sc.enable.pin); delete sc.enable.pin; } for (const o of sc.outNets ?? []) { o.net = find(o.pin); delete o.pin; } }
   // pins of submodel instances that a probe reads (they are not components of the flat model): the net, and the component pins on the inner side of the pin,
   // which is where a series sensor goes. No inner side: another path joins both sides, or the pin is grounded inside, so its current is not one branch.
   const whole = parent;
@@ -1385,6 +1385,15 @@ function applyEnableGates(flat, comps, blocks, sigOfNet, sim) {
     if (!c.scope || !chain(c.scope).length) continue;
     if (c.specs.some((s) => s.dir !== 'in' && s.dir !== 'out')) refuse(c, 'é um componente físico (elétrico, mecânico ou térmico)');
     if (ENABLE_UNSUPPORTED.has(c.type)) refuse(c, 'tem relógio, eventos ou código externo próprios');
+  }
+  // an output of the subsystem must come from a block inside it: a pin wired straight to an input, or to a net of the outside, has no block to hold or reset
+  const inside = (tag, of) => { for (let s = scopes.get(tag); s; s = scopes.get(s.parent)) if (s.tag === of) return true; return false; };
+  for (const s of scopes.values()) {
+    if (s.enable?.net === undefined) continue;
+    for (const o of s.outNets ?? []) {
+      const sg = sigOfNet.get(o.net), driver = sg === undefined ? undefined : blocks.find((b) => b.outSig.includes(sg));
+      if (!driver || !driver.comp?.scope || !inside(driver.comp.scope, s.tag)) throw new Error(`fastsim: subsistema com enable só segura saídas produzidas por um bloco dentro dele; a saída '${o.name}' de ${s.tag} vem direto de uma entrada ou de fora do subsistema`);
+    }
   }
   for (const b of blocks) {
     const list = b.comp?.scope ? chain(b.comp.scope) : [];
