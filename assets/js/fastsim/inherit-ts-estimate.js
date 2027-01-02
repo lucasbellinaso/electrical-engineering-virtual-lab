@@ -1,7 +1,8 @@
 // Ts herdado visto pelo editor do FastSim, antes de simular: o mesmo algoritmo do motor (inherit-ts.js) sobre o modelo salvo achatado, avaliando
 // apenas números, pi, + - * / ^ e as constantes/parâmetros numéricos do modelo (como min-ts.js, estimateMinTs). Um Ts que depende de scripts fica
 // desconhecido ("definido ao simular"); o motor dá o valor exato. Sem DOM.
-import { flattenModel, portSpecs } from './model.js';
+import { flattenModel, portSpecs, CLOCKED_TRIGGER_TYPES } from './model.js';
+import { triggerPeriod } from './sub-controls.js';
 import { BLOCKS, inheritsTs, sampleRate, autoDomain, DOMAIN_TS, wrapOnly, carriesRate } from './blocks.js';
 import { evalConstant } from './sample-rate.js';
 import { resolveInheritedTs, isInheritTs } from './inherit-ts.js';
@@ -44,6 +45,17 @@ export function estimateInheritedTs(model, library) {
   // a block inside a subsystem with a wired enable or trigger (and the ones above it) does not carry the rate of its inputs (model.js, applyEnableGates)
   const scopes = new Map((flat.scopes ?? []).map((s) => [s.tag, s]));
   const gated = (c, reset = false) => { for (let s = scopes.get(c.scope); s; s = scopes.get(s.parent)) if ((s.enable?.net !== undefined && (!reset || s.enable.outputs === 'reset')) || (!reset && s.trigger)) return true; return false; };
+  const trig = (c) => { for (let s = scopes.get(c.scope); s; s = scopes.get(s.parent)) if (s.trigger) return true; return false; };   // the trigger is the clock of a block with a period of its own (C8c): its output is not a periodic signal
+  // the triggers above a block (its scope and the ones that hold it), and the component that drives each one
+  const triggersOf = (c) => { const out = []; for (let s = scopes.get(c.scope); s; s = scopes.get(s.parent)) if (s.trigger) out.push(s.trigger); return out; };
+  const byId = new Map(flat.components.map((x) => [x.id, x]));
+  /** The period of the origin of the trigger of a block (`triggerPeriod`, the rule of the compiler), or null when it cannot be shown from the model. */
+  const originOf = (c) => {
+    const trs = triggersOf(c), src = trs.length === 1 ? byId.get(driver.get(String(trs[0].net))) : null;
+    const num = (v, d) => (v === undefined || v === '' ? d : ev(v));
+    const p = src?.params ?? {};
+    return triggerPeriod(trs.map((t) => t.edge), src ? { type: src.type, params: { timing: p.timing ?? 'freq', f: num(p.f), duty: num(p.duty, 0.5), v1: num(p.v1, 0), v2: num(p.v2, 1) } } : null);
+  };
   const nodes = [], obsOf = new Map();
   for (const { c, specs } of comps) {
     const p = c.params ?? {};
@@ -66,8 +78,15 @@ export function estimateInheritedTs(model, library) {
       }
     } else continue;   // componente físico: não produz sinal de bloco (sensores ficam fora de `nodes` e contam como contínuos)
     if ((kind === 'const' || kind === 'pure') && gated(c)) kind = 'continuous';
-    nodes.push({ id: c.id, kind, ...(rate ? { rate } : {}), ins });
-    if ((kind === 'sampled' || kind === 'inherit' || kind === 'auto') && gated(c, true)) {   // outputs=reset: the block keeps its own clock, but whoever reads its output sees a continuous signal
+    // a block with the trigger as its clock (C8c): `Ts = -1` / auto takes the period of the origin when it can be shown, and is unknown until the run when it cannot
+    let feeds = ins;
+    if (CLOCKED_TRIGGER_TYPES.has(c.type) && trig(c) && (kind === 'inherit' || kind === 'auto')) {
+      const Ts = originOf(c);
+      nodes.push({ id: `${c.id}#origin`, ...(Ts === null ? { kind: 'unknown' } : { kind: 'sampled', rate: { Ts, offset: 0 } }), ins: [] });
+      kind = 'inherit'; feeds = [`${c.id}#origin`];   // the block inherits from the origin of the trigger, not from its data inputs
+    }
+    nodes.push({ id: c.id, kind, ...(rate ? { rate } : {}), ins: feeds });
+    if ((kind === 'sampled' || kind === 'inherit' || kind === 'auto') && (gated(c, true) || trig(c))) {   // outputs=reset: the block keeps its own clock, but whoever reads its output sees a continuous signal
       nodes.push({ id: `${c.id}#out`, kind: 'continuous', ins: [] });
       obsOf.set(c.id, `${c.id}#out`);
     }
