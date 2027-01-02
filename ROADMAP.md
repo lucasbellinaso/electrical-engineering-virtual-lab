@@ -9,6 +9,8 @@ foi integrada em 10/12/2026 como atualização documental de [docs/MODELING-LANG
 implementada; [docs/LANGUAGE.md](docs/LANGUAGE.md) explica esse limite. A linguagem `.evlm` do FastSim, com especificação
 própria, é outra coisa e já está implementada como candidata à versão 1.0 ([docs/evlm/PLANO.md](docs/evlm/PLANO.md)).
 
+Após a integração recente das frentes de controle do FastSim e Desktop, a [campanha de testes de integração, precisão e desempenho](docs/EEVL-TEST-VALIDATION-PLAN.md) propõe inventariar e reaproveitar a validação existente antes de ampliar lacunas, com ensaios exclusivamente de software e referências analíticas/abertas. O plano não implica execução nem muda a ordem das entregas já acordadas.
+
 ## Prioridades e horizontes
 
 Revisão de 29/12/2026 sobre a [base auditada](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/tree/3a13994503c40bc2c4c5476321d2df38a0516622). A ordem abaixo orienta a escolha de PRs. Os horizontes indicam dependências, sem datas de lançamento.

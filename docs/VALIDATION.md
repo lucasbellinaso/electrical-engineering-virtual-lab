@@ -5,6 +5,8 @@ versionados abaixo; o histórico de interface não é validação científica.
 
 Nova amostra de compatibilidade com arquivos SPICE da Diodes Inc.: [resultados e hashes](validation/benchmarks/diodes-random-sample/results.md).
 
+A [campanha de testes de integração, precisão e desempenho](EEVL-TEST-VALIDATION-PLAN.md) é o plano incremental para consolidar e ampliar as evidências existentes, somente por software e referências analíticas/abertas; não é um relatório de validação.
+
 ## Critérios gerais
 
 - Experimental: sem verificação suficiente. Verificação analítica exige comparação
