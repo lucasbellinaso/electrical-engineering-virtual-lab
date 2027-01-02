@@ -587,6 +587,16 @@
           "arquivo": "tests/fastsim-cpl-ac1.test.mjs",
           "linha": 91,
           "oraculo": "P e Q médios medidos (v·i) iguais aos pedidos nos quatro quadrantes, erro ≤ 2 % de P"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 384,
+          "oraculo": "pqmode pf e qonly, extFP e extQ: P e Q pela álgebra na tensão da fonte ideal, com o atraso documentado de um passo; 1e-3·S"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 406,
+          "oraculo": "priority P e FP: saturação no disco Smax = V̂·Imax/2 pelas fórmulas documentadas; 1e-3·S e pico de corrente 1e-5 A"
         }
       ],
       "inventario": [],
@@ -619,6 +629,16 @@
           "arquivo": "tests/fastsim-cpl-ac3.test.mjs",
           "linha": 168,
           "oraculo": "P e Q medidos na rede iguais aos pedidos nos quatro quadrantes, erro ≤ 1,5 % de P"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 441,
+          "oraculo": "priority FP: saturação radial no disco Smax = 1,5·V̂·Imax; 1e-13·S"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 457,
+          "oraculo": "phases = C: uma carga C–neutro com P e Q totais; a e b sem corrente; 1e-3·S"
         }
       ],
       "inventario": [
@@ -848,6 +868,11 @@
           "arquivo": "tests/fastsim-phase1.test.mjs",
           "linha": 272,
           "oraculo": "CC analítico com pino térmico: v(b) e Tj = Ta + Rth·(Vf·i + Ron·i²)"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 35,
+          "oraculo": "thermal = label: i = (V − Vf)/(R + Ron) e P = Vf·i + Ron·i² à mão; o calor chega à rede nomeada (q = P, T = Ta + Rhs·P); 1e-12"
         }
       ],
       "inventario": [
@@ -1370,6 +1395,16 @@
           "arquivo": "tests/fastsim-audit-543-igbt.test.mjs",
           "linha": 180,
           "oraculo": "perda de chaveamento fsw·(Eon+Eoff)·(v/Vref)(i/Iref) em chopper, erro < 0,2 %"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 59,
+          "oraculo": "thermal = label e none: v_ce = I·Ron e perda I·(Vce0 + rce·I) na rede nomeada; none sem Tj nem calor; 1e-12 (v_ce 2e-9 pela fuga de Roff)"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 86,
+          "oraculo": "level = ideal: divisor resistivo à mão ligado, bloqueado e reverso pelo diodo; i 1e-6 A; controle basic a 1e-12"
         }
       ],
       "inventario": [
@@ -1807,6 +1842,11 @@
           "arquivo": "tests/fastsim-nonlinear.test.mjs",
           "linha": 123,
           "oraculo": "inversão analítica de q(v) PWL sob corrente constante (q = I·t), erro < 2 % + 0,05 V"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 181,
+          "oraculo": "mode = fn: q = I·t sob corrente constante e v pela curva invertida; limite da troca de segmento"
         }
       ],
       "inventario": [],
@@ -2478,6 +2518,16 @@
           "arquivo": "tests/fastsim-nonlinear.test.mjs",
           "linha": 94,
           "oraculo": "pico de corrente pela tabela λ(i) invertida em λ = ∫v dt analítico, erro < 0,5 %"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 146,
+          "oraculo": "mode = table: λ = V·t sob tensão constante e i pela tabela invertida à mão; limite documentado da troca de segmento (dt/64)"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 161,
+          "oraculo": "mode = fn: a função amostrada no teste, mesma conta e limite; curva suave por bisseção a 0,1 A"
         }
       ],
       "inventario": [],
@@ -2662,6 +2712,31 @@
           "arquivo": "tests/fastsim-dsp.test.mjs",
           "linha": 55,
           "oraculo": "atraso tConv + tComp: sequência de liberação derivada à mão, igualdade"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 210,
+          "oraculo": "adcRule = floor: código = ⌊(v − min)/lsb⌋ saturado em cada amostra; 5e-15; controle round"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 230,
+          "oraculo": "dacRule = floor: volts ao código de baixo do DAC; 5e-15"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 288,
+          "oraculo": "pwmReload = peak, both e immediate: registrador sombra/ativo escrito no teste; tempo alto por meio período a meia amostra; controle valley falha"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 304,
+          "oraculo": "pwmQuant = carrier e none: contagem seguinte e comparação real; meia amostra e uma amostra"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-dispositivos.test.mjs",
+          "linha": 322,
+          "oraculo": "prog = blackbox: .wasm compilado no teste com o compilador do repositório; acumulador e saída à mão; 5e-15"
         }
       ],
       "inventario": [
