@@ -37,18 +37,18 @@
     "equations": [
       {
         "tex": "N=\\mathrm{round}(T/T_s),\\quad T_e=NT_s",
-        "text": "En discreto la salida cambia solo en los ticks. N=round(T/Ts), empate hacia arriba, aviso de redondeo. Duración cero sigue el comando en TON/TOF y no produce pulso TP."
+        "text": "En discreto la salida cambia solo en los ticks. N = ⌈T/Ts⌉, redondeado hacia arriba como en los temporizadores de la IEC 61131-3 (vence en el primer tick con tiempo transcurrido ≥ T): el plazo efectivo N·Ts nunca es menor que T, y un T positivo menor que Ts vale un tick; el ruido binario de valores decimales (hasta 1e-9 de la razón) no sube un tick; aviso de redondeo. Duración cero sigue el comando en TON/TOF y no produce pulso TP."
       }
     ],
     "notes": [
       "Continuo o discreto. Con eventos activos, se localizan cortes para constantes, escalones, álgebra retenida, temporizadores en cascada, pulsos ideales y compare/PWM escalares con entradas retenidas o rampas, portadoras y como máximo una sinusoide directas. Se conserva el tiempo muerto/solapamiento del PWM. Entradas de futuro desconocido (sensores, scripts, caminos dinámicos arbitrarios) se observan en instantes aceptados, con aviso; reduzca dt cuando sea necesario.",
-      "En discreto la salida cambia solo en los ticks. N=round(T/Ts), empate hacia arriba, aviso de redondeo. Duración cero sigue el comando en TON/TOF y no produce pulso TP."
+      "En discreto la salida cambia solo en los ticks. N = ⌈T/Ts⌉, redondeado hacia arriba como en los temporizadores de la IEC 61131-3 (vence en el primer tick con tiempo transcurrido ≥ T): el plazo efectivo N·Ts nunca es menor que T, y un T positivo menor que Ts vale un tick; el ruido binario de valores decimales (hasta 1e-9 de la razón) no sube un tick; aviso de redondeo. Duración cero sigue el comando en TON/TOF y no produce pulso TP."
     ]
   },
   "examples": [
     {
       "title": "Ejemplo: TON discreto",
-      "text": "En discreto la salida cambia solo en los ticks. N=round(T/Ts), empate hacia arriba, aviso de redondeo. Duración cero sigue el comando en TON/TOF y no produce pulso TP.",
+      "text": "En discreto la salida cambia solo en los ticks. N = ⌈T/Ts⌉, redondeado hacia arriba como en los temporizadores de la IEC 61131-3 (vence en el primer tick con tiempo transcurrido ≥ T): el plazo efectivo N·Ts nunca es menor que T, y un T positivo menor que Ts vale un tick; el ruido binario de valores decimales (hasta 1e-9 de la razón) no sube un tick; aviso de redondeo. Duración cero sigue el comando en TON/TOF y no produce pulso TP.",
       "code": "TM1 = timer(u=cmd, y=q, mode='ton', domain='discrete', T=50e-6, Ts=13e-6)"
     }
   ],

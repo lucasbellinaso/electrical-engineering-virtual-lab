@@ -23,7 +23,8 @@
       "fixtures": [],
       "testes": [
         "tests/fastsim-timer.test.mjs",
-        "tests/fastsim-timer-model.test.mjs"
+        "tests/fastsim-timer-model.test.mjs",
+        "tests/fastsim-comportamentos-definidos.test.mjs"
       ],
       "referencia": [
         {
@@ -62,7 +63,8 @@
         "tests/fastsim-timer-model.test.mjs:119",
         "tests/fastsim-timer-model.test.mjs:375",
         "tests/fastsim-timer-model.test.mjs:17",
-        "tests/fastsim-timer-model.test.mjs:393"
+        "tests/fastsim-timer-model.test.mjs:393",
+        "tests/fastsim-comportamentos-definidos.test.mjs:1"
       ]
     },
     {
@@ -397,7 +399,8 @@
       "scripts": [],
       "fixtures": [],
       "testes": [
-        "tests/fastsim-enable.test.mjs"
+        "tests/fastsim-enable.test.mjs",
+        "tests/fastsim-comportamentos-definidos.test.mjs"
       ],
       "referencia": [
         {
@@ -432,7 +435,8 @@
         "tests/fastsim-enable.test.mjs:99",
         "tests/fastsim-enable.test.mjs:138",
         "tests/fastsim-enable.test.mjs:150",
-        "tests/fastsim-enable.test.mjs:199"
+        "tests/fastsim-enable.test.mjs:199",
+        "tests/fastsim-comportamentos-definidos.test.mjs:1"
       ]
     },
     {
@@ -969,7 +973,8 @@
       "scripts": [],
       "fixtures": [],
       "testes": [
-        "tests/fastsim-v1-integracao-temporal.test.mjs"
+        "tests/fastsim-v1-integracao-temporal.test.mjs",
+        "tests/fastsim-comportamentos-definidos.test.mjs"
       ],
       "referencia": [
         {
@@ -980,15 +985,14 @@
       ],
       "metodo": "dt = 2^-12 s, para que instantes k·dt, offset + n·Ts e valores de rampa sejam exatos em binário; compara cada amostra, cada instante, as taxas e stats.clockCuts; repete com a ordem de declaração invertida; confere recusas e avisos pelo texto da mensagem.",
       "tolerancia": "Igualdade exata (valores, instantes, contagens e estados).",
-      "escopo": "8 casos, até 80 000 passos; só o que o contrato atual suporta. Fora: localização da borda dentro do passo e sync=tick do trigger (não implementados), dois níveis de enable desligados ao mesmo tempo com modos diferentes e religar um bloco states=reset entre dois ticks dele (não documentados), arredondamento do Timer discreto com T não múltiplo de Ts.",
+      "escopo": "8 casos, até 80 000 passos; só o que o contrato atual suporta. Fora: localização da borda dentro do passo e sync=tick do trigger (não implementados) (os três comportamentos antes não documentados foram definidos em 02/01/2027 e têm teste próprio: tests/fastsim-comportamentos-definidos.test.mjs).",
       "resultado": "8/8 aprovados na PR da V1 (02/01/2027, Node 22.24.0, ~3,7 s); contagem do Timer → contador 10 000 = ⌊(K−3)/8⌋+1; clockCuts 140 = 100 + 60 − 20; nenhum defeito encontrado.",
       "resultado_negativo": "",
       "nivel": "analitico",
       "estado": "regressão passou",
       "referencia_reexecutada_no_ci": false,
       "lacunas": [
-        "Inferido: o oráculo vem do contrato escrito, então confirma coerência entre motor e documento, não um simulador externo; Scilab/Xcos para multitaxa continua não executado.",
-        "Inferido: FAST-SIM.md não diz qual modo vence com dois níveis de enable desligados ao mesmo tempo, nem o que sai de um bloco states=reset religado entre dois ticks."
+        "Inferido: o oráculo vem do contrato escrito, então confirma coerência entre motor e documento, não um simulador externo; Scilab/Xcos para multitaxa continua não executado."
       ],
       "prioridade": "P2",
       "acao": "ampliar",

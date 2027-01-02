@@ -4,7 +4,8 @@
  * mudanças simultâneas antes da chamada. Não contém histórico nem fila de eventos.
  *
  * Domínio contínuo: um vencimento absoluto ou Infinity (inativo).
- * Domínio discreto: um contador de intervalos inteiros restantes (0 = inativo).
+ * Domínio discreto: um contador de intervalos inteiros restantes (0 = inativo);
+ * a duração vira N = ⌈T/Ts⌉ ticks (para cima, com tolerância de representação).
  * O chamador avança o contador exclusivamente nos ticks do relógio efetivo.
  * @module fastsim/timer
  */
@@ -27,13 +28,18 @@ function quantize(T, Ts) {
   const num = shift >= 0 ? a << BigInt(shift) : a;
   const den = shift >= 0 ? b : b << BigInt(-shift);
   const whole = num / den, rem = num % den;
-  // Tolera ruído de representação comum em razões pequenas, sem permitir
-  // que a tolerância relativa do relógio cresça para frações de um tick.
-  // O teto absoluto é em intervalos, não em segundos.
-  const tol = Math.min(1e-12, slack(T / Ts, T / Ts));
+  // Tolera o ruído de representação de T e Ts digitados em decimal (T = 30000 e
+  // Ts = 0,3 dão razão binária 100000 + 3,7e-12; valores com 15 algarismos,
+  // até ~1e-13 relativo): 1e-9 da razão, com teto de 1e-6 intervalo para não
+  // engolir frações reais de um tick em razões enormes. Relativa também abaixo
+  // de um tick: T positivo nunca vira zero. Em intervalos, não em segundos.
+  const tol = Math.min(1e-6, 1e-9 * (T / Ts));
   const [mt, et] = parts(tol);
   const within = (delta, d) => (delta << BigInt(-et)) <= d * mt;
-  const up = 2n * rem >= den || within(den - 2n * rem, 2n * den);
+  // Arredonda para cima (como o TON/TOF/TP da IEC 61131-3, que vence na primeira
+  // varredura com ET >= PT): o prazo efetivo nunca é menor que T. Uma sobra
+  // dentro da tolerância conta como ruído de representação de um múltiplo exato.
+  const up = rem > 0n && !within(rem, den);
   const n = whole + (up ? 1n : 0n);
   const N = Number(n);
   const effectiveT = N * Ts;
@@ -56,8 +62,8 @@ export function timerConfig({mode = 'ton', domain = 'continuous', T, Ts, y0 = 0}
   if (domain === 'continuous') return {id, mode, domain, T, y0};
   if (!Number.isFinite(Ts) || Ts <= 0) fail('Ts efetivo deve ser finito e > 0');
   const {N, effectiveT, rounded} = quantize(T, Ts);
-  if (!Number.isSafeInteger(N) || !Number.isFinite(effectiveT)) fail('N = round(T/Ts) fora da faixa representável');
-  const warning = rounded ? `${id}: arredondamento de T=${T} s, Ts=${Ts} s, N=${N}, T efetivo=${effectiveT} s${N === 0 ? ' (sem temporização/pulso de duração positiva)' : ''}` : null;
+  if (!Number.isSafeInteger(N) || !Number.isFinite(effectiveT)) fail('N = ⌈T/Ts⌉ fora da faixa representável');
+  const warning = rounded ? `${id}: arredondamento de T=${T} s, Ts=${Ts} s, N=${N}, T efetivo=${effectiveT} s${N === 0 ? ' (sem temporização/pulso de duração positiva)' : ' (para cima: o prazo não fica menor que T)'}` : null;
   return {id, mode, domain, T, Ts, N, effectiveT, rounded, warning, y0};
 }
 

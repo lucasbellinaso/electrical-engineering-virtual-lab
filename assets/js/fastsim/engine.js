@@ -169,6 +169,15 @@ function physicalInputs(plan, inst, sigs, c, sources, trajectories) {
 const timeSlack = (a, b) => 8 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b));
 const sameTime = (a, b) => Math.abs(a - b) <= timeSlack(a, b);
 const clockKey = ({Ts, offset}) => Ts + ',' + (offset || 0);
+/** For a block with its own sample period: whether step `c` is one of its ticks (the same rule as `hit` in blocks.js: the shared clock, or k on the
+ *  fixed grid); null for a block without its own period. Used by the enable gate (enable-gate.js) after a reset. */
+const ownTick = (B, b, ctx) => {
+  const Ts = Number(B.sampleTime?.(b.params) ?? 0);
+  if (!(Ts > 0)) return null;
+  if (ctx.clock) return () => ctx.clock.due;
+  const n = Math.max(1, Math.round(Ts / ctx.dt)), k0 = Math.round(Number(b.params.offset ?? 0) / ctx.dt);
+  return (c) => c.k >= k0 && (c.k - k0) % n === 0;
+};
 function digitalClocks(blocks, dt, force = false) {
   const clocks = new Map(), owners = new Map();
   let variable = false;
@@ -485,7 +494,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     const ctx = { id: b.id, dt, tStop: continuous ? Infinity : sim.tStop, clock: scheduler?.owners.get(b), variable: !!scheduler, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost, S0: b.S0, A: b.A, warn: (m) => log(`aviso: ${m}`) };
     const state = B.init(b.params, ctx), outs = b.outSig.map((i) => sigs[i]);
     // subsystem with enable (C8a): the same block type, held or reset while off (enable-gate.js)
-    return { B: b.gate ? gateBlock(B, b, outs, sigs, (st) => Object.assign(st, B.init(b.params, ctx)), triggers) : B, state, ins: b.inSig.map((i) => sigs[i]), outs, type: b.type, pb: b };
+    return { B: b.gate ? gateBlock(B, b, outs, sigs, (st) => Object.assign(st, B.init(b.params, ctx)), triggers, ownTick(B, b, ctx)) : B, state, ins: b.inSig.map((i) => sigs[i]), outs, type: b.type, pb: b };
   }).filter((b) => b.type !== 'probe' && b.type !== 'to_file' && !WIDGET_SINKS.has(b.type));
   const timerPlanner = timerCutPlanner(timerTrace, inst, sigs);
   const updaters = inst.filter((b) => b.B.update);
