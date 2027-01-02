@@ -44,7 +44,7 @@ export function estimateInheritedTs(model, library) {
   // a block inside a subsystem with a wired enable or trigger (and the ones above it) does not carry the rate of its inputs (model.js, applyEnableGates)
   const scopes = new Map((flat.scopes ?? []).map((s) => [s.tag, s]));
   const gated = (c, reset = false) => { for (let s = scopes.get(c.scope); s; s = scopes.get(s.parent)) if ((s.enable?.net !== undefined && (!reset || s.enable.outputs === 'reset')) || (!reset && s.trigger)) return true; return false; };
-  const nodes = [];
+  const nodes = [], obsOf = new Map();
   for (const { c, specs } of comps) {
     const p = c.params ?? {};
     // pino solto ou rede sem bloco produtor (porta de entrada de um submodelo aberto sozinho): taxa desconhecida até simular
@@ -66,9 +66,13 @@ export function estimateInheritedTs(model, library) {
       }
     } else continue;   // componente físico: não produz sinal de bloco (sensores ficam fora de `nodes` e contam como contínuos)
     if ((kind === 'const' || kind === 'pure') && gated(c)) kind = 'continuous';
-    if (kind === 'sampled' && gated(c, true)) { kind = 'continuous'; rate = undefined; }   // outputs=reset: the gate can zero it between its own ticks
     nodes.push({ id: c.id, kind, ...(rate ? { rate } : {}), ins });
+    if ((kind === 'sampled' || kind === 'inherit' || kind === 'auto') && gated(c, true)) {   // outputs=reset: the block keeps its own clock, but whoever reads its output sees a continuous signal
+      nodes.push({ id: `${c.id}#out`, kind: 'continuous', ins: [] });
+      obsOf.set(c.id, `${c.id}#out`);
+    }
   }
+  for (const n of nodes) n.ins = n.ins.map((i) => obsOf.get(i) ?? i);
   nodes.push({ id: UNKNOWN, kind: 'unknown', ins: [] });
   const { rates, errors } = resolveInheritedTs(nodes);
   const out = new Map(rates);

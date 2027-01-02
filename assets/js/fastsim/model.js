@@ -2204,17 +2204,21 @@ function inheritSampleTimes(blocks, signals) {
     if (b.type === 'sampler' && isInheritTs(b.params?.Ts)) throw new Error(`fastsim: ${b.id}: o amostrador define o período de amostragem e não herda; defina o Ts dele`);
   }
   if (!blocks.some((b) => inheritsTs(b.type, b.params) || autoDomain(b.type, b.params))) return;
-  const driver = new Map();
-  for (const b of blocks) for (const sg of b.outSig) driver.set(sg, b.id);
+  // a block with its own clock (explicit, inherited or auto) inside `enable(outputs=reset)` keeps resolving that clock, but what its consumers see is a continuous signal (the gate can zero it between ticks)
+  const resets = (b) => !!b.gate?.some((g) => g.outputs === 'reset');
+  const driver = new Map(), observed = [];
+  for (const b of blocks) for (const sg of b.outSig) driver.set(sg, resets(b) && (autoDomain(b.type, b.params) || inheritsTs(b.type, b.params) || sampleRate(b.type, b.params)) ? `${b.id}#out` : b.id);
+  for (const b of blocks) if (resets(b) && (autoDomain(b.type, b.params) || inheritsTs(b.type, b.params) || sampleRate(b.type, b.params))) observed.push({ id: `${b.id}#out`, kind: 'continuous', ins: [] });
   const nodes = blocks.map((b) => {
     const ins = b.inSig.map((sg) => driver.get(sg) ?? signals[sg]?.name ?? `#${sg}`);
     if (autoDomain(b.type, b.params)) return { id: b.id, kind: 'auto', ins };
     if (inheritsTs(b.type, b.params)) return { id: b.id, kind: 'inherit', ins };
     if (b.type === 'constant') return { id: b.id, kind: b.gate ? 'continuous' : 'const', ins };
     const r = sampleRate(b.type, b.params);   // zoh incluso: a saída muda só nos seus instantes
-    if (r) return { id: b.id, kind: b.gate?.some((g) => g.outputs === 'reset') ? 'continuous' : 'sampled', ...(b.gate?.some((g) => g.outputs === 'reset') ? {} : { rate: r }), ins };
+    if (r) return { id: b.id, kind: 'sampled', rate: r, ins };
     return { id: b.id, kind: !b.gate && carriesRate(b.type) && b.inSig.length ? 'pure' : 'continuous', ins };   // a conditioned block carries no rate (enable/trigger)
   });
+  nodes.push(...observed);
   const { rates, errors } = resolveInheritedTs(nodes);
   if (errors.length) throw new Error(`fastsim: ${inheritErrorText(errors[0])}`);
   for (const b of blocks) {

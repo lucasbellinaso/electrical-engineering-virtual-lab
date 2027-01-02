@@ -225,3 +225,39 @@ end
   assert.deepEqual(out.slice(0, 7).map(Math.round), [7, 7, 7, 7, 7, 0, 0], 'the gate zeroes at 0.5 ms, not at the next tick');
   assert.ok(Math.abs(r.signals.z.at(-1) - 7 * 0.0005) < 5e-4, `${r.signals.z.at(-1)}`);   // trapezoidal integral of the 0.5 ms pulse
 });
+
+// inherited/auto/explicit clock inside enable(outputs=reset): the block keeps resolving its own clock, but its consumers read a continuous signal
+const resetText = (inner, mode, down) => `evlm 1
+model m
+  simulation = transient(tStop=0.004, dt=1e-4, decimation=1)
+  netlist
+    R = constant(y=src, value=7)
+    DS = sampler(u=src, y=ds, Ts=1e-3)
+    E = step(y=en, t0=0.0015, before=1, after=0)
+    S = acc(u=ds, en=en, y=out)
+    ${down}
+    P1 = probe(u=out, name='out')
+    P2 = probe(u=z, name='z')
+  end
+  model acc
+    ports
+      u = input()
+      en = enable(outputs=${mode}, states=hold)
+      y = output()
+    end
+    netlist
+      ${inner}
+    end
+  end
+end
+`;
+test('outputs=reset: o relógio interno herdado resolve, mas o bloco a jusante com Ts herdado é recusado (com hold a herança continua)', async () => {
+  const down = 'D2 = delay(u=out, y=z, Ts=-1, n=1)';
+  for (const inner of ['G = delay(u=u, y=y, Ts=-1, n=1)', 'G = delay(u=u, y=y, Ts=1e-3, n=1)']) {
+    await assert.rejects(() => runModel(evlmView(resetText(inner, 'reset', down)).model, {}, {loader}), /contínu/i, inner);
+  }
+  const keep = await runModel(evlmView(resetText('G = delay(u=u, y=y, Ts=-1, n=1)', 'hold', down)).model, {}, {loader});
+  assert.deepEqual(keep.rates.z, {Ts: 1e-3, offset: 0}, 'com hold a herança é legítima');
+  const own = await runModel(evlmView(resetText('G = delay(u=u, y=y, Ts=-1, n=1)', 'reset', 'D2 = delay(u=out, y=z, Ts=1e-3, n=1)')).model, {}, {loader});
+  assert.deepEqual(own.rates.z, {Ts: 1e-3, offset: 0}, 'Ts explícito a jusante continua válido, e o relógio interno G herdou 1 ms');
+});
