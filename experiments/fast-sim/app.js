@@ -6,6 +6,7 @@ import {buildIntegratorPanel} from './integrator-panel.js';
 import {buildFilterPanel} from './filter-panel.js';
 import {AUTO_DOMAIN} from '../../assets/js/fastsim/blocks.js';
 import {buildLutPanel} from './lut-panel.js';
+import {buildFsmPanel} from './fsm-panel.js';
 import {findFunction, ensureFunction, nlssSkeleton} from './script-functions.js';
 import {findDefinition, describeOrigin} from '../../assets/js/editor/param-origin.js?v=1.1.183';
 import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/engineering-notation.js?v=1.1.183';
@@ -213,6 +214,8 @@ const applyTheme = createThemeApplier(system);
 const registry = createFastSimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
+let modelLoads = 0;   // models loaded into the page (a file, a tab, an applied text): part of the revision of the AI chat
+const modelRevision = () => `${projectTabs.activeId}:${projectTabs.revision}:${modelLoads}`;
 /** Protected mode (protection.js): null in a free model. `loading`: the page itself is putting a model in the editor, which no lock stops. */
 let lock = null, loading = 0, lockBar = null;
 stack.setGuard((next) => {
@@ -1232,6 +1235,7 @@ function selectScript(key) {
 }
 /** Put a validated model in every part of the page (tables, scripts, settings, diagram) as one undoable diagram change. */
 function loadModel(m, undoLabel, {silent = false} = {}) {
+  modelLoads++;
   m = structuredClone(m);   // the page changes its model in place; the one given may be the view of the document, which stays what the text says
   clearSimulationResults({silent}); regionFlow?.clear();
   sigInfo = {};
@@ -1877,12 +1881,12 @@ function generateText() {
   if (text === null) return;
   textEditor.setText(text); textDirty = false; showViewProblems(evlmDoc.view); textConfirm = null; say(tr('text.generated'));
 }
-/** The text becomes the document's new revision (one step of its undo) and the diagram is drawn again from it. */
+/** The text becomes the document's new revision (one step of its undo) and the diagram is drawn again from it. Returns {ok, message}. */
 function applyText() {
-  if (refuseLocked()) return;
-  if (path.length) { say(tr('text.inSubmodel')); return; }
+  if (refuseLocked()) return {ok: false, message: tr('lock.refusedLong')};
+  if (path.length) { say(tr('text.inSubmodel')); return {ok: false, message: tr('text.inSubmodel')}; }
   const text = textEditor.getText();
-  if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) { say(tr('text.oldForm')); return; }
+  if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) { say(tr('text.oldForm')); return {ok: false, message: tr('text.oldForm')}; }
   // a text whose drawing would break a hard rule does not replace the drawing on the screen: document, netlist and drawing stay, and the text waits in its tab
   const drawn = doc.state.components.length > 0, keep = (v) => drawn && !!v.layout?.refused;
   const d = evlmDoc ?? createLayoutDocument(text, {lang}), v = d.setText(text, {accept: (next) => !keep(next)});
@@ -1890,18 +1894,65 @@ function applyText() {
   if (keep(v)) {
     undrawn = {text, view: v}; textDirty = true;
     reportLayout(v); say(tr('layout.kept')); log(tr('layout.kept'), 'error');
-    return;
+    return {ok: false, message: tr('layout.kept')};
   }
   evlmDoc = d; evlmGenerated = false;   // text written by a person: from now on its changes go into their own lines
-  if (v.stale || !v.model) { say(v.problems.syntax[0] ? tr('text.item', v.problems.syntax[0]) : tr('text.staleDiagram')); return; }
+  if (v.stale || !v.model) { const message = v.problems.syntax[0] ? tr('text.item', v.problems.syntax[0]) : tr('text.staleDiagram'); say(message); return {ok: false, message}; }
   const r = checkModel(v.model);
-  if (!r.ok) { say(tr('run.invalid', {message: r.message})); return; }
-  try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return; }
+  if (!r.ok) { say(tr('run.invalid', {message: r.message})); return {ok: false, message: tr('run.invalid', {message: r.message})}; }
+  try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return {ok: false, message: String(e?.message ?? e)}; }
   startScenarios();
   if (d.view === v) try { writeDrawnWires(d, {lang}); } catch (e) { if (!(e instanceof EvlmEditError)) throw e; log(tr('text.notWritten', {message: e.message}), 'warn'); }   // the wires drawn again for the new positions
   textEditor.setText(d.text); textDirty = false;
   const msg = v.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: v.layout?.placed ?? 0, nets: v.layout?.netsRouted ?? 0});
   say(msg); log(msg); reportLayout(v);
+  return {ok: true, message: msg};
+}
+/**
+ * The text of the desktop's AI chat becomes the model, all or nothing: it is checked on the view of the new text before
+ * the document keeps it (syntax, a drawing that would break a hard rule, the model's own check), so a refusal leaves the
+ * document, its revisions and undo/redo, the Text tab, the netlist and the drawing exactly as they were.
+ */
+function applyTextStrict(text) {
+  if (refuseLocked()) return {ok: false, message: tr('lock.refusedLong')};
+  if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) return {ok: false, message: tr('text.oldForm')};
+  const drawn = doc.state.components.length > 0;
+  const problem = v => drawn && v.layout?.refused ? tr('layout.kept')
+    : v.stale || !v.model ? (v.problems.syntax[0] ? tr('text.item', v.problems.syntax[0]) : tr('text.staleDiagram'))
+      : (r => r.ok ? null : tr('run.invalid', {message: r.message}))(checkModel(v.model));
+  // What loadModel would refuse (a diagram the editor cannot build with these submodels) is found here, on a registry
+  // put back at once, before the document or the page changes.
+  const loadable = m => {
+    const kept = registry.submodels;
+    try {
+      registry.setSubmodels(Object.fromEntries(Object.entries(m.submodels ?? {}).map(([k, sub]) => [k, normalizeSub(sub)])));
+      if (m.diagram) fromJSON(structuredClone(m.diagram), registry);
+      return null;
+    } catch (e) { return String(e?.message ?? e); } finally { registry.setSubmodels(kept); }
+  };
+  const refusal = v => problem(v) ?? loadable(checkModel(v.model).model);
+  const previous = evlmDoc, wasGenerated = evlmGenerated;
+  const d = evlmDoc ?? createLayoutDocument(text, {lang});
+  let why = null;
+  const v = d.setText(text, {accept: next => !(why = refusal(next))});
+  why ??= refusal(v);   // the same text: nothing was drawn anew, check it as it is
+  if (why) { say(why); return {ok: false, message: why}; }
+  const r = checkModel(v.model);
+  evlmDoc = d; evlmGenerated = false;
+  try { loadModel(r.model, tr('file.openUndo')); }
+  catch (e) {
+    // Not expected after the checks above (the same model, the same registry). If it happens, the text goes back with the
+    // document's undo; its redo list, emptied by the new text, is not brought back.
+    if (d === previous && d.canUndo && d.text === text) d.undo();
+    evlmDoc = previous; evlmGenerated = wasGenerated;
+    say(String(e?.message ?? e)); return {ok: false, message: String(e?.message ?? e)};
+  }
+  startScenarios();
+  if (d.view === v) try { writeDrawnWires(d, {lang}); } catch (e) { if (!(e instanceof EvlmEditError)) throw e; log(tr('text.notWritten', {message: e.message}), 'warn'); }
+  textEditor.setText(d.text); textDirty = false;
+  const msg = v.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: v.layout?.placed ?? 0, nets: v.layout?.netsRouted ?? 0});
+  say(msg); log(msg); reportLayout(v);
+  return {ok: true, message: msg};
 }
 /** What the automatic layout could not keep (docs/VISUAL-EDITOR.md, "Diagnósticos"), in the output and in the interface language. */
 function reportLayout(v) {
@@ -3578,7 +3629,7 @@ async function boot() {
   mountConsole(); translateStatic(); syncSimIcon();
 
   // insertParams: a new Sample and Hold / flip-flop follows the rate of its inputs (domain auto); saved models keep their own domain
-  view = createEditorView($('#canvas'), {settleEdit, doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildFilterPanel(comp, api, {showFigure: showFilterBode}) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? blackBoxPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildLutPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildScopePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
+  view = createEditorView($('#canvas'), {settleEdit, doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildFilterPanel(comp, api, {showFigure: showFilterBode}) ?? buildSimpleCPanel(comp, api) ?? cFunctionPanel(comp, api) ?? blackBoxPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildLutPanel(comp, api) ?? buildFsmPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildScopePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api) ?? buildBusbarBasePanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : AUTO_DOMAIN.has(type) ? {domain: 'auto'} : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
@@ -3755,6 +3806,14 @@ async function boot() {
     if (f.size > MAX_FILE_BYTES) { say(tr('file.error', {name: f.name, message: tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576})})); return; }
     openModelText(await f.text(), f.name);
   });
+  // EEVL Desktop (desktop/): a model or library the system asked to open (file association), read by the host, opened as Open does.
+  if (typeof globalThis.eevlDesktop?.launchFiles === 'function') globalThis.eevlDesktop.launchFiles().then((files) => {
+    for (const f of files) {
+      if (f.error === 'too-big' || (!f.error && f.size > MAX_FILE_BYTES)) say(tr('file.error', {name: f.name, message: tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576})}));
+      else if (f.error) say(tr('file.error', {name: f.name, message: {missing: 'not found', denied: 'permission denied'}[f.error] ?? 'could not be read'}));
+      else openModelText(f.text, f.name);
+    }
+  }).catch(() => {});
   window.addEventListener('keydown', (e) => {
     if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); runSimulation(); return; }   // as in EEVL Scripts
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -3766,6 +3825,30 @@ async function boot() {
   if (new URLSearchParams(location.search).get('test') === '1') {
     window.__fastSimTest = {get scopes() { return scopes; }, get scopeData() { return scopeData; }, get recorded() { return recorded; }, scnResults, clearSimulationResults, get commandsOn() { return commandsOn(); }, get liveOn() { return !!liveRun; }, getScript: () => codeEditor.getText(), setScript: (text) => { codeEditor.setText(text); keepScript(); syncScriptRun(); }, reader: {get code() { return readerCode; }, get rows() { return readerRows; }, get figs() { return readerFigs; }, get busy() { return !!readerWorker; }}, libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, reportLayout, get evlmDoc() { return evlmDoc; }};
   }
+  // EEVL Desktop's AI chat (D8, desktop/src/chat): the open model as .evlm text, read, and replaced as one step of the
+  // undo (Ctrl+Z takes it back), only when the person approved it in the panel. Only in the desktop; the web page has none.
+  if (globalThis.eevlDesktop?.host === 'electron') window.eevlFastSim = Object.freeze({
+    version: 1,
+    // `revision`: which model this is (its tab), how many changes it has had (every edit, undo, redo and setting counts)
+    // and how many models were loaded into the page; the same text after an edit and its undo, or another model with
+    // the same text, is another revision.
+    getModelText() {
+      if (path.length) return {ok: false, message: tr('text.inSubmodel')};
+      const text = modelEvlmText({withDraft: false});
+      return text === null ? {ok: false, message: tr('text.staleDiagram')} : {ok: true, text, revision: modelRevision()};
+    },
+    // `base` and `revision`: the text and the revision the person reviewed the differences against. If the model is not
+    // that one any more (an edit, even one undone, another model opened), nothing changes ({code: 'changed'}). A draft
+    // not applied in the Text tab is never replaced.
+    applyModelText(text, {base = null, revision = null} = {}) {
+      if (typeof text !== 'string' || !text.trim() || text.length > 524288) return {ok: false, message: 'invalid text'};
+      if (lock) return {ok: false, message: tr('lock.refusedLong')};
+      if (path.length) return {ok: false, message: tr('text.inSubmodel')};
+      if (textDirty) return {ok: false, code: 'draft', message: tr('text.draftPending')};
+      if ((revision !== null && revision !== modelRevision()) || (base !== null && modelEvlmText({withDraft: false}) !== base)) return {ok: false, code: 'changed', message: tr('text.changedSinceReview')};
+      return applyTextStrict(text);
+    },
+  });
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
   document.documentElement.dataset.loadingPhase = 'model';

@@ -16,7 +16,7 @@ export function setupOfflineButton({before=document.querySelector('#language'),t
  const describe=text=>{button.title=text;button.setAttribute('aria-label',text);};
  const label=()=>{
   button.dataset.state=state;button.setAttribute('aria-busy',String(state==='offlinePreparing'));
-  icon.setAttribute('d',state==='offlineReady'?checkIcon:downloadIcon);
+  icon.setAttribute('d',state==='offlineReady'||state==='offlineDesktop'?checkIcon:downloadIcon);
   progressText.hidden=state!=='offlinePreparing'||!progress;
   progressText.textContent=progress?`${progress.done}/${progress.total}`:'';
   describe(progress&&state==='offlinePreparing'?translate('offlineProgress',progress):translate(state));
@@ -24,6 +24,8 @@ export function setupOfflineButton({before=document.querySelector('#language'),t
  // An update can arrive while a status/preparation reply from the old worker is pending.
  const setState=next=>{state=next==='offlineReady'&&registration?.waiting&&navigator.serviceWorker.controller?'offlineNeedsUpdate':next;progress=null;label();};
  document.addEventListener('languagechange',label);label();
+ // EEVL Desktop serves the application from a package installed on the disk (desktop/): it is offline by itself, without a worker.
+ if(globalThis.eevlDesktop?.installed===true){button.disabled=true;setState('offlineDesktop');desktopChatButton(button);return;}
  if(!('serviceWorker' in navigator)||!('caches' in window)){button.disabled=true;setState('offlineUnsupported');return;}
  const request=(type,onProgress)=>new Promise((resolve,reject)=>{
   const worker=registration?.active||navigator.serviceWorker.controller;if(!worker)return reject(Error('worker unavailable'));
@@ -66,4 +68,18 @@ export function setupOfflineButton({before=document.querySelector('#language'),t
   finally{busy=false;button.disabled=false;}
  });
  start().finally(()=>{if(!busy&&state!=='offlineUnsupported')button.disabled=false;});
+}
+
+// EEVL Desktop (D8): the AI chat opens beside the window (desktop/src/chat). Its own words, since each application has
+// its own dictionary; the language of the page decides.
+const chatLabels={en:'AI chat (Ctrl+Shift+Space)','pt':'Chat de IA (Ctrl+Shift+Espaço)',es:'Chat de IA (Ctrl+Mayús+Espacio)'};
+function desktopChatButton(after){
+ if(typeof globalThis.eevlDesktop?.chat?.toggle!=='function')return null;
+ const chat=document.createElement('button');chat.type='button';chat.className='offline-button desktop-chat-button';
+ chat.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>';
+ const name=()=>{const lang=(document.documentElement.lang||'en').toLowerCase();const text=chatLabels[lang.startsWith('pt')?'pt':lang.startsWith('es')?'es':'en'];chat.title=text;chat.setAttribute('aria-label',text);};
+ name();document.addEventListener('languagechange',name);
+ chat.addEventListener('click',()=>globalThis.eevlDesktop.chat.toggle());
+ after.insertAdjacentElement('afterend',chat);
+ return chat;
 }

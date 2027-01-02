@@ -55,6 +55,8 @@ export const MODULES = Object.freeze({
   legacy: {paths: ['simulators/'], tests: /^(?:legacy-|lesson-view\.|lecture-embedded-app\.)/},
   // The names of these files are only known when the test reads the catalog.
   lectureApps: {paths: ['data/lecture-apps/'], tests: /^lecture-embedded-app\./, browser: ['lecture', 'lecture-setup', 'lecture-editor']},
+  // EEVL Desktop: the Node tests of the host; the Electron runtime itself runs in .github/workflows/desktop.yml.
+  desktop: {paths: ['desktop/'], tests: /^desktop-/},
   electromagnetics: {paths: ['simulators/electromagnetics/', 'docs/validation/electrostatics.md', 'docs/validation/magnetostatics.md'], tests: /^(?:electrostatics|magnetostatics)\./},
 });
 

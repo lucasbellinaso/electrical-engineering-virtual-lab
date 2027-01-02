@@ -19,7 +19,7 @@ import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctio
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { widgetSignalNames } from '../editor/domains/fastsim-widgets.js?v=1.1.183';
-import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig, DOMAIN_TS, LATCH_MODES, COUNTER_MODES, fsmPins, autoDomain } from './blocks.js';
+import { BLOCKS, WIDGET_SINKS, widgetConfigText, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs, timerBlockConfig, DOMAIN_TS, LATCH_MODES, COUNTER_MODES, fsmPins, autoDomain, wrapOnly, carriesRate } from './blocks.js';
 import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
 import {traceTimerCuts} from './timer.js';
 import { createNetwork } from './network.js';
@@ -1104,7 +1104,7 @@ export function validateModel(model, library, options) {
  * Expressões não literais de parâmetros numéricos: [{key:'<id>.<param>', id, param, expr}] e dos `states`.
  * O runner as avalia no workspace do init e devolve `resolved`.
  */
-const inactiveTimerParam = (c, k) => DOMAIN_TS.has(c.type) && c.type !== 'nlss' && ['continuous', 'auto'].includes(c.params.domain ?? 'continuous') && (k === 'Ts' || k === 'offset');   // auto: Ts and offset come from the inputs (inheritSampleTimes), whatever is stored
+const inactiveTimerParam = (c, k) => (wrapOnly(c.type, c.params) && (k === 'domain' || k === 'Ts' || k === 'offset')) || DOMAIN_TS.has(c.type) && c.type !== 'nlss' && ['continuous', 'auto'].includes(c.params.domain ?? 'continuous') && (k === 'Ts' || k === 'offset');   // auto: Ts and offset come from the inputs (inheritSampleTimes), whatever is stored
 export function pendingExpressions(flat) {
   const out = [];
   for (const c of flat.components) {
@@ -2144,7 +2144,7 @@ function assignRates(sorted, signals, independent) {
     const B = BLOCKS[b.type];
         let r = null;
     if (b.type === 'constant') r = 'const';
-    else if (B.pure && b.inSig.length) {
+    else if (carriesRate(b.type) && b.inSig.length) {
       r = 'const';
       for (const sg of b.inSig) {
         const q = signals[sg].rate ?? null;
@@ -2202,7 +2202,7 @@ function inheritSampleTimes(blocks, signals) {
     if (b.type === 'constant') return { id: b.id, kind: 'const', ins };
     const r = sampleRate(b.type, b.params);   // zoh incluso: a saída muda só nos seus instantes
     if (r) return { id: b.id, kind: 'sampled', rate: r, ins };
-    return { id: b.id, kind: BLOCKS[b.type]?.pure && b.inSig.length ? 'pure' : 'continuous', ins };
+    return { id: b.id, kind: carriesRate(b.type) && b.inSig.length ? 'pure' : 'continuous', ins };
   });
   const { rates, errors } = resolveInheritedTs(nodes);
   if (errors.length) throw new Error(`fastsim: ${inheritErrorText(errors[0])}`);
@@ -2230,7 +2230,7 @@ function implicitHoldWarnings(sorted, signals, physIns, warnings) {
   for (const b of sorted) {
     if (b.type === 'pwm' || b.type === 'probe' || b.type === 'to_file' || WIDGET_SINKS.has(b.type) || b.type === 'zoh' || sampleRate(b.type, b.params)) continue;
     const B = BLOCKS[b.type];
-    if (B.pure && b.outSig.every((sg) => signals[sg].rate)) continue;   // puro que herdou a taxa (ou constante): continua discreto
+    if (carriesRate(b.type) && b.outSig.every((sg) => signals[sg].rate)) continue;   // puro que herdou a taxa (ou constante): continua discreto
     for (const sg of b.inSig) if (disc(sg)) warn(b.id, sg);
   }
   for (const { who, sig } of physIns) if (sig !== undefined && disc(sig)) warn(who, sig);

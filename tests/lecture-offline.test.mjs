@@ -22,7 +22,7 @@ test('Lecture reuses the shared worker registration and offline button, beside t
 });
 
 test('Lecture offline texts exist in the three languages', () => {
-  for (const key of ['offlineDownload', 'offlineReady', 'offlinePreparing', 'offlineProgress', 'offlineError', 'offlineUnsupported', 'offlineNeedsUpdate']) {
+  for (const key of ['offlineDownload', 'offlineReady', 'offlinePreparing', 'offlineProgress', 'offlineError', 'offlineUnsupported', 'offlineNeedsUpdate', 'offlineDesktop']) {
     assert.equal(messages[key]?.length, 3, key);
     for (const text of messages[key]) assert.ok(typeof text === 'string' && text.length, key);
   }

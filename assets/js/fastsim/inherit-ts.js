@@ -5,7 +5,7 @@
 // Regras:
 //  - um bloco com Ts = -1 toma o período (e o offset) do sinal que entra nele; com várias entradas discretas, o MENOR Ts (o mais rápido);
 //  - a taxa de um sinal vem do bloco que o produz: bloco amostrado (Ts > 0: dtf, delay, zoh, amostrador…) dá o seu {Ts, offset};
-//    `constant` não conta; bloco puro (ganho, soma, mux…) passa adiante a taxa das suas entradas (a menor, se forem várias);
+//    `constant` não conta; bloco puro ou algébrico sem estado (ganho, soma, mux, Clarke/Park…) passa adiante a taxa das suas entradas (a menor, se forem várias);
 //    outro bloco que herda passa adiante o Ts que herdou; os demais (fontes no tempo, tf contínua, integrador, sensores) são de tempo contínuo;
 //  - `auto` (domain = 'auto' do Sample and Hold e dos flip-flops): discreto só se todas as entradas não constantes têm UMA mesma taxa {Ts, offset}; entrada contínua,
 //    só constantes, taxas diferentes ou laço sem taxa: o bloco é contínuo, sem erro.

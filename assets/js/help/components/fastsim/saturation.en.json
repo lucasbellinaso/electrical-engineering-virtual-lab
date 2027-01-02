@@ -108,7 +108,10 @@
         "y0": {
           "text": "Output at the first step (without limiting).",
           "example": "0"
-        }
+        },
+        "domain": "Continuous (default): the limit is rate·Δt at every simulation step. Discrete: the limit is rate·Ts, computed only at the ticks of Ts, and the output holds in between; the first sample gives y0. Automatic (`auto`, the default of new blocks inserted in the editor): discrete, with the Ts and offset of the input, when it is discrete; continuous otherwise.",
+        "Ts": "Positive sampling period, or -1 to inherit it from the input.",
+        "offset": "First sample time in seconds; inherited together with Ts."
       },
       "equations": [
         {
@@ -117,7 +120,8 @@
         }
       ],
       "notes": [
-        "With direct feedthrough and state (the previous output)."
+        "With direct feedthrough and state (the previous output).",
+        "In the discrete domain the limit per sample is $R\\,T_s$ (rate × Ts), independent of the simulation step."
       ]
     },
     "deadzone": {
@@ -166,7 +170,10 @@
         "y0": {
           "text": "Initial output: the initial state is that of `yon` or `yoff` closest to this value.",
           "example": "0"
-        }
+        },
+        "domain": "Continuous (default): evaluated at every simulation step. Discrete: evaluated only at the ticks of Ts, with the output held in between. Automatic (`auto`, the default of new blocks inserted in the editor): discrete, with the Ts and offset of the input, when it is discrete; continuous otherwise.",
+        "Ts": "Positive sampling period, or -1 to inherit it from the input.",
+        "offset": "First sample time in seconds; inherited together with Ts."
       },
       "equations": [
         {
@@ -190,7 +197,10 @@
         "y0": {
           "text": "Initial output.",
           "example": "0"
-        }
+        },
+        "domain": "Continuous (default): evaluated at every simulation step. Discrete: evaluated only at the ticks of Ts, with the output held in between. Automatic (`auto`, the default of new blocks inserted in the editor): discrete, with the Ts and offset of the input, when it is discrete; continuous otherwise.",
+        "Ts": "Positive sampling period, or -1 to inherit it from the input.",
+        "offset": "First sample time in seconds; inherited together with Ts."
       },
       "equations": [
         {

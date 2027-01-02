@@ -1083,4 +1083,5 @@ export const messages = {
   'offlineError': ['Falha. Tentar novamente', 'Failed. Retry', 'Error. Reintentar'],
   'offlineUnsupported': ['Offline indisponível', 'Offline unavailable', 'Sin conexión no disponible'],
   'offlineNeedsUpdate': ['Atualizar para baixar', 'Update to download', 'Actualizar para descargar'],
+  'offlineDesktop': ['Instalado neste computador', 'Installed on this computer', 'Instalado en este equipo'],
 };

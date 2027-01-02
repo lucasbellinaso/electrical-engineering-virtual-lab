@@ -182,7 +182,7 @@ product(u1:in, u2:in, y:out | n=2, symbolStyle="square" {square|square3|rect})
 real2complex(re:in, im:in, z:out | )
 saturation(u:in, y:out | lower="-1", upper="1")
 tdelay(u:in, y:out | tau="1e-3", x0="0")
-unwrap(u:in, y:out | mode="unwrap" {unwrap|wrap}, period="2*pi")
+unwrap(u:in, y:out | mode="unwrap" {unwrap|wrap}, period="2*pi", domain="continuous" {continuous|discrete|auto}, Ts="1e-4" s, offset="0" s)
 ```
 
 ### linear
