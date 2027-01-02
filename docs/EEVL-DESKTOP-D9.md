@@ -1,6 +1,6 @@
 # EEVL Desktop — D9: ARM64 (Windows e Linux); macOS fora do escopo
 
-**Estado:** etapa D9 do plano do EEVL Desktop (`docs/EEVL-DESKTOP-PLAN.md`, seção 9; na [PR #1050](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/1050)): "macOS e ARM64 por demanda e recursos; instaladores somente para alvos efetivamente verificados". Esta etapa traz o ARM64, verificado em máquinas ARM64 de verdade no CI. O macOS foi descartado por decisão do Lucas em 1º/01/2027 (abaixo).
+**Estado:** etapa D9 do plano do EEVL Desktop (`docs/EEVL-DESKTOP-PLAN.md`, seção 9; na [PR #1050](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/1050)). A redação original do plano dizia "macOS e ARM64 por demanda e recursos; instaladores somente para alvos efetivamente verificados"; ela foi substituída pela decisão atual, que mantém o ARM64 e tira o macOS do escopo. Esta etapa traz o ARM64, verificado em máquinas ARM64 de verdade no CI. O macOS foi descartado por decisão do Lucas em 1º/01/2027 (abaixo).
 
 ## O que entrega
 
