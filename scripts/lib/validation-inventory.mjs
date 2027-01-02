@@ -164,7 +164,9 @@ export async function uncatalogued(root, fronts) {
     ...(await requiredPaths(root, [{ pasta: 'scripts/validation' }])),
     ...(await requiredPaths(root, [{ pasta: 'docs/validation', sufixo: '.md' }])),
   ];
-  return pool.filter((p) => p !== OUTPUT && p !== 'docs/validation/COBERTURA-COMPONENTES.md' && !coveredBy(p, cited));
+  // Saídas e ferramentas deste próprio inventário não são evidência de validação.
+  const own = new Set([OUTPUT, 'docs/validation/COBERTURA-COMPONENTES.md', 'docs/validation/COBERTURA-MODOS.md', 'scripts/validation/mode-trace']);
+  return pool.filter((p) => !own.has(p) && !coveredBy(p, cited));
 }
 
 /** Gera o Markdown do inventário. */
@@ -324,6 +326,105 @@ export function renderCoverage({ coverage, catalog }) {
   for (const c of coverage.componentes) {
     const ev = c.evidencia.map((e) => `[${e.arquivo.split('/').pop()}:${e.linha}](${rel(e.arquivo)}) (${cell(e.oraculo)})`).join('; ');
     out.push(`| ${cell(name(c.tipo))} | \`${c.tipo}\` | ${catalog[c.tipo]?.category ?? '—'} | ${CLASS_TEXT[c.classe]} | ${ev || '—'} | ${c.inventario.map((id) => `[${id}](INVENTARIO.md#${anchor(id)})`).join(', ') || '—'} | ${cell(c.nota) || '—'} |`);
+  }
+  out.push('');
+  return out.join('\n');
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Cobertura por modo: cada valor de cada parâmetro de escolha (choice ou bool) que muda o comportamento numérico de um
+// componente. docs/validation/modos-exercitados.json é gerado por scripts/validation/mode-trace/run.mjs, que roda a suíte
+// com um gancho em flattenModel e anota quais testes montaram um modelo com cada modo.
+
+export const MODES_FILE = 'docs/validation/modos-exercitados.json';
+export const MODES_OUTPUT = 'docs/validation/COBERTURA-MODOS.md';
+// Parâmetros que só mudam desenho, quais saídas aparecem, pinos de medição ou as análises por período: não são modos.
+const NOT_MODE = new Set(['view', 'symbolStyle', 'connIcon', 'measure', 'measureP', 'measureTj', 'analysisSwitch', 'portKind']);
+// Tipos que não chegam ao modelo achatado, onde o gancho olha: os núcleos internos são montados pelo motor a partir de
+// cpl_ac1/cpl_ac3 (os modos contam no componente da paleta) e `port` some no achatamento do submodelo.
+export const NOT_TRACED = Object.freeze({ cpl_ac1_core: 'cpl_ac1', cpl_ac3_core: 'cpl_ac3', port: null });
+export const isModeParam = (name, spec) => (spec?.kind === 'choice' || spec?.kind === 'bool') && !NOT_MODE.has(name) && !name.startsWith('show_');
+const modeValues = (spec) => (spec.kind === 'bool' ? ['true', 'false'] : spec.choices.map(String));
+/** Normaliza o texto de um valor lido num modelo para o valor do catálogo (bools aceitam 1/0, yes/no). */
+export function modeValue(spec, v) {
+  const s = String(v);
+  if (spec.kind === 'bool') return /^(true|1|yes)$/i.test(s) ? 'true' : /^(false|0|no)$/i.test(s) ? 'false' : null;
+  return spec.choices.map(String).includes(s) ? s : null;
+}
+
+/** Lista [tipo, parâmetro, valor] de todos os modos dos componentes numéricos, na ordem do catálogo. */
+export function modeUniverse({ coverage, catalog }) {
+  const numeric = new Set(coverage.componentes.filter((c) => c.classe !== 'nao-numerico').map((c) => c.tipo)), out = [];
+  for (const [t, def] of Object.entries(catalog)) {
+    if (!numeric.has(t) || t in NOT_TRACED) continue;
+    for (const [p, spec] of Object.entries(def.params ?? {})) if (isModeParam(p, spec)) for (const v of modeValues(spec)) out.push([t, p, v]);
+  }
+  return out;
+}
+
+export async function loadModes(root) {
+  return JSON.parse(await readFile(join(root, MODES_FILE), 'utf8'));
+}
+
+/** Confere modos-exercitados.json: só modos do universo, testes que existem. */
+export async function validateModes(root, modes, cov) {
+  const errors = [], err = (m) => errors.push(m), universe = new Set(modeUniverse(cov).map((m) => m.join('\u0000')));
+  for (const k of ['base', 'data', 'geradoPor', 'arquivos', 'modos']) if (!(k in modes)) err(`${MODES_FILE}: falta a chave ${k}`);
+  const files = new Set();
+  for (const [t, byParam] of Object.entries(modes.modos ?? {})) {
+    for (const [p, byValue] of Object.entries(byParam)) {
+      for (const [v, tests] of Object.entries(byValue)) {
+        if (!universe.has([t, p, v].join('\u0000'))) err(`${MODES_FILE}: ${t}.${p}=${v} não é modo de componente numérico do catálogo`);
+        if (!Array.isArray(tests) || !tests.length) err(`${MODES_FILE}: ${t}.${p}=${v} sem teste`);
+        for (const f of tests ?? []) files.add(f);
+      }
+    }
+  }
+  for (const f of files) if (!/^tests\/[^/]+\.test\.mjs$/.test(f) || !(await exists(root, f))) err(`${MODES_FILE}: teste inexistente ${f}`);
+  return errors;
+}
+
+/** Cada modo com os testes que o rodam e se algum deles é evidência independente citada na matriz por componente. */
+export function modeCoverage(cov, modes) {
+  const strong = new Map(cov.coverage.componentes.map((c) => [c.tipo, c.classe === 'independente' ? new Set(c.evidencia.map((e) => e.arquivo)) : new Set()]));
+  return modeUniverse(cov).map(([t, p, v]) => {
+    const tests = modes.modos?.[t]?.[p]?.[v] ?? [];
+    return { tipo: t, param: p, valor: v, testes: tests, independente: tests.some((f) => strong.get(t).has(f)) };
+  });
+}
+
+export function modeSummary(rows) {
+  return { total: rows.length, run: rows.filter((r) => r.testes.length).length, independent: rows.filter((r) => r.independente).length };
+}
+
+export function renderModes(cov, modes) {
+  const rows = modeCoverage(cov, modes), s = modeSummary(rows), out = [], { catalog } = cov;
+  const name = (t) => catalog[t]?.name?.['pt-BR'] ?? t;
+  const label = (t, p) => catalog[t]?.params?.[p]?.label?.['pt-BR'] ?? p;
+  const byType = new Map();
+  for (const r of rows) { if (!byType.has(r.tipo)) byType.set(r.tipo, []); byType.get(r.tipo).push(r); }
+  const pct = (a, b) => (b ? `${Math.round((100 * a) / b)} %` : '—');
+  out.push('# Cobertura de validação por modo de componente do FastSim', '');
+  out.push(`<!-- Gerado por scripts/build-validation-inventory.mjs a partir de ${MODES_FILE}. Não edite à mão. -->`, '');
+  out.push(`Um **modo** é um valor de um parâmetro de escolha (lista ou sim/não) de um componente numérico do [catálogo](../evlm/catalog.json): \`level=ideal\`, \`domain=discrete\`, \`method=dsogi\`. Parâmetros que só mudam o desenho, quais saídas aparecem, os pinos de medição ou as análises por período não contam (\`view\`, \`symbolStyle\`, \`connIcon\`, \`show_*\`, \`measure*\`, \`analysisSwitch\`, \`portKind\`). Um parâmetro que um modelo não escreve conta com o valor padrão do catálogo. Ficam de fora \`cpl_ac1_core\` e \`cpl_ac3_core\` (o motor os monta a partir de \`cpl_ac1\` e \`cpl_ac3\`, onde os modos contam) e \`port\` (some quando o submodelo é achatado; o enable e o trigger de submodelo têm testes próprios).`, '');
+  out.push(`A contagem vem de uma execução instrumentada de \`npm test\` (\`node scripts/validation/mode-trace/run.mjs\`, base \`${modes.base.slice(0, 12)}\`, ${modes.data}; ${modes.arquivos} arquivos de teste montam modelos): um gancho em \`flattenModel\` anota cada modo presente num modelo que um teste montou, e o que um script de validação roda conta para o teste que o chamou. **Rodado** diz só que algum teste simulou o modo; **no teste independente** diz que o modo aparece num modelo de um arquivo citado como evidência independente do componente em [COBERTURA-COMPONENTES.md](COBERTURA-COMPONENTES.md), o que aponta onde há oráculo, mas não prova que aquele modo específico tem asserção. Testes que chamam funções internas sem montar modelo não entram.`, '');
+  out.push(`**${s.run} de ${s.total} modos (${pct(s.run, s.total)})** são rodados por algum teste; **${s.independent} (${pct(s.independent, s.total)})** aparecem num teste independente do componente. Dos ${cov.coverage.componentes.filter((c) => c.classe !== 'nao-numerico').length} componentes numéricos, ${byType.size} têm parâmetro de modo, e ${[...byType.values()].filter((r) => r.every((x) => x.testes.length)).length} desses têm todos os modos rodados.`, '');
+  out.push('## Modos nunca rodados', '');
+  out.push('| Componente | Tipo | Modos rodados | Parâmetro | Valores sem teste |', '|---|---|---|---|---|');
+  let any = false;
+  for (const [t, rs] of byType) {
+    const miss = new Map();
+    for (const r of rs) if (!r.testes.length) { if (!miss.has(r.param)) miss.set(r.param, []); miss.get(r.param).push(r.valor); }
+    const run = rs.filter((r) => r.testes.length).length;
+    for (const [p, vs] of miss) { any = true; out.push(`| ${cell(name(t))} | \`${t}\` | ${run} de ${rs.length} | ${cell(label(t, p))} (\`${p}\`) | ${vs.map((v) => `\`${v}\``).join(', ')} |`); }
+  }
+  if (!any) out.push('| — | — | — | — | — |');
+  out.push('');
+  out.push('## Todos os componentes', '');
+  out.push('| Componente | Tipo | Modos | Rodados | No teste independente |', '|---|---|---|---|---|');
+  for (const [t, rs] of byType) {
+    const run = rs.filter((r) => r.testes.length).length, ind = rs.filter((r) => r.independente).length;
+    out.push(`| ${cell(name(t))} | \`${t}\` | ${rs.length} | ${run} | ${ind} |`);
   }
   out.push('');
   return out.join('\n');

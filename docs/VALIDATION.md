@@ -27,6 +27,8 @@ Nova amostra de compatibilidade com arquivos SPICE da Diodes Inc.: [resultados e
 
 O [inventário de evidências](validation/INVENTARIO.md) (etapa V0 do plano de validação numérica, PR #1101) cataloga caso a caso, com referência, versão, tolerância, escopo, lacunas e a linha de onde veio cada número, as frentes SEP e FastSim (conversores, controle e eventos, bibliotecas `.evlib`). Ele é gerado por `scripts/build-validation-inventory.mjs` a partir de `docs/validation/inventario/*.json` e conferido por `tests/validation-inventory.test.mjs`; Spice e as demais frentes ficam para depois. Nenhuma referência externa (OpenDSS, SciPy, OpenModelica, Scilab/Xcos) é reexecutada no CI: os testes comparam com saídas congeladas ou com formulações escritas no próprio teste.
 
+A [cobertura por componente](validation/COBERTURA-COMPONENTES.md) diz, para cada tipo do catálogo do FastSim, qual é a evidência mais forte de validação numérica. A [cobertura por modo](validation/COBERTURA-MODOS.md) desce a cada valor dos parâmetros de escolha (nível do modelo, domínio, método, fases): `node scripts/validation/mode-trace/run.mjs` roda a suíte com um gancho em `flattenModel` e anota quais testes simulam cada modo; os modos nunca rodados ficam listados.
+
 | Modelo | Relatório | Limite da evidência |
 |---|---|---|
 | FastSim SEP: IEEE 13 barras desequilibrado, fluxo trifásico | [SEP-VALIDACAO-RMS-EMT.md](SEP-VALIDACAO-RMS-EMT.md) | 35 tensões de nó contra o OpenDSS (versão do dss-python não registrada), erro máximo 2,8·10⁻⁵ pu; taps fixos, sem controle de tap, sem transformador da subestação e sem passar pelo editor ou `.evlm`; `tests/sep-ieee13-opendss.test.mjs` guarda 1e-4 pu e 0,006°, a convergência padrão do OpenDSS |

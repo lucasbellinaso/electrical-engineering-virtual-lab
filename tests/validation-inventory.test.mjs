@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  COVERAGE_OUTPUT, OUTPUT, coverageSummary, coveredBy, loadCoverage, loadInventory, renderCoverage, renderInventory, validateCoverage,
-  validateInventory,
+  COVERAGE_OUTPUT, MODES_OUTPUT, OUTPUT, coverageSummary, coveredBy, isModeParam, loadCoverage, loadInventory, loadModes, modeCoverage,
+  modeSummary, modeUniverse, renderCoverage, renderInventory, renderModes, validateCoverage, validateInventory, validateModes,
 } from '../scripts/lib/validation-inventory.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -87,4 +87,21 @@ test('matriz de cobertura por componente: um item por tipo do catálogo, evidên
   const s = coverageSummary(cov);
   assert.equal(s.total, Object.keys(cov.catalog).length);
   assert.equal(s.independent + s.outside + s.regression + s.none + s.nonNumeric, s.total);
+});
+
+test('cobertura por modo: só modos do catálogo, testes que existem, Markdown em dia', async () => {
+  const cov = await loadCoverage(root), modes = await loadModes(root);
+  assert.deepEqual(await validateModes(root, modes, cov), []);
+  assert.equal(await readFile(join(root, MODES_OUTPUT), 'utf8'), renderModes(cov, modes), 'rode node scripts/build-validation-inventory.mjs');
+  const s = modeSummary(modeCoverage(cov, modes));
+  assert.equal(s.total, modeUniverse(cov).length);
+  assert.ok(s.independent <= s.run && s.run <= s.total);
+});
+
+test('modos: desenho, saídas exibidas, pinos de medição e análises por período não contam', () => {
+  const choice = { kind: 'choice', choices: ['a', 'b'] }, bool = { kind: 'bool' };
+  for (const p of ['view', 'symbolStyle', 'connIcon', 'show_P', 'measure', 'measureTj', 'analysisSwitch', 'portKind']) assert.ok(!isModeParam(p, choice), p);
+  assert.ok(isModeParam('level', choice));
+  assert.ok(isModeParam('extP', bool));
+  assert.ok(!isModeParam('R', { kind: 'number' }));
 });
