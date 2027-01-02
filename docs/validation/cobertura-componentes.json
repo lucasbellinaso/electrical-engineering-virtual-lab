@@ -2367,33 +2367,33 @@
     },
     {
       "tipo": "sep_phasor_meter",
-      "classe": "regressao",
+      "classe": "independente",
       "evidencia": [
         {
-          "arquivo": "tests/sep-rms-inverter-drawn.test.mjs",
-          "linha": 43,
-          "oraculo": "lê o mesmo fasor da barra que o motor calcula (1e-12); sem valor independente"
+          "arquivo": "tests/sep-rms-fontes-medidor-independente.test.mjs",
+          "linha": 93,
+          "oraculo": "fasor da barra calculado à mão (Thévenin da rede, linhas, fluxo de partida e Millman durante a falta), 1e-8 pu"
         }
       ],
       "inventario": [],
       "exemplos": 1,
-      "proposta": "Comparar o fasor medido com a tensão da barra de um circuito de duas barras resolvido à mão (E·Zc/(Zc + Zl)) na RMS.",
-      "prioridade": "P1",
-      "nota": "A tensão da barra tem conferência independente no caminho em texto (tests/sep-rms-inverter.test.mjs:95)."
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 2). Com a fase da fonte de referência ≠ 0 a leitura sai no referencial absoluto, não no relativo que SEP-RMS-INVERTER.md:18 descreve: em análise."
     },
     {
       "tipo": "sep_shunt_current",
-      "classe": "regressao",
+      "classe": "independente",
       "evidencia": [
         {
-          "arquivo": "tests/sep-rms-inverter-drawn.test.mjs",
-          "linha": 41,
-          "oraculo": "fonte desenhada igual à configuração em texto rms_inverters do mesmo motor (1e-9)"
+          "arquivo": "tests/sep-rms-fontes-medidor-independente.test.mjs",
+          "linha": 125,
+          "oraculo": "degrau do comando no referencial da rede: V = (E/Z + I)/(1/Z + Y) e P + jQ à mão, 1e-10 pu"
         },
         {
-          "arquivo": "tests/sep-rms-inverter.test.mjs",
-          "linha": 94,
-          "oraculo": "configuração em texto contra oscilação clássica por RK4 escrita no teste, ângulo < 2e-4 rad"
+          "arquivo": "tests/sep-rms-fontes-medidor-independente.test.mjs",
+          "linha": 149,
+          "oraculo": "referencial da tensão (ip/iq): ponto fixo calculado no teste, 1e-10 pu"
         }
       ],
       "inventario": [
@@ -2401,32 +2401,27 @@
         "SEP-RMS-EMT-INVERSOR-PLL"
       ],
       "exemplos": 1,
-      "proposta": "Rodar o degrau de comando de tests/sep-rms-inverter.test.mjs com a fonte desenhada e comparar direto com o RK4 independente.",
-      "prioridade": "P1",
-      "nota": "Cobertura independente só por cadeia (desenho = texto = RK4); EMT × RMS do inversor com PLL fica em scripts/emt-vs-rms, fora da suíte."
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 2)."
     },
     {
       "tipo": "sep_shunt_voltage",
-      "classe": "regressao",
+      "classe": "independente",
       "evidencia": [
         {
-          "arquivo": "tests/sep-rms-inverter-drawn.test.mjs",
-          "linha": 74,
-          "oraculo": "P e Q de partida iguais a P0 e Q0 e sem deriva; sem valor independente da dinâmica"
-        },
-        {
-          "arquivo": "tests/sep-rms-inverter.test.mjs",
-          "linha": 120,
-          "oraculo": "caminho em texto (kind voltage) contra Norton e RK4 independentes, ângulo < 2e-4 rad"
+          "arquivo": "tests/sep-rms-fontes-medidor-independente.test.mjs",
+          "linha": 170,
+          "oraculo": "degrau da fem com r + jx: Millman de duas fontes à mão, 1e-10 pu"
         }
       ],
       "inventario": [
         "SEP-RMS-MAQUINAS-RK4"
       ],
       "exemplos": 0,
-      "proposta": "Degrau da fem da fonte desenhada com r + jx em série contra o RK4/Norton independente de tests/sep-rms-inverter.test.mjs.",
-      "prioridade": "P2",
-      "nota": ""
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 2); o referencial ed/eq da fonte de tensão não foi coberto."
     },
     {
       "tipo": "shaft_torque",
