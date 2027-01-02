@@ -1,7 +1,7 @@
 // C7 diagram: the graph drawn from the same text tables of the fsm block (read only).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fsmGraph, fsmDiagramSvg, guardText} from '../assets/js/fastsim/fsm-diagram.js';
+import {fsmGraph, fsmDiagramSvg, guardText, nodeLines} from '../assets/js/fastsim/fsm-diagram.js';
 
 const P = {nin: 3, nout: 2, stateNames: 'precharge, energize, run, fault', stateInit: 'precharge',
   stateTrans: 'precharge>energize: c1 after 0.2; energize>run: c2; run>fault: c3; energize>fault: c3; fault>precharge: !c3 after 0.3; run>run: c1 & !c2', stateOut: '1,0; 1,1; 0,1; 0,0'};
@@ -38,4 +38,22 @@ test('o SVG traz estados, setas, saídas de Moore e escapa o texto; tabela invá
   assert.match(svg, /c1 &amp; !c2/);
   assert.equal((svg.match(/data-initial=/g) ?? []).length, 1);
   assert.throws(() => fsmGraph({...P, stateTrans: 'a>b: c1'}), /não é um estado/);
+});
+
+test('as saídas de Moore longas quebram em linhas e o nó cresce para conter o texto; o índice aparece mesmo sem saídas', () => {
+  const big = '123456,234567,345678,456789,567890,678901,789012,890123';
+  const g = fsmGraph({nin: 1, nout: 8, stateNames: 'A, B', stateInit: 'B', stateTrans: 'A>B: c1; B>A: !c1', stateOut: `${big}; 0,0,0,0,0,0,0,0`});
+  const A = g.nodes[0];
+  assert.ok(A.lines.length > 1 && A.lines.every((l) => l.length <= 24), JSON.stringify(A.lines));
+  assert.ok(A.rx * 2 / 1.3 >= Math.max(...A.lines.map((l) => l.length)) * 5.8 * 0.95 && A.ry > 22);
+  const none = fsmGraph({nin: 1, nout: 0, stateNames: 'x, y', stateTrans: 'x>y: c1'});
+  assert.deepEqual(none.nodes.map((n) => n.lines), [['0:'], ['1:']]);
+  assert.deepEqual(nodeLines(2, [1, 0.5]), ['2: 1, 0.5']);
+  assert.match(fsmDiagramSvg(none), />0:</);
+});
+test('o estado inicial com auto-laço recebe a seta de entrada em outro lado', () => {
+  const g = fsmGraph({nin: 1, nout: 0, stateNames: 'a, b', stateInit: 'a', stateTrans: 'a>a: c1; a>b: !c1'});
+  const a = g.nodes[0];
+  assert.ok(a.selfLoop && Math.abs(a.entry - a.angle) > 1);
+  assert.equal(g.nodes[1].selfLoop, false);
 });

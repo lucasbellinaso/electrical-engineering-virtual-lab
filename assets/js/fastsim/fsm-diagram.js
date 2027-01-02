@@ -5,8 +5,23 @@ import {parseFsm} from './blocks.js';
  * a edição continua nas tabelas de texto. Função pura, sem DOM e sem simulação: `fsmGraph` lê e valida as tabelas (com `parseFsm`) e calcula a geometria; `fsmDiagramSvg` a escreve.
  * Os estados ficam num círculo (o inicial é o do topo, marcado por uma seta de entrada); setas de sentidos opostos e transições repetidas entre os mesmos estados se separam por curvatura.
  */
-const ry = 22;
-const nodeRx = (name) => Math.max(34, Math.round(4.6 * name.length + 16));
+const NAME_PX = 8, OUT_PX = 5.8, LINE_CHARS = 22;   // rough widths of the 13 px bold name and of the 10 px output text
+/** Linhas do texto sob o nome: o índice do estado (sempre) e as saídas de Moore, quebradas em linhas de até LINE_CHARS caracteres. */
+export function nodeLines(i, outputs) {
+  const vals = (outputs ?? []).map((v) => String(+Number(v).toPrecision(6)));
+  const lines = [], head = `${i}:`;
+  let cur = head;
+  for (const v of vals) {
+    const add = (cur === head ? ' ' : ', ') + v;
+    if (cur.length + add.length > LINE_CHARS && cur !== head) { lines.push(cur + ','); cur = v; } else cur += add;
+  }
+  lines.push(cur);
+  return lines;
+}
+const nodeSize = (name, lines) => {
+  const w = Math.max(name.length * NAME_PX, ...lines.map((l) => l.length * OUT_PX)), h = 16 + 12 * lines.length;   // the text block
+  return {rx: Math.max(34, Math.ceil(w / 2 * 1.3 + 8)), ry: Math.max(22, Math.ceil(h / 2 * 1.3 + 4))};
+};
 /** Texto da condição de uma transição: `c1 & !c2`, `1` (sempre) e, se houver, `after T`. */
 export function guardText(tr) {
   const g = tr.lits.map((l) => (l.neg ? '!' : '') + 'c' + l.pin).join(' & ');
@@ -15,11 +30,12 @@ export function guardText(tr) {
 }
 export function fsmGraph(p, id = 'fsm') {
   const f = parseFsm(p ?? {}, id), n = f.names.length;
-  const rxs = f.names.map(nodeRx), R = n === 1 ? 0 : Math.max(110, 36 * n + Math.max(...rxs) * 1.2);
+  const lines = f.names.map((nm, i) => nodeLines(i, f.outs[i])), sizes = f.names.map((nm, i) => nodeSize(nm, lines[i]));
+  const rxs = sizes.map((s) => s.rx), R = n === 1 ? 0 : Math.max(110, 36 * n + Math.max(...rxs) * 1.2);
   const cx = R + Math.max(...rxs) + 60, cy = R + Math.max(...rxs) + 60;
   const nodes = f.names.map((name, i) => {
     const a = n === 1 ? -Math.PI / 2 : -Math.PI / 2 + (2 * Math.PI * i) / n;
-    return {i, name, rx: rxs[i], ry, x: cx + R * Math.cos(a), y: cy + R * Math.sin(a), angle: a, initial: i === f.init, outputs: f.outs[i]};
+    return {i, name, rx: rxs[i], ry: sizes[i].ry, lines: lines[i], x: cx + R * Math.cos(a), y: cy + R * Math.sin(a), angle: a, initial: i === f.init, outputs: f.outs[i], selfLoop: false};
   });
   const edges = [], seen = new Map();
   f.trans.forEach((list, from) => list.forEach((tr, k) => {
@@ -27,10 +43,12 @@ export function fsmGraph(p, id = 'fsm') {
     seen.set(key, rank + 1);
     edges.push({from, to: tr.to, priority: k + 1, label: `${k + 1}. ${guardText(tr)}`, rank, self: from === tr.to});
   }));
+  for (const e of edges) if (e.self) nodes[e.from].selfLoop = true;
+  for (const nd of nodes) nd.entry = nd.selfLoop ? nd.angle + Math.PI / 2 : nd.angle;   // the entry arrow does not share the side of the self-loop
   for (const e of edges) Object.assign(e, edgeGeometry(e, nodes, cx, cy));
   // tight bounds: the boxes, the entry arrow and the labels (about 5 px per character), plus a margin
   const xs = [], ys = [];
-  for (const nd of nodes) { xs.push(nd.x - nd.rx, nd.x + nd.rx); ys.push(nd.y - nd.ry, nd.y + nd.ry); if (nd.initial) { xs.push(nd.x + Math.cos(nd.angle) * (nd.rx + 32)); ys.push(nd.y + Math.sin(nd.angle) * (nd.ry + 32)); } }
+  for (const nd of nodes) { xs.push(nd.x - nd.rx, nd.x + nd.rx); ys.push(nd.y - nd.ry, nd.y + nd.ry); if (nd.initial) { const ox = Math.cos(nd.entry), oy = Math.sin(nd.entry), d = 1 / Math.sqrt((ox / nd.rx) ** 2 + (oy / nd.ry) ** 2); xs.push(nd.x + ox * (d + 32)); ys.push(nd.y + oy * (d + 32)); } }
   for (const e of edges) { const half = 2.7 * e.label.length + 4; xs.push(e.labelX - half, e.labelX + half); ys.push(e.labelY - 10, e.labelY + 6); }
   const x0 = Math.floor(Math.min(...xs) - 14), y0 = Math.floor(Math.min(...ys) - 14);
   return {nodes, edges, x0, y0, width: Math.ceil(Math.max(...xs) + 14 - x0), height: Math.ceil(Math.max(...ys) + 14 - y0), names: f.names, nout: f.nout};
@@ -65,13 +83,13 @@ export function fsmDiagramSvg(g, uid = 'fsm') {
     out.push(`<text x="${f1(e.labelX)}" y="${f1(e.labelY)}" text-anchor="middle" font-size="11" fill="currentColor" stroke="var(--eev-bg, #fff)" stroke-width="3" paint-order="stroke">${esc(e.label)}</text>`);
   }
   for (const n of g.nodes) {
-    const vals = n.outputs.length ? n.outputs.map((v) => +Number(v).toPrecision(6)).join(', ') : '';
+    const total = n.lines.length, top = n.y - (total * 12) / 2 + 2;   // name line, then the index / outputs lines
     out.push(`<g data-state="${esc(n.name)}"><ellipse cx="${f1(n.x)}" cy="${f1(n.y)}" rx="${n.rx}" ry="${n.ry}" fill="var(--eev-bg, #fff)" stroke="currentColor" stroke-width="${n.initial ? 2.6 : 1.4}"/>`
-      + `<text x="${f1(n.x)}" y="${f1(n.y - (vals ? 2 : -4))}" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">${esc(n.name)}</text>`
-      + (vals ? `<text x="${f1(n.x)}" y="${f1(n.y + 12)}" text-anchor="middle" font-size="10" fill="currentColor">${n.i}: ${esc(vals)}</text>` : '') + '</g>');
+      + `<text x="${f1(n.x)}" y="${f1(top)}" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor" data-name="1">${esc(n.name)}</text>`
+      + n.lines.map((l, k) => `<text x="${f1(n.x)}" y="${f1(top + 13 + 12 * k)}" text-anchor="middle" font-size="10" fill="currentColor" data-out="1">${esc(l)}</text>`).join('') + '</g>');
     if (n.initial) {
-      const ox = Math.cos(n.angle), oy = Math.sin(n.angle), x1 = n.x + ox * (n.rx + 2), y1 = n.y + oy * (n.ry + 2);
-      out.push(`<path d="M${f1(n.x + ox * (n.rx + 30))} ${f1(n.y + oy * (n.ry + 30))}L${f1(x1)} ${f1(y1)}" stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#${mk})" data-initial="${esc(n.name)}"/>`);
+      const ox = Math.cos(n.entry), oy = Math.sin(n.entry), d = 1 / Math.sqrt((ox / n.rx) ** 2 + (oy / n.ry) ** 2), x1 = n.x + ox * (d + 2), y1 = n.y + oy * (d + 2);
+      out.push(`<path d="M${f1(n.x + ox * (d + 30))} ${f1(n.y + oy * (d + 30))}L${f1(x1)} ${f1(y1)}" stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#${mk})" data-initial="${esc(n.name)}"/>`);
     }
   }
   return out.join('');
