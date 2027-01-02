@@ -16,7 +16,7 @@ import {compileEvlm} from '../assets/js/evlm/compile-fastsim.js';
 import {FASTSIM_ENGINE} from '../assets/js/evlm/fastsim-engine.js';
 import {createEvlmDocument} from '../assets/js/evlm/edit.js';
 import {printEvlmModel} from '../assets/js/evlm/fastsim-print.js';
-import {parseModelText, printModelText} from '../assets/js/fastsim/text-model.js';
+import {parseModelText, printModelText, sameTopology} from '../assets/js/fastsim/text-model.js';
 import {FASTSIM_MODEL_TYPES} from '../assets/js/editor/domains/fastsim.js';
 import {portSpecs} from '../assets/js/fastsim/model.js';
 import {fastsimSymbolRenderer, valueText} from '../assets/js/editor/domains/fastsim-view.js';
@@ -232,4 +232,12 @@ test('netlist text of the component help: extR/extL/extC decide the pin u, and t
   assert.match(text, /C1 = capacitor\(p=a, n=0, u=cc, extC=true\)/);
   assert.ok(!/u=/.test(text.split('\n').find((l) => l.includes('L1 ='))), 'no pin u with the control off');
   assert.equal(parseModelText(`model t\n  netlist\n    R1 = resistor(p=a, n=0, u=rc)\n  end\nend\n`, {lang: 'pt-BR'}).ok, false, 'u without extR is not a pin');
+});
+
+test('topology signature: the control off (false) and absent are the same pins; on is another topology', () => {
+  const nl = (params, ports = {p: 'a', n: '0'}) => ({components: [{id: 'R1', type: 'resistor', params: {R: '1', ...params}, ports}]});
+  assert.ok(sameTopology(nl({extR: false}), nl({})));
+  assert.ok(sameTopology(nl({extR: 'false'}), nl({})));
+  assert.ok(!sameTopology(nl({extR: true}, {p: 'a', n: '0', u: 'k'}), nl({})));
+  assert.ok(sameTopology(nl({extR: true}, {p: 'a', n: '0', u: 'k'}), nl({extR: 'true'}, {p: 'a', n: '0', u: 'x'})));
 });
