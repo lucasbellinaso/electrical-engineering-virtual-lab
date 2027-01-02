@@ -1,0 +1,1874 @@
+{
+  "ordem": 1,
+  "frente": "SEP",
+  "titulo": "SEP: fluxo de potência, faltas, RMS e EMT",
+  "base": "0157fd9be4c9d8c44d49ab8390d0c34d6a285949",
+  "data": "2027-01-02",
+  "cobertura": [
+    {
+      "pasta": "docs",
+      "prefixo": "SEP-",
+      "sufixo": ".md"
+    },
+    {
+      "pasta": "scripts/validacao-ieee30"
+    },
+    {
+      "pasta": "scripts/validacao-distribuicao"
+    },
+    {
+      "pasta": "scripts/emt-vs-rms"
+    }
+  ],
+  "entradas": [
+    {
+      "id": "SEP-IEEE13-FLUXO-OPENDSS",
+      "frente": "SEP",
+      "titulo": "IEEE 13 barras: fluxo trifásico desequilibrado contra o OpenDSS",
+      "requisito": "Fluxo trifásico desequilibrado (ABC) com cargas ZIP por fase em Y e Δ, linhas acopladas, ramais de uma e duas fases e regulador como tap fixo por fase.",
+      "implementacao": [
+        "assets/js/power-systems/three-phase-flow.js"
+      ],
+      "relatorios": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md",
+        "docs/SEP-THREE-PHASE-FLOW.md"
+      ],
+      "scripts": [
+        "scripts/validacao-distribuicao/ieee13.mjs",
+        "scripts/validacao-distribuicao/ieee13-opendss.py"
+      ],
+      "fixtures": [
+        "scripts/validacao-distribuicao/IEEE13Nodeckt.dss",
+        "scripts/validacao-distribuicao/dss_volts_si.json",
+        "scripts/validacao-distribuicao/dss_line_powers.json"
+      ],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "OpenDSS (EPRI) via dss-python, arquivo IEEE13Nodeckt.dss do repositório dss-extensions/electricdss-tst",
+          "versao": "não registrado",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "O script monta a rede à mão no motor puro (matrizes por milha do OpenDSS, fase ausente como 10⁷ Ω) e compara as tensões de nó com a saída congelada do OpenDSS, com os taps publicados fixos (1,0625; 1,05; 1,06875) e ControlMode=OFF.",
+      "tolerancia": "Nenhuma tolerância de aprovação: o script só imprime o maior erro de módulo e de ângulo (não há teste).",
+      "escopo": "35 tensões de nó do IEEE 13, taps fixos; sem transformador da subestação, sem controle de tap e sem passar pelo editor (Região SEP/.evlm).",
+      "resultado": "35 tensões de nó: erro máximo 2,8·10⁻⁵ pu no módulo (nó 611.c) e 0,0009° no ângulo; sem os ZIP e Δ seria 3,4·10⁻³ pu. Reexecutado na V0 (02/01/2027, Node 22.24.0): 2,84e-5 pu e 0,0009°, 3 iterações.",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Ficam de fora: o regulador com o controle de tap (aqui os taps são fixos), o transformador da subestação, e o caminho pelo editor (Região SEP e arquivo .evlm)»",
+        "«o teste usa o motor trifásico puro, com a fase ausente de um ramal como impedância de 10⁷ Ω»",
+        "«a tabela publicada em si não foi lida» (as tensões do OpenDSS batem com os valores publicados «de memória» a 10⁻³)",
+        "«O IEEE 34 não foi tentado.»",
+        "Inferido: não há teste em tests/ nem workflow que rode ieee13.mjs; uma regressão do motor trifásico não seria notada por esta comparação.",
+        "Inferido: a versão do dss-python usada para gerar dss_volts_si.json não está registrada (o IEEE 30 registra 0.15.7)."
+      ],
+      "prioridade": "P1",
+      "acao": "ampliar",
+      "justificativa": "Evidência externa boa e reproduzível, mas o próprio relatório deixa de fora o controle de tap, o transformador da subestação e o caminho pelo editor/.evlm, e não há teste que guarde o resultado; IEEE 34 não tentado.",
+      "fontes": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md:15",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:38",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:39",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:40",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:41",
+        "scripts/validacao-distribuicao/ieee13.mjs:1",
+        "scripts/validacao-distribuicao/ieee13.mjs:59",
+        "scripts/validacao-distribuicao/ieee13.mjs:86",
+        "scripts/validacao-distribuicao/ieee13-opendss.py:5",
+        "scripts/validacao-distribuicao/ieee13-opendss.py:8"
+      ]
+    },
+    {
+      "id": "SEP-IEEE30-FLUXO-OPENDSS",
+      "frente": "SEP",
+      "titulo": "IEEE 30 barras: fluxo de potência do exemplo contra o OpenDSS (com e sem GD)",
+      "requisito": "Fluxo de sequência positiva da Região SEP desenhada (exemplo ieee30-gd-faltas.evlm), com taps fora do nominal em malha, barras PV por máquinas e GD como fonte de corrente.",
+      "implementacao": [
+        "assets/js/fastsim/sep-flow.js",
+        "assets/js/fastsim/sep-flow-network.js",
+        "assets/js/fastsim/sep-voltage-control.js",
+        "assets/js/power-systems/nodal-flow.js"
+      ],
+      "relatorios": [
+        "docs/SEP-IEEE30.md"
+      ],
+      "scripts": [
+        "scripts/validacao-ieee30/ieee30-opendss.py",
+        "scripts/validacao-ieee30/ieee30-dados.mjs",
+        "scripts/validacao-ieee30/ieee30-motor.mjs",
+        "scripts/build-ieee30-example.mjs"
+      ],
+      "fixtures": [
+        "scripts/validacao-ieee30/dss_ieee30.json",
+        "experiments/fast-sim/examples/ieee30-gd-faltas.evlm",
+        "scripts/lib/ieee30-data.mjs"
+      ],
+      "testes": [
+        "tests/sep-ieee30-opendss.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "OpenDSS via dss-python (EPRI, BSD-3), montado a partir dos mesmos dados em pu (case_ieee30 do MATPOWER + despacho do artigo)",
+          "versao": "dss-python 0.15.7",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "O motor resolve o exemplo e o teste compara tensão, ângulo, potência da fonte, perdas e Q de cada máquina com a saída congelada do OpenDSS; o teste não roda o OpenDSS.",
+      "tolerancia": "Teste: |ΔV| < 5e-4 pu e |Δθ| < 0,02° nas 30 barras; barras PV a 1e-6 pu no motor e a 5e-4 pu no OpenDSS; potência da fonte a 0,2 %; perdas a 0,5 %; Q das máquinas a 2 % + 100 kvar.",
+      "escopo": "30 barras, cenário sem falta, com a GD padrão (10 MW na barra 12 e 6 MW na 18) e sem GD; OpenDSS sem limites de Q nos geradores.",
+      "resultado": "Maior diferença de tensão 2,8e-4 pu (com GD) e 2,4e-4 pu (sem GD); ângulo 0,011°; fonte 194,57 × 194,38 MW e 212,04 × 211,82 MW; perdas 10,976 × 10,964 MW e 12,421 × 12,406 MW. Reexecutado na V0 (02/01/2027): 2,83e-4 pu e 0,0112° (barra 5).",
+      "resultado_negativo": "O PV do OpenDSS fecha com tolerância própria (1,0097 em vez de 1,01 pu na barra 5; 1,0452 em vez de 1,045 na barra 2), o que limita a concordância a ~3e-4 pu; Q das máquinas difere até 2 %.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Não foi tentado: faltas assimétricas, sequência zero (o exemplo usa sequência zero = positiva) e os limites de potência reativa (Qmax/Qmin) dos geradores, que o OpenDSS foi mantido sem limite.»",
+        "«A maior diferença de tensão (barra 5) vem do gerador PV do OpenDSS, que fecha a tensão com tolerância própria (1,0097 em vez de 1,01 pu)»",
+        "Inferido: pela tolerância do PV do OpenDSS, tolerâncias da ordem de 1e-6 pu contra o OpenDSS não têm sentido neste caso; o teste usa 5e-4 pu."
+      ],
+      "prioridade": "P1",
+      "acao": "ampliar",
+      "justificativa": "Comparação externa aprovada e guardada por teste, mas o relatório registra como não tentados os limites Qmax/Qmin, que importam para fluxo de transmissão.",
+      "fontes": [
+        "docs/SEP-IEEE30.md:59",
+        "docs/SEP-IEEE30.md:61",
+        "docs/SEP-IEEE30.md:63",
+        "docs/SEP-IEEE30.md:64",
+        "docs/SEP-IEEE30.md:65",
+        "docs/SEP-IEEE30.md:66",
+        "docs/SEP-IEEE30.md:69",
+        "docs/SEP-IEEE30.md:70",
+        "docs/SEP-IEEE30.md:72",
+        "docs/SEP-IEEE30.md:73",
+        "tests/sep-ieee30-opendss.test.mjs:1",
+        "tests/sep-ieee30-opendss.test.mjs:25",
+        "tests/sep-ieee30-opendss.test.mjs:26",
+        "tests/sep-ieee30-opendss.test.mjs:33",
+        "tests/sep-ieee30-opendss.test.mjs:40",
+        "tests/sep-ieee30-opendss.test.mjs:41",
+        "tests/sep-ieee30-opendss.test.mjs:44",
+        "scripts/validacao-ieee30/dss_ieee30.json:2",
+        "scripts/validacao-ieee30/ieee30-opendss.py:5"
+      ]
+    },
+    {
+      "id": "SEP-IEEE30-CURTO-OPENDSS",
+      "frente": "SEP",
+      "titulo": "IEEE 30 barras: corrente de curto trifásica franca por barra contra o estudo de falta do OpenDSS",
+      "requisito": "Níveis de curto-circuito por barra (Thévenin 3×3, máquinas atrás de X′d, cargas como admitância pré-falta) da Região SEP.",
+      "implementacao": [
+        "assets/js/fastsim/sep-short-circuit.js",
+        "assets/js/fastsim/sep-flow.js",
+        "assets/js/power-systems/nodal-flow.js"
+      ],
+      "relatorios": [
+        "docs/SEP-IEEE30.md",
+        "docs/SEP-SHORT-CIRCUIT.md"
+      ],
+      "scripts": [
+        "scripts/validacao-ieee30/ieee30-opendss.py",
+        "scripts/validacao-ieee30/ieee30-motor.mjs"
+      ],
+      "fixtures": [
+        "scripts/validacao-ieee30/dss_ieee30.json",
+        "experiments/fast-sim/examples/ieee30-gd-faltas.evlm"
+      ],
+      "testes": [
+        "tests/sep-ieee30-opendss.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "OpenDSS via dss-python (estudo de falta, X′d = 0,3 pu na base de cada máquina, GD aberta, fonte ideal)",
+          "versao": "dss-python 0.15.7",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "Corrente trifásica franca de cada barra (29, a barra 1 é fonte ideal) do motor contra a saída congelada do OpenDSS; o teste exige também diferença > 1e-4 para provar que os cálculos são distintos.",
+      "tolerancia": "Teste: erro relativo < 1 % por barra.",
+      "escopo": "Só faltas trifásicas francas, com X′d = 0,3 pu (hipótese do exemplo), GD aberta e fonte ideal.",
+      "resultado": "Até 0,75 %, motor sempre abaixo do OpenDSS.",
+      "resultado_negativo": "A causa da diferença de até 0,75 % não foi isolada (o motor liga a carga pelas tensões pré-falta e o OpenDSS pelas suas regras de carga).",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Não foi tentado: faltas assimétricas, sequência zero (o exemplo usa sequência zero = positiva)»",
+        "«não isolei a causa da diferença de até 0,75 %»",
+        "«Correntes de curto do IEEE 30 barras: não achei tabela publicada em fonte aberta»"
+      ],
+      "prioridade": "P1",
+      "acao": "ampliar",
+      "justificativa": "Única comparação externa de curto-circuito do SEP, restrita à falta trifásica; faltas assimétricas e sequência zero não têm referência externa.",
+      "fontes": [
+        "docs/SEP-IEEE30.md:67",
+        "docs/SEP-IEEE30.md:71",
+        "docs/SEP-IEEE30.md:72",
+        "docs/SEP-IEEE30.md:36",
+        "tests/sep-ieee30-opendss.test.mjs:49",
+        "tests/sep-ieee30-opendss.test.mjs:53",
+        "tests/sep-ieee30-opendss.test.mjs:54",
+        "tests/sep-ieee30-opendss.test.mjs:55"
+      ]
+    },
+    {
+      "id": "SEP-IEEE30-FLUXO-NR-INDEPENDENTE",
+      "frente": "SEP",
+      "titulo": "IEEE 30 barras: fluxo contra Newton–Raphson independente, solução publicada e despacho do artigo",
+      "requisito": "Fluxo da Região SEP com taps, ramos π e limite de reativo da barra 2, a partir do exemplo desenhado.",
+      "implementacao": [
+        "assets/js/fastsim/sep-flow.js",
+        "assets/js/fastsim/sep-flow-network.js",
+        "assets/js/fastsim/sep-voltage-control.js"
+      ],
+      "relatorios": [
+        "docs/SEP-IEEE30.md"
+      ],
+      "scripts": [
+        "scripts/build-ieee30-example.mjs"
+      ],
+      "fixtures": [
+        "experiments/fast-sim/examples/ieee30-gd-faltas.evlm",
+        "scripts/lib/ieee30-data.mjs",
+        "scripts/lib/ieee30-example.mjs"
+      ],
+      "testes": [
+        "tests/fastsim-ieee30.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Newton–Raphson independente escrito no auxiliar de teste (tests/helpers/ieee30-verification.mjs)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        },
+        {
+          "ferramenta": "Solução publicada no arquivo de dados case_ieee30 (MATPOWER, formato comum IEEE)",
+          "versao": "não registrado",
+          "tipo": "externa"
+        },
+        {
+          "ferramenta": "Tabela I do artigo Chekembou et al., ETASR 16(2), 2026 (PSAT)",
+          "versao": "não registrado",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "O teste resolve o exemplo e compara tensões e ângulos com o Newton independente (mesmos dados), com a solução publicada e com a geração da referência da Tabela I.",
+      "tolerancia": "Teste: NR independente |ΔV| < 1e-5 pu e |Δθ| < 2e-3°; solução publicada |ΔV| < 1,5e-3 pu e |Δθ| < 0,5°; Tabela I: P da referência a 1 %, tensões a 0,03 pu e ângulos a 0,02 rad.",
+      "escopo": "Caso sem GD (Rs das máquinas → 0) e despacho do artigo; só regime.",
+      "resultado": "NR independente: |ΔV| ≤ 2,7e-7 pu, |Δθ| ≤ 1,2e-4°; solução publicada: |ΔV| ≤ 6,1e-4 pu, |Δθ| ≤ 0,43°, referência 260,95 vs 260,2 MW; Tabela I: 2,118 pu contra 2,115 (0,14 %).",
+      "resultado_negativo": "Tensões diferem até 0,012–0,024 pu da Tabela I do artigo, porque taps e limites de Q do PSAT não são publicados; não reproduzível.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«O exemplo é uma adaptação: não reproduz os resultados do artigo (que usa MATLAB/PSAT e estabilidade transitória).»",
+        "«As tensões diferem até 0,012–0,024 pu da Tabela I, porque os taps e limites de Q do PSAT não são publicados; não é reproduzível.»",
+        "Inferido: as tolerâncias do teste (1e-5 pu, 2e-3°) são bem mais folgadas que o resultado registrado (2,7e-7 pu, 1,2e-4°)."
+      ],
+      "prioridade": "P2",
+      "acao": "reusar",
+      "justificativa": "Referência independente aprovada e guardada por teste em npm test; as lacunas (PSAT) não são reproduzíveis com dados abertos.",
+      "fontes": [
+        "docs/SEP-IEEE30.md:11",
+        "docs/SEP-IEEE30.md:12",
+        "docs/SEP-IEEE30.md:13",
+        "docs/SEP-IEEE30.md:8",
+        "tests/fastsim-ieee30.test.mjs:52",
+        "tests/fastsim-ieee30.test.mjs:56",
+        "tests/fastsim-ieee30.test.mjs:63",
+        "tests/fastsim-ieee30.test.mjs:67",
+        "tests/fastsim-ieee30.test.mjs:96",
+        "tests/fastsim-ieee30.test.mjs:100",
+        "tests/helpers/ieee30-verification.mjs:60"
+      ]
+    },
+    {
+      "id": "SEP-IEEE30-THEVENIN-ZBUS",
+      "frente": "SEP",
+      "titulo": "IEEE 30 barras: impedância de Thévenin de sequência positiva por barra contra Zbus independente",
+      "requisito": "Níveis de curto por barra (Z1) com ramos π, taps, cargas como admitâncias pré-falta, máquinas atrás de X′d e referência ideal.",
+      "implementacao": [
+        "assets/js/fastsim/sep-short-circuit.js",
+        "assets/js/power-systems/nodal-flow.js"
+      ],
+      "relatorios": [
+        "docs/SEP-IEEE30.md"
+      ],
+      "scripts": [],
+      "fixtures": [
+        "experiments/fast-sim/examples/ieee30-gd-faltas.evlm"
+      ],
+      "testes": [
+        "tests/fastsim-ieee30-faults.test.mjs",
+        "tests/fastsim-ieee30.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Matriz Zbus montada e resolvida no auxiliar de teste (ybus/solveLinear em tests/helpers/ieee30-verification.mjs)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Z1 de cada barra do motor contra a Zbus independente; faltas trifásicas por cenário contra V/Z1 clássico.",
+      "tolerancia": "Teste: erro relativo de Z1 < 2e-4; corrente de falta trifásica a 5 % de V/Z1 (diferença da saliência das máquinas).",
+      "escopo": "Sequência positiva; sequência zero = positiva no exemplo; faltas trifásicas FLT2/4/5/8/12/18.",
+      "resultado": "Erro relativo máximo 5,2e-5.",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«O artigo não traz correntes de curto-circuito (só tempos críticos de abertura), então as faltas não têm referência numérica nele.»",
+        "«a verificação segue sendo contra a Zbus independente (erro 5,2e-5)»"
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Conferência independente aprovada e guardada por teste; a comparação externa de curto fica na entrada SEP-IEEE30-CURTO-OPENDSS.",
+      "fontes": [
+        "docs/SEP-IEEE30.md:14",
+        "docs/SEP-IEEE30.md:15",
+        "docs/SEP-IEEE30.md:36",
+        "tests/fastsim-ieee30-faults.test.mjs:12",
+        "tests/fastsim-ieee30-faults.test.mjs:31",
+        "tests/fastsim-ieee30-faults.test.mjs:36",
+        "tests/fastsim-ieee30-faults.test.mjs:44"
+      ]
+    },
+    {
+      "id": "SEP-IEEE33-N1-VARREDURA",
+      "frente": "SEP",
+      "titulo": "IEEE 33 barras (Baran–Wu): 33 cenários N-1 contra varredura radial independente",
+      "requisito": "Fluxo de sequência positiva do exemplo ieee33-contingencias.evlm por cenário (aberturas N-1, ilhas desenergizadas, demanda atendida e balanço).",
+      "implementacao": [
+        "assets/js/fastsim/sep-flow.js",
+        "assets/js/fastsim/sep-contingency.js",
+        "assets/js/fastsim/scenarios.js"
+      ],
+      "relatorios": [
+        "docs/SEP-IEEE33.md"
+      ],
+      "scripts": [
+        "scripts/ieee33-contingencies.mjs",
+        "scripts/build-ieee33-example.mjs"
+      ],
+      "fixtures": [
+        "experiments/fast-sim/examples/ieee33-contingencias.evlm",
+        "scripts/lib/ieee33-data.mjs",
+        "data/reference-examples.json"
+      ],
+      "testes": [
+        "tests/fastsim-ieee33.test.mjs",
+        "tests/fastsim-sep-contingency.test.mjs",
+        "tests/reference-examples.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Varredura backward/forward radial em fasores de fase e unidades SI escrita no teste, sem módulos numéricos do EEVL",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Para cada um dos 33 casos (base + 32 aberturas), conectividade por busca a partir da barra 1 e varredura independente; compara tensões, perdas, P/Q atendidas e balanço.",
+      "tolerancia": "1e-7 pu para tensão, 0,05 W para perdas ativas, 1 W/var para balanço (perdas do caso base conferidas a 0,001 kW de 202,677 kW).",
+      "escopo": "Alimentador radial equilibrado, base 10 MVA/12,66 kV, cargas PQ constantes, interligações abertas; sem reconfiguração, proteção ou energia não suprida.",
+      "resultado": "Máximo desvio em todas as contingências: 1,52e-9 pu de tensão e 0,00572 W de perdas ativas; caso base Vmin 0,913090 pu, perdas 202,677 kW.",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Limites: comparação numérica com implementação independente, não execução do MATPOWER/OpenDSS nem validação experimental.»",
+        "«Não há reconfiguração automática, GD ilhada, proteção dinâmica, duração de interrupção nem energia não suprida.»"
+      ],
+      "prioridade": "P2",
+      "acao": "reusar",
+      "justificativa": "Referência independente aprovada com folga e guardada por teste; a falta de execução externa é menor para um alimentador equilibrado já coberto pelo OpenDSS no IEEE 13/30.",
+      "fontes": [
+        "docs/SEP-IEEE33.md:64",
+        "docs/SEP-IEEE33.md:65",
+        "docs/SEP-IEEE33.md:69",
+        "docs/SEP-IEEE33.md:70",
+        "docs/SEP-IEEE33.md:76",
+        "docs/SEP-IEEE33.md:81",
+        "docs/SEP-IEEE33.md:82",
+        "docs/SEP-IEEE33.md:86",
+        "docs/SEP-IEEE33.md:87",
+        "docs/SEP-IEEE33.md:88",
+        "tests/fastsim-ieee33.test.mjs:22",
+        "tests/fastsim-ieee33.test.mjs:61",
+        "tests/fastsim-ieee33.test.mjs:81",
+        "tests/fastsim-ieee33.test.mjs:85",
+        "tests/fastsim-ieee33.test.mjs:88"
+      ]
+    },
+    {
+      "id": "SEP-CASE9-FLUXO-SCIPY",
+      "frente": "SEP",
+      "titulo": "MATPOWER case9: fluxo de sequência positiva contra solução polar independente em SciPy",
+      "requisito": "solveLoadFlow (Newton-Raphson e Gauss-Seidel) em 9 barras/3 geradores, com ramos π.",
+      "implementacao": [
+        "assets/js/power-systems/load-flow.js"
+      ],
+      "relatorios": [
+        "docs/SEP-REGION-ADAPTER.md",
+        "docs/SEP-LOAD-FLOW.md",
+        "docs/SEP-STATUS.md"
+      ],
+      "scripts": [
+        "scripts/reference/gen_sep_case9.py"
+      ],
+      "fixtures": [
+        "tests/fixtures/sep-case9.json"
+      ],
+      "testes": [
+        "tests/sep-case9.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "SciPy root (hybr) em coordenadas polares, dados transcritos da tabela pública do case9 (MATPOWER 6.0)",
+          "versao": "NumPy 2.4.6, SciPy 1.18.0",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "Newton e GS do EEVL comparados com a solução congelada na fixture; a referência não é execução do MATPOWER.",
+      "tolerancia": "Erro complexo máximo < 1e-8 pu e resíduo < 1e-10 pu.",
+      "escopo": "9 barras; só dados de entrada publicados.",
+      "resultado": "Referência com resíduo 2,89e-13 pu; Newton e GS abaixo de 1e-8 pu.",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«A referência não é uma execução do MATPOWER, só utiliza os dados de entrada publicados.»",
+        "«Comparação contra o programa MATPOWER e escala maior ainda pendentes.»"
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Evidência independente aprovada; a escala maior já tem IEEE 30 contra o OpenDSS.",
+      "fontes": [
+        "docs/SEP-REGION-ADAPTER.md:54",
+        "docs/SEP-REGION-ADAPTER.md:56",
+        "docs/SEP-REGION-ADAPTER.md:57",
+        "docs/SEP-REGION-ADAPTER.md:59",
+        "docs/SEP-REGION-ADAPTER.md:60",
+        "docs/SEP-LOAD-FLOW.md:54",
+        "docs/SEP-STATUS.md:17",
+        "tests/sep-case9.test.mjs:10",
+        "tests/sep-case9.test.mjs:18",
+        "scripts/reference/gen_sep_case9.py:1"
+      ]
+    },
+    {
+      "id": "SEP-WSCC9-RMS-INTEGRADOR-INDEPENDENTE",
+      "frente": "SEP",
+      "titulo": "WSCC 9 barras: curvas de ângulo e tempo crítico da RMS contra integrador clássico independente",
+      "requisito": "Dinâmica RMS (simulateRms, Tustin e ode45) com modelo clássico: falta trifásica na barra 7 e abertura da linha 5–7.",
+      "implementacao": [
+        "assets/js/power-systems/rms-simulation.js",
+        "assets/js/power-systems/load-flow.js"
+      ],
+      "relatorios": [
+        "docs/SEP-IEEE30.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-rms-wscc9-verificacao.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Integrador clássico independente (redução de Kron + RK4) escrito no teste",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Compara as curvas de ângulo para 100, 150 e 250 ms de falta e o CCT por bisseção (resolução 0,5 ms), com H na base do sistema e na base de cada máquina; inclui a ligação fictícia da barra 1 nos dois.",
+      "tolerancia": "Teste: Δδ < 0,3° (ou 3° no caso instável de 250 ms); CCT motor × independente < 2 ms; ode45 × Tustin < 1 ms; passo fino < 1 ms; ponto de operação δ0 a 1e-6.",
+      "escopo": "Modelo clássico; dados de máquina de Anderson & Fouad «de memória»; barra 1 como PV ligada a referência fictícia (j1 pu).",
+      "resultado": "Curvas: diferença máxima 0,024° (100 ms), 0,087° (150 ms) e 0,32° (250 ms, instável); CCT 149,6 ms (H na base do sistema) e 189,5 ms (base de cada máquina), coincidentes.",
+      "resultado_negativo": "O motor não aceita máquina na barra de referência; a ligação fictícia muda o CCT em 12 ms (162,0 ms sem ela; repositório MIT de terceiros informa 161 ms, só como ordem de grandeza).",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Verificação do motor RMS no WSCC de 9 barras (não é validação contra a literatura)»",
+        "«Dados de máquina (X′d 0,0608/0,1198/0,1813; H 23,64/6,4/3,01 s) vêm do livro de Anderson & Fouad, de memória, não de um artigo aberto verificado»",
+        "«Limite do motor encontrado: não aceita máquina na barra de referência, o que obriga a ligação fictícia (ela ancora o ângulo e muda o CCT em 12 ms neste caso).»",
+        "«Procurei referências Open Access para comparar a RMS (falta e abertura por tempo)» e não achou CCT publicado utilizável para o modelo clássico."
+      ],
+      "prioridade": "P1",
+      "acao": "ampliar",
+      "justificativa": "Verifica o motor, mas o próprio relatório diz que não é validação contra a literatura e que os dados vêm de memória; falta referência externa para estabilidade RMS.",
+      "fontes": [
+        "docs/SEP-IEEE30.md:35",
+        "docs/SEP-IEEE30.md:37",
+        "docs/SEP-IEEE30.md:39",
+        "docs/SEP-IEEE30.md:40",
+        "docs/SEP-IEEE30.md:41",
+        "docs/SEP-IEEE30.md:42",
+        "docs/SEP-IEEE30.md:43",
+        "docs/SEP-IEEE30.md:44",
+        "tests/sep-rms-wscc9-verificacao.test.mjs:101",
+        "tests/sep-rms-wscc9-verificacao.test.mjs:115",
+        "tests/sep-rms-wscc9-verificacao.test.mjs:125",
+        "tests/sep-rms-wscc9-verificacao.test.mjs:126",
+        "tests/sep-rms-wscc9-verificacao.test.mjs:128",
+        "tests/sep-rms-wscc9-verificacao.test.mjs:132"
+      ]
+    },
+    {
+      "id": "SEP-RMS-EMT-SINCRONA-FALTA",
+      "frente": "SEP",
+      "titulo": "RMS × EMT: síncrona de campo externo, falta de 60 ms com e sem abertura de linha (3ª ordem)",
+      "requisito": "Modelo RMS de 3ª ordem da wfsm (queda de fluxo e Xq) contra a EMT trifásica do mesmo circuito, sem ajuste de parâmetro.",
+      "implementacao": [
+        "assets/js/power-systems/rms-simulation.js",
+        "assets/js/fastsim/sep-rms.js",
+        "assets/js/fastsim/sep-rms-result.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/SEP-EMT-VS-RMS.md",
+        "docs/SEP-VALIDACAO-RMS-EMT.md",
+        "docs/SEP-RMS-ANATEM.md"
+      ],
+      "scripts": [
+        "scripts/emt-vs-rms/run.mjs",
+        "scripts/emt-vs-rms/run2.mjs",
+        "scripts/emt-vs-rms/analyze.py",
+        "scripts/emt-vs-rms/causa-balanco.mjs",
+        "scripts/build-emt-rms-examples.mjs"
+      ],
+      "fixtures": [
+        "experiments/fast-sim/examples/maquina-rede-falta-emt.evlm",
+        "experiments/fast-sim/examples/maquina-rede-falta-rms.evlm",
+        "data/reference-examples.json"
+      ],
+      "testes": [
+        "tests/sep-emt-vs-rms.test.mjs",
+        "tests/fastsim-emt-rms-examples.test.mjs",
+        "tests/sep-rms-sincrona-3a-ordem.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "EMT trifásica do FastSim (mesmo circuito, steadyStart), sequência positiva por DFT de 1 ciclo",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        },
+        {
+          "ferramenta": "Conta analítica de pequenas oscilações com fluxo congelado e termo de saliência",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Roda o circuito de 13,8 kV nos dois modos e compara período, amplitude de δ, tensão terminal e Δω fora de ±1 ciclo dos eventos; os testes da suíte só conferem a partida/regime e a concordância grosseira dos exemplos irmãos.",
+      "tolerancia": "Testes: regime Vt a 2e-3·13,8 kV e Pe a 5e-3·P0; exemplos irmãos M.speed com diferença < 15 % da excursão e M.d_delta < 25 %. As curvas completas não têm tolerância de aprovação (só scripts).",
+      "escopo": "Rede forte, falta trifásica de 60 ms no terminal, máquina típica Xq = Xd; janela de 1,5 s.",
+      "resultado": "Período 0,596/0,593 s (0,5 %) e 0,718/0,714 s (0,6 %); amplitude ±44,5°/±41,6° e ±53,1°/±49,7° (+7 %); Vt erro eficaz 0,105 e 0,129 kV; δ erro eficaz 2,3° e 2,8°; Δω 0,0011 e 0,0012 pu. Com a falta 45° adiante: 41,6° × 42,7° (2,6 %).",
+      "resultado_negativo": "A EMT balança cerca de 7 % mais (razão 1,025 a 1,059 conforme a fase da falta); atribuído à componente contínua do estator e ao torque pulsante que a RMS não representa. Com o modelo clássico o período era 13 % diferente.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Tensão e potência da máquina na EMT (M.Vt, M.Pe) ainda não são registradas pelos exemplos irmãos (falta um medidor fasorial trifásico).»",
+        "«AVR em malha fechada na EMT: o steadyStart recusa fonte comandada por controlador»",
+        "«Não isolei a causa» da ondulação no dobro da frequência da oscilação na tensão da EMT.",
+        "Inferido: as curvas completas (falta e abertura, 2 s de EMT) ficam só nos scripts; a suíte guarda apenas o trecho rápido."
+      ],
+      "prioridade": "P2",
+      "acao": "reusar",
+      "justificativa": "Comparação feita sem ajuste e com causa da diferença investigada; a partida e os exemplos irmãos estão guardados por teste. Lacunas de Vt/Pe e AVR na EMT estão registradas.",
+      "fontes": [
+        "docs/SEP-EMT-VS-RMS.md:3",
+        "docs/SEP-EMT-VS-RMS.md:4",
+        "docs/SEP-EMT-VS-RMS.md:5",
+        "docs/SEP-EMT-VS-RMS.md:8",
+        "docs/SEP-EMT-VS-RMS.md:12",
+        "docs/SEP-EMT-VS-RMS.md:13",
+        "docs/SEP-EMT-VS-RMS.md:15",
+        "docs/SEP-EMT-VS-RMS.md:17",
+        "docs/SEP-EMT-VS-RMS.md:20",
+        "docs/SEP-EMT-VS-RMS.md:24",
+        "docs/SEP-EMT-VS-RMS.md:35",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:8",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:9",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:10",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:24",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:25",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:43",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:47",
+        "tests/sep-emt-vs-rms.test.mjs:2",
+        "tests/sep-emt-vs-rms.test.mjs:40",
+        "tests/sep-emt-vs-rms.test.mjs:41",
+        "tests/fastsim-emt-rms-examples.test.mjs:73",
+        "tests/fastsim-emt-rms-examples.test.mjs:74"
+      ]
+    },
+    {
+      "id": "SEP-RMS-EMT-FONTE-SHUNT-FEM",
+      "frente": "SEP",
+      "titulo": "RMS × EMT: fonte shunt de tensão (fem constante) com máquina de ímãs e falta",
+      "requisito": "Fonte shunt de tensão da RMS (kind=voltage, R e X em série) contra vsine3p com o mesmo R-L na EMT.",
+      "implementacao": [
+        "assets/js/power-systems/rms-simulation.js",
+        "assets/js/fastsim/sep-rms.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/SEP-EMT-VS-RMS.md"
+      ],
+      "scripts": [
+        "scripts/emt-vs-rms/inverter.mjs",
+        "scripts/emt-vs-rms/analyze_inverter.py"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "EMT trifásica do FastSim (vsine3p com R-L em série)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Falta trifásica de 60 ms (Rf 5 Ω) no terminal da máquina; compara partida e 1,5 s de resposta fora de um ciclo dos eventos.",
+      "tolerancia": "não registrado (comparação por script, sem teste).",
+      "escopo": "fem constante (sem controle), máquina de ímãs sem saliência; rede de 13,8 kV, 300 MVA.",
+      "resultado": "Partida: tensão 0,9049 × 0,9046 pu, ângulo 4,59° × 4,81°; tensão da barra 0,0036 pu eficaz (0,007 máx.); ângulo da barra 0,46° eficaz; ângulo do rotor 2,3° eficaz (4,9° máx.) para excursão de 64°; balanço 6 % maior na EMT, período igual.",
+      "resultado_negativo": "Com fonte de corrente ideal (kind=current) a EMT deu tensões sem sentido; degrau na fem não foi comparado porque a EMT comandada por sinal parte do repouso e perde o sincronismo.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«a comparação com a fonte de corrente fica para quando houver G e B realistas em paralelo nos dois modos»",
+        "«Degrau na fem em vez de falta: a EMT comandada por sinal parte do repouso e a máquina perde o sincronismo na energização, então não foi comparada.»",
+        "Inferido: resultado só em script; nenhum teste da suíte guarda estes números."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Caso coberto de forma mais completa pelo inversor com PLL (SEP-RMS-EMT-INVERSOR-PLL); reusar como histórico.",
+      "fontes": [
+        "docs/SEP-EMT-VS-RMS.md:46",
+        "docs/SEP-EMT-VS-RMS.md:47",
+        "docs/SEP-EMT-VS-RMS.md:48",
+        "docs/SEP-EMT-VS-RMS.md:49",
+        "docs/SEP-EMT-VS-RMS.md:50"
+      ]
+    },
+    {
+      "id": "SEP-RMS-EMT-INVERSOR-PLL",
+      "frente": "SEP",
+      "titulo": "RMS × EMT: inversor com PLL e controle de P e Q, degrau de Q e afundamento a 0,66 pu",
+      "requisito": "Fonte shunt comandada por blocos de controle (mesmos blocos nos dois modos) na RMS contra a EMT.",
+      "implementacao": [
+        "assets/js/fastsim/sep-rms.js",
+        "assets/js/fastsim/sep-rms-control.js",
+        "assets/js/power-systems/rms-simulation.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md",
+        "docs/SEP-RMS-INVERTER.md"
+      ],
+      "scripts": [
+        "scripts/emt-vs-rms/inversor-pll.mjs",
+        "scripts/emt-vs-rms/repro-fonte-corrente-indutor.mjs"
+      ],
+      "fixtures": [
+        "experiments/fast-sim/examples/inverter-pll-pq.evlm"
+      ],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "EMT trifásica do FastSim (icontrolled comandada pela malha P/Q com PLL)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Mesmo circuito nos dois modos, sem ajustar parâmetro; capacitor de 20 µF na barra nos dois modos como contorno; a EMT parte com aquecimento de 4 s.",
+      "tolerancia": "não registrado (comparação por script, sem teste).",
+      "escopo": "Degrau de Q e afundamento a 0,66 pu, com o capacitor de 20 µF na barra.",
+      "resultado": "V no afundamento 0,6604 × 0,6623 pu; P 0,1439 × 0,1436 pu; Q 0,0752 × 0,0754 pu; V final 1,0142 × 1,0141; P volta a 2 % em 1,218 × 1,223 s.",
+      "resultado_negativo": "Erro da EMT com fonte de corrente ideal num nó só com indutores (esperado 377 V, resulta 344/290/12,8/0 V conforme R); a PR 829 corrige o caso mínimo mas não o comando realimentado: sem o capacitor a tensão no degrau de Q não responde (+0,0000 na EMT contra +0,0040 na RMS) e Q fica −0,118 pu aos 0,2 s contra +0,051.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«A correção não alcança o comando realimentado; o contorno do capacitor de 20 µF fica.»",
+        "«Com 5 µF a malha da EMT ainda não assenta.»",
+        "«O steadyStart da EMT recusa fonte comandada por sinal que não seja constante nem degrau, então o inversor em malha fechada e o AVR em malha fechada partem do repouso com um aquecimento de 4 s»",
+        "Inferido: resultado só em script; nenhum teste da suíte guarda estes números."
+      ],
+      "prioridade": "P1",
+      "acao": "ampliar",
+      "justificativa": "A concordância depende de um contorno na referência EMT (capacitor de 20 µF) por um erro da EMT registrado e não corrigido para comando realimentado; importa para RMS/EMT de conversores.",
+      "fontes": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md:11",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:26",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:27",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:28",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:29",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:30",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:31",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:32",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:33",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:34",
+        "scripts/emt-vs-rms/inversor-pll.mjs:17"
+      ]
+    },
+    {
+      "id": "SEP-RMS-EMT-MOTOR-INDUCAO",
+      "frente": "SEP",
+      "titulo": "RMS × EMT: motor de indução de 5 kW em afundamento por falta (4 durações e profundidades)",
+      "requisito": "Motor de indução de 3ª ordem na RMS (torque de carga constante) contra a EMT do mesmo circuito.",
+      "implementacao": [
+        "assets/js/power-systems/rms-simulation.js",
+        "assets/js/fastsim/sep-rms.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md"
+      ],
+      "scripts": [
+        "scripts/emt-vs-rms/motor-inducao.mjs",
+        "scripts/build-motor-examples.mjs"
+      ],
+      "fixtures": [
+        "experiments/fast-sim/examples/motor-afundamento-emt.evlm",
+        "experiments/fast-sim/examples/motor-afundamento-rms.evlm",
+        "data/reference-examples.json"
+      ],
+      "testes": [
+        "tests/fastsim-motor-afundamento-examples.test.mjs",
+        "tests/reference-examples.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "EMT trifásica do FastSim (steadyStart aplicado)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Exemplos irmãos nos dois modos; compara o mínimo do desvio de velocidade M.speed = ω/ωs − 1 e o tempo de reaceleração; confere que a carga é a mesma nos dois modos.",
+      "tolerancia": "Teste: partida a 1e-3; mínimo do caso curto a 5e-4 de −3,04 % (RMS) e −3,10 % (EMT) e razão a 8 %; por cenário mínimos a 0,01 e razão a 5 %, reaceleração a 0,5 %; torque de carga a 1e-4.",
+      "escopo": "Três cenários do exemplo (curto, longo, profundo) e quatro no script; RMS parte do ponto do fluxo (sem partida do repouso).",
+      "resultado": "Mínimo do desvio −3,04 % × −3,10 %; −6,08 % × −6,53 %; −13,6 % × −14,0 %; −22,6 % × −23,3 %; reaceleração 1,633 × 1,642 s e 2,267 × 2,276 s.",
+      "resultado_negativo": "Diferença de mínimo de 2 a 7 % entre os modos, atribuída ao fluxo do estator e ao torque pulsante que a RMS não representa.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Partida do motor de indução do repouso: a RMS parte do ponto do fluxo (velocidade de regime), então só o afundamento e a reaceleração foram comparados.»",
+        "«Ainda não comparado (evolução, não bloqueante): tensão terminal RMS, corrente, potência ativa e torque elétrico entre EMT e RMS»"
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Comparação aprovada e guardada por teste na suíte; lacunas registradas como não bloqueantes.",
+      "fontes": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md:12",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:42",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:52",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:54",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:57",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:59",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:60",
+        "tests/fastsim-motor-afundamento-examples.test.mjs:55",
+        "tests/fastsim-motor-afundamento-examples.test.mjs:57",
+        "tests/fastsim-motor-afundamento-examples.test.mjs:58",
+        "tests/fastsim-motor-afundamento-examples.test.mjs:79",
+        "tests/fastsim-motor-afundamento-examples.test.mjs:80",
+        "tests/fastsim-motor-afundamento-examples.test.mjs:91"
+      ]
+    },
+    {
+      "id": "SEP-RMS-EMT-SINCRONA-DEGRAUS",
+      "frente": "SEP",
+      "titulo": "RMS × EMT: síncrona com degrau de −20 % no torque e de +5 % na tensão de campo",
+      "requisito": "Resposta da wfsm de 3ª ordem na RMS a degraus de torque mecânico e de campo (malha aberta) contra a EMT.",
+      "implementacao": [
+        "assets/js/power-systems/rms-simulation.js",
+        "assets/js/fastsim/sep-rms.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md"
+      ],
+      "scripts": [
+        "scripts/emt-vs-rms/maquina-degraus.mjs"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "EMT trifásica do FastSim",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Degraus aplicados no mesmo circuito nos dois modos; compara picos de Δω, Δδ e ΔVt final.",
+      "tolerancia": "não registrado (comparação por script, sem teste).",
+      "escopo": "Degrau de torque e degrau de campo em malha aberta; AVR não rodado em malha fechada na EMT.",
+      "resultado": "Torque: Δω máx. 6,41·10⁻⁴ × 6,67·10⁻⁴ pu (4 %), Δδ máx. −0,0517 × −0,0527 rad (2 %), instantes dos picos iguais. Campo: ΔVt final +426,6 × +422,1 V (1 %), Δδ −0,01585 × −0,01604 rad.",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«O AVR não foi rodado em malha fechada na EMT: o degrau de campo é a resposta a malha aberta que ele comanda.»",
+        "Inferido: resultado só em script; nenhum teste da suíte guarda estes números."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Concordância de 1 a 4 % registrada sem ajuste; o AVR em malha fechada tem conferência independente em SEP-RMS-CONTROLES-RK4.",
+      "fontes": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md:13",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:14",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:35",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:43",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:44"
+      ]
+    },
+    {
+      "id": "SEP-RMS-EMT-ZIP-AFUNDAMENTO",
+      "frente": "SEP",
+      "titulo": "RMS × EMT: carga ZIP (cpl_ac3) em afundamento por falta, três misturas e três profundidades",
+      "requisito": "Carga ZIP da RMS (com piso zipVmin) contra a carga cpl_ac3 da EMT no afundamento.",
+      "implementacao": [
+        "assets/js/power-systems/rms-simulation.js",
+        "assets/js/fastsim/sep-rms.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md",
+        "docs/SEP-RMS-CANVAS.md"
+      ],
+      "scripts": [
+        "scripts/emt-vs-rms/zip-afundamento.mjs"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "EMT trifásica do FastSim (cpl_ac3)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Mesmo circuito nos dois modos com misturas Z, mista e P; compara V da carga na falta e a oscilação de δ; variável ZVMIN troca o piso.",
+      "tolerancia": "não registrado (comparação por script, sem teste).",
+      "escopo": "Carga acima de 0,7 pu (validado); 0,48 e 0,16 pu registrados como divergentes.",
+      "resultado": "Acima de 0,7 pu: V da carga 0,7529 × 0,7535 pu (0,08 %); Z 0,7571 × 0,7574; P 0,7470 × 0,7480; δ a 0,5–2,4 %.",
+      "resultado_negativo": "0,48 pu: V da carga −0,3 % a −2 %, δ 2 %; 0,16 pu: V −5 % a −17 %, δ 6 % (com zipVmin = 0,1 a tensão fecha em 0,3 % e δ difere 13 %).",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Carga ZIP abaixo de 0,5 pu: RMS e EMT tratam a carga de modo diferente (piso zipVmin da RMS × regularização do cpl_ac3); não confie nesse trecho.»",
+        "Inferido: resultado só em script; nenhum teste da suíte guarda estes números."
+      ],
+      "prioridade": "P2",
+      "acao": "ampliar",
+      "justificativa": "Validado acima de 0,7 pu, mas o relatório declara não confiável abaixo de 0,5 pu, faixa comum em faltas próximas.",
+      "fontes": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md:17",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:18",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:46",
+        "docs/SEP-RMS-CANVAS.md:22"
+      ]
+    },
+    {
+      "id": "SEP-RMS-CONTROLES-RK4",
+      "frente": "SEP",
+      "titulo": "RMS: CER, OLTC e AVR desenhado contra cálculos independentes escritos nos testes",
+      "requisito": "Compensador estático (susceptância com inclinação, limites e atraso), OLTC (banda morta, atrasos, passos) e AVR proporcional na 3ª ordem com saliência.",
+      "implementacao": [
+        "assets/js/power-systems/rms-simulation.js",
+        "assets/js/fastsim/sep-rms.js",
+        "assets/js/fastsim/sep-rms-control.js"
+      ],
+      "relatorios": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md",
+        "docs/SEP-RMS-ANATEM.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-rms-svc-independente.test.mjs",
+        "tests/sep-rms-oltc-sequencia.test.mjs",
+        "tests/sep-rms-avr-independente.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "RK4 independente escrito no teste (CER e AVR)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        },
+        {
+          "ferramenta": "Sequência de manobras prevista com o equilíbrio independente de cada tap (OLTC)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Degrau reativo numa barra de Thévenin (CER, dentro dos limites e saturado), sequência de taps para cima e para baixo (OLTC) e degrau de potência mecânica com AVR, comparados sinal a sinal.",
+      "tolerancia": "Teste: CER B < 2e-4 e V < 5e-5 pu, Vref a 1e-6; OLTC instantes a 0,11 s e tensão final a 1e-5 pu; AVR δ < 3e-4 rad, Pe < 1e-4, Vt < 2e-5, Efd < 1e-4, Vf0 a 0,1 %.",
+      "escopo": "Redes mínimas (barra de Thévenin); sem comparação com a EMT.",
+      "resultado": "CER: B pior diferença 5,3·10⁻⁵ e 5·10⁻⁶ pu, V 1,4·10⁻⁵ e 2,6·10⁻⁵ pu; OLTC: mesmos taps e instantes a 0,11 s, tensão final a 10⁻⁵ pu; AVR: δ 1,9·10⁻⁵ rad numa oscilação de 0,26 rad, Pe 7,6·10⁻⁵, Vt 2,4·10⁻⁷, Efd 1,9·10⁻⁶.",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«CER e OLTC na EMT: não há equivalente no tempo; foram conferidos só contra cálculos independentes (linhas da tabela), não contra a EMT.»",
+        "«O AVR foi conferido contra um integrador independente, não contra a EMT.»"
+      ],
+      "prioridade": "P2",
+      "acao": "reusar",
+      "justificativa": "Conferência independente aprovada e guardada por teste; a falta de referência EMT/externa está registrada e depende de modelos que a EMT não tem.",
+      "fontes": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md:19",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:20",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:21",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:44",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:45",
+        "tests/sep-rms-svc-independente.test.mjs:52",
+        "tests/sep-rms-svc-independente.test.mjs:61",
+        "tests/sep-rms-oltc-sequencia.test.mjs:48",
+        "tests/sep-rms-oltc-sequencia.test.mjs:50",
+        "tests/sep-rms-avr-independente.test.mjs:76",
+        "tests/sep-rms-avr-independente.test.mjs:86"
+      ]
+    },
+    {
+      "id": "SEP-RMS-MAQUINAS-RK4",
+      "frente": "SEP",
+      "titulo": "RMS: síncrona de 3ª ordem, duas máquinas sem barra infinita e fonte shunt contra RK4 independente",
+      "requisito": "Modelo de 3ª ordem com saliência (e o clássico), máquina como referência do fluxo com centro de inércia, e fonte shunt comandada em corrente/tensão.",
+      "implementacao": [
+        "assets/js/power-systems/rms-simulation.js",
+        "assets/js/fastsim/sep-rms.js"
+      ],
+      "relatorios": [
+        "docs/SEP-RMS-ANATEM.md",
+        "docs/SEP-RMS-INVERTER.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-rms-sincrona-3a-ordem.test.mjs",
+        "tests/sep-rms-reference.test.mjs",
+        "tests/sep-rms-inverter.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "RK4 independente com equações de eixo d/q ou redução de Kron escritas à mão nos testes (h = 0,1 ms)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Degrau de potência mecânica numa rede de Thévenin (3ª ordem), falta de 120 ms entre duas máquinas de fem constante, e degraus de corrente e de fem na fonte shunt, comparados sinal a sinal.",
+      "tolerancia": "Teste: 3ª ordem δ < 2e-4 rad, Pe < 1e-4, Vt < 1e-5; duas máquinas ângulo relativo < 1,7e-4 rad, velocidades < 0,1 % do pico, partida a 0,1 %; fonte shunt ângulo < 2e-4 rad e tensão < 2e-4 pu.",
+      "escopo": "Redes pequenas; sem amortecedores nem saturação; Rs não entra na rede da wfsm.",
+      "resultado": "3ª ordem: δ dentro de 2·10⁻⁴ rad numa oscilação de mais de 0,1 rad; duas máquinas: 0,002° numa oscilação de 5,9°; fonte shunt: ângulo < 2·10⁻⁴ rad, tensão < 2·10⁻⁴ pu.",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Limites: a resistência do estator Rs não entra na rede da wfsm (como antes); sem amortecedores (subtransitório) e sem saturação (§7).»",
+        "«não há aqui uma referência independente do modelo de dois eixos (um caso publicado de Kundur ou uma integração própria de dois eixos) para comparar.»",
+        "«Limites: a referência do fluxo é uma única máquina»"
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Conferência independente aprovada e guardada por teste; a lacuna de modelo de dois eixos é de implementação futura.",
+      "fontes": [
+        "docs/SEP-RMS-ANATEM.md:72",
+        "docs/SEP-RMS-ANATEM.md:74",
+        "docs/SEP-RMS-ANATEM.md:79",
+        "docs/SEP-RMS-ANATEM.md:96",
+        "docs/SEP-RMS-ANATEM.md:98",
+        "docs/SEP-RMS-ANATEM.md:99",
+        "docs/SEP-RMS-INVERTER.md:51",
+        "tests/sep-rms-sincrona-3a-ordem.test.mjs:80",
+        "tests/sep-rms-sincrona-3a-ordem.test.mjs:81",
+        "tests/sep-rms-reference.test.mjs:68",
+        "tests/sep-rms-reference.test.mjs:77",
+        "tests/sep-rms-reference.test.mjs:78",
+        "tests/sep-rms-inverter.test.mjs:94",
+        "tests/sep-rms-inverter.test.mjs:95"
+      ]
+    },
+    {
+      "id": "SEP-RMS-NUCLEO-ANALITICO",
+      "frente": "SEP",
+      "titulo": "RMS: núcleo clássico contra casos analíticos, ordem do Tustin e equivalência do cache da rede",
+      "requisito": "simulateRms: equilíbrio no ponto do fluxo, aceleração de rotor isolado, eventos no instante exato, ordem 2 do trapezoidal, e igualdade com e sem cache/Jacobiano guardado.",
+      "implementacao": [
+        "assets/js/power-systems/rms-simulation.js",
+        "assets/js/power-systems/phasor-network.js"
+      ],
+      "relatorios": [
+        "docs/SEP-RMS.md",
+        "docs/SEP-RMS-PERFORMANCE.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-rms.test.mjs",
+        "tests/sep-rms-cache-rede.test.mjs",
+        "tests/phasor-network-solver-cache.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Soluções analíticas (rotor isolado) e ode45 de tolerância apertada",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        },
+        {
+          "ferramenta": "O próprio motor sem cache e sem Jacobiano guardado (networkCache: false, reuseJacobian: false)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Casos analíticos e refinamento de passo; comparação do resultado com e sem cache da rede e Jacobiano reaproveitado.",
+      "tolerancia": "Casos analíticos 1e-8; refinamento δ 1e-6 rad e Δω 1e-7 pu; Tustin × ode45 erro de δ < 1e-4 com h = 1 ms; cache 1e-9 relativo e Jacobiano guardado 1e-8.",
+      "escopo": "Redes pequenas; modelo clássico; a parte de cache é regressão (mesmo motor).",
+      "resultado": "Razão ≥ 8 ao quadruplicar o passo (ordem 2); Jacobiano guardado: diferença máxima 2,8e-10 (3 trechos) e 3,9e-12 (30 trechos).",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Sem validação externa de estabilidade»",
+        "«limitadores geram descontinuidade (o ode45 encolhe o passo e o Tustin perde ordem naquele instante); blocos amostrados e laços algébricos entre controlador e rede ainda não são tratados.»"
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Base analítica aprovada e guardada por teste; a falta de validação externa é tratada em SEP-WSCC9-RMS-INTEGRADOR-INDEPENDENTE.",
+      "fontes": [
+        "docs/SEP-RMS.md:70",
+        "docs/SEP-RMS.md:71",
+        "docs/SEP-RMS.md:72",
+        "docs/SEP-RMS.md:73",
+        "docs/SEP-RMS.md:66",
+        "docs/SEP-RMS.md:75",
+        "docs/SEP-RMS-PERFORMANCE.md:25",
+        "docs/SEP-RMS-PERFORMANCE.md:54",
+        "docs/SEP-RMS-PERFORMANCE.md:55",
+        "docs/SEP-RMS-PERFORMANCE.md:57",
+        "tests/sep-rms.test.mjs:5",
+        "tests/sep-rms.test.mjs:63"
+      ]
+    },
+    {
+      "id": "SEP-CURTO-FORTESCUE-EMT",
+      "frente": "SEP",
+      "titulo": "Curto-circuito da Região SEP: fórmulas de sequência, ABC = 012 e seis circuitos contra a EMT",
+      "requisito": "Solução com faltas desenhadas e níveis por barra (trifásica, fase-terra, bifásica, bifásica-terra), com cargas lineares e máquinas atrás da impedância transitória.",
+      "implementacao": [
+        "assets/js/fastsim/sep-short-circuit.js",
+        "assets/js/fastsim/sep-flow-abc.js",
+        "assets/js/power-systems/nodal-flow.js",
+        "assets/js/fastsim/sep-flow.js",
+        "assets/js/power-systems/three-phase.js"
+      ],
+      "relatorios": [
+        "docs/SEP-SHORT-CIRCUIT.md",
+        "docs/SEP-THREE-PHASE.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-short-circuit.test.mjs",
+        "tests/sep-three-phase.test.mjs",
+        "tests/sep-fault.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Fórmulas de sequência (Fortescue) e divisores escritos nos testes",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        },
+        {
+          "ferramenta": "EMT do FastSim no mesmo desenho, depois que a componente contínua se extingue",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Níveis da barra contra as fórmulas de sequência e faultCurrents, falta desenhada igual ao nível, ABC igual a 012, neutro isolado, e seis circuitos (Δ–Y com ag/bc/cag/abc, relógio 5 com neutro por resistor, núcleo acoplado e linha não transposta) contra a EMT.",
+      "tolerancia": "Fórmulas a 1e-9; EMT erro fasorial < 0,3 % (tol 3e-3) e 0,2° nas correntes de falta e tensões de todas as barras.",
+      "escopo": "Regime senoidal com a falta; contribuição inicial das máquinas; não é cálculo por norma.",
+      "resultado": "Erro fasorial abaixo de 0,3 % nas correntes de falta e nas tensões de todas as barras (seis circuitos).",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Não é um cálculo por norma: não há fator de tensão c, corrente de pico nem corrente de interrupção da IEC 60909.»",
+        "«A contribuição das máquinas é a inicial, sem o decaimento. Conversores não têm limite de corrente.»",
+        "Inferido: faltas assimétricas não têm referência externa (o OpenDSS só conferiu faltas trifásicas no IEEE 30)."
+      ],
+      "prioridade": "P2",
+      "acao": "reusar",
+      "justificativa": "Base analítica e consistência com a EMT aprovadas e guardadas por teste; a referência externa para faltas assimétricas é a ampliação de SEP-IEEE30-CURTO-OPENDSS.",
+      "fontes": [
+        "docs/SEP-SHORT-CIRCUIT.md:36",
+        "docs/SEP-SHORT-CIRCUIT.md:37",
+        "docs/SEP-SHORT-CIRCUIT.md:41",
+        "docs/SEP-SHORT-CIRCUIT.md:42",
+        "docs/SEP-THREE-PHASE.md:50",
+        "docs/SEP-THREE-PHASE.md:53",
+        "tests/sep-short-circuit.test.mjs:40",
+        "tests/sep-short-circuit.test.mjs:71",
+        "tests/sep-short-circuit.test.mjs:90",
+        "tests/sep-short-circuit.test.mjs:104",
+        "tests/sep-short-circuit.test.mjs:105",
+        "tests/sep-short-circuit.test.mjs:106"
+      ]
+    },
+    {
+      "id": "SEP-FLUXO-DESENHO-EMT",
+      "frente": "SEP",
+      "titulo": "Fluxo da Região SEP desenhada (sequência positiva, ABC e 012) contra a EMT do mesmo desenho",
+      "requisito": "Fluxo por condutor a partir do desenho, com Δ–Y, relógio, tap, núcleo acoplado, terciário, linha não transposta, cargas por fase e chaves.",
+      "implementacao": [
+        "assets/js/fastsim/sep-flow.js",
+        "assets/js/fastsim/sep-flow-abc.js",
+        "assets/js/fastsim/sep-flow-network.js",
+        "assets/js/power-systems/nodal-flow.js"
+      ],
+      "relatorios": [
+        "docs/SEP-FLOW-CANVAS.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-flow-canvas.test.mjs",
+        "tests/sep-flow-canvas-abc.test.mjs",
+        "tests/sep-flow-switch.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Solução analítica de duas barras",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        },
+        {
+          "ferramenta": "EMT do FastSim no mesmo desenho",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Três alimentadores em sequência positiva e oito desequilibrados fase a fase contra a EMT; cargas por fase e ZIP.",
+      "tolerancia": "Módulo a 0,2 % e ângulo a 0,15°; cargas por fase a 0,05 % e ZIP a 0,6 %.",
+      "escopo": "Circuitos pequenos de teste; no EMT as três fases da carga usam o mesmo θ (o teste desconta esse desvio, exceto no ZIP).",
+      "resultado": "Aprovado nas tolerâncias (0,2 %/0,15°; 0,05 %; 0,6 %).",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "Inferido: a referência é a EMT do próprio FastSim; a concordância com ferramenta externa no desenho desequilibrado não existe (o IEEE 13 passou só pelo motor puro)."
+      ],
+      "prioridade": "P2",
+      "acao": "reusar",
+      "justificativa": "Cobertura ampla de consistência fluxo × EMT guardada por teste; a ampliação externa pelo editor fica em SEP-IEEE13-FLUXO-OPENDSS.",
+      "fontes": [
+        "docs/SEP-FLOW-CANVAS.md:84",
+        "docs/SEP-FLOW-CANVAS.md:86",
+        "docs/SEP-FLOW-CANVAS.md:87",
+        "docs/SEP-FLOW-CANVAS.md:92",
+        "tests/sep-flow-canvas.test.mjs:31",
+        "tests/sep-flow-canvas.test.mjs:61",
+        "tests/sep-flow-canvas-abc.test.mjs:63"
+      ]
+    },
+    {
+      "id": "SEP-FLUXO-SEQPOS-ANALITICO",
+      "frente": "SEP",
+      "titulo": "Fluxo de sequência positiva e rede fasorial: casos analíticos de duas e três barras",
+      "requisito": "solveLoadFlow (Newton e Gauss-Seidel) com PQ, PV, limites de Q, ZIP, ilhas e não convergência; núcleo fasorial (Ybus, taps, bases).",
+      "implementacao": [
+        "assets/js/power-systems/load-flow.js",
+        "assets/js/power-systems/phasor-network.js",
+        "assets/js/power-systems/per-unit.js"
+      ],
+      "relatorios": [
+        "docs/SEP-LOAD-FLOW.md",
+        "docs/SEP-PHASOR.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-load-flow.test.mjs",
+        "tests/sep-phasor.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Soluções analíticas e solução retangular especificada de três barras escritas nos testes",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Casos analíticos, balanço de potência, invariância angular e rotações de ilhas.",
+      "tolerancia": "Verificação 1e-8 pu; resíduo padrão 1e-9; núcleo fasorial tipicamente 1e-12 pu.",
+      "escopo": "Redes de duas e três barras.",
+      "resultado": "Aprovado nas tolerâncias.",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Comparação contra o programa MATPOWER e escala maior ainda pendentes.»"
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Base analítica aprovada e guardada por teste.",
+      "fontes": [
+        "docs/SEP-LOAD-FLOW.md:50",
+        "docs/SEP-LOAD-FLOW.md:53",
+        "docs/SEP-LOAD-FLOW.md:54",
+        "docs/SEP-PHASOR.md:54",
+        "docs/SEP-PHASOR.md:56",
+        "tests/sep-load-flow.test.mjs:11",
+        "tests/sep-load-flow.test.mjs:37"
+      ]
+    },
+    {
+      "id": "SEP-FLUXO-TRIFASICO-ANALITICO",
+      "frente": "SEP",
+      "titulo": "Fluxo trifásico desequilibrado (ABC/012): equivalência, casos analíticos e EMT com cpl_ac3",
+      "requisito": "solveThreePhaseFlow com cargas ZIP por fase em Y (aterrado, com impedância, isolado) e Δ; rede ABC/012 com faltas estacionárias.",
+      "implementacao": [
+        "assets/js/power-systems/three-phase-flow.js",
+        "assets/js/power-systems/three-phase.js"
+      ],
+      "relatorios": [
+        "docs/SEP-THREE-PHASE-FLOW.md",
+        "docs/SEP-THREE-PHASE.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-three-phase-flow.test.mjs",
+        "tests/sep-three-phase.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Fluxo de sequência positiva e solução analítica monofásica de duas barras",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        },
+        {
+          "ferramenta": "EMT do FastSim com cpl_ac3 por fase em Y e Δ",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Equivalência com sequência positiva, ABC contra 012 com matriz acoplada e defasagem de 30°, Jacobiano por diferenças finitas, balanço e o mesmo caso em EMT.",
+      "tolerancia": "EMT 0,2 % na tensão e 2 % na corrente; casos trifásicos da rede tipicamente 1e-10 pu.",
+      "escopo": "Redes pequenas; sem PV, limites ou controles.",
+      "resultado": "Aprovado nas tolerâncias.",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Barras PV não são suportadas»",
+        "«A CIs e a comparação independente em casos maiores, bem como transformadores Δ/Y e falta ideal, são etapas futuras.»"
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Base analítica aprovada e guardada por teste; a comparação externa do motor trifásico é SEP-IEEE13-FLUXO-OPENDSS.",
+      "fontes": [
+        "docs/SEP-THREE-PHASE-FLOW.md:14",
+        "docs/SEP-THREE-PHASE-FLOW.md:53",
+        "docs/SEP-THREE-PHASE-FLOW.md:54",
+        "docs/SEP-THREE-PHASE-FLOW.md:55",
+        "docs/SEP-THREE-PHASE.md:53",
+        "docs/SEP-THREE-PHASE.md:54",
+        "tests/sep-three-phase-flow.test.mjs:46",
+        "tests/sep-three-phase-flow.test.mjs:72"
+      ]
+    },
+    {
+      "id": "SEP-VARREDURA-RADIAL-NEWTON",
+      "frente": "SEP",
+      "titulo": "Varredura radial igual ao Newton e à varredura do livro-texto",
+      "requisito": "Método backward/forward sweep (com admitância) em sequência positiva, ABC e 012.",
+      "implementacao": [
+        "assets/js/power-systems/radial-sweep.js",
+        "assets/js/power-systems/load-flow.js",
+        "assets/js/power-systems/nodal-flow.js"
+      ],
+      "relatorios": [
+        "docs/SEP-RADIAL-SWEEP.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-radial-sweep.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Newton do próprio motor",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        },
+        {
+          "ferramenta": "Varredura do livro-texto escrita no teste (correntes para trás, quedas para a frente)",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Mesmos alimentadores resolvidos pelos dois métodos; iteração a iteração contra o livro-texto.",
+      "tolerancia": "não registrado no relatório (igualdade com o Newton).",
+      "escopo": "Alimentadores com relógio e tap, ZIP, geração, cargas por fase, neutro isolado ou por resistor, secundário em Δ, três enrolamentos, linha não transposta e duas ilhas.",
+      "resultado": "Igual ao Newton e iteração a iteração igual ao livro-texto.",
+      "resultado_negativo": "Neutro isolado só com cargas de potência constante para com flow-sweep-singular (limitação do método).",
+      "nivel": "regressao",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Consistência entre métodos guardada por teste; a validação externa de rede radial está no IEEE 33 e IEEE 13.",
+      "fontes": [
+        "docs/SEP-RADIAL-SWEEP.md:25",
+        "docs/SEP-RADIAL-SWEEP.md:26",
+        "docs/SEP-RADIAL-SWEEP.md:42",
+        "docs/SEP-RADIAL-SWEEP.md:43",
+        "tests/sep-radial-sweep.test.mjs:81"
+      ]
+    },
+    {
+      "id": "SEP-ALIMENTADOR-EXEMPLO-FLUXO-EMT",
+      "frente": "SEP",
+      "titulo": "Alimentador de distribuição do exemplo: fluxo × EMT e Newton = varredura = 012",
+      "requisito": "Exemplo de alimentador com ramais, resolvido no fluxo e no tempo a partir do mesmo desenho.",
+      "implementacao": [
+        "assets/js/fastsim/sep-flow.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md",
+        "docs/SEP-LATERALS.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-distribution-feeder.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "EMT do FastSim no mesmo desenho",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Balanço, quedas no sentido da carga, Newton contra varredura e 012, e tensão RMS dos últimos 3 ciclos da EMT contra o fluxo.",
+      "tolerancia": "Newton = varredura = 012 a 1e-7; balanço a 1e-7; EMT a 0,3 % (3e-3).",
+      "escopo": "Um exemplo do menu.",
+      "resultado": "Fluxo igual à EMT a menos de 0,3 % da tensão; Newton = varredura = 012 a 10⁻⁷.",
+      "resultado_negativo": "",
+      "nivel": "regressao",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Consistência interna guardada por teste.",
+      "fontes": [
+        "docs/SEP-VALIDACAO-RMS-EMT.md:16",
+        "docs/SEP-LATERALS.md:81",
+        "tests/fastsim-distribution-feeder.test.mjs:28",
+        "tests/fastsim-distribution-feeder.test.mjs:36",
+        "tests/fastsim-distribution-feeder.test.mjs:43"
+      ]
+    },
+    {
+      "id": "SEP-LINHAS-KERSTING",
+      "frente": "SEP",
+      "titulo": "Linhas com neutro e MRT: matrizes primitivas e reduzidas contra valores publicados (Kersting) e circuitos escritos à mão",
+      "requisito": "Impedâncias de quatro condutores, redução de Kron, coeficientes de potencial, linha pelo condutor e pelo solo, ramais com neutro e MRT no fluxo e no curto.",
+      "implementacao": [
+        "assets/js/fastsim/sep-flow-abc.js",
+        "assets/js/power-systems/nodal-flow.js",
+        "assets/js/power-systems/radial-sweep.js"
+      ],
+      "relatorios": [
+        "docs/SEP-NEUTRAL.md",
+        "docs/SEP-MRT.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-neutral.test.mjs",
+        "tests/sep-mrt.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Valores publicados em Kersting, Distribution System Modeling and Analysis",
+          "versao": "não registrado",
+          "tipo": "externa"
+        },
+        {
+          "ferramenta": "Malhas e laços escritos à mão nos testes; EMT do FastSim",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Matrizes contra o livro; fluxo e curto de ramais e da MRT contra malhas escritas à mão (Newton, varredura, 012); exemplo no tempo.",
+      "tolerancia": "Kersting 5·10⁻⁴ Ω/milha (impedâncias) e 10⁻⁴ (coeficientes); malhas 10⁻⁶; neutro interrompido 10⁻⁵; MRT 10⁻⁶ na tensão e 10⁻⁴ na corrente; EMT 0,3 % (neutro) e 0,6 % na tensão do neutro (MRT).",
+      "escopo": "Primeiro termo de Carson, solo homogêneo, R e L constantes.",
+      "resultado": "Aprovado nas tolerâncias.",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Só o primeiro termo de Carson e solo homogêneo; R e L constantes com a frequência.»",
+        "«Os aterramentos são resistências independentes: o acoplamento pelo solo entre eletrodos próximos e as tensões de passo e de toque não são calculados.»",
+        "«A dinâmica RMS é de sequência positiva e não resolve uma MRT.»"
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Referência publicada e casos escritos à mão aprovados e guardados por teste.",
+      "fontes": [
+        "docs/SEP-NEUTRAL.md:33",
+        "docs/SEP-NEUTRAL.md:34",
+        "docs/SEP-NEUTRAL.md:38",
+        "docs/SEP-NEUTRAL.md:40",
+        "docs/SEP-MRT.md:46",
+        "docs/SEP-MRT.md:47",
+        "docs/SEP-MRT.md:49",
+        "docs/SEP-MRT.md:51",
+        "docs/SEP-MRT.md:55",
+        "docs/SEP-MRT.md:56",
+        "docs/SEP-MRT.md:57",
+        "tests/sep-neutral.test.mjs:35",
+        "tests/sep-mrt.test.mjs:24"
+      ]
+    },
+    {
+      "id": "SEP-RAMAIS-FLUXO-CURTO",
+      "frente": "SEP",
+      "titulo": "Ramais de uma e duas fases: divisor analítico, EMT e 40 redes sorteadas contra solução em Python",
+      "requisito": "Parâmetro phases em linhas, bancos e transformadores; fluxo e curto-circuito com as fases presentes.",
+      "implementacao": [
+        "assets/js/fastsim/sep-flow-abc.js",
+        "assets/js/fastsim/sep-short-circuit.js",
+        "assets/js/power-systems/radial-sweep.js"
+      ],
+      "relatorios": [
+        "docs/SEP-LATERALS.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-laterals.test.mjs",
+        "tests/fastsim-distribution-feeder.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Divisor de tensão e V/Z escritos à mão",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        },
+        {
+          "ferramenta": "EMT do FastSim no mesmo desenho",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        },
+        {
+          "ferramenta": "Solução nodal independente em Python, por ponto fixo nas correntes (conferência avulsa)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Tabela de conferência do relatório: matrizes, pinos, bancos, divisor analítico, alimentadores contra EMT, curto num ramal e 40 redes sorteadas fora da suíte.",
+      "tolerancia": "Matrizes 10⁻¹²; divisor 10⁻⁹; EMT 0,2 % e 0,15°; curto 10⁻⁷; redes sorteadas 6·10⁻¹¹ na tensão (avulsa); exemplo 0,3 %.",
+      "escopo": "Redes de teste e o exemplo do alimentador.",
+      "resultado": "Aprovado nas tolerâncias; 40 redes sorteadas a 6·10⁻¹¹ na tensão.",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«conferência avulsa, fora da suíte: 6·10⁻¹¹ na tensão» (40 redes sorteadas)",
+        "«Fontes, rede equivalente e máquinas só existem com as três fases. Não há PV em ABC e 012.»",
+        "Inferido: o script Python das 40 redes sorteadas não está no repositório (scripts/ não tem esse arquivo)."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Casos analíticos e EMT guardados por teste; a conferência em Python é avulsa e não reprodutível pelo repositório.",
+      "fontes": [
+        "docs/SEP-LATERALS.md:73",
+        "docs/SEP-LATERALS.md:76",
+        "docs/SEP-LATERALS.md:77",
+        "docs/SEP-LATERALS.md:78",
+        "docs/SEP-LATERALS.md:79",
+        "docs/SEP-LATERALS.md:80",
+        "docs/SEP-LATERALS.md:81",
+        "docs/SEP-LATERALS.md:85",
+        "tests/sep-laterals.test.mjs:93",
+        "tests/sep-laterals.test.mjs:123",
+        "tests/sep-laterals.test.mjs:148"
+      ]
+    },
+    {
+      "id": "SEP-MAQUINAS-FLUXO-CURTO-EMT",
+      "frente": "SEP",
+      "titulo": "Máquinas no fluxo e no curto: equações de regime e EMT do mesmo desenho",
+      "requisito": "Máquinas síncronas e de indução no ponto de operação (controle de tensão, limites de Q) e no curto (tensão atrás da impedância transitória).",
+      "implementacao": [
+        "assets/js/fastsim/sep-machine.js",
+        "assets/js/fastsim/sep-voltage-control.js",
+        "assets/js/fastsim/sep-short-circuit.js"
+      ],
+      "relatorios": [
+        "docs/SEP-MACHINES.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-flow-machines.test.mjs",
+        "tests/sep-voltage-control.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Equações de regime da máquina e barra PV da rede equivalente",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        },
+        {
+          "ferramenta": "EMT do FastSim (rede de 380 V, velocidade imposta)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Solução contra as equações com e sem desequilíbrio, Newton = varredura, ABC = sequência positiva, e pré-falta e correntes de falta contra a EMT.",
+      "tolerancia": "Pré-falta < 0,2 %; correntes de falta < 0,3 % (ímãs), 0,4 % (com cargas RL e capacitor) e 2,5 % (indução e campo externo, componente inicial ajustada), em relação à maior corrente de fase.",
+      "escopo": "Circuitos de teste pequenos.",
+      "resultado": "Aprovado nas tolerâncias.",
+      "resultado_negativo": "O erro de fase pré-falta da indução na EMT é de primeira ordem em dt (limite do acoplamento da máquina).",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Consistência com equações e EMT guardada por teste.",
+      "fontes": [
+        "docs/SEP-MACHINES.md:66",
+        "docs/SEP-MACHINES.md:67",
+        "docs/SEP-MACHINES.md:69",
+        "tests/sep-flow-machines.test.mjs:138",
+        "tests/sep-flow-machines.test.mjs:149"
+      ]
+    },
+    {
+      "id": "SEP-REGULADOR-TENSAO",
+      "frente": "SEP",
+      "titulo": "Regulador de tensão por degraus: posições fixas, relé automático, compensação de queda e tempo",
+      "requisito": "voltage_regulator no fluxo (sequência positiva, ABC, 012), no curto e no tempo.",
+      "implementacao": [
+        "assets/js/fastsim/voltage-regulator.js"
+      ],
+      "relatorios": [
+        "docs/SEP-VOLTAGE-REGULATOR.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-voltage-regulator.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Relação a e divisor escritos à mão; a·E/Z",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        },
+        {
+          "ferramenta": "Varredura e relés escritos à parte, em Python (exemplo voltage-regulator)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        },
+        {
+          "ferramenta": "EMT do FastSim",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Tabela de conferência do relatório: posições fixas, automático por fase, compensação de queda, curto, exemplo contra Python e sequência no tempo.",
+      "tolerancia": "10⁻⁵ e 10⁻⁹ (posições fixas); 10⁻⁹ (compensação); 10⁻⁴ (curto); exemplo posições exatas e 10⁻⁶ pu; tempo posições exatas e 0,2 %; instante de troca 3 % do pico.",
+      "escopo": "Só ligação em estrela; comutador ideal.",
+      "resultado": "Aprovado nas tolerâncias.",
+      "resultado_negativo": "Na simulação no tempo, tensão muito perto do limite da banda pode parar numa posição vizinha à do fluxo (erro de rede ~0,3 % com passo de 50 µs).",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Só a ligação em estrela. As ligações em triângulo aberto e fechado não têm modelo.»",
+        "Inferido: o script Python citado como referência do exemplo não está no repositório.",
+        "Inferido: este controle de tap não foi usado na comparação do IEEE 13 com o OpenDSS (taps fixos lá)."
+      ],
+      "prioridade": "P2",
+      "acao": "reusar",
+      "justificativa": "Conferências guardadas por teste; é o modelo que falta exercitar no IEEE 13 (ampliação registrada naquela entrada).",
+      "fontes": [
+        "docs/SEP-VOLTAGE-REGULATOR.md:3",
+        "docs/SEP-VOLTAGE-REGULATOR.md:38",
+        "docs/SEP-VOLTAGE-REGULATOR.md:42",
+        "docs/SEP-VOLTAGE-REGULATOR.md:43",
+        "docs/SEP-VOLTAGE-REGULATOR.md:45",
+        "docs/SEP-VOLTAGE-REGULATOR.md:49",
+        "docs/SEP-VOLTAGE-REGULATOR.md:52",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:40"
+      ]
+    },
+    {
+      "id": "SEP-BASES-PU",
+      "frente": "SEP",
+      "titulo": "Bases e pu da Região SEP: tabela da proposta conferida por cálculo independente",
+      "requisito": "Cálculo de Zb e Ib por zona, mudança de base, impedância de placa, Δ/Y, tap, terciário e malha inconsistente.",
+      "implementacao": [
+        "assets/js/power-systems/per-unit.js"
+      ],
+      "relatorios": [
+        "docs/SEP-BASES.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/sep-bases-core.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Outro cálculo em Python (não versionado)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Valores numéricos da tabela (100 MVA; 230, 69 e 13,8 kV) conferidos no teste.",
+      "tolerancia": "não registrado no relatório.",
+      "escopo": "Núcleo de bases.",
+      "resultado": "251,02 A e 529 Ω; 836,74 A e 47,61 Ω; 4.183,70 A e 1,9044 Ω.",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "Inferido: o cálculo em Python citado não está no repositório."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Base aritmética simples, guardada por teste.",
+      "fontes": [
+        "docs/SEP-BASES.md:61"
+      ]
+    },
+    {
+      "id": "SEP-HVDC-ELO-FLUXO-EMT",
+      "frente": "SEP",
+      "titulo": "Elo HVDC ponto a ponto: fluxo CA/CC contra lei de Ohm/balanço e contra a EMT (modelo médio)",
+      "requisito": "Fluxo híbrido CA/CC com estações conversoras e vsc_station (biblioteca eevl.hvdc) na EMT.",
+      "implementacao": [
+        "assets/js/power-systems/hybrid-flow.js",
+        "assets/js/power-systems/converter-station.js",
+        "assets/libraries/hvdc.evlib"
+      ],
+      "relatorios": [
+        "docs/SEP-HVDC-ELO.md",
+        "docs/SEP-HYBRID-FLOW.md"
+      ],
+      "scripts": [],
+      "fixtures": [
+        "data/reference-examples.json"
+      ],
+      "testes": [
+        "tests/hvdc-elo-examples.test.mjs",
+        "tests/sep-hybrid-flow.test.mjs",
+        "tests/sep-hvdc-vsc-station.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Lei de Ohm e balanço refeitos à parte no teste",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        },
+        {
+          "ferramenta": "EMT do FastSim (média de 6 ciclos no fim de 0,6 s)",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Comparação manual e por teste das potências CA e tensões CC das duas estações no regime.",
+      "tolerancia": "Potências CA a 1 %, tensões CC a 0,5 V e 1 V, perdas do elo a 2·10⁻³·|P|; lei de Ohm a 1e-6.",
+      "escopo": "Um elo de 10 kW, 800 V; conversores sem perdas na EMT.",
+      "resultado": "P CA de S1 10 117,9 × 10 127,0 W; Vcc de S2 794,955 × 794,953 V; perdas 117,9 × 127,0 W (diferença de 9 W, 0,09 % de 10 kW, atribuída à discretização da EMT).",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Smax é só verificado no fluxo, e a falta CC e o disjuntor CC só existem na EMT»"
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Consistência guardada por teste; possivelmente pertence à frente de conversores/HVDC e não ao fluxo CA.",
+      "fontes": [
+        "docs/SEP-HVDC-ELO.md:25",
+        "docs/SEP-HVDC-ELO.md:29",
+        "docs/SEP-HVDC-ELO.md:30",
+        "docs/SEP-HVDC-ELO.md:32",
+        "docs/SEP-HVDC-ELO.md:38",
+        "docs/SEP-HVDC-ELO.md:43",
+        "tests/hvdc-elo-examples.test.mjs:64",
+        "tests/hvdc-elo-examples.test.mjs:67",
+        "tests/hvdc-elo-examples.test.mjs:69"
+      ]
+    },
+    {
+      "id": "SEP-PARTIDA-EMT-REGIME",
+      "frente": "SEP",
+      "titulo": "Partida da EMT em regime: primeiro ciclo igual ao de regime e igual ao fluxo do mesmo desenho",
+      "requisito": "steadyStart da EMT com linhas π, transformador Δ–Y, cargas, chaves e máquinas.",
+      "implementacao": [
+        "assets/js/fastsim/runner.js",
+        "assets/js/fastsim/sep-flow.js"
+      ],
+      "relatorios": [
+        "docs/SEP-EMT-START.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-steady-start.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "EMT após longo assentamento e fluxo de potência do mesmo desenho",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Primeiro ciclo contra vários ciclos depois; tensões, escorregamento e ângulo contra o fluxo; falta após a partida contra a mesma falta após assentamento.",
+      "tolerancia": "não registrado no relatório.",
+      "escopo": "Circuitos de teste; recusa fontes comandadas por sinal não constante.",
+      "resultado": "Aprovado (teste da suíte).",
+      "resultado_negativo": "O steadyStart recusa fonte comandada por controlador, o que obriga aquecimento nas comparações RMS × EMT com controle.",
+      "nivel": "regressao",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«settled só aceita constantes, degraus e uma senoide» (citado como limite em SEP-VALIDACAO-RMS-EMT)."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Pré-requisito das comparações RMS × EMT, guardado por teste.",
+      "fontes": [
+        "docs/SEP-EMT-START.md:50",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:33",
+        "docs/SEP-VALIDACAO-RMS-EMT.md:43"
+      ]
+    },
+    {
+      "id": "SEP-EXEMPLOS-REFERENCIA-REGRESSAO",
+      "frente": "SEP",
+      "titulo": "Referências versionadas dos exemplos SEP (IEEE 30, IEEE 33, máquina/motor EMT e RMS, elo HVDC)",
+      "requisito": "Os exemplos oficiais dão os números guardados em data/reference-examples.json (solução da região por id, sem depender do passo).",
+      "implementacao": [
+        "assets/js/fastsim/sep-flow.js",
+        "assets/js/fastsim/sep-rms.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/SEP-IEEE30.md",
+        "docs/SEP-IEEE33.md"
+      ],
+      "scripts": [
+        "scripts/reference-examples.mjs"
+      ],
+      "fixtures": [
+        "data/reference-examples.json"
+      ],
+      "testes": [
+        "tests/reference-examples.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Números congelados do próprio motor",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Regressão: recalcula cada exemplo e compara com a referência guardada; mudança deliberada exige --update com motivo.",
+      "tolerancia": "não registrado no relatório.",
+      "escopo": "ieee30-gd-faltas, ieee33-contingencias, maquina-rede-falta-emt/rms, motor-afundamento-emt/rms, hvdc-elo-emt/fluxo.",
+      "resultado": "Reexecutado na V0 (02/01/2027): 43 testes, 43 aprovados (inclui os seis exemplos SEP listados).",
+      "resultado_negativo": "",
+      "nivel": "regressao",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "«Mudanças deliberadas no caso base precisam de nova versão do registro de referência.»",
+        "Inferido: guarda contra regressão, não é evidência de exatidão."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Regressão útil para não repetir cálculo; não substitui as referências independentes.",
+      "fontes": [
+        "docs/SEP-IEEE30.md:52",
+        "docs/SEP-IEEE33.md:82",
+        "docs/SEP-IEEE33.md:94",
+        "tests/reference-examples.test.mjs:1",
+        "tests/reference-examples.test.mjs:11"
+      ]
+    }
+  ],
+  "nao_catalogados": [
+    {
+      "caminho": "docs/SEP-DESENHO-UNIFILAR.md",
+      "motivo": "Regras de desenho do unifilar (interface), sem comparação numérica."
+    },
+    {
+      "caminho": "docs/SEP-REGION-CANVAS.md",
+      "motivo": "Catálogo, persistência e interface da Região SEP; só conferências de compatibilidade e de desenho."
+    },
+    {
+      "caminho": "docs/SEP-RMS-CANVAS.md",
+      "motivo": "Adaptador e interface da RMS; as verificações citadas são coerência interna (Tustin × ode45, ramal contra equivalente escrito à mão) e o próprio relatório diz «sem validação contra programa externo» para os controladores."
+    },
+    {
+      "caminho": "docs/SEP-RMS-CONTROL.md",
+      "motivo": "AVR/regulador por blocos conferidos só por Tustin × ode45 e partida sem transitório; a conferência independente do AVR está em SEP-RMS-CONTROLES-RK4."
+    },
+    {
+      "caminho": "docs/SEP-STATUS.md",
+      "motivo": "Índice de estado e próximas etapas; sem comparação própria (citado em SEP-CASE9-FLUXO-SCIPY)."
+    },
+    {
+      "caminho": "docs/SEP-RMS-PERFORMANCE.md",
+      "motivo": "Medidas de tempo não são validação numérica; só a equivalência com/sem cache foi catalogada (SEP-RMS-NUCLEO-ANALITICO)."
+    },
+    {
+      "caminho": "scripts/emt-vs-rms/exemplos.mjs",
+      "motivo": "Não aberto em detalhe; nenhum relatório cita resultado numérico dele."
+    }
+  ],
+  "observacoes": [
+    "Nenhum workflow em .github/workflows roda OpenDSS, Octave, MATPOWER, pandapower ou SciPy (não há Python nem pip nos workflows); toda referência externa é comparada contra saída congelada (dss_ieee30.json, dss_volts_si.json, tests/fixtures/sep-case9.json) ou nem isso.",
+    "O IEEE 13 contra o OpenDSS não tem teste: só o script scripts/validacao-distribuicao/ieee13.mjs, que imprime o erro sem tolerância de aprovação. Reexecutado na V0 (02/01/2027): 35 nós, 2,84e-5 pu e 0,0009°.",
+    "Várias comparações RMS × EMT (inversor com PLL, fonte shunt de fem, degraus da síncrona, ZIP no afundamento, curvas completas da síncrona) ficam só em scripts/emt-vs-rms/ e não são guardadas por teste; apenas a partida da síncrona e o motor de indução estão na suíte.",
+    "A maioria das referências «independentes» é interna: EMT do próprio FastSim, RK4/Newton/varredura escritos nos testes. São independentes do algoritmo, mas compartilham dados e, no caso da EMT, parte do carregamento de componentes.",
+    "Tolerâncias dos testes são mais folgadas que os resultados registrados nos relatórios (ex.: IEEE 30 NR 1e-5 pu no teste contra 2,7e-7 registrado; Zbus 2e-4 contra 5,2e-5; OpenDSS 5e-4 pu contra 2,8e-4; curto 1 % contra 0,75 %).",
+    "Tolerância do PV do OpenDSS confirmada no JSON congelado: barra 5 em 1,00972 pu (pedido 1,01) e barra 2 em 1,04517 pu (pedido 1,045). O comentário do teste cita a barra 2 e o relatório a barra 5; as duas são verdadeiras.",
+    "As versões da referência externa só estão registradas para o IEEE 30 (dss-python 0.15.7) e o case9 (NumPy 2.4.6, SciPy 1.18.0); para o IEEE 13 a versão do dss-python não está registrada.",
+    "Três referências citadas como «Python» (40 redes sorteadas dos ramais, exemplo do regulador de tensão, tabela de bases) não estão versionadas no repositório.",
+    "Testes catalogados reexecutados na V0 (02/01/2027, Node 22.24.0): 68 + 207 testes aprovados e tests/reference-examples.test.mjs com 43 aprovados; os scripts de scripts/emt-vs-rms/ não foram reexecutados.",
+    "Lacunas confirmadas nos relatórios: controle de tap do IEEE 13 e caminho pelo editor/.evlm (SEP-VALIDACAO-RMS-EMT.md:41); IEEE 34 não tentado (SEP-VALIDACAO-RMS-EMT.md:41); IEEE 30 sem faltas assimétricas e sem Qmax/Qmin (SEP-IEEE30.md:72); PV do OpenDSS a 1,0097 em vez de 1,01 pu (SEP-IEEE30.md:69)."
+  ]
+}

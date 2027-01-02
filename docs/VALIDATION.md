@@ -25,8 +25,18 @@ Nova amostra de compatibilidade com arquivos SPICE da Diodes Inc.: [resultados e
 
 ## Evidências atuais
 
+O [inventário de evidências](validation/INVENTARIO.md) (etapa V0 do plano de validação numérica, PR #1101) cataloga caso a caso, com referência, versão, tolerância, escopo, lacunas e a linha de onde veio cada número, as frentes SEP e FastSim conversores. Ele é gerado por `scripts/build-validation-inventory.mjs` a partir de `docs/validation/inventario/*.json` e conferido por `tests/validation-inventory.test.mjs`; as demais frentes entram em partes seguintes. Nenhuma referência externa (OpenDSS, SciPy, OpenModelica, Scilab/Xcos) é reexecutada no CI: os testes comparam com saídas congeladas ou com formulações escritas no próprio teste.
+
 | Modelo | Relatório | Limite da evidência |
 |---|---|---|
+| FastSim SEP: IEEE 13 barras desequilibrado, fluxo trifásico | [SEP-VALIDACAO-RMS-EMT.md](SEP-VALIDACAO-RMS-EMT.md) | 35 tensões de nó contra o OpenDSS (versão do dss-python não registrada), erro máximo 2,8·10⁻⁵ pu; taps fixos, sem controle de tap, sem transformador da subestação e sem passar pelo editor ou `.evlm`; só script, sem teste no `npm test` |
+| FastSim SEP: IEEE 30 barras, fluxo e curto trifásico | [SEP-IEEE30.md](SEP-IEEE30.md) | fluxo contra OpenDSS (dss-python 0.15.7), maior diferença de tensão 2,8·10⁻⁴ pu, limitada pela convergência da barra PV do OpenDSS (1,0097 em vez de 1,01 pu); curto trifásico até 0,75 %; Newton–Raphson independente a 2,7·10⁻⁷ pu; sem faltas assimétricas nem Qmax/Qmin |
+| FastSim SEP: RMS × EMT (síncrona, inversor com PLL, motor de indução, ZIP e outros) | [SEP-VALIDACAO-RMS-EMT.md](SEP-VALIDACAO-RMS-EMT.md), [SEP-EMT-VS-RMS.md](SEP-EMT-VS-RMS.md) | referência é a EMT do próprio FastSim e contas analíticas, não ferramenta externa; vários casos só em script; o inversor com PLL depende de um capacitor de 20 µF na EMT |
+| FastSim SEP: MATPOWER case9 | [SEP-REGION-ADAPTER.md](SEP-REGION-ADAPTER.md) | solução polar independente em SciPy 1.18.0 sobre os dados publicados; só regime de sequência positiva |
+| FastSim: Buck com PI, transição CCM/DCM | [README](../scripts/validation/fastsim-buck-ccm-dcm/README.md) | SciPy 1.17.0 e OpenModelica 1.26.1, um circuito e um conjunto de ganhos; sem limite automático de aprovação; o `npm test` reconfere só o PI e as janelas CCM/DCM |
+| FastSim: inversor trifásico com máquina de indução e meia-ponte | [threephase-om](../scripts/validation/fastsim-threephase-om/README.md), [halfbridge](../scripts/validation/fastsim-halfbridge/README.md) | OpenModelica 1.28.0-dev com limites programados, malha aberta; sem teste no `npm test` |
+| FastSim: planta RL com PWM | [README](../scripts/validation/fastsim-xcos/README.md) | Scilab/Xcos 2027.0.0 e solução por trechos; sem tempo morto, motor ou semicondutores reais |
+| FastSim: localização da extinção de diodos (FOC e DAB) | [README](../scripts/validation/fastsim-diode-merged/README.md) | OpenModelica e mpmath 1.3.0; raízes mpmath congeladas em `tests/fastsim-diode-localization.test.mjs` |
 | FastSim SEP: IEEE 33 barras, contingências N-1 | [SEP-IEEE33.md](SEP-IEEE33.md) | 33 casos vs. sweep radial independente; sem ferramenta externa nem ensaio |
 | Template RC | seção abaixo | solução analítica de primeira ordem |
 | Tiristor RL e retificador de 12 pulsos | [evidências parciais](../scripts/validation/fastsim-rectifier-12-pulse/README.md) | solução analítica para um SCR RL; comparação externa completa do retificador pendente |

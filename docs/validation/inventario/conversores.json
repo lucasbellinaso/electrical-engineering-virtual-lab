@@ -1,0 +1,1790 @@
+{
+  "ordem": 2,
+  "frente": "FastSim conversores",
+  "titulo": "FastSim: conversores, acionamentos, máquinas e eletrotérmica",
+  "base": "0157fd9be4c9d8c44d49ab8390d0c34d6a285949",
+  "data": "2027-01-02",
+  "cobertura": [
+    {
+      "pasta": "scripts/validation",
+      "prefixo": "fastsim-"
+    },
+    {
+      "pasta": "docs/validation",
+      "prefixo": "fastsim-",
+      "sufixo": ".md"
+    }
+  ],
+  "entradas": [
+    {
+      "id": "FASTSIM-BUCK-CCM-DCM",
+      "frente": "FastSim conversores",
+      "titulo": "Buck assíncrono com PI: transição CCM para DCM por degrau de carga",
+      "requisito": "Corrente no indutor, tensão de saída e razão cíclica de um Buck em malha fechada (PI amostrado a 100 µs, PWM 10 kHz) na passagem de CCM para DCM após retirada de carga aos 30 ms.",
+      "implementacao": [
+        "assets/js/fastsim/runner.js",
+        "assets/js/fastsim/engine.js",
+        "assets/js/fastsim/network.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-buck-ccm-dcm/README.md",
+        "scripts/validation/fastsim-buck-ccm-dcm/OPENMODELICA.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-buck-ccm-dcm"
+      ],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-buck-transition.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "SciPy solve_ivp RK45 (planta, PI e PWM reimplementados em Python)",
+          "versao": "SciPy 1.17.0",
+          "tipo": "externa"
+        },
+        {
+          "ferramenta": "OpenModelica DASSL (BuckOpenModelica.mo)",
+          "versao": "OpenModelica 1.26.1",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "Referências externas integram planta, PI e PWM próprios e comparam nos instantes de salvamento do FastSim (dt 2 e 1 µs, 0–80 ms); ensaio adicional com as 1.600 bordas do FastSim impostas ao OpenModelica. O teste do npm reconfere o PI discreto e as janelas CCM/DCM sem referência externa.",
+      "tolerancia": "Scripts externos: só imprimem métricas, sem limite automático de aprovação. Teste: duty do PI < 1e-11; iL mín. > 2 A em 20–30 ms; iL > −2 mA e fração em zero entre 30% e 50% em 70–80 ms; |vo médio − 24| < 0,2 V.",
+      "escopo": "Um circuito (48→24 V, 1 mH, 100 µF, 100→~8 Ω), um conjunto de ganhos, Ron 1 mΩ, Roff 1 GΩ (referências com bloqueio ideal).",
+      "resultado": "SciPy: erro RMS/máx. iL 0,442/1,699 mA (2 µs) e 0,170/0,819 mA (1 µs); vo 1,139/4,032 mV e 0,436/2,007 mV. OpenModelica 1 µs: iL 0,442/1,699 e 0,170/0,819 mA; vo máx. 15,575 e 14,795 mV. PWM comum 0–80 ms: iL 0,000729/0,190 mA.",
+      "resultado_negativo": "Corrente mínima amostrada −0,692 mA (2 µs) e −0,190 mA (1 µs); OpenModelica avisou condições iniciais incompletas; a interpolação do exportador pode afetar máximos perto de eventos.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"A comparação não cobre tolerâncias físicas, perdas dos semicondutores, histerese, condução reversa real ou ruído.\"",
+        "\"O ensaio e os gráficos são pontuais e não ficam habilitados como workflow das demais PRs.\"",
+        "Inferido: não há limite de aceite pré-registrado para a comparação externa; o teste do npm não compara com SciPy nem OpenModelica."
+      ],
+      "prioridade": "P2",
+      "acao": "reusar",
+      "justificativa": "Cobre o item Buck CCM/DCM com duas referências externas concordantes; basta citar e, se desejado, fixar critérios por grandeza antes de nova execução.",
+      "fontes": [
+        "scripts/validation/fastsim-buck-ccm-dcm/README.md:3",
+        "scripts/validation/fastsim-buck-ccm-dcm/README.md:12",
+        "scripts/validation/fastsim-buck-ccm-dcm/README.md:32",
+        "scripts/validation/fastsim-buck-ccm-dcm/README.md:36",
+        "scripts/validation/fastsim-buck-ccm-dcm/README.md:41",
+        "scripts/validation/fastsim-buck-ccm-dcm/OPENMODELICA.md:3",
+        "scripts/validation/fastsim-buck-ccm-dcm/OPENMODELICA.md:21",
+        "scripts/validation/fastsim-buck-ccm-dcm/OPENMODELICA.md:27",
+        "scripts/validation/fastsim-buck-ccm-dcm/OPENMODELICA.md:38",
+        "scripts/validation/fastsim-buck-ccm-dcm/OPENMODELICA.md:44",
+        "tests/fastsim-buck-transition.test.mjs:22",
+        "tests/fastsim-buck-transition.test.mjs:33"
+      ]
+    },
+    {
+      "id": "FASTSIM-BUCK-ANALITICO-PWM-PRESCRITO",
+      "frente": "FastSim conversores",
+      "titulo": "Buck com PWM prescrito: CCM, fronteira e DCM contra solução analítica por trechos",
+      "requisito": "Tensão, corrente e instante de extinção do diodo de um Buck em malha aberta desde a partida, com três cargas fixas.",
+      "implementacao": [
+        "assets/js/fastsim/runner.js",
+        "assets/js/fastsim/network.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-buck-ccm-dcm/README.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-buck-reference.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Solução analítica ideal por trechos escrita no teste",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "runModel com dt 0,5 µs, 160 ciclos, eventos dt/256; compara cada amostra com a solução ideal e a extinção com a raiz analítica.",
+      "tolerancia": "Tensão < 2e-4 V; corrente < 2e-3 A; extinção dentro de um período de salvamento (0,5 µs); |média − Vin·ganho| < 0,1 V.",
+      "escopo": "2 Ω (CCM), 3,3 Ω (perto da fronteira, DCM) e 8 Ω (DCM); Ron 1e-6 Ω, Roff 1e7 Ω.",
+      "resultado": "Limites do teste (o valor medido não está registrado em relatório).",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "Inferido: só malha aberta e PWM prescrito; não cobre boost nem buck-boost primitivos."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Verificação analítica automática no npm test, complementar ao ensaio em malha fechada.",
+      "fontes": [
+        "scripts/validation/fastsim-buck-ccm-dcm/README.md:43",
+        "tests/fastsim-buck-reference.test.mjs:18",
+        "tests/fastsim-buck-reference.test.mjs:89",
+        "tests/fastsim-buck-reference.test.mjs:111",
+        "tests/fastsim-buck-reference.test.mjs:112",
+        "tests/fastsim-buck-reference.test.mjs:132"
+      ]
+    },
+    {
+      "id": "FASTSIM-CROSSCHECK-BASICO",
+      "frente": "FastSim conversores",
+      "titulo": "Cruzamento básico: RLC, tf/dtf, mecânico, térmico, máquina de indução e Buck médio",
+      "requisito": "Rede ZOH do FastSim contra ode45, fórmulas fechadas e circuito equivalente em casos elementares.",
+      "implementacao": [
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/devices.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-crosscheck.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "ode45 do próprio EEVL (assets/js/core/ode.js) e timeresp",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        },
+        {
+          "ferramenta": "Fórmulas fechadas e circuito equivalente fasorial no teste",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Oito casos no npm test; maxRel = maxAbs / pico da referência.",
+      "tolerancia": "RLC, mecânico e térmico: rel < 1e-9; máquina de indução s = 3%: torque médio rel < 0,03; Buck ideal: média de Vout rel < 1e-3 contra fórmula com Ron e < 1% contra D·Vin.",
+      "escopo": "Máquina com velocidade fixa e parâmetros do teste; Buck com período fixo e comutação na grade de 1 µs.",
+      "resultado": "Limites do teste (valores impressos pelo teste, não registrados em relatório).",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "Inferido: a tolerância de 3% no torque é folgada frente ao ensaio fasorial dedicado (FASTSIM-INDUCAO-MAQUINA-ISOLADA)."
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Guarda-chuva de regressão já automático; não precisa ser repetido na campanha.",
+      "fontes": [
+        "tests/fastsim-crosscheck.test.mjs:14",
+        "tests/fastsim-crosscheck.test.mjs:47",
+        "tests/fastsim-crosscheck.test.mjs:153",
+        "tests/fastsim-crosscheck.test.mjs:169",
+        "tests/fastsim-crosscheck.test.mjs:209",
+        "tests/fastsim-crosscheck.test.mjs:212",
+        "tests/fastsim-crosscheck.test.mjs:238"
+      ]
+    },
+    {
+      "id": "FASTSIM-LIB-CC-CC",
+      "frente": "FastSim conversores",
+      "titulo": "Biblioteca .evlib CC-CC: buck, boost, buck-boost, bidirecional e ponte H (chaveado e médio)",
+      "requisito": "Regime permanente dos conversores da biblioteca eevl.cc_cc em malha aberta com carga resistiva, nos níveis médio e chaveado.",
+      "implementacao": [
+        "assets/libraries/cc-cc.evlib",
+        "assets/js/fastsim/component-library.js",
+        "assets/js/evlm/compile-fastsim.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/BIBLIOTECA-CC-CC.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/library-cc-cc.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Fórmula de regime Vo = G(d)·Vin/(1 + rL/(k²R)) e balanço de potência",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Médio comparado com o regime analítico e o balanço de potência; chaveado com 100 e 200 passos por período (fsw 20 kHz), exigindo erro decrescente.",
+      "tolerancia": "Médio: 1e-3 na tensão e na potência; chaveado: < 0,6% na tensão e < 1% na potência de entrada.",
+      "escopo": "Malha aberta, razão cíclica fixa, CCM; DCM só qualitativo (chaveado acima de d·Vin, médio não).",
+      "resultado": "Limites do teste; valores medidos não registrados em relatório.",
+      "resultado_negativo": "O nível médio não representa DCM (limitação documentada).",
+      "nivel": "analitico",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Condução contínua. Com carga leve, o chaveado entra em condução descontínua e a tensão sobe acima de d Vin. O médio não representa isso\"",
+        "Inferido: boost e buck-boost só têm evidência de regime analítico via biblioteca; não há transitório, DCM quantitativo, malha fechada nem referência externa para eles."
+      ],
+      "prioridade": "P1",
+      "acao": "ampliar",
+      "justificativa": "Única evidência existente para boost e buck-boost; a campanha V3 precisa de transitório/DCM com referência independente.",
+      "fontes": [
+        "docs/BIBLIOTECA-CC-CC.md:37",
+        "docs/BIBLIOTECA-CC-CC.md:54",
+        "docs/BIBLIOTECA-CC-CC.md:61",
+        "tests/library-cc-cc.test.mjs:1",
+        "tests/library-cc-cc.test.mjs:62",
+        "tests/library-cc-cc.test.mjs:66",
+        "tests/library-cc-cc.test.mjs:71",
+        "tests/library-cc-cc.test.mjs:76"
+      ]
+    },
+    {
+      "id": "FASTSIM-LIB-INVERSORES",
+      "frente": "FastSim conversores",
+      "titulo": "Biblioteca .evlib de inversores: dois níveis e NPC (chaveado e médio)",
+      "requisito": "Fundamental da corrente de fase, níveis de tensão do braço e balanço de potência CC/CA dos inversores da biblioteca eevl.inversores.",
+      "implementacao": [
+        "assets/libraries/inversores.evlib",
+        "assets/js/fastsim/component-library.js",
+        "assets/js/evlm/compile-fastsim.js"
+      ],
+      "relatorios": [
+        "docs/BIBLIOTECA-INVERSORES.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/library-inversores.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Fórmula M·Vcc/(2√2·|Z|), KCL e balanço de potência",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Carga RL em estrela de neutro flutuante, 600 V, 50 Hz, últimos dois ciclos; fundamental por projeção em seno e cosseno.",
+      "tolerancia": "Fundamental: médio 0,2%, chaveado 1%; potência: médio 0,1%, chaveado 1% (dois níveis) e 1,5% (NPC).",
+      "escopo": "Malha aberta, M = 0,8; sem terceiro harmônico, SVPWM, balanceamento do ponto neutro ou tipo T.",
+      "resultado": "Limites do teste; valores medidos não registrados em relatório.",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Sem modulação de terceiro harmônico, SVPWM, balanceamento do ponto neutro e tipo T: não estão na biblioteca.\"",
+        "Inferido: sem referência externa nem transitório para os inversores da biblioteca."
+      ],
+      "prioridade": "P2",
+      "acao": "ampliar",
+      "justificativa": "Inversores já têm evidência externa no caso inversor+motor com portas comuns; falta cobrir as topologias da biblioteca com referência independente.",
+      "fontes": [
+        "docs/BIBLIOTECA-INVERSORES.md:37",
+        "docs/BIBLIOTECA-INVERSORES.md:42",
+        "docs/BIBLIOTECA-INVERSORES.md:45",
+        "tests/library-inversores.test.mjs:74",
+        "tests/library-inversores.test.mjs:78",
+        "tests/library-inversores.test.mjs:117",
+        "tests/library-inversores.test.mjs:121"
+      ]
+    },
+    {
+      "id": "FASTSIM-PWM-GATES",
+      "frente": "FastSim conversores",
+      "titulo": "Comandos PWM e tempo morto contra portadora analítica (F4, parte 1)",
+      "requisito": "Instantes de transição efetivamente aplicados às chaves, tempo morto e exclusão mútua, para um e três braços.",
+      "implementacao": [
+        "assets/js/fastsim/engine.js",
+        "assets/js/fastsim/blocks.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-pwm-gates/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-pwm-gates"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "Expressões T(m+1)/4 da portadora triangular",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Seis configurações (dt 37 e 10 µs, dt/64 e dt/256, bordas simultâneas) com analysisSwitch; script Node que falha se algum critério não for atendido.",
+      "tolerancia": "Erro de borda ≤ metade da resolução dt/divisões + 1 ps; desvio do tempo morto ≤ uma resolução + 1 ps; sem comando simultâneo no braço (definidos antes das execuções).",
+      "escopo": "Modulantes constantes, cargas resistivas independentes; sem ponte de potência, diodos ou motor.",
+      "resultado": "Todos os critérios passaram; maior erro de borda 281,25 ns (37 µs, dt/64), 70,3125 ns (dt/256), 15,625 ns (10 µs, dt/256).",
+      "resultado_negativo": "Tempo morto efetivo mínimo de 0,578125 µs (cerca de 58% de 1 µs) com dt/64.",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Esses critérios verificam a quantização esperada; não garantem que o tempo morto efetivo seja pelo menos 1 µs\"",
+        "\"Também não cobre modulantes variáveis, tempo morto próximo ao período de pulso, condições de fronteira de 0%/100%\"",
+        "Inferido: o script não está no npm test; só roda manualmente."
+      ],
+      "prioridade": "P2",
+      "acao": "reusar",
+      "justificativa": "Critérios pré-definidos e aprovados; reexecução é barata (só Node) se o motor de eventos mudar.",
+      "fontes": [
+        "scripts/validation/fastsim-pwm-gates/README.md:13",
+        "scripts/validation/fastsim-pwm-gates/README.md:21",
+        "scripts/validation/fastsim-pwm-gates/README.md:25",
+        "scripts/validation/fastsim-pwm-gates/README.md:29",
+        "scripts/validation/fastsim-pwm-gates/README.md:36",
+        "scripts/validation/fastsim-pwm-gates/README.md:40"
+      ]
+    },
+    {
+      "id": "FASTSIM-XCOS-RL-PWM",
+      "frente": "FastSim conversores",
+      "titulo": "Planta RL com PWM: FastSim contra Scilab/Xcos",
+      "requisito": "Corrente de uma carga RL alimentada por PWM 0/48 V a 10 kHz, com e sem eventos de comutação.",
+      "implementacao": [
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/runner.js",
+        "assets/js/fastsim/engine.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-xcos/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-xcos"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "Scilab/Xcos (diagrama CLR, tolerâncias 1e-10/1e-10/1e-12)",
+          "versao": "Scilab 2027.0.0",
+          "tipo": "externa"
+        },
+        {
+          "ferramenta": "Solução analítica por trechos (confere o Xcos)",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "200 instantes comuns de 0 a 1,99 ms; createNetwork com PWM pré-amostrado e runModel com carrier/pwm e eventos dt/64 e dt/256.",
+      "tolerancia": "Xcos contra analítico: erro máximo admissível 1e-4 A; FastSim contra Xcos: não registrado (sem limite).",
+      "escopo": "R 1 Ω, L 1 mH, razão 0,37, 2 ms; sem tempo morto, motor ou semicondutores reais.",
+      "resultado": "Xcos × analítico 9,440888e-6 A; FastSim 1 µs × Xcos 9,234696e-6 A; com eventos dt/256 a 10 µs 0,003411365 A contra 1,306435 A sem eventos.",
+      "resultado_negativo": "Sem eventos, dt 10/5 µs: erro máximo 1,306 A (borda fora da grade).",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Os resultados são específicos desta fase e razão cíclica; não garantem esse fator para outros pulsos ou sistemas.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Evidência externa simples e documentada do efeito da localização de eventos.",
+      "fontes": [
+        "scripts/validation/fastsim-xcos/README.md:3",
+        "scripts/validation/fastsim-xcos/README.md:5",
+        "scripts/validation/fastsim-xcos/README.md:15",
+        "scripts/validation/fastsim-xcos/README.md:19",
+        "scripts/validation/fastsim-xcos/README.md:23",
+        "scripts/validation/fastsim-xcos/README.md:37",
+        "scripts/validation/fastsim-xcos/README.md:48"
+      ]
+    },
+    {
+      "id": "FASTSIM-HALFBRIDGE",
+      "frente": "FastSim conversores",
+      "titulo": "Meia-ponte com diodos antiparalelos e portas comuns contra OpenModelica",
+      "requisito": "Corrente de carga e dos ramos e tensão do nó nos dois lados de quatro bordas, com condução reversa no tempo morto.",
+      "implementacao": [
+        "assets/js/fastsim/network.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-halfbridge/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-halfbridge"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "OpenModelica (HalfBridge.mo, tolerância 1e-10)",
+          "versao": "OpenModelica v1.28.0-dev.beta.1.23",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "network.stepEvents com localização de diodos; instantes quantizados medidos passados ao Modelica; comparação na grade e nos dois lados das bordas, sem interpolação.",
+      "tolerancia": "< 1e-4 A (carga e ramos) e < 1e-3 V (nó), programados no comparador.",
+      "escopo": "100 V, R 1 Ω, L 10 mH, i0 = ±2 A sem cruzar zero, 100 µs, dt 1 e 0,5 µs.",
+      "resultado": "Todos os limites passaram; corrente ≤ 8,77e-10 A, tensão ≤ 9,25e-12 V.",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Este ensaio não cobre uma ponte trifásica, corrente cruzando zero, PWM fechado em controle vetorial, transitórios longos, parâmetros de perdas reais ou validação experimental.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Critérios programados e aprovados para o braço isolado.",
+      "fontes": [
+        "scripts/validation/fastsim-halfbridge/README.md:14",
+        "scripts/validation/fastsim-halfbridge/README.md:18",
+        "scripts/validation/fastsim-halfbridge/README.md:26",
+        "scripts/validation/fastsim-halfbridge/README.md:28",
+        "scripts/validation/fastsim-halfbridge/README.md:34",
+        "scripts/validation/fastsim-halfbridge/README.md:45"
+      ]
+    },
+    {
+      "id": "FASTSIM-INVERSOR-MOTOR-PORTAS-COMUNS",
+      "frente": "FastSim conversores",
+      "titulo": "Inversor trifásico e máquina de indução em malha aberta com portas comuns (F5)",
+      "requisito": "Correntes, tensões de fase, torque e velocidade de ponte trifásica + máquina de indução com a mesma sequência de portas no FastSim e no OpenModelica.",
+      "implementacao": [
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/devices.js",
+        "assets/js/fastsim/engine.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-threephase-om/README.md",
+        "scripts/validation/fastsim-threephase-long/README.md",
+        "scripts/validation/fastsim-threephase-matched/README.md",
+        "scripts/validation/fastsim-threephase-speeds/README.md",
+        "scripts/validation/fastsim-threephase-load/README.md",
+        "scripts/validation/fastsim-matched-edges/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-threephase-om",
+        "scripts/validation/fastsim-threephase-long",
+        "scripts/validation/fastsim-threephase-matched",
+        "scripts/validation/fastsim-threephase-speeds",
+        "scripts/validation/fastsim-threephase-load",
+        "scripts/validation/fastsim-matched-edges"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "OpenModelica (modelo gerado, noEvent nos diodos, tolerância 1e-10)",
+          "versao": "OpenModelica v1.28.0-dev.beta.1.23 (om) e v1.28.0-dev.beta.1.24+gc4fe18b.cmake (demais)",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "FastSim gera o PWM e exporta os estados das chaves; o OpenModelica recebe a mesma sequência; comparação na grade comum sem interpolar, excluindo tensões exatamente na borda; matched-edges compara pontos a 50 e 100 ns de cada uma das 600 bordas.",
+      "tolerancia": "Limites exploratórios por amostra fixados antes: 0,03 A, 0,1 V, 1e-3 N·m e 1e-4 rad/s; em matched-edges 0,2 V para a variação através da borda.",
+      "escopo": "100 V, modulantes constantes, 1 ms (om) e 5 ms (long, matched, speeds, load); velocidades iniciais 0, −152,367, 152,367 e 300 rad/s; degrau de 2 N·m alinhado à grade.",
+      "resultado": "Todos os limites passaram. om: ia/ib/ic ≤ 6,67e−5 A; long: 66,67 µA; matched 1 µs: 0,192 µA e 2,90 nV; load 1 µs: 0,377 µA; matched-edges 50 ns: 0,432 mV antes, 0,197 µA.",
+      "resultado_negativo": "matched a 0,05 µs: 4,889 mV no transitório de extinção de fase B (dentro do limite). O maior erro de long já existe na inicialização.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"O ensaio compara a grade de saída; não compara o limite esquerdo e direito nas 120 bordas.\"",
+        "\"Não contempla rampa de velocidade, degrau de carga, modulantes variáveis, FOC em malha fechada, corrente cruzando zero no tempo morto, dinâmica térmica, perdas ou uma máquina física.\"",
+        "\"Further tests should include a non-grid-aligned load step, other loads and closed-loop operation.\""
+      ],
+      "prioridade": "P2",
+      "acao": "reusar",
+      "justificativa": "Família mais completa de evidência externa para inversor+máquina; ampliar só em malha fechada (ver FASTSIM-FOC-MALHA-FECHADA).",
+      "fontes": [
+        "scripts/validation/fastsim-threephase-om/README.md:7",
+        "scripts/validation/fastsim-threephase-om/README.md:29",
+        "scripts/validation/fastsim-threephase-om/README.md:35",
+        "scripts/validation/fastsim-threephase-om/README.md:42",
+        "scripts/validation/fastsim-threephase-long/README.md:5",
+        "scripts/validation/fastsim-threephase-long/README.md:24",
+        "scripts/validation/fastsim-threephase-long/README.md:27",
+        "scripts/validation/fastsim-threephase-matched/README.md:28",
+        "scripts/validation/fastsim-threephase-matched/README.md:33",
+        "scripts/validation/fastsim-threephase-matched/README.md:36",
+        "scripts/validation/fastsim-threephase-speeds/README.md:5",
+        "scripts/validation/fastsim-threephase-load/README.md:10",
+        "scripts/validation/fastsim-threephase-load/README.md:13",
+        "scripts/validation/fastsim-matched-edges/README.md:9",
+        "scripts/validation/fastsim-matched-edges/README.md:12"
+      ]
+    },
+    {
+      "id": "FASTSIM-THREEPHASE-ZERO",
+      "frente": "FastSim conversores",
+      "titulo": "Extinção de corrente de diodo no tempo morto do inversor (caso com divergência registrada)",
+      "requisito": "Tensão da perna flutuante quando a corrente de fase B se extingue durante o tempo morto.",
+      "implementacao": [
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/devices.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-threephase-zero/README.md",
+        "scripts/validation/fastsim-threephase-zero/ANALYSIS.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-threephase-zero"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "OpenModelica (condutância de bloqueio 1e-9 S, noEvent)",
+          "versao": "OpenModelica v1.28.0-dev.beta.1.24+gc4fe18b.cmake",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "Mesmos limites de threephase-long em 2, 1, 0,25 e 0,05 µs; análise pela lei dos nós da perna aberta.",
+      "tolerancia": "0,03 A, 0,1 V, 0,001 N·m, 0,0001 rad/s (exploratórios).",
+      "escopo": "Modulantes (−0,5, −0,05, 0,5), 5 ms, uma extinção perto de 3,152 ms.",
+      "resultado": "2, 1 e 0,25 µs dentro dos limites.",
+      "resultado_negativo": "A 0,05 µs a tensão de fase B diverge 3,189 V em 3,15215 ms (acima de 0,1 V); ANALYSIS.md atribui à resistência paralela de 1 MΩ ausente na referência; com ela (threephase-matched) a diferença cai para 4,889 mV.",
+      "nivel": "diagnostico",
+      "estado": "divergente",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"These observations do not identify which solver or approximation causes it; convergence of the event handling and an independent reference are needed before drawing that conclusion.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Divergência registrada e explicada; o caso alinhado (matched) a substitui como evidência.",
+      "fontes": [
+        "scripts/validation/fastsim-threephase-zero/README.md:5",
+        "scripts/validation/fastsim-threephase-zero/README.md:16",
+        "scripts/validation/fastsim-threephase-zero/README.md:20",
+        "scripts/validation/fastsim-threephase-zero/README.md:22",
+        "scripts/validation/fastsim-threephase-zero/ANALYSIS.md:9",
+        "scripts/validation/fastsim-threephase-matched/README.md:36"
+      ]
+    },
+    {
+      "id": "FASTSIM-INDUCAO-MAQUINA-ISOLADA",
+      "frente": "FastSim conversores",
+      "titulo": "Máquina de indução isolada: circuito equivalente fasorial, OpenModelica e formas de onda (F1)",
+      "requisito": "Corrente RMS, torque médio em regime (s = 1, 3, 5%) e formas de onda de partida da máquina com velocidade imposta.",
+      "implementacao": [
+        "assets/js/fastsim/devices.js",
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/engine.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-induction/README.md",
+        "docs/validation/fastsim-foc.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-induction"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "Circuito equivalente fasorial (álgebra complexa)",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        },
+        {
+          "ferramenta": "OpenModelica (modelos αβ próprios, tolerância 1e-10)",
+          "versao": "OpenModelica v1.28.0-dev.beta.1.20+g920d726.cmake (regime) e v1.28.0-dev.beta.1.23+gb8f4677 (formas de onda)",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "2 s com dt 10 e 5 µs, janela 1,8–2 s; formas de onda 0–65 ms em 6.501 instantes; repetição pelo simulate com acoplamento explícito e preditivo.",
+      "tolerancia": "Nenhum limite pré-estabelecido (\"os números são informativos\").",
+      "escopo": "380 V, 50 Hz, parâmetros do exemplo FOC, sem filtro, saturação ou perdas no ferro; sem chaves.",
+      "resultado": "Erro de corrente ≤ 0,000022%; torque +0,39165% (1%, 10 µs) a +0,03912% (5%, 5 µs), cai pela metade com o passo; formas de onda: RMS ia 0,03927 A (10 µs) e 0,01963 A (5 µs); pelo simulate ≈ 7e-5 A RMS.",
+      "resultado_negativo": "Replay PWM com tensões interpoladas: erro RMS ia 0,79280 A (2 µs, eventos ligados) contra 0,00852 A (eventos desligados); o README declara que isso não demonstra perda de precisão e exige replay com patamares.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Formas de onda durante transitórios, acionamento com inversor e investigação da defasagem temporal permanecem fora deste ensaio.\"",
+        "\"Para avaliar o acoplamento eletromecânico, é preciso um ensaio com velocidade variável e parâmetros equivalentes nas duas ferramentas.\""
+      ],
+      "prioridade": "P2",
+      "acao": "reusar",
+      "justificativa": "Regime da máquina bem coberto por duas referências; a lacuna de velocidade variável é tratada pelas janelas alinhadas do FOC.",
+      "fontes": [
+        "scripts/validation/fastsim-induction/README.md:7",
+        "scripts/validation/fastsim-induction/README.md:23",
+        "scripts/validation/fastsim-induction/README.md:30",
+        "scripts/validation/fastsim-induction/README.md:34",
+        "scripts/validation/fastsim-induction/README.md:52",
+        "scripts/validation/fastsim-induction/README.md:56",
+        "scripts/validation/fastsim-induction/README.md:67",
+        "scripts/validation/fastsim-induction/README.md:71",
+        "scripts/validation/fastsim-induction/README.md:88",
+        "docs/validation/fastsim-foc.md:20"
+      ]
+    },
+    {
+      "id": "FASTSIM-INTEGRADORES-SINAL",
+      "frente": "FastSim conversores",
+      "titulo": "Métodos dos integradores de sinal contra OpenModelica e solução analítica",
+      "requisito": "Erro das opções simulation.integration (Tustin, Euler, Heun, RK4, Rosenbrock) em entrada senoidal e sistema realimentado.",
+      "implementacao": [
+        "assets/js/fastsim/engine.js",
+        "assets/js/fastsim/blocks.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-induction/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-induction"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "OpenModelica (Signal.mo, Decay.mo, tolerância 1e-10)",
+          "versao": "OpenModelica v1.28.0-dev.beta.1.23",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "1 s, dt 100 µs, 10.001 pontos comuns.",
+      "tolerancia": "Nenhum limite definido previamente.",
+      "escopo": "Dois modelos escalares de sinais; não é a rede elétrica.",
+      "resultado": "Realimentado: RK4 erro máx. 9,12e-10; Euler 1,85e-3; seno: Tustin 2,94e-7.",
+      "resultado_negativo": "Com fonte externa, Heun, RK4 e Rosenbrock coincidem com Euler (1,00e-4): comportamento a investigar.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"A diferença é um comportamento específico a investigar, não uma conclusão geral de que os métodos sejam equivalentes.\""
+      ],
+      "prioridade": "P3",
+      "acao": "adiar",
+      "justificativa": "Não é conversor; registrar para a frente de blocos de sinal.",
+      "fontes": [
+        "scripts/validation/fastsim-induction/README.md:94",
+        "scripts/validation/fastsim-induction/README.md:102",
+        "scripts/validation/fastsim-induction/README.md:109",
+        "scripts/validation/fastsim-induction/README.md:121"
+      ]
+    },
+    {
+      "id": "FASTSIM-OMC-REPLAY-PLANTA",
+      "frente": "FastSim conversores",
+      "titulo": "Replay da planta inversor+motor com tensões de linha gravadas (OpenModelica)",
+      "requisito": "Correntes, torque e velocidade da planta do exemplo inverter-motor quando as tensões Vab e Vbc do FastSim são impostas a um modelo independente.",
+      "implementacao": [
+        "assets/js/fastsim/devices.js",
+        "assets/js/fastsim/engine.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-omc/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-omc"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "OpenModelica DASSL (Replay.mo, tolerância 1e-9)",
+          "versao": "OpenModelica v1.28.0-dev.beta.1.19+ge970447.cmake",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "FOC real no FastSim (2 µs); tensões interpoladas linearmente no CSV de entrada do OpenModelica; todas as amostras por janela.",
+      "tolerancia": "Nenhum critério de aceitação pré-estabelecido.",
+      "escopo": "1 s, partida, rampa e degrau de 15 N·m; replay de planta, não malha fechada independente.",
+      "resultado": "0–1 s: RMS ia/ib/ic 0,0626/0,0707/0,0624 A, máx. até 0,618 A; torque RMS 0,205 N·m; velocidade RMS 0,0993 rad/s.",
+      "resultado_negativo": "Diferenças incluem a interpolação do replay, não atribuídas.",
+      "nivel": "referencia-independente",
+      "estado": "inconclusivo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"As diferenças remanescentes incluem interpolação do replay, discretização/acoplamento do FastSim e aproximações da rede. Não há validação de parâmetros físicos reais, nem critério de aceitação pré-estabelecido.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Histórico; superado pelas janelas com portas e estado alinhados.",
+      "fontes": [
+        "scripts/validation/fastsim-omc/README.md:3",
+        "scripts/validation/fastsim-omc/README.md:13",
+        "scripts/validation/fastsim-omc/README.md:15",
+        "scripts/validation/fastsim-omc/README.md:19",
+        "scripts/validation/fastsim-omc/README.md:29"
+      ]
+    },
+    {
+      "id": "FASTSIM-FOC-MALHA-FECHADA",
+      "frente": "FastSim conversores",
+      "titulo": "Acionamento FOC de 600 V em malha fechada (1 s) contra referência independente em Scilab",
+      "requisito": "Correntes de fase e velocidade do exemplo inverter-motor com partida, rampa até 1000 rpm e degrau de 15 N·m.",
+      "implementacao": [
+        "assets/js/fastsim/runner.js",
+        "assets/js/fastsim/engine.js",
+        "assets/js/fastsim/devices.js",
+        "assets/js/fastsim/network.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-foc/README.md",
+        "scripts/validation/fastsim-foc-recheck/README.md",
+        "docs/validation/fastsim-foc.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-foc",
+        "scripts/validation/fastsim-foc-recheck"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "Scilab CLI, RK4 próprio com controlador, inversor ideal e máquina independentes (não Xcos)",
+          "versao": "Scilab 2027.0.0 (original) e Scilab CLI 2024.1.0.988271013 (reensaios)",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "10.001 instantes de controle; referência refinada de 1 µs até 0,125 µs; FastSim com passo elétrico 10, 5, 2 e 1 µs; repetido após a integração da predição (#423).",
+      "tolerancia": "Nenhum limite de aceite fixado antes (resultados exploratórios).",
+      "escopo": "Um conjunto de parâmetros e uma condição de operação; PWM e tempo morto quantizados na referência; inversor ideal sem quedas nem térmica.",
+      "resultado": "Contra Scilab 0,125 µs, após #423: corrente RMS 0,00485–0,00502 A, máx. ≤ 0,02808 A; velocidade RMS 0,00086–0,00089 rad/s.",
+      "resultado_negativo": "A diferença entre as próprias referências 0,25 e 0,125 µs (0,01042 A, 0,00184 rad/s RMS) supera as diferenças FastSim–Scilab.",
+      "nivel": "referencia-independente",
+      "estado": "inconclusivo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"A sensibilidade remanescente da referência é comparável às diferenças entre simuladores; ampliar partida, carga, saturação e recuperação na implementação atual.\"",
+        "\"Saturação e recuperação ainda exigem casos próprios.\"",
+        "\"A validação externa da malha fechada permanece pendente.\" (docs/FAST-SIM.md)"
+      ],
+      "prioridade": "P1",
+      "acao": "ampliar",
+      "justificativa": "Malha fechada é lacuna documentada: referência ainda não convergida, sem critério por grandeza e sem casos de saturação/recuperação.",
+      "fontes": [
+        "scripts/validation/fastsim-foc/README.md:3",
+        "scripts/validation/fastsim-foc/README.md:13",
+        "scripts/validation/fastsim-foc/README.md:15",
+        "scripts/validation/fastsim-foc/README.md:37",
+        "scripts/validation/fastsim-foc-recheck/README.md:3",
+        "scripts/validation/fastsim-foc-recheck/README.md:48",
+        "docs/validation/fastsim-foc.md:25",
+        "docs/validation/fastsim-foc.md:84",
+        "docs/validation/fastsim-foc.md:88",
+        "docs/validation/fastsim-foc.md:95",
+        "docs/FAST-SIM.md:597"
+      ]
+    },
+    {
+      "id": "FASTSIM-FOC-CONTROLE-DISCRETO",
+      "frente": "FastSim conversores",
+      "titulo": "Controlador FOC discreto: mesma especificação em OpenModelica e Scilab com entradas sintéticas (F3)",
+      "requisito": "Saídas da função foc do exemplo (dq medido, referências, fluxo, escorregamento, modulantes) em 4.000 amostras, incluindo saturações.",
+      "implementacao": [
+        "experiments/fast-sim/examples/inverter-motor.json",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-foc-control/README.md",
+        "scripts/validation/fastsim-foc-control/README-scilab.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-foc-control"
+      ],
+      "fixtures": [],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "OpenModelica (reference.mo, reimplementação das mesmas equações)",
+          "versao": "OpenModelica v1.28.0-dev.beta.1.24+gc4fe18b.cmake",
+          "tipo": "interna-independente"
+        },
+        {
+          "ferramenta": "Scilab CLI (reference.sce)",
+          "versao": "Scilab 2024.1.0.988271013",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Mesmas entradas sintéticas a 100 µs nas duas implementações; comparação sem interpolação e checagem de cobertura de saturação.",
+      "tolerancia": "1e-9 (consistência numérica exploratória).",
+      "escopo": "Só o algoritmo de controle; sem PWM, motor ou realimentação.",
+      "resultado": "4.000 comparações aprovadas; OpenModelica: dq 2,90e-13 A, modulantes 6,71e-14; Scilab: dq 9,11e-15 A.",
+      "resultado_negativo": "",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"An independently designed Xcos implementation and closed-loop tests remain to be done.\"",
+        "\"it does not establish full anti-windup recovery in closed loop.\""
+      ],
+      "prioridade": "P2",
+      "acao": "ampliar",
+      "justificativa": "Confirma a transcrição do algoritmo, não a sua correção física; falta controlador projetado independentemente.",
+      "fontes": [
+        "scripts/validation/fastsim-foc-control/README.md:3",
+        "scripts/validation/fastsim-foc-control/README.md:5",
+        "scripts/validation/fastsim-foc-control/README.md:14",
+        "scripts/validation/fastsim-foc-control/README.md:28",
+        "scripts/validation/fastsim-foc-control/README-scilab.md:3",
+        "scripts/validation/fastsim-foc-control/README-scilab.md:12",
+        "docs/validation/fastsim-foc.md:22"
+      ]
+    },
+    {
+      "id": "FASTSIM-FOC-BORDAS-DIAGNOSTICO",
+      "frente": "FastSim conversores",
+      "titulo": "FOC de 600 V: formas de onda entre amostras, bordas e replay alinhado (investigação)",
+      "requisito": "Explicar as diferenças de tensão e corrente na janela de 2 ms após o degrau de carga (0,600–0,602 s).",
+      "implementacao": [
+        "assets/js/fastsim/engine.js",
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-foc-waveform/README.md",
+        "scripts/validation/fastsim-foc-edges/README.md",
+        "scripts/validation/fastsim-foc-aligned/README.md",
+        "scripts/validation/fastsim-foc-diagnose/README.md",
+        "scripts/validation/fastsim-foc-precision/README.md",
+        "docs/validation/fastsim-foc.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-foc-waveform",
+        "scripts/validation/fastsim-foc-edges",
+        "scripts/validation/fastsim-foc-aligned",
+        "scripts/validation/fastsim-foc-diagnose",
+        "scripts/validation/fastsim-foc-precision"
+      ],
+      "fixtures": [
+        "scripts/validation/fastsim-foc-precision/results.json",
+        "scripts/validation/fastsim-foc-precision/edge-events-results.json"
+      ],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "Scilab CLI RK4 0,25 µs (malha independente e replay de portas)",
+          "versao": "Scilab CLI 2024.1.0.988271013",
+          "tipo": "externa"
+        },
+        {
+          "ferramenta": "OpenModelica com estado e portas do FastSim",
+          "versao": "OpenModelica v1.28.0-dev.beta.1.24+gc4fe18b.cmake e 1.28.0-dev.beta.1.29+g92298d6.cmake",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "Comparação de 2.000 amostras a 1 µs; replay das 240 transições de porta; OpenModelica partindo do estado capturado; variação do passo mecânico.",
+      "tolerancia": "Sem limite de aceite; classificação descritiva de amostras com diferença > 100 V.",
+      "escopo": "Janelas de 2 ms em 0,1, 0,6 e 0,9 s do exemplo de 600 V.",
+      "resultado": "Alinhado com OpenModelica: corrente 0,858 mA, tensão 6,678 mV (1 µs); com velocidade retida replicada 0,000270 mA; após #423 (foc-precision) 8,314 µA e 9,811 mV em 0,6 s.",
+      "resultado_negativo": "Scilab malha independente: 7 de 2.000 amostras com diferença > 100 V (máx. 601,00 V); no replay de portas a diferença RMS de corrente aumentou (14,82 mA).",
+      "nivel": "diagnostico",
+      "estado": "inconclusivo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"It does not show that the FastSim method is incorrect, characterize every operating case, quantify unobserved peaks, or identify all remaining numerical differences.\"",
+        "\"variação na tensão imediatamente posterior precisa de mais investigação com referência que localize os eventos internos por sua própria condição e com controle das condições iniciais.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Estudos diagnósticos; identificaram o retentor de velocidade (resolvido pela predição) e a sensibilidade da perna aberta; não repetir sem nova hipótese.",
+      "fontes": [
+        "scripts/validation/fastsim-foc-waveform/README.md:15",
+        "scripts/validation/fastsim-foc-waveform/README.md:20",
+        "scripts/validation/fastsim-foc-edges/README.md:11",
+        "scripts/validation/fastsim-foc-edges/README.md:35",
+        "scripts/validation/fastsim-foc-edges/README.md:38",
+        "scripts/validation/fastsim-foc-aligned/README.md:13",
+        "scripts/validation/fastsim-foc-aligned/README.md:17",
+        "scripts/validation/fastsim-foc-diagnose/README.md:16",
+        "scripts/validation/fastsim-foc-diagnose/README.md:19",
+        "scripts/validation/fastsim-foc-diagnose/README.md:25",
+        "scripts/validation/fastsim-foc-precision/README.md:3",
+        "scripts/validation/fastsim-foc-precision/README.md:12",
+        "scripts/validation/fastsim-foc-precision/README.md:65"
+      ]
+    },
+    {
+      "id": "FASTSIM-ACOPLAMENTO-PREDITIVO",
+      "frente": "FastSim conversores",
+      "titulo": "Predição de velocidade entre atualizações mecânicas: janelas alinhadas contra OpenModelica",
+      "requisito": "Erro de corrente, torque e velocidade do acoplamento eletromecânico (retido × extrapolado/integrado) em quatro janelas de 2 ms.",
+      "implementacao": [
+        "assets/js/fastsim/engine.js",
+        "assets/js/fastsim/devices.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-speed-prediction/README.md",
+        "scripts/validation/fastsim-predictive-merged/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-speed-prediction",
+        "scripts/validation/fastsim-predictive-merged"
+      ],
+      "fixtures": [
+        "scripts/validation/fastsim-speed-prediction/accuracy-results.json",
+        "scripts/validation/fastsim-predictive-merged/accuracy-results.json"
+      ],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "OpenModelica partindo do estado capturado e com as portas da execução (tolerância 1e-10)",
+          "versao": "OpenModelica v1.28.0-dev.beta.1.24+gc4fe18b.cmake (estudo) e v1.28.0-dev.beta.1.29+g92298d6.cmake (integrado)",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "Cada variante roda sua malha desde t = 0; replay de 2 ms em 0,02, 0,1, 0,6 e 0,9 s; passos mecânicos 10, 5 e 1 µs.",
+      "tolerancia": "Nenhum limite de aceite selecionado antes.",
+      "escopo": "Janelas curtas do exemplo de 600 V; não é erro da execução inteira.",
+      "resultado": "Integrado (#423), passo mecânico 10 µs: corrente máx. 607,1010 → 0,4746 µA (0,1 s) e 857,9231 → 8,3142 µA (0,6 s).",
+      "resultado_negativo": "Tensão perto da extinção não melhora: 6,678 mV retido contra 9,811 mV previsto em 0,6 s.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"A previsão usa inclinação passada e pode errar após mudanças bruscas. Não foram verificadas todas as configurações ou estabilidade geral.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Sustenta a opção predictive já integrada; tempos de execução estão em FASTSIM-DESEMPENHO.",
+      "fontes": [
+        "scripts/validation/fastsim-speed-prediction/README.md:11",
+        "scripts/validation/fastsim-speed-prediction/README.md:21",
+        "scripts/validation/fastsim-speed-prediction/README.md:24",
+        "scripts/validation/fastsim-predictive-merged/README.md:9",
+        "scripts/validation/fastsim-predictive-merged/README.md:14",
+        "scripts/validation/fastsim-predictive-merged/README.md:15",
+        "scripts/validation/fastsim-predictive-merged/README.md:18"
+      ]
+    },
+    {
+      "id": "FASTSIM-LOCALIZACAO-DIODO-PRECISA",
+      "frente": "FastSim conversores",
+      "titulo": "Localização precisa de extinção de diodos (FOC 600 V e DAB) contra OpenModelica e mpmath",
+      "requisito": "Instante e estado após a extinção de diodos no modo precise, recuperação das sete falhas da matriz de 45 execuções e do DAB abaixo da grade PWM.",
+      "implementacao": [
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/engine.js",
+        "assets/js/fastsim/analysis.js",
+        "assets/js/fastsim/period-analysis.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-diode-merged/README.md",
+        "scripts/validation/fastsim-diode-merged/reference-notes.md",
+        "scripts/validation/fastsim-diode-merged/diagnosis.md",
+        "scripts/validation/fastsim-diode-recovery/README.md",
+        "scripts/validation/fastsim-dab-recovery/README.md",
+        "scripts/validation/fastsim-foc-precision/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-diode-merged",
+        "scripts/validation/fastsim-diode-recovery",
+        "scripts/validation/fastsim-dab-recovery",
+        "scripts/validation/fastsim-foc-precision"
+      ],
+      "fixtures": [
+        "tests/fixtures/fastsim-diode-foc.json",
+        "tests/fixtures/fastsim-dab-extinction.json",
+        "scripts/validation/fastsim-diode-merged/reference-results.json",
+        "scripts/validation/fastsim-diode-merged/boundaries.json",
+        "scripts/validation/fastsim-diode-merged/matrix-final-0.json",
+        "scripts/validation/fastsim-diode-merged/matrix-final-1.json",
+        "scripts/validation/fastsim-foc-precision/diode-study-results.json"
+      ],
+      "testes": [
+        "tests/fastsim-diode-localization.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "OpenModelica, reinício local com eventos nas condições de condução",
+          "versao": "OpenModelica v1.28.0-dev.beta.1.29+g92298d6.cmake",
+          "tipo": "externa"
+        },
+        {
+          "ferramenta": "mpmath 60 dígitos (exponencial aumentada e raiz da corrente)",
+          "versao": "mpmath 1.3.0",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Reinícios OpenModelica do estado capturado (Q1, Q2); raízes mpmath das matrizes capturadas congeladas nas fixtures; o npm test confere as sete extinções FOC e MQ6/MQ7 do DAB.",
+      "tolerancia": "Teste: instante ≤ 1e-13 s da raiz de referência, resíduo ≤ 1e-12 A, ≤ 8 cortes de recuperação.",
+      "escopo": "Janelas de Q1/Q2 em 0,6016 s (FOC, 1 GΩ) e comutação de MQ6/MQ7 perto de 505 µs (DAB).",
+      "resultado": "Precise a 1 µs/256: Δt −3,07 ps (Q1) e −10,94 ps (Q2) contra OpenModelica; recuperação: |Δt| ≤ 0,154 fs contra mpmath; matriz 45/45 após a correção; DAB 149,283274786 ps contra 149,283275171 ps.",
+      "resultado_negativo": "Antes da correção, precise completou 8/15 (sete falhas DIODE_REFINEMENT_FAILED); modo fast com Δt até +12.786,26 ps e Vab −539,796 V após a extinção.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"O modo continua experimental e ainda pode falhar quando o limite de cortes se esgota ou a subdivisão não avança o relógio.\"",
+        "\"A montagem da rede e a física do motor não são validadas por essa comparação.\"",
+        "\"Não houve nova execução do OpenModelica nesta etapa.\""
+      ],
+      "prioridade": "P2",
+      "acao": "reusar",
+      "justificativa": "Regressão numérica automática com raízes independentes congeladas; reexecutar OpenModelica só se o localizador mudar.",
+      "fontes": [
+        "scripts/validation/fastsim-diode-merged/README.md:5",
+        "scripts/validation/fastsim-diode-merged/README.md:14",
+        "scripts/validation/fastsim-diode-merged/README.md:40",
+        "scripts/validation/fastsim-diode-merged/reference-notes.md:11",
+        "scripts/validation/fastsim-diode-recovery/README.md:15",
+        "scripts/validation/fastsim-diode-recovery/README.md:19",
+        "scripts/validation/fastsim-diode-recovery/README.md:29",
+        "scripts/validation/fastsim-dab-recovery/README.md:14",
+        "scripts/validation/fastsim-dab-recovery/README.md:26",
+        "tests/fastsim-diode-localization.test.mjs:86",
+        "tests/fastsim-diode-localization.test.mjs:104",
+        "tests/fastsim-diode-localization.test.mjs:119",
+        "tests/fastsim-diode-localization.test.mjs:127",
+        "docs/FAST-SIM.md:846"
+      ]
+    },
+    {
+      "id": "FASTSIM-DAB-ZVS",
+      "frente": "FastSim conversores",
+      "titulo": "DAB com bateria: rampa de corrente e condições de ZVS antes das ligações",
+      "requisito": "Média de corrente por período seguindo a rampa 0–15 A, tempo morto de 200 ns e diodo em condução antes de cada ligação nos últimos períodos.",
+      "implementacao": [
+        "experiments/fast-sim/examples/dab-battery.json",
+        "assets/js/fastsim/engine.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/FAST-SIM.md",
+        "scripts/validation/fastsim-dab-recovery/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-dab",
+        "scripts/validation/fastsim-dab-recovery"
+      ],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-dab.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Referência de especificação (rampa prescrita) e verificação de sinais, sem simulador independente",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Observador do último instante aceito antes de cada ligação; dt 50 e 25 ns; teste do npm confere rampa, tempo morto e VDS negativo antes da ligação.",
+      "tolerancia": "Teste: média por período < 1 A da rampa; média final |x − 15| < 0,02 A; tempo morto 200 ns ± 0,21 ns; −2 V < VDS < 0 antes de ligar.",
+      "escopo": "Ponto nominal do exemplo, 4 ms, modo rápido (e precise no estudo de recuperação).",
+      "resultado": "160 acionamentos com VDS de −1,065 a −1,055 V; média de AM3 15,0035 A (50 e 25 ns); erro máximo da média por período ≤ 0,555 A.",
+      "resultado_negativo": "",
+      "nivel": "regressao",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"O ensaio não garante ZVS na partida, em toda a rampa ou em outras cargas. Os parâmetros de perda são ilustrativos.\"",
+        "Inferido: não há comparação do DAB com simulador externo nem com solução analítica de fluxo de potência SPS."
+      ],
+      "prioridade": "P1",
+      "acao": "ampliar",
+      "justificativa": "DAB está na tabela V3 e só tem verificação interna; falta referência independente de correntes e potência.",
+      "fontes": [
+        "docs/FAST-SIM.md:1251",
+        "tests/fastsim-dab.test.mjs:23",
+        "tests/fastsim-dab.test.mjs:41",
+        "tests/fastsim-dab.test.mjs:42",
+        "tests/fastsim-dab.test.mjs:50",
+        "scripts/validation/fastsim-dab-recovery/README.md:22"
+      ]
+    },
+    {
+      "id": "FASTSIM-SCR-RL-ANALITICO",
+      "frente": "FastSim conversores",
+      "titulo": "Tiristor com carga RL e porta sempre ligada contra solução analítica",
+      "requisito": "Corrente de um SCR com fonte senoidal 100 V/50 Hz e carga RL, incluindo trechos bloqueados.",
+      "implementacao": [
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-rectifier-12-pulse"
+      ],
+      "fixtures": [
+        "scripts/validation/fastsim-rectifier-12-pulse/analytic-rl-metrics.json"
+      ],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "Solução fechada por trechos (t_on, t_off)",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "FastSim até 60 ms, localização precise com dt/64; diferença na corrente em todas as amostras.",
+      "tolerancia": "Não registrado (sem limite de aceitação).",
+      "escopo": "Porta permanente; fuga aproximada por zero na referência.",
+      "resultado": "RMS/máx. 4,8570e-7/1,0114e-6 A (2 µs) e 1,3224e-7/2,5285e-7 A (1 µs).",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Não foi comparado o instante de comutação diretamente, nem foi testado desligamento por Ih.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Caso analítico fechado e barato; serve de base para o retificador.",
+      "fontes": [
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:7",
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:11",
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:15",
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:18"
+      ]
+    },
+    {
+      "id": "FASTSIM-RETIFICADOR-12-PULSOS",
+      "frente": "FastSim conversores",
+      "titulo": "Retificador controlado de 12 pulsos: evidências parciais",
+      "requisito": "Tensão de saída, correntes e comutações do exemplo rectifier-12-pulse-scr em 300 ms contra referência independente.",
+      "implementacao": [
+        "experiments/fast-sim/examples/rectifier-12-pulse-scr.json",
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/engine.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md",
+        "docs/VALIDATION.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-rectifier-12-pulse"
+      ],
+      "fixtures": [
+        "scripts/validation/fastsim-rectifier-12-pulse/domain.json",
+        "scripts/validation/fastsim-rectifier-12-pulse/fastsim-300ms-metrics.json",
+        "scripts/validation/fastsim-rectifier-12-pulse/openmodelica-1ms-metrics.json",
+        "scripts/validation/fastsim-rectifier-12-pulse/replay-partial-metrics.json"
+      ],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "OpenModelica com MSL 4.1.0, IDA, tolerância 1e-7",
+          "versao": "OpenModelica 1.28.0-dev.beta.1.29+g92298d6",
+          "tipo": "externa"
+        },
+        {
+          "ferramenta": "ngspice (tentativa)",
+          "versao": "não registrado",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "FastSim 300 ms; OpenModelica independente (1 ms concluiu, 300 ms interrompido); replay condicionado das comutações do FastSim.",
+      "tolerancia": "Não definida (\"Definir critérios por grandeza antes de aceitar resultados\").",
+      "escopo": "12 SCR, Ron 0,01 Ω, Roff 1 GΩ, Vf 1 V, Ih 10 mA, passo 1 µs.",
+      "resultado": "Até 1 ms (51 amostras): VM1 RMS 1,409 mV, máx. 2,161 mV; AM1/AM2/AM3 RMS 0,503/0,183/0,672 mA. FastSim: 800,868 V (180–200 ms) e 399,348 V (280–300 ms), sem comparação.",
+      "resultado_negativo": "OpenModelica de 300 ms interrompido perto de 1,365 ms por repetição de eventos; replay falhou em 8,9017 ms com diferença RMS 0,363 V e corrente máx. 3,842 A; ngspice não concluiu.",
+      "nivel": "referencia-independente",
+      "estado": "inconclusivo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"O retificador completo ainda não está validado\"",
+        "\"Obter execução independente e convergente dos 300 ms com modelos, condições iniciais e sinais de controle equivalentes\"",
+        "\"Definir critérios por grandeza antes de aceitar resultados e estudar sensibilidade ao passo e às tolerâncias.\"",
+        "\"A tentativa inicial com ngspice não concluiu o retificador.\""
+      ],
+      "prioridade": "P1",
+      "acao": "ampliar",
+      "justificativa": "Lacuna explícita em VALIDATION.md: comparação externa completa do retificador pendente.",
+      "fontes": [
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:3",
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:22",
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:24",
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:26",
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:28",
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:36",
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:40",
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:42",
+        "scripts/validation/fastsim-rectifier-12-pulse/README.md:43",
+        "docs/VALIDATION.md:32",
+        "docs/FAST-SIM.md:1201"
+      ]
+    },
+    {
+      "id": "FASTSIM-CLARKE-PARK-ANALITICO",
+      "frente": "FastSim conversores",
+      "titulo": "Blocos de Clarke e Park contra projeções trigonométricas (F2)",
+      "requisito": "Saídas algébricas dos seis blocos de transformação em todas as opções de escala, eixo e sequência zero.",
+      "implementacao": [
+        "assets/js/fastsim/blocks.js",
+        "assets/js/fastsim/transforms.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-clarke-park-analytic/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-clarke-park-analytic"
+      ],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-clarke-park.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Projeções diretas sobre três eixos de fase",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "16 configurações, seis ângulos e seis vetores; inversas e conservação de norma na escala de potência.",
+      "tolerancia": "1e-12 (script); 1e-9 (teste).",
+      "escopo": "Saídas algébricas; não cobre agendamento de sinais, integração do ângulo nem malha fechada.",
+      "resultado": "9.360 verificações escalares, diferença máxima 1,33e-15.",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"it is not an Xcos comparison, nor does it verify signal scheduling, numeric angle integration, or a complete closed-loop controller.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Completo para o que propõe; teste automático cobre a regressão.",
+      "fontes": [
+        "scripts/validation/fastsim-clarke-park-analytic/README.md:3",
+        "scripts/validation/fastsim-clarke-park-analytic/README.md:5",
+        "tests/fastsim-clarke-park.test.mjs:16",
+        "tests/fastsim-clarke-park.test.mjs:41"
+      ]
+    },
+    {
+      "id": "FASTSIM-TERMICO-ANALITICO",
+      "frente": "FastSim conversores",
+      "titulo": "Dissipador com potência prescrita: temperatura e energia contra solução analítica",
+      "requisito": "Rede térmica linear Rth-Cth com 100 W constantes e balanço de energia amostrado.",
+      "implementacao": [
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/engine.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-thermal-analytic/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-thermal-analytic"
+      ],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-crosscheck.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "T(t) = Tamb + P·Rth·(1 − e^(−t/(Rth·Cth))) e balanço por trapézio",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "500 s (10 constantes de tempo), passos 0,1 e 0,05 s; script Node que falha acima dos limites.",
+      "tolerancia": "1e-6 °C na temperatura e 0,1 J no resíduo de energia (exploratórios).",
+      "escopo": "Rede térmica isolada; não cobre perdas de semicondutores nem o balanço do inversor.",
+      "resultado": "Erro máx. 3,00e-12 °C e resíduo 0,001667 J (0,1 s); 4,01e-12 °C e 0,000417 J (0,05 s).",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"it is not evidence that arbitrary coupled thermal models have this accuracy.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Base analítica da rede térmica; o acoplamento eletrotérmico é outra entrada.",
+      "fontes": [
+        "scripts/validation/fastsim-thermal-analytic/README.md:3",
+        "scripts/validation/fastsim-thermal-analytic/README.md:5",
+        "scripts/validation/fastsim-thermal-analytic/README.md:18",
+        "scripts/validation/fastsim-thermal-analytic/README.md:21",
+        "tests/fastsim-crosscheck.test.mjs:153"
+      ]
+    },
+    {
+      "id": "FASTSIM-ELETROTERMICO-E-ENERGIA",
+      "frente": "FastSim conversores",
+      "titulo": "Acoplamento eletrotérmico e balanço de energia do inversor",
+      "requisito": "Temperatura e tensão de um MOSFET com Ron dependente da temperatura; ponto fixo do IGBT; fechamento elétrico da ponte do FOC.",
+      "implementacao": [
+        "assets/js/fastsim/engine.js",
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/devices.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-predictive-merged/README.md",
+        "scripts/validation/fastsim-diode-merged/energy-notes.md",
+        "docs/validation/fastsim-igbt-reverso.md",
+        "docs/validation/fastsim-foc.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-predictive-merged",
+        "scripts/validation/fastsim-diode-merged"
+      ],
+      "fixtures": [
+        "scripts/validation/fastsim-predictive-merged/thermal-results.jsonl",
+        "scripts/validation/fastsim-diode-merged/energy-results.json"
+      ],
+      "testes": [
+        "tests/fastsim-igbt-reverse.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Próprio FastSim preditivo com passo térmico de 100 µs",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        },
+        {
+          "ferramenta": "Ponto fixo analítico ΔT = 24 + 0,04 ΔT (IGBT)",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "MOSFET 20 A, 40 ms, passo térmico 2 ms contra 100 µs; IGBT 400 ms contra ponto fixo; balanço DC − AC − dispositivos em 0,600–0,620 s.",
+      "tolerancia": "IGBT: Vce a 0,02 V (bin de 1%); demais sem limite registrado.",
+      "escopo": "Condução constante (MOSFET), um ponto de operação (IGBT), janela de 20 ms do inversor.",
+      "resultado": "MOSFET: temperatura RMS 0,008185 K (preditivo) contra 0,07078 K (explícito); IGBT: Tj 50,00 °C, Vce 1,250 V, P 25,0 W; ponte: resíduo < 3e-10 J de cerca de 34,408 J.",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Falta balanço energético completo e referência externa para perdas e térmica acoplada.\"",
+        "\"O fechamento elétrico não valida as perdas térmicas.\"",
+        "\"A referência é o próprio FastSim preditivo com passo térmico de 100 µs, não uma referência independente.\""
+      ],
+      "prioridade": "P1",
+      "acao": "ampliar",
+      "justificativa": "Eletrotérmico e balanço de energia completo são lacunas documentadas (F7) sem referência externa.",
+      "fontes": [
+        "scripts/validation/fastsim-predictive-merged/README.md:22",
+        "scripts/validation/fastsim-predictive-merged/README.md:28",
+        "scripts/validation/fastsim-predictive-merged/README.md:31",
+        "scripts/validation/fastsim-diode-merged/README.md:64",
+        "scripts/validation/fastsim-diode-merged/energy-notes.md:9",
+        "docs/validation/fastsim-igbt-reverso.md:50",
+        "docs/validation/fastsim-igbt-reverso.md:54",
+        "docs/validation/fastsim-igbt-reverso.md:58",
+        "docs/validation/fastsim-foc.md:26"
+      ]
+    },
+    {
+      "id": "FASTSIM-AUDIT543-TRANSFORMADOR",
+      "frente": "FastSim conversores",
+      "titulo": "Transformador k = 1 e níveis (auditoria #543, item 1)",
+      "requisito": "Corrente primária, tensão secundária e derivada magnetizante com k = 1, campos residuais de outros níveis e k < 1 contra indutores acoplados.",
+      "implementacao": [
+        "assets/js/fastsim/model.js",
+        "assets/js/fastsim/network.js"
+      ],
+      "relatorios": [
+        "docs/validation/fastsim-auditoria-543.md",
+        "docs/validation/fastsim-transformador-k1.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-audit-543-transformer.test.mjs",
+        "tests/fastsim-transformer3ph.test.mjs",
+        "tests/fastsim-transformer-levels.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Forma fechada Ip = t/L1 + N²/RL",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        },
+        {
+          "ferramenta": "cinductor + resistores explícitos",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "dt 1 µs, 2 ms, nove combinações de campos residuais; falha antes e passa depois.",
+      "tolerancia": "1e-8 relativo.",
+      "escopo": "Nível coupled monofásico; trifásico só regressão.",
+      "resultado": "2,87e-14; 8,34e-14 (r1, r2); 3,04e-15 (k < 1).",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Trifásico compartilhado sem referência analítica própria (apenas regressão).\"",
+        "\"O nível ideal do transformador não tem magnetização de referência.\""
+      ],
+      "prioridade": "P2",
+      "acao": "ampliar",
+      "justificativa": "Monofásico fechado; falta referência para o núcleo trifásico usado no retificador de 12 pulsos.",
+      "fontes": [
+        "docs/validation/fastsim-auditoria-543.md:56",
+        "docs/validation/fastsim-auditoria-543.md:141",
+        "docs/validation/fastsim-auditoria-543.md:186",
+        "docs/validation/fastsim-auditoria-543.md:187",
+        "docs/validation/fastsim-transformador-k1.md:43"
+      ]
+    },
+    {
+      "id": "FASTSIM-AUDIT543-IGBT",
+      "frente": "FastSim conversores",
+      "titulo": "IGBT convencional: condução reversa, perdas e meia ponte (auditoria #543, item 2)",
+      "requisito": "Vce, divisão canal/diodo, perdas de condução e comutação, balanço de energia de meia ponte com tempo morto.",
+      "implementacao": [
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/model.js",
+        "assets/js/fastsim/devices.js"
+      ],
+      "relatorios": [
+        "docs/validation/fastsim-auditoria-543.md",
+        "docs/validation/fastsim-igbt-reverso.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-audit-543-igbt.test.mjs",
+        "tests/fastsim-igbt-reverse.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Fórmulas fechadas e balanço de Tellegen",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        },
+        {
+          "ferramenta": "Rede de primitivas SW + diodo + diodo antiparalelo",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Matriz corrente × porta × diodo × MOSFET; meia ponte 20 kHz, 100 períodos, dt 50 ns; chopper 10 kHz com Eon/Eoff.",
+      "tolerancia": "1 mV; 0,02 W; 1e-6 A; balanço 0,1%; perdas 0,2%; chopper 0,5% e 0,2%.",
+      "escopo": "Modelo ideal por partes, sem capacitâncias; Err não exercitado.",
+      "resultado": "Vce −0,800000000 V; rede de primitivas 1,11e-16 V; balanço −3,17e-4 J de 0,3606 J (0,088%); chopper 0,13% e 0,010%.",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Err do diodo antiparalelo e a comutação com carga indutiva não foram verificados com referência externa; sem comparação externa (SPICE/PLECS) dos exemplos de inversor.\""
+      ],
+      "prioridade": "P2",
+      "acao": "ampliar",
+      "justificativa": "Componente fechado analiticamente; falta Err e referência externa de comutação.",
+      "fontes": [
+        "docs/validation/fastsim-auditoria-543.md:69",
+        "docs/validation/fastsim-auditoria-543.md:74",
+        "docs/validation/fastsim-auditoria-543.md:76",
+        "docs/validation/fastsim-auditoria-543.md:81",
+        "docs/validation/fastsim-auditoria-543.md:190",
+        "docs/validation/fastsim-igbt-reverso.md:33"
+      ]
+    },
+    {
+      "id": "FASTSIM-AUDIT543-PARASITAS",
+      "frente": "FastSim conversores",
+      "titulo": "Resistências parasitas rser e rpar (auditoria #543, item 3)",
+      "requisito": "Recusa de valores inválidos e resposta livre/energia com rser e rpar válidos em L, C, acoplados, transformadores e motores.",
+      "implementacao": [
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/model.js"
+      ],
+      "relatorios": [
+        "docs/validation/fastsim-auditoria-543.md",
+        "docs/validation/fastsim-resistencias-parasitas.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-audit-543-parasitics.test.mjs",
+        "tests/fastsim-parasitic-resistances.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Exponenciais fechadas e contabilidade de energia por trapézio",
+          "versao": "não registrado",
+          "tipo": "analitica"
+        }
+      ],
+      "metodo": "Passo τ/400, 12 τ; convergência da energia ao dividir dt.",
+      "tolerancia": "1e-9 na resposta; energia 2e-4 com razão > 3; acoplados 1e-3.",
+      "escopo": "Respostas livres lineares.",
+      "resultado": "Desvio ~1e-14; energia 5,21e-7 (dt/2), razão 4,00.",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"A verificação do inspetor só julga literais numéricos; expressões e variáveis são recusadas na compilação do modelo.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Fechado nos critérios originais.",
+      "fontes": [
+        "docs/validation/fastsim-auditoria-543.md:96",
+        "docs/validation/fastsim-auditoria-543.md:155",
+        "docs/validation/fastsim-auditoria-543.md:156",
+        "docs/validation/fastsim-resistencias-parasitas.md:28"
+      ]
+    },
+    {
+      "id": "FASTSIM-AUDIT543-CORRENTE-INDUTOR",
+      "frente": "FastSim conversores",
+      "titulo": "Corrente terminal do indutor com Rpar (auditoria #543, item 4)",
+      "requisito": "iTerminal = iL + vL/Rpar, igualdade com amperímetro em série, identidade de potência e balanço de energia.",
+      "implementacao": [
+        "assets/js/fastsim/network.js",
+        "assets/js/fastsim/model.js"
+      ],
+      "relatorios": [
+        "docs/validation/fastsim-auditoria-543.md",
+        "docs/validation/fastsim-corrente-terminal-indutor.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-audit-543-inductor-terminal.test.mjs",
+        "tests/fastsim-inductor-terminal-current.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Amperímetro em série, sonda de tensão independente e identidade de potência",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Sete configurações, 600 passos com degrau de 10 V para −4 V.",
+      "tolerancia": "1e-9 (identidades); 5e-4 relativo no balanço.",
+      "escopo": "Indutor linear e saturável; indutores internos de motores e transformadores fora.",
+      "resultado": "3,85e-16; 3,29e-16 contra amperímetro; balanço 6,40e-6 J de 3,5e-2 J.",
+      "resultado_negativo": "",
+      "nivel": "analitico",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Não foi tratada a corrente terminal dos indutores internos de motores e transformadores.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Fechado nos critérios originais.",
+      "fontes": [
+        "docs/validation/fastsim-auditoria-543.md:113",
+        "docs/validation/fastsim-auditoria-543.md:118",
+        "docs/validation/fastsim-auditoria-543.md:159",
+        "docs/validation/fastsim-corrente-terminal-indutor.md:24"
+      ]
+    },
+    {
+      "id": "FASTSIM-EXPM-DISCRETIZACAO",
+      "frente": "FastSim conversores",
+      "titulo": "Exponencial da discretização (expmTaylor) contra exponencial em dupla-dupla nos exemplos",
+      "requisito": "Desvio das trajetórias de inverter-motor, rectifier-12-pulse e motor-afundamento-emt causado pela exponencial matricial.",
+      "implementacao": [
+        "assets/js/core/matrix.js",
+        "assets/js/fastsim/network.js"
+      ],
+      "relatorios": [
+        "docs/validation/fastsim-expm.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-expm-trajectories.mjs"
+      ],
+      "fixtures": [
+        "data/reference-examples.json"
+      ],
+      "testes": [
+        "tests/core-expm-taylor.test.mjs",
+        "tests/fastsim-expm-deviation.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Exponencial em aritmética dupla-dupla no script, conferida com mpmath de 90 dígitos",
+          "versao": "não registrado (Node 22)",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Mesmo modelo, passo e grade com três exponenciais; desvio RMS relativo do pior sinal; perturbação de 1 ± 2^-52.",
+      "tolerancia": "Teste: referência < 4e-16 em casos fechados; expmTaylor < 1e-7 e menor que Padé em redes rígidas.",
+      "escopo": "Só a exponencial é de alta precisão; não compara com outro simulador.",
+      "resultado": "motor-afundamento-emt: 1,07e-5 → 7,9e-7; inverter-motor: 8,4e-2 → 5,4e-2; rectifier 1 µs: 2,15e-2 → 2,18e-2.",
+      "resultado_negativo": "No retificador a nova exponencial não é mais precisa ponto a ponto; corrente de linha instantânea não confiável melhor que cerca de 2%.",
+      "nivel": "referencia-independente",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Isto não compara os exemplos com outro simulador nem com medições.\"",
+        "\"Em matrizes não normais de rigidez extrema (razão de 1e16 entre os modos) as duas exponenciais perdem o modo lento.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Quantifica o piso numérico da discretização; útil para fixar tolerâncias dos exemplos chaveados.",
+      "fontes": [
+        "docs/validation/fastsim-expm.md:10",
+        "docs/validation/fastsim-expm.md:20",
+        "docs/validation/fastsim-expm.md:25",
+        "docs/validation/fastsim-expm.md:65",
+        "docs/validation/fastsim-expm.md:70",
+        "docs/validation/fastsim-expm.md:71",
+        "tests/core-expm-taylor.test.mjs:64"
+      ]
+    },
+    {
+      "id": "FASTSIM-EXEMPLOS-REFERENCIA",
+      "frente": "FastSim conversores",
+      "titulo": "Exemplos oficiais como referência de regressão (dab-battery, buck, inverter-motor, retificadores, pv-boost)",
+      "requisito": "Mesmo arquivo (sha256) e mesmas estatísticas por sinal (mín., máx., média, RMS, último e oito médias) a cada execução.",
+      "implementacao": [
+        "scripts/reference-examples.mjs",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/FAST-SIM.md"
+      ],
+      "scripts": [],
+      "fixtures": [
+        "data/reference-examples.json"
+      ],
+      "testes": [
+        "tests/reference-examples.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "Resultado congelado do próprio FastSim",
+          "versao": "versão por exemplo em data/reference-examples.json",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "O teste simula cada exemplo como ele abre e compara com o registro; mudança intencional gera nova versão com motivo.",
+      "tolerancia": "Relativa ao maior valor do sinal: 1e-6; 1e-3 nos exemplos com chaveamento, máquinas ou controle que comuta.",
+      "escopo": "33 exemplos oficiais, incluindo os conversores e acionamentos.",
+      "resultado": "Não registrado em relatório (o teste apenas aprova ou reprova).",
+      "resultado_negativo": "",
+      "nivel": "regressao",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"Não vale como erro do modelo em relação à realidade.\""
+      ],
+      "prioridade": "P3",
+      "acao": "reusar",
+      "justificativa": "Protege contra mudanças involuntárias; não é evidência de exatidão.",
+      "fontes": [
+        "docs/FAST-SIM.md:1536",
+        "docs/FAST-SIM.md:1537",
+        "docs/FAST-SIM.md:1541",
+        "tests/reference-examples.test.mjs:21",
+        "tests/reference-examples.test.mjs:23"
+      ]
+    },
+    {
+      "id": "FASTSIM-PV-BOOST-MPPT",
+      "frente": "FastSim conversores",
+      "titulo": "Gerador fotovoltaico e exemplo boost com MPPT (pv-boost-mrac)",
+      "requisito": "Curva do gerador PV (forma fechada) e comportamento do boost médio × chaveado e do MPPT no exemplo do artigo.",
+      "implementacao": [
+        "assets/js/core/photovoltaic.js",
+        "experiments/fast-sim/examples/pv-boost-mrac.evlm",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "docs/PHOTOVOLTAIC.md"
+      ],
+      "scripts": [],
+      "fixtures": [],
+      "testes": [
+        "tests/fastsim-pv-generator.test.mjs",
+        "tests/fastsim-example-pv-boost.test.mjs"
+      ],
+      "referencia": [
+        {
+          "ferramenta": "De Soto por Lambert W contra bisseção; funções do modelo IEC",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        },
+        {
+          "ferramenta": "Conversor médio contra chaveado no próprio FastSim",
+          "versao": "não registrado",
+          "tipo": "interna-independente"
+        }
+      ],
+      "metodo": "Testes do npm: curva e tabela do gerador; média dos sinais do boost médio e chaveado nos últimos 60 ms; energia capturada no MPPT.",
+      "tolerancia": "Pmp < 0,35% (12 a 1400 W/m²); médio × chaveado < 3%; energia disponível ± 0,003 Wh; captura entre 98% e 100,3%.",
+      "escopo": "Exemplo do artigo; os limites verificam o comportamento da simulação.",
+      "resultado": "Limites do teste; valores não registrados em relatório.",
+      "resultado_negativo": "",
+      "nivel": "regressao",
+      "estado": "regressão passou",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"The limits are wide: they check the behaviour of this simulation, they do not validate the paper.\"",
+        "Inferido: sem referência externa para o boost chaveado nem para o MPPT."
+      ],
+      "prioridade": "P2",
+      "acao": "ampliar",
+      "justificativa": "PV/MPPT aparece na tabela V3 e só tem verificação interna.",
+      "fontes": [
+        "tests/fastsim-example-pv-boost.test.mjs:2",
+        "tests/fastsim-example-pv-boost.test.mjs:80",
+        "tests/fastsim-example-pv-boost.test.mjs:91",
+        "tests/fastsim-pv-generator.test.mjs:58",
+        "tests/fastsim-pv-generator.test.mjs:69"
+      ]
+    },
+    {
+      "id": "FASTSIM-DESEMPENHO",
+      "frente": "FastSim conversores",
+      "titulo": "Tempos de execução: FastSim contra OpenModelica/FMU e variantes de acoplamento e localização",
+      "requisito": "Medianas de tempo de simulação em casos escalares, inversor+motor de 1 ms e FOC de 1 s.",
+      "implementacao": [
+        "assets/js/fastsim/engine.js",
+        "assets/js/fastsim/runner.js"
+      ],
+      "relatorios": [
+        "scripts/validation/fastsim-threephase-om/README.md",
+        "scripts/validation/fastsim-induction/README.md",
+        "scripts/validation/fastsim-predictive-merged/README.md",
+        "scripts/validation/fastsim-speed-prediction/README.md",
+        "scripts/validation/fastsim-diode-merged/benchmark.md",
+        "scripts/validation/fastsim-diode-recovery/README.md"
+      ],
+      "scripts": [
+        "scripts/validation/fastsim-threephase-om",
+        "scripts/validation/fastsim-induction",
+        "scripts/validation/fastsim-predictive-merged",
+        "scripts/validation/fastsim-speed-prediction",
+        "scripts/validation/fastsim-diode-merged",
+        "scripts/validation/fastsim-diode-recovery"
+      ],
+      "fixtures": [
+        "scripts/validation/fastsim-predictive-merged/benchmark-results.json",
+        "scripts/validation/fastsim-speed-prediction/benchmark-results.json",
+        "scripts/validation/fastsim-diode-merged/benchmark.json",
+        "scripts/validation/fastsim-diode-merged/benchmark-initial.json"
+      ],
+      "testes": [],
+      "referencia": [
+        {
+          "ferramenta": "OpenModelica FMU 2.0 CVODE e executável DASSL",
+          "versao": "OpenModelica v1.28.0-dev.beta.1.23",
+          "tipo": "externa"
+        }
+      ],
+      "metodo": "Processos persistentes, aquecimento e medianas (20+41 ou 2+5 execuções), CPU compartilhada.",
+      "tolerancia": "Não se aplica (desempenho).",
+      "escopo": "Node 24.24.0 em Linux; não mede navegador.",
+      "resultado": "Inversor+motor 1 ms: FastSim 3,29–3,44 ms contra FMU 1,55–1,63 ms; escalar persistente 3,07–3,52 contra 3,60–3,64 ms; FOC 1 s: 5,555 s (retido) e 5,731 s (predição).",
+      "resultado_negativo": "",
+      "nivel": "desempenho",
+      "estado": "validado no escopo",
+      "referencia_reexecutada_no_ci": false,
+      "lacunas": [
+        "\"O tempo observado da FMU foi menor neste ensaio, mas não é uma comparação de trabalho idêntico\"",
+        "\"Não foi executado no navegador\""
+      ],
+      "prioridade": "P3",
+      "acao": "adiar",
+      "justificativa": "Desempenho não é exatidão; fora do escopo da validação numérica.",
+      "fontes": [
+        "scripts/validation/fastsim-threephase-om/README.md:54",
+        "scripts/validation/fastsim-threephase-om/README.md:60",
+        "scripts/validation/fastsim-induction/README.md:184",
+        "scripts/validation/fastsim-predictive-merged/README.md:39",
+        "scripts/validation/fastsim-speed-prediction/README.md:50",
+        "scripts/validation/fastsim-diode-merged/benchmark.md:9",
+        "scripts/validation/fastsim-diode-recovery/README.md:35"
+      ]
+    }
+  ],
+  "nao_catalogados": [],
+  "observacoes": [
+    "Nenhum workflow em .github/workflows executa SciPy, OpenModelica, Scilab/Xcos ou ngspice; todas as referências externas estão congeladas em números de README ou em JSON (ex.: scripts/validation/fastsim-diode-merged/reference-results.json, fastsim-rectifier-12-pulse/openmodelica-1ms-metrics.json, fastsim-predictive-merged/accuracy-results.json). O Buck CCM/DCM foi executado uma vez em workflow de PR (OPENMODELICA.md:17, :44), não habilitado depois.",
+    "No npm test só há comparação com referência independente congelada em tests/fastsim-diode-localization.test.mjs (raízes mpmath nas fixtures tests/fixtures/fastsim-diode-foc.json e fastsim-dab-extinction.json) e em tests/core-expm-taylor.test.mjs (dupla-dupla). Os demais testes citados usam fórmulas fechadas no próprio teste (buck-reference, crosscheck, library-cc-cc, library-inversores, audit-543) ou regressão/especificação (fastsim-dab, fastsim-buck-transition, reference-examples).",
+    "Nenhum teste do npm lê os JSON de resultado em scripts/validation/fastsim-*; tests/fastsim-buck-transition.test.mjs importa só o gerador do modelo (scripts/validation/fastsim-buck-ccm-dcm/model.mjs) e tests/fastsim-expm-deviation.test.mjs e core-expm-taylor importam funções de scripts/validation/fastsim-expm-trajectories.mjs.",
+    "Scripts de validação que rodam só com Node e poderiam entrar no CI sem ferramenta externa: fastsim-pwm-gates/check.mjs, fastsim-thermal-analytic/check.mjs, fastsim-clarke-park-analytic/validate.mjs, fastsim-rectifier-12-pulse/analytic-rl.mjs, fastsim-induction/validate.mjs (parte fasorial), fastsim-dab/check.mjs, fastsim-dab-recovery/compare.mjs.",
+    "Reexecução na V0 (02/01/2027, Node v22.24.0, base 0157fd9b; não é relatório versionado): os testes citados passaram (156/156 em dois lotes, mais tests/reference-examples.test.mjs 43/43); pwm-gates, clarke-park-analytic (1,33e-15), analytic-rl (4,857e-7/1,011e-6 A) e induction/validate.mjs reproduziram os números dos README; thermal-analytic deu erro máx. 2,20e-13 °C (README registra 3,00e-12 °C) com o mesmo resíduo de energia 0,001667 J.",
+    "Famílias da tabela V3 do plano (#1101): Sem evidência própria no repositório: boost e buck-boost com transitório/DCM/malha fechada (só regime analítico da biblioteca .evlib), DAB contra referência independente, inversores de biblioteca (2 níveis/NPC) contra referência externa, máquinas síncronas/PMSM/WFSM em conversor (não catalogadas aqui), eletrotérmico com referência externa, balanço de energia completo do acionamento, PV/MPPT contra referência externa.",
+    "docs/validation/fastsim-componentes.md é citado por testes (ex.: tests/fastsim-igbt-reverse.test.mjs:1) mas não existe na main; fastsim-auditoria-543.md:3 explica que ficou no ramo docs/fastsim-componentes-validacao.",
+    "docs/FAST-SIM.md:848 cita um estudo V2 de refinamento de diodos em scripts/validation/fastsim-diode-refinement, que só existe em commit histórico (link externo), não no clone.",
+    "Quase todos os ensaios externos declaram não ter limite de aceite prévio ('exploratórios'); só halfbridge (1e-4 A/1e-3 V), threephase-* (0,03 A, 0,1 V, 1e-3 N·m, 1e-4 rad/s), pwm-gates, thermal-analytic e foc-control (1e-9) têm critério programado.",
+    "Várias versões do OpenModelica foram usadas (1.26.1 e 1.28.0-dev.beta.1.19 a .1.29) e três de Scilab (2024.1.0, 2027.0.0); a maioria das bases é 7bc9490c ou a3f7b8d3, anteriores às mudanças de expmTaylor (#902) e de IGBT (#553): Inferido que os números históricos podem não refletir a main atual."
+  ]
+}
