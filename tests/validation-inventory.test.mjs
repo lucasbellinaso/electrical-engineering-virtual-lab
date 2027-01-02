@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  OUTPUT, coveredBy, loadInventory, renderInventory, validateInventory,
+  COVERAGE_OUTPUT, OUTPUT, coverageSummary, coveredBy, loadCoverage, loadInventory, renderCoverage, renderInventory, validateCoverage,
+  validateInventory,
 } from '../scripts/lib/validation-inventory.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -77,4 +78,13 @@ test('a validação recusa esquema inválido, caminho inexistente, linha fora do
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('matriz de cobertura por componente: um item por tipo do catálogo, evidências e ids válidos, Markdown em dia', async () => {
+  const fronts = await loadInventory(root), cov = await loadCoverage(root);
+  assert.deepEqual(await validateCoverage(root, cov, fronts, { lines: false }), []);
+  assert.equal(await readFile(join(root, COVERAGE_OUTPUT), 'utf8'), renderCoverage(cov), 'rode node scripts/build-validation-inventory.mjs');
+  const s = coverageSummary(cov);
+  assert.equal(s.total, Object.keys(cov.catalog).length);
+  assert.equal(s.independent + s.outside + s.regression + s.none + s.nonNumeric, s.total);
 });
