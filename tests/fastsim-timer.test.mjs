@@ -71,9 +71,11 @@ test('discrete: nonzero offset, duplicate tick and unrelated preview do not cons
   assert.throws(()=>timerAdvance(s,3.25,0,undefined,3),/simultâneos/);
 });
 
-test('quantization: up, down, half up, exact, positive T rounded to zero', () => {
-  for (const [T,Ts,N,rounded] of [[50e-6,13e-6,4,true],[42e-6,13e-6,3,true],
-    [45e-6,10e-6,5,true],[50e-6,10e-6,5,false],[0.3,0.1,3,false],[1e-10,1,0,true],[0,1,0,false]]) {
+// N = ⌈T/Ts⌉ (docs/FAST-SIM.md, linha do `timer`): 3,85 → 4, 3,23 → 4 (era 3 com o arredondamento ao mais próximo), 4,5 → 5, exato fica,
+// T positivo menor que Ts vira 1 tick (era 0); razões decimais com ruído binário (0,3/0,1, 30000/0,3) não sobem um tick.
+test('quantization: up (ceil), exact, decimal noise is not a fraction, positive T never rounds to zero', () => {
+  for (const [T,Ts,N,rounded] of [[50e-6,13e-6,4,true],[42e-6,13e-6,4,true],[31e-6,10e-6,4,true],
+    [45e-6,10e-6,5,true],[50e-6,10e-6,5,false],[0.3,0.1,3,false],[30000,0.3,100000,false],[1e-10,1,1,true],[0,1,0,false]]) {
     const c=timerConfig({domain:'discrete',T,Ts},'TM');
     assert.equal(c.N,N);
     assert.equal(c.effectiveT,N*Ts);
@@ -81,7 +83,8 @@ test('quantization: up, down, half up, exact, positive T rounded to zero', () =>
     assert.equal(Boolean(c.warning),rounded);
     if(rounded) for(const v of ['TM','T=','Ts=',`N=${N}`,'T efetivo=']) assert.ok(c.warning.includes(v));
   }
-  assert.deepEqual(sequence(create('tp','discrete',0.1),[0,1,0]),[0,0,0]);
+  assert.deepEqual(sequence(create('tp','discrete',0.1),[0,1,0,0]),[0,1,0,0]);   // T = 0,1·Ts: pulso de um tick (não some)
+  assert.deepEqual(sequence(create('tp','discrete',0),[0,1,0]),[0,0,0]);           // T = 0: sem pulso
 });
 
 test('duration validation, safe count, constant state size and restart', () => {
@@ -164,23 +167,26 @@ test('review P2: distinct integer ticks are not coalesced at large absolute time
   assert.equal(d.remaining,2);
 });
 
-test('review P3: large representable fractions retain nearest-integer rounding and warnings', () => {
+test('review P3: large representable fractions round up exactly and warn', () => {
   const base=1e14;
   for (const fraction of [0,0.015625,0.125,0.375,0.484375,0.5,0.515625,0.625,0.875,0.984375]) {
     const T=base+fraction, c=timerConfig({domain:'discrete',T,Ts:1});
-    assert.equal(c.N,Math.round(T),String(T));
+    assert.equal(c.N,Math.ceil(T),String(T));
     assert.equal(c.rounded,fraction!==0,String(T));
     assert.equal(Boolean(c.warning),fraction!==0,String(T));
   }
   const c=timerConfig({domain:'discrete',T:Number.MAX_SAFE_INTEGER,Ts:1});
   assert.equal(c.N,Number.MAX_SAFE_INTEGER);
   assert.equal(c.rounded,false);
-  // Float64 division rounds this fraction to exactly half; the exact quotient
-  // of the two binary inputs lies just below half, so rounding must go down.
+  // The exact quotient of the two binary inputs decides, not the Float64 division: here the division
+  // rounds to exactly half, the exact fractional part is 2 / 4.0625 = 32/65, and the count goes up.
   const n=1e14, Ts=4.0625, T=406250000000002;
-  // Exact fractional part is 2 / 4.0625 = 32/65 < 1/2.
   assert.equal(T/Ts,n+0.5);
-  const belowHalf=timerConfig({domain:'discrete',T,Ts});
-  assert.equal(belowHalf.N,n);
-  assert.equal(belowHalf.rounded,true);
+  const frac=timerConfig({domain:'discrete',T,Ts});
+  assert.equal(frac.N,n+1);
+  assert.equal(frac.rounded,true);
+  // And here the Float64 division gives an integer while the exact quotient is m + 1/3: still one tick more.
+  const Ts3=3, T3=2**54+12, m=6004799503160665;   // 3m + 1 = 2^54 + 12
+  assert.equal(T3/Ts3,m);
+  assert.equal(timerConfig({domain:'discrete',T:T3,Ts:Ts3}).N,m+1);
 });

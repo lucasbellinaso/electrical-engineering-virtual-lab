@@ -37,18 +37,18 @@
     "equations": [
       {
         "tex": "N=\\mathrm{round}(T/T_s),\\quad T_e=NT_s",
-        "text": "The discrete output changes only on the clock ticks. N=round(T/Ts), ties upward, a warning reports rounding. A zero duration follows the command for TON/TOF and produces no TP pulse."
+        "text": "The discrete output changes only on the clock ticks. N = ⌈T/Ts⌉, rounded up as in IEC 61131-3 timers (it expires at the first tick with elapsed time ≥ T): the effective delay N·Ts is never shorter than T, and a positive T shorter than Ts is one tick; the binary noise of decimal values (up to 1e-9 of the ratio) does not add a tick; a warning reports rounding. A zero duration follows the command for TON/TOF and produces no TP pulse."
       }
     ],
     "notes": [
       "Continuous or discrete. With switching events enabled, cuts are localized for constants, steps, held algebra, cascaded timers, ideal pulses, and scalar compare/PWM whose operands are held commands or direct ramps, carriers and at most one sine. PWM dead time/overlap is preserved. Unknown future inputs (sensors, scripts, arbitrary dynamic paths) are observed at accepted instants, with a warning; reduce dt when required.",
-      "The discrete output changes only on the clock ticks. N=round(T/Ts), ties upward, a warning reports rounding. A zero duration follows the command for TON/TOF and produces no TP pulse."
+      "The discrete output changes only on the clock ticks. N = ⌈T/Ts⌉, rounded up as in IEC 61131-3 timers (it expires at the first tick with elapsed time ≥ T): the effective delay N·Ts is never shorter than T, and a positive T shorter than Ts is one tick; the binary noise of decimal values (up to 1e-9 of the ratio) does not add a tick; a warning reports rounding. A zero duration follows the command for TON/TOF and produces no TP pulse."
     ]
   },
   "examples": [
     {
       "title": "Example: discrete TON",
-      "text": "The discrete output changes only on the clock ticks. N=round(T/Ts), ties upward, a warning reports rounding. A zero duration follows the command for TON/TOF and produces no TP pulse.",
+      "text": "The discrete output changes only on the clock ticks. N = ⌈T/Ts⌉, rounded up as in IEC 61131-3 timers (it expires at the first tick with elapsed time ≥ T): the effective delay N·Ts is never shorter than T, and a positive T shorter than Ts is one tick; the binary noise of decimal values (up to 1e-9 of the ratio) does not add a tick; a warning reports rounding. A zero duration follows the command for TON/TOF and produces no TP pulse.",
       "code": "TM1 = timer(u=cmd, y=q, mode='ton', domain='discrete', T=50e-6, Ts=13e-6)"
     }
   ],

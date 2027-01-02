@@ -1489,9 +1489,9 @@ Observações gerais:
   - "Sensores, scripts, modulação não rastreável e combinações temporais arbitrárias usam instantes aceitos com aviso; não há localização universal por rollback da rede."
   - Inferido: sem comparação com ferramenta externa (Xcos/Simulink) nem cadeia multitaxa com Timer discreto e contínuo juntos.
 - **Ação proposta:** ampliar (P2). Oráculo analítico forte para o bloco isolado; falta exercitar cadeias multitaxa e coincidências com outros eventos (V1).
-- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-timer.test.mjs](../../tests/fastsim-timer.test.mjs), [tests/fastsim-timer-model.test.mjs](../../tests/fastsim-timer-model.test.mjs)
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-timer.test.mjs](../../tests/fastsim-timer.test.mjs), [tests/fastsim-timer-model.test.mjs](../../tests/fastsim-timer-model.test.mjs), [tests/fastsim-comportamentos-definidos.test.mjs](../../tests/fastsim-comportamentos-definidos.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/timer.js`, `assets/js/fastsim/blocks.js`, `assets/js/fastsim/engine.js`
-- **Fontes:** `assets/js/fastsim/timer.js:2`, `docs/FAST-SIM.md:319`, `tests/fastsim-timer.test.mjs:10`, `tests/fastsim-timer.test.mjs:52`, `tests/fastsim-timer.test.mjs:128`, `tests/fastsim-timer-model.test.mjs:105`, `tests/fastsim-timer-model.test.mjs:119`, `tests/fastsim-timer-model.test.mjs:375`, `tests/fastsim-timer-model.test.mjs:17`, `tests/fastsim-timer-model.test.mjs:393`
+- **Fontes:** `assets/js/fastsim/timer.js:2`, `docs/FAST-SIM.md:319`, `tests/fastsim-timer.test.mjs:10`, `tests/fastsim-timer.test.mjs:52`, `tests/fastsim-timer.test.mjs:128`, `tests/fastsim-timer-model.test.mjs:105`, `tests/fastsim-timer-model.test.mjs:119`, `tests/fastsim-timer-model.test.mjs:375`, `tests/fastsim-timer-model.test.mjs:17`, `tests/fastsim-timer-model.test.mjs:393`, `tests/fastsim-comportamentos-definidos.test.mjs:1`
 
 ### FASTSIM-CTRL-SAMPLE-HOLD
 
@@ -1615,9 +1615,9 @@ Observações gerais:
   - "a simulação recusa, com o nome do bloco, componente físico, `timer`, `pwm`, `carrier`, `acgen`, `gatedelay`, `deadtime`, blocos de código externo, integração de vários estágios e `nlss`"
   - Inferido: aninhamento testado só com dois níveis e integrador contínuo; sem enable combinado com relógios de taxas diferentes ou pulsos de enable menores que dt.
 - **Ação proposta:** ampliar (P1). Entrega recente; oráculo só em casos simples. Aninhamento, multitaxa e coincidências são o núcleo da V1.
-- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-enable.test.mjs](../../tests/fastsim-enable.test.mjs)
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-enable.test.mjs](../../tests/fastsim-enable.test.mjs), [tests/fastsim-comportamentos-definidos.test.mjs](../../tests/fastsim-comportamentos-definidos.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/enable-gate.js`, `assets/js/fastsim/model.js`, `assets/js/fastsim/engine.js`
-- **Fontes:** `docs/FAST-SIM.md:1221`, `docs/FAST-SIM.md:1224`, `docs/FAST-SIM.md:1226`, `docs/FAST-SIM.md:1227`, `docs/FAST-SIM.md:1230`, `tests/fastsim-enable.test.mjs:1`, `tests/fastsim-enable.test.mjs:45`, `tests/fastsim-enable.test.mjs:99`, `tests/fastsim-enable.test.mjs:138`, `tests/fastsim-enable.test.mjs:150`, `tests/fastsim-enable.test.mjs:199`
+- **Fontes:** `docs/FAST-SIM.md:1221`, `docs/FAST-SIM.md:1224`, `docs/FAST-SIM.md:1226`, `docs/FAST-SIM.md:1227`, `docs/FAST-SIM.md:1230`, `tests/fastsim-enable.test.mjs:1`, `tests/fastsim-enable.test.mjs:45`, `tests/fastsim-enable.test.mjs:99`, `tests/fastsim-enable.test.mjs:138`, `tests/fastsim-enable.test.mjs:150`, `tests/fastsim-enable.test.mjs:199`, `tests/fastsim-comportamentos-definidos.test.mjs:1`
 
 ### FASTSIM-CTRL-TRIGGER
 
@@ -1789,14 +1789,13 @@ Observações gerais:
 - **Referência:** Sequências calculadas no próprio teste, à mão ou por lista de eventos escrita a partir do contrato de docs/FAST-SIM.md (sem importar o agendamento do motor) (não se aplica). Tipo: analitica. Reexecutada no CI: não.
 - **Método:** dt = 2^-12 s, para que instantes k·dt, offset + n·Ts e valores de rampa sejam exatos em binário; compara cada amostra, cada instante, as taxas e stats.clockCuts; repete com a ordem de declaração invertida; confere recusas e avisos pelo texto da mensagem.
 - **Tolerância:** Igualdade exata (valores, instantes, contagens e estados).
-- **Escopo:** 8 casos, até 80 000 passos; só o que o contrato atual suporta. Fora: localização da borda dentro do passo e sync=tick do trigger (não implementados), dois níveis de enable desligados ao mesmo tempo com modos diferentes e religar um bloco states=reset entre dois ticks dele (não documentados), arredondamento do Timer discreto com T não múltiplo de Ts.
+- **Escopo:** 8 casos, até 80 000 passos; só o que o contrato atual suporta. Fora: localização da borda dentro do passo e sync=tick do trigger (não implementados) (os três comportamentos antes não documentados foram definidos em 02/01/2027 e têm teste próprio: tests/fastsim-comportamentos-definidos.test.mjs).
 - **Resultado registrado:** 8/8 aprovados na PR da V1 (02/01/2027, Node 22.24.0, ~3,7 s); contagem do Timer → contador 10 000 = ⌊(K−3)/8⌋+1; clockCuts 140 = 100 + 60 − 20; nenhum defeito encontrado.
 - **Nível e estado:** analitico; regressão passou.
 - **Lacunas:**
   - Inferido: o oráculo vem do contrato escrito, então confirma coerência entre motor e documento, não um simulador externo; Scilab/Xcos para multitaxa continua não executado.
-  - Inferido: FAST-SIM.md não diz qual modo vence com dois níveis de enable desligados ao mesmo tempo, nem o que sai de um bloco states=reset religado entre dois ticks.
 - **Ação proposta:** ampliar (P2). Cobre as composições que faltavam na V0; o que falta depende de contrato ainda não escrito ou de entregas futuras do C8.
-- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-v1-integracao-temporal.test.mjs](../../tests/fastsim-v1-integracao-temporal.test.mjs)
+- **Evidência:** [docs/FAST-SIM.md](../../docs/FAST-SIM.md), [tests/fastsim-v1-integracao-temporal.test.mjs](../../tests/fastsim-v1-integracao-temporal.test.mjs), [tests/fastsim-comportamentos-definidos.test.mjs](../../tests/fastsim-comportamentos-definidos.test.mjs)
 - **Implementação exercitada:** `assets/js/fastsim/runner.js`, `assets/js/fastsim/engine.js`
 - **Fontes:** `tests/fastsim-v1-integracao-temporal.test.mjs:90`, `tests/fastsim-v1-integracao-temporal.test.mjs:158`, `tests/fastsim-v1-integracao-temporal.test.mjs:244`, `tests/fastsim-v1-integracao-temporal.test.mjs:381`, `tests/fastsim-v1-integracao-temporal.test.mjs:455`, `tests/fastsim-v1-integracao-temporal.test.mjs:474`, `tests/fastsim-v1-integracao-temporal.test.mjs:488`, `docs/FAST-SIM.md:1240`
 

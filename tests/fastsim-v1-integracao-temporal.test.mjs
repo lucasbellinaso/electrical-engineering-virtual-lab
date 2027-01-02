@@ -270,13 +270,15 @@ test('V1.3 Timer TON → detector → contador (módulo 10, reset) → FSM → l
 //   mid: enable(outputs=reset, states=hold), A2 = dtf 1/(z − 1) de 1 (conta os ticks executados; Ts 3dt);
 //     inner: enable(outputs=hold, states=reset), A3 = dtf 1/(z − 1) de u (soma das entradas passadas; Ts 2dt, offset dt).
 // Janelas desligadas (ticks, inclusivo), uma camada por vez: e1 [10, 15]; e2 [24, 30] e [70, 70]; e3 [40, 46] e [60, 60].
-// Contrato (docs/FAST-SIM.md:1223-1231): desligado (≤ 0,5), cada bloco do subsistema (inclusive os aninhados nele) não roda nem avança;
+// Contrato (docs/FAST-SIM.md:1223-1226): desligado (≤ 0,5), cada bloco do subsistema (inclusive os aninhados nele) não roda nem avança;
 // saídas retidas (hold) ou 0 (reset); estado retido (hold) ou de volta à condição inicial no fim do passo desligado (reset); religado,
 // retoma do estado que tinha, sem integrar o período suspenso, e o bloco amostrado segue a grade do seu relógio sem recuperar os
 // instantes perdidos; aninhados rodam quando todos os enable acima estão ligados. Com outputs=reset acima, a saída não é marcada como
-// discreta e fica na grade contínua (:1216-1217). Duas camadas nunca estão desligadas ao mesmo tempo aqui: a composição de modos
-// diferentes com duas camadas desligadas não está escrita no contrato. A3 (states=reset) só é religado em ticks dele (47 e 61), para
-// que a saída entre a religação e o tick seguinte não dependa de detalhe não documentado.
+// discreta e fica na grade contínua. Composição de níveis e religação (:1213-1216, definidas depois da primeira versão deste teste):
+// o nível desligado mais externo decide a saída (hold = valor visível no último passo em que ele estava efetivamente ligado); um nível com
+// states=reset efetivamente desligado reinicia tudo o que está dentro dele, então A3 (inner, states=reset) também recomeça quando só o
+// outer ou só o mid é desligado; reiniciado e religado entre ticks (16), mostra o valor visto até o próximo tick (17). Camadas
+// desligadas ao mesmo tempo com modos diferentes: tests/fastsim-comportamentos-definidos.test.mjs.
 const WIN = {e1: [[10, 15]], e2: [[24, 30], [70, 70]], e3: [[40, 46], [60, 60]]};
 const K4 = 90;
 const enableText = () => {
@@ -350,27 +352,33 @@ end
 function enableReference(K) {
   const on = (e, k) => !WIN[e].some(([a, b]) => k >= a && k <= b);
   const gates = {outer: {e: 'e1', outputs: 'hold', states: 'hold'}, mid: {e: 'e2', outputs: 'reset', states: 'hold'}, inner: {e: 'e3', outputs: 'hold', states: 'reset'}};
-  // x: estado; own: saída do próprio bloco (mantida entre os seus ticks); held: último valor de saída com o bloco rodando
+  // x: estado; own: saída do próprio bloco (mantida entre os seus ticks); H[j]: valor visível no último passo com os níveis 0..j ligados;
+  // seen: valor visível no passo anterior; restarted: reiniciado e ainda sem tick desde a religação
   const blocks = [
     {name: 'o1', gates: ['outer'], T: 2, off: 0, next: (x, u) => u, x0: 0},                        // delay de u: x ← u
     {name: 'o2', gates: ['outer', 'mid'], T: 3, off: 0, next: (x) => x + 1, x0: 0},              // 1/(z − 1) de 1: x ← x + 1
     {name: 'o3', gates: ['outer', 'mid', 'inner'], T: 2, off: 1, next: (x, u) => x + u, x0: 0},  // 1/(z − 1) de u: x ← x + u
   ];
-  for (const b of blocks) Object.assign(b, {x: b.x0, own: b.x0, held: b.x0, grid: [], ticks: [], tt: [], wasReset: false});
+  for (const b of blocks) Object.assign(b, {x: b.x0, own: b.x0, H: b.gates.map(() => 0), seen: 0, restarted: false, grid: [], ticks: [], tt: []});
   for (let k = 0; k <= K; k++) {
     const u = k;
     for (const b of blocks) {
-      const offG = b.gates.map((g) => gates[g]).filter((g) => !on(g.e, k));
+      const G = b.gates.map((g) => gates[g]);                          // de fora para dentro
+      const m = G.findIndex((g) => !on(g.e, k));                       // nível desligado mais externo (−1: todos ligados)
       const tick = k >= b.off && (k - b.off) % b.T === 0;
       let y;
-      if (!offG.length) {
-        if (b.wasReset) assert.ok(tick, `oráculo: bloco com estado reiniciado religado fora do tick (k = ${k})`);
-        if (tick) { b.own = b.x; b.x = b.next(b.x, u); }
-        y = b.own; b.held = y; b.wasReset = false;
+      if (m < 0) {
+        if (b.restarted && !tick) y = b.seen;                          // reiniciado, religado entre ticks: o valor visto fica até o tick
+        else {
+          if (tick) { b.own = b.x; b.x = b.next(b.x, u); b.restarted = false; }
+          y = b.own;
+        }
       } else {
-        y = offG.some((g) => g.outputs === 'reset') ? 0 : b.held;
-        if (offG.some((g) => g.states === 'reset')) { b.x = b.x0; b.wasReset = true; }   // no fim do passo desligado
+        y = G[m].outputs === 'reset' ? 0 : b.H[m];
+        if (G.slice(m).some((g) => g.states === 'reset')) { b.x = b.x0; b.own = b.x0; b.restarted = true; }   // no fim do passo desligado
       }
+      for (let j = 0; j < (m < 0 ? G.length : m); j++) b.H[j] = y;
+      b.seen = y;
       b.grid.push(y);
       if (tick) { b.ticks.push(y); b.tt.push(k * dt); }
     }
@@ -381,11 +389,15 @@ function enableReference(K) {
 test('V1.4 enable aninhado em 3 níveis (hold/hold, reset/hold, hold/reset) com blocos discretos de 2dt, 3dt e 2dt+offset', async () => {
   const ref = enableReference(K4);
   // valores à mão: A1 retém 6 em [10, 15] e retoma com 8 = u(8) em 16, sem recuperar os ticks 10, 12, 14;
-  // A2 congela em 3 (ticks 12 e 15 perdidos) e vale 0 em [24, 30] e em 70 (fora de tick; 18 = ticks executados antes de 69, volta em 71); A3 é zerado pelo mid em [24, 30], retém 241 em [40, 46] e recomeça de 0
-  // no tick 47 (states=reset); a janela de um só passo em 60, sem tick de A3, também o leva à condição inicial (0 em 61)
+  // A2 congela em 3 (ticks 12 e 15 perdidos) e vale 0 em [24, 30] e em 70 (fora de tick; 18 = ticks executados antes de 69, volta em 71);
+  // A3 é retido em 16 pelo outer em [10, 15] e reiniciado por ele (o inner, states=reset, também deixou de rodar): religado em 16, fora do
+  // seu tick, continua 16 e recomeça de 0 no tick 17; zerado pelo mid em [24, 30] e reiniciado de novo (0 no tick 31); retém 136 em
+  // [40, 46] e recomeça de 0 no tick 47; a janela de um só passo em 60, sem tick de A3, também o leva à condição inicial (0 em 61).
+  // Antes das regras de :1213-1216, A3 não era reiniciado pelo outer nem pelo mid e valia 241 em 39..46.
   assert.deepEqual(ref.o1.ticks.slice(4, 10), [6, 6, 6, 6, 8, 16]);
   assert.deepEqual([ref.o2.grid[9], ref.o2.grid[18], ref.o2.grid[24], ref.o2.grid[31], ref.o2.grid[70], ref.o2.grid[71]], [3, 4, 0, 5, 0, 18]);
-  assert.deepEqual([ref.o3.grid[39], ref.o3.grid[46], ref.o3.grid[47], ref.o3.grid[49], ref.o3.grid[60], ref.o3.grid[61], ref.o3.grid[63]], [241, 241, 0, 47, 312, 0, 61]);
+  assert.deepEqual([ref.o3.grid[9], ref.o3.grid[15], ref.o3.grid[16], ref.o3.grid[17], ref.o3.grid[19], ref.o3.grid[31], ref.o3.grid[33]], [16, 16, 16, 0, 17, 0, 31]);
+  assert.deepEqual([ref.o3.grid[39], ref.o3.grid[46], ref.o3.grid[47], ref.o3.grid[49], ref.o3.grid[60], ref.o3.grid[61], ref.o3.grid[63]], [136, 136, 0, 47, 312, 0, 61]);
   const r = await runText(enableText());
   assert.deepEqual(r.rates.o1, {Ts: 2 * dt, offset: 0}, 'outer com hold: a saída segue discreta');
   assert.equal(r.rates.o2 ?? null, null, 'outputs=reset no mid: saída na grade contínua');

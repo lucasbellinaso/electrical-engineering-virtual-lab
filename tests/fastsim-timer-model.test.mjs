@@ -55,7 +55,8 @@ test('readout matches engine quantization, inherited period and unresolved expre
   assert.match(timerReadoutText('50e-6','-1',{Ts:13e-6},t),/^N = 4/);
   assert.equal(timerReadoutText('delayDuration','1e-5',null,t),'timer.atRun');
   assert.equal(timerReadoutText('1e-5','-1',{unknown:true},t),'timer.atRun');
-  assert.match(timerReadoutText('1e-6','1e-5',null,t),/timer.roundedZero/);
+  // N = ⌈T/Ts⌉: T positivo menor que Ts é um tick, nunca zero (antes: 'timer.roundedZero')
+  assert.equal(timerReadoutText('1e-6','1e-5',null,t),'N = 1 · Tₑ = 0.00001 s · timer.rounded');
 });
 test('text and diagram roundtrip keeps timer mode, domain, T and inherited Ts',async()=>{
   const {printModelText,parseModelText,mergeTextIntoModel}=await import('../assets/js/fastsim/text-model.js');
