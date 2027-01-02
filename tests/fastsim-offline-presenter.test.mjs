@@ -32,7 +32,7 @@ test('FastSim is a catalogue simulator (Beta) with its own offline package, and 
 
 test('FastSim texts: offline labels in all three languages and the product name written FastSim', () => {
   for (const lang of ['pt-BR', 'en', 'es']) {
-    for (const key of ['offlineDownload', 'offlineReady', 'offlinePreparing', 'offlineProgress', 'offlineError', 'offlineUnsupported', 'offlineNeedsUpdate'])
+    for (const key of ['offlineDownload', 'offlineReady', 'offlinePreparing', 'offlineProgress', 'offlineError', 'offlineUnsupported', 'offlineNeedsUpdate', 'offlineDesktop'])
       assert.equal(typeof locales[lang][key], 'string', `${lang}.${key}`);
     assert.equal(locales[lang].brand, 'FastSim');
     assert.match(locales[lang].pageTitle, /FastSim/);

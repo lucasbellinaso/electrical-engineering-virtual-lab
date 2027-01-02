@@ -1,0 +1,115 @@
+name: EEVL Desktop
+# Stages of docs/EEVL-DESKTOP-PLAN.md checked in the real Electron runtime with the network of the machine removed
+# (unshare -n), a fresh profile and Chromium's sandbox on: D1 (installed FastSim, desktop/scripts/check-d1.mjs) and
+# D2 (Launcher and hybrid catalogue, desktop/scripts/check-d2.mjs) and D3 (signed release with the runtime, installed by
+# its own offline installer and opened from the store, desktop/scripts/check-d3.mjs) and D4 (files given by the system,
+# real save and open dialogs, presenter projection and permissions, desktop/scripts/check-d4.mjs) and D5 (Scripts,
+# SisoApp, MRAC Design and Lecture installed with FastSim, desktop/scripts/check-d5.mjs) and D6 (online update asked in
+# the Launcher, from a server of this machine, desktop/scripts/check-d6.mjs) and the installers of D6 (one signed release
+# with the Linux and Windows runtimes, a folder per platform and the Windows .exe built with NSIS and unpacked,
+# desktop/scripts/check-d6-installer.mjs; it downloads the Windows runtime, so it runs with the network) and D7 (the
+# local MCP server for AI agents, beside the Launcher, desktop/scripts/check-d7.mjs) and D8 (the AI chat beside the
+# Launcher and an application, with providers of this machine, desktop/scripts/check-d8.mjs).
+# The web checks (checks.yml) never install Electron; this job runs only when the desktop host or what its package holds changes.
+on:
+  pull_request:
+    paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'experiments/scripts/**', 'experiments/ai-connection/**', 'experiments/lecture-l2/**',
+      'simulators/control-systems/siso/**', 'simulators/control-systems/mrac-design/**', 'assets/js/script/**', 'assets/js/lecture/**', 'assets/js/fastsim/**', 'assets/js/evlm/**',
+      'assets/js/c-compiler/**', 'assets/vendor/wcc/**', 'assets/js/offline.js', 'assets/js/presenter/**', 'assets/presenter/**', 'assets/js/common.js', 'assets/js/app.js', 'assets/js/desktop-catalog.js', 'index.html',
+      'data/simulators.json', 'scripts/build-offline-manifest.mjs', 'locales/**',
+      'tests/desktop-*', '.github/workflows/desktop.yml', '.github/workflows/desktop-release.yml']
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'data/offline-manifest.json', 'experiments/fast-sim/**', 'experiments/scripts/**', 'experiments/ai-connection/**', 'experiments/lecture-l2/**',
+      'simulators/control-systems/siso/**', 'simulators/control-systems/mrac-design/**', 'assets/js/script/**', 'assets/js/lecture/**', 'assets/js/fastsim/**', 'assets/js/evlm/**',
+      'assets/js/c-compiler/**', 'assets/vendor/wcc/**', 'assets/js/offline.js', 'assets/js/presenter/**', 'assets/presenter/**', 'assets/js/common.js', 'assets/js/app.js', 'assets/js/desktop-catalog.js', 'index.html',
+      'data/simulators.json', 'scripts/build-offline-manifest.mjs', 'locales/**',
+      'tests/desktop-*', '.github/workflows/desktop.yml', '.github/workflows/desktop-release.yml']
+  workflow_dispatch:
+  # Also before every release, on the commit being released (.github/workflows/desktop-release.yml): the Linux x64 and
+  # ARM64 checks must pass before the key signs anything.
+  workflow_call:
+concurrency:
+  group: desktop-electron-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  d1:
+    # The same checks on Linux x64 and on Linux ARM64 (D9: a native ARM64 runner, the ARM64 Electron of the same pinned
+    # version); the .exe is built on x64 only (Windows is checked by desktop-windows.yml).
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: 'D1 to D5 in Electron, offline (Linux x64)', runner: ubuntu-24.04, arch: x64}
+          - {name: 'D1 to D8 in Electron, offline (Linux arm64)', runner: ubuntu-24.04-arm, arch: arm64}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+      - name: Electron runtime (pinned in desktop/package-lock.json)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('desktop/package-lock.json') }}
+      - run: npm ci
+        working-directory: desktop
+      # Ubuntu 24.04 limits unprivileged user namespaces, which Chromium's sandbox uses; the installed copy of the runtime
+      # (D3) has no setuid helper, so the limit is lifted for this job instead.
+      - name: Chromium sandbox (user namespaces)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Local package (the priority applications) from the offline inventory
+        run: node desktop/scripts/build-package.mjs fast-sim script-studio siso-design mrac-design lecture ai-connection
+      - name: Check D1 with the network removed
+        run: |
+          sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            xvfb-run -a node desktop/scripts/check-d1.mjs --smoke --expect-no-network
+      # Only the loopback interface is brought up: the redirect part talks to a server of this machine.
+      - name: Check D2 (Launcher) with the network removed
+        run: |
+          sudo unshare -n -- sh -c 'ip link set lo up && exec sudo -u "$1" env "PATH=$2" "HOME=$3" xvfb-run -a node desktop/scripts/check-d2.mjs --expect-no-network' sh "$USER" "$PATH" "$HOME"
+      - name: Check D3 (complete offline installer) with the network removed
+        run: |
+          sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            xvfb-run -a node desktop/scripts/check-d3.mjs --expect-no-network
+      # xdotool drives the real GTK save and open dialogs in the D4 check (only in this job's runner).
+      - name: Check D4 (files, dialogs and presenter) with the network removed
+        run: |
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q xdotool dbus imagemagick >/dev/null
+          sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            dbus-run-session -- xvfb-run -a node desktop/scripts/check-d4.mjs --expect-no-network
+      - name: Check D5 (the other priority applications) with the network removed
+        run: |
+          sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            xvfb-run -a node desktop/scripts/check-d5.mjs --expect-no-network
+      # Online update from a server of this machine: only the loopback interface is brought up, as for D2.
+      - name: Check D6 (online update) with the network removed
+        run: |
+          sudo unshare -n -- sh -c 'ip link set lo up && exec sudo -u "$1" env "PATH=$2" "HOME=$3" xvfb-run -a node desktop/scripts/check-d6.mjs --expect-no-network' sh "$USER" "$PATH" "$HOME"
+      # The local MCP server for AI agents (D7), spoken to over stdio beside the Launcher, with the network removed.
+      - name: Check D7 (local MCP server) with the network removed
+        run: |
+          sudo unshare -n -- sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            xvfb-run -a node desktop/scripts/check-d7.mjs --expect-no-network
+      # The AI chat (D8) with providers of this machine: only the loopback interface is brought up, as for D2.
+      - name: Check D8 (AI chat) with the network removed
+        run: |
+          sudo unshare -n -- sh -c 'ip link set lo up && exec sudo -u "$1" env "PATH=$2" "HOME=$3" xvfb-run -a node desktop/scripts/check-d8.mjs --expect-no-network' sh "$USER" "$PATH" "$HOME"
+      # The Windows runtime is downloaded (checked against the SHA-256 pinned in the electron package); the .exe is only
+      # built and unpacked here: running it is for a Windows machine.
+      - name: Check the D6 installers (.exe with NSIS, folder per platform)
+        if: matrix.arch == 'x64'
+        run: |
+          sudo apt-get install -y -q nsis p7zip-full >/dev/null
+          node desktop/scripts/check-d6-installer.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eevl-desktop-reports-${{ matrix.arch }}
+          path: |
+            artifacts/desktop/d*-report.json
+            artifacts/desktop/*.png
+          if-no-files-found: ignore

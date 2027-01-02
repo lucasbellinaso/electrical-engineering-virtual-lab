@@ -84,6 +84,8 @@ async function start() {
   [catalog,categories,peopleData] = await Promise.all(responses.map(r => (r.ok ? r.json() : null)));
   try { people = parsePeople(peopleData); } catch { people = []; }   // sem o cadastro, os nomes aparecem sem título
   render(); setupFeatured(); document.addEventListener('languagechange',render);
+  // EEVL Desktop (desktop/): the portal of the installed package is the Launcher; on the web this never loads.
+  if (globalThis.eevlDesktop?.host === 'electron') import('./desktop-catalog.js').then(m => m.attachDesktopCatalog({catalog, siteRoot})).catch(error => console.warn('Desktop catalogue:', error));
   $('#filters').addEventListener('submit',e => e.preventDefault());
   ['search','difficulty','status','sort'].forEach(id => $('#'+id).addEventListener(id === 'search' ? 'input':'change',render));
   $('#clear').addEventListener('click', () => { $('#filters').reset(); category = ''; render(); });

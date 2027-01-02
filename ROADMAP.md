@@ -22,6 +22,7 @@ Revisão de 29/12/2026 sobre a [base auditada](https://github.com/lucasbellinaso
 | Curto | P1 | Preparar o Lecture para uso em aula | Abrir uma aula exportada sem rede, executar exercício com feedback e reproduzir narração com legenda em computador e celular. |
 | Curto | P1 | Exportar aulas Lecture em SCORM 1.2 | Protótipo na UFSM com fluxo básico validado em 30/12/2026, inclusive perfil de aluno; próximo: núcleo de pontuação e exportação da aula HTML inteira com adaptador SCORM. Confirmar livro geral de notas e repetir testes com o exportador. |
 | Curto | P1 | Importar PowerPoint no Lecture para facilitar a adoção | Comparar bibliotecas permissivas em corpus real e converter PPTX em HTML nativo com objetos editáveis e relatório de perdas, sem IA obrigatória. L1c.0/L1c; em paralelo à integração SCORM. |
+| Curto | P1 (implementado, piloto pendente) | [EEVL Desktop: piloto offline para laboratórios universitários](docs/EEVL-DESKTOP-PLAN.md) | Etapas D1 a D9 implementadas e testadas no CI (Windows e Linux, x64 e ARM64). Falta o piloto: instalar num laboratório, testar projetor e atualização pela rede da universidade e publicar a primeira release assinada com a chave institucional. Pendentes: empacotar o EEVL Spice (D5) e, no chat de IA, a pasta autorizada e a edição nos outros aplicativos além do FastSim (D8). macOS fora do escopo. |
 | Médio | P2 | Integrar Scripts, FastSim e Spice | Reproduzir na API e na interface o mesmo caso de cada motor, com parâmetros, sinais e tolerâncias explícitos. |
 | Médio | P2 | Publicar bibliotecas, tutoriais e artigos reproduzíveis | Partir da referência bibliográfica, abrir o modelo ou script com dependências identificadas e recuperar uma figura ou tabela do artigo. |
 | Longo | P3 | Ampliar a automação por IA | Reexecutar um estudo a partir dos arquivos gerados, sem depender da conversa original. |
@@ -436,6 +437,10 @@ arrastem funcionalidades não usadas quanto fragmentação artificial em arquivo
 fronteira semântica. A unidade de divisão deve ser uma capacidade reutilizável — por exemplo,
 abas, gráficos, álgebra linear, FFT, ODE, otimização ou interpolação — e não cada operação
 elementar isolada.
+
+### EEVL Desktop
+
+O [plano do EEVL Desktop](docs/EEVL-DESKTOP-PLAN.md) complementa o portal web e a PWA com um Launcher Electron (MIT) multiplataforma, catálogo híbrido, instalação modular de aplicativos realmente offline, instalador completo para laboratórios universitários e integração opcional com agentes de IA via MCP, reutilizando AI Connection. FastSim é o piloto; os demais aplicativos prioritários entram após verificação de suas dependências e fluxos. A distribuição desktop não altera algoritmos, maturidade do catálogo, nem exige Node ou instalação para usar a web. O funcionamento offline deve ser demonstrado com instalação limpa e rede bloqueada, sem depender do cache. Estado em 01/01/2027: as etapas D1 a D9 estão implementadas (PRs #1073 a #1093, reunidas com o plano na PR de integração #1095) e testadas no CI em Windows e Linux, x64 e ARM64. Isso não é prontidão operacional: o piloto institucional (instalação num laboratório, projetor, atualização pela rede da universidade) e a primeira release assinada com a chave institucional ainda estão pendentes. Também ficam para depois o empacotamento do EEVL Spice (D5) e, no chat de IA, a pasta autorizada e a edição do conteúdo dos outros aplicativos além do FastSim (D8). macOS está fora do escopo: no Mac, o EEVL é a PWA.
 
 ### Editor visual compartilhado e figuras publicáveis
 

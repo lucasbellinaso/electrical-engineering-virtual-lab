@@ -1,0 +1,4 @@
+{
+  "tag": null,
+  "note": "Set tag to the desktop-v… tag of a PUBLISHED EEVL Desktop release (not a draft); desktop.html then links /releases/download/<tag>/<file>. Change it with each new release."
+}
