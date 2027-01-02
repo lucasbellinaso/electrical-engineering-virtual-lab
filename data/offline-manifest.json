@@ -3352,6 +3352,7 @@
         "assets/js/editor/busbar-base.js",
         "assets/js/editor/commands.js",
         "assets/js/editor/conductors.js",
+        "assets/js/editor/control-port-commands.js",
         "assets/js/editor/controlled-source-symbols.js",
         "assets/js/editor/dc-line-parameters.js",
         "assets/js/editor/document.js",

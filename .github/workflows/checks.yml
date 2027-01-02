@@ -176,6 +176,9 @@ jobs:
       - name: Verify the FastSim examples that run live with the Run button alone
         timeout-minutes: 5
         run: node scripts/check-fastsim-live-examples-browser.mjs
+      - name: Control-port commands of the FastSim submodel (menu, undo, rotation)
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-control-port-browser.mjs
       - name: Oscilloscope widget in the FastSim (trigger, hold, Single)
         timeout-minutes: 5
         run: node scripts/check-fastsim-scope-browser.mjs
