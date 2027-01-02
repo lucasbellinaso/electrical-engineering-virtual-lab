@@ -274,7 +274,8 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
       const kind = PORT_WORD[p.params?.portKind] ? p.params.portKind : 'e', pn = portName.get(p.id), net = p.ports[PORT_PIN[kind]];
       const set = portConductors(p.params);   // a grouped port (D12): `size=3, conductors='ABC'`
       const gate = kind === 'in' && model.enable?.port === p.params?.name ? model.enable : null;   // the enable pin of the subsystem (C8a): `enable(outputs=, states=)`
-      L.push(`${I(2)}${pn} = ${gate ? 'enable' : PORT_WORD[kind]}(${[...(gate ? [`outputs=${gate.outputs ?? 'hold'}`, `states=${gate.states ?? 'hold'}`] : []), ...(set ? [`size=${set.length}`, `conductors=${quote(set)}`] : []), ...(net && net !== pn ? [`net=${net}`] : []), ...(model.portWhen?.[p.params?.name] ? [`when=${model.portWhen[p.params.name]}`] : [])].join(', ')})`);
+      const trig = kind === 'in' && model.trigger?.port === p.params?.name ? model.trigger : null;   // the trigger pin (C8b): `trigger(edge=, runAtStart=)`
+      L.push(`${I(2)}${pn} = ${gate ? 'enable' : trig ? 'trigger' : PORT_WORD[kind]}(${[...(gate ? [`outputs=${gate.outputs ?? 'hold'}`, `states=${gate.states ?? 'hold'}`] : []), ...(trig ? [`edge=${trig.edge ?? 'rising'}`, ...(trig.runAtStart ? ['runAtStart=true'] : [])] : []), ...(set ? [`size=${set.length}`, `conductors=${quote(set)}`] : []), ...(net && net !== pn ? [`net=${net}`] : []), ...(model.portWhen?.[p.params?.name] ? [`when=${model.portWhen[p.params.name]}`] : [])].join(', ')})`);
     }
     L.push(`${I(1)}end`);
   }

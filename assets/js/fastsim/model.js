@@ -938,6 +938,13 @@ export function flattenModel(model, library) {
           const pn = c.ports[en.port];   // an unconnected enable pin leaves the subsystem always on
           sc.enable = { port: en.port, outputs: en.outputs ?? 'hold', states: en.states ?? 'hold', ...(pn !== undefined ? { pin: netKey(prefix, pn) } : {}) };
         }
+        if (sub.trigger) {   // triggered subsystem (C8b): the pin whose edge runs it once, and the edge
+          const tr = sub.trigger, edges = ['rising', 'falling', 'both'];
+          if (!isObj(tr) || typeof tr.port !== 'string') throw new Error(`fastsim: ${cp}: trigger deve nomear a porta de disparo (trigger.port)`);
+          if (tr.edge !== undefined && !edges.includes(tr.edge)) throw new Error(`fastsim: ${cp}: trigger.edge deve ser 'rising', 'falling' ou 'both' (recebido '${tr.edge}')`);
+          const pn = c.ports[tr.port];   // an unconnected trigger pin never fires (the subsystem only runs at the start with runAtStart)
+          sc.trigger = { port: tr.port, edge: tr.edge ?? 'rising', runAtStart: tr.runAtStart === true || tr.runAtStart === 'true', ...(pn !== undefined ? { pin: netKey(prefix, pn) } : {}) };
+        }
         for (const [k, e] of Object.entries(sub.states ?? {})) { flat.states[ctag + k] = e; flat.stateScope[ctag + k] = cp; }
         const def = defOf(sub, key);
         const childLibs = sub.submodels && Object.keys(sub.submodels).length ? [sub.submodels, ...libs] : libs;
@@ -984,7 +991,7 @@ export function flattenModel(model, library) {
     flat.components.push({ ...c, ports });
   }
   flat.nets = [...nets.values()];
-  for (const sc of flat.scopes) if (sc.enable) { if (sc.enable.pin !== undefined) sc.enable.net = find(sc.enable.pin); delete sc.enable.pin; }
+  for (const sc of flat.scopes) for (const k of ['enable', 'trigger']) if (sc[k]) { if (sc[k].pin !== undefined) sc[k].net = find(sc[k].pin); delete sc[k].pin; }
   // pins of submodel instances that a probe reads (they are not components of the flat model): the net, and the component pins on the inner side of the pin,
   // which is where a series sensor goes. No inner side: another path joins both sides, or the pin is grounded inside, so its current is not one branch.
   const whole = parent;
@@ -1371,33 +1378,55 @@ export function withProbes(flat, resolved = {}) {   // eslint-disable-line no-pa
 /** Blocks that a subsystem with `enable` cannot hold or reset yet: they run their own clock, events or external code (C8a). */
 const ENABLE_UNSUPPORTED = new Set(['timer', 'pwm', 'carrier', 'acgen', 'gatedelay', 'deadtime', 'c_function', 'blackbox', 'simple_c', 'sim_dsp']);
 
+/** Blocks a triggered subsystem may hold (C8b): algebra and event logic, with no time step of their own; the ones that integrate over dt or keep a sample period need the period of the trigger (not in the first delivery). */
+const TRIGGER_TYPES = new Set(['counter', 'latch', 'sample_hold', 'edge_detect', 'fsm', 'relay', 'backlash', 'unwrap', 'lut', 'sigswitch', 'logic', 'not', 'compare', 'minmax', 'mathfn', 'selector', 'mux', 'demux', 'gain', 'sum', 'product', 'divide', 'saturation', 'deadzone', 'quantizer', 'expression']);
+
 /**
- * Enabled subsystems (C8a, scope `enable` of flattenModel): each signal block inside one gets `gate` = [{sig, outputs, states}] (the enable signals of its
- * scope and of the scopes that hold it; it runs when all are on). The engine holds its outputs and state while off (engine.js gatedBlock). The first delivery
- * is for signal and control blocks: a physical component inside, or a block with its own clock or external code, is refused here with its name.
+ * Conditioned subsystems (C8a `enable`, C8b `trigger`; scopes of flattenModel): each signal block inside one gets `gate` = [{sig, kind, ...}] (the signals of its scope
+ * and of the scopes that hold it; it runs when all allow). The engine holds its outputs and state while it does not run (enable-gate.js). The first delivery is
+ * for signal and control blocks: a physical component inside, or a block with its own clock or external code, is refused here with its name; a triggered
+ * subsystem takes only the blocks of TRIGGER_TYPES (and the sinks that record).
  */
-function applyEnableGates(flat, comps, blocks, sigOfNet, sim) {
+function applyEnableGates(flat, comps, blocks, sigOfNet, sim, warnings) {
   const scopes = new Map((flat.scopes ?? []).map((s) => [s.tag, s]));
-  if (![...scopes.values()].some((s) => s.enable?.net !== undefined)) return;
-  const chain = (tag) => { const out = []; for (let s = scopes.get(tag); s; s = scopes.get(s.parent)) if (s.enable?.net !== undefined) out.push(s); return out; };   // an unconnected pin leaves it always on
-  const refuse = (c, why) => { throw new Error(`fastsim: subsistema com enable só aceita blocos de sinais e controle; ${c.id} (${c.type}) ${why}`); };
+  const wired = (s) => s.enable?.net !== undefined || s.trigger !== undefined;
+  if (![...scopes.values()].some(wired)) return;
+  for (const s of scopes.values()) if (s.trigger && s.trigger.net === undefined) throw new Error(`fastsim: ${s.tag}: o pino de disparo '${s.trigger.port}' não está ligado`);
+  const chain = (tag) => { const out = []; for (let s = scopes.get(tag); s; s = scopes.get(s.parent)) if (wired(s)) out.push(s); return out; };   // an unconnected enable pin leaves it always on
+  const refuse = (c, why, what = 'enable') => { throw new Error(`fastsim: subsistema com ${what} só aceita blocos de sinais e controle; ${c.id} (${c.type}) ${why}`); };
+  const sink = (type) => type === 'probe' || type === 'to_file' || WIDGET_SINKS.has(type);
+  const kindOf = (list) => (list.some((s) => s.trigger) ? 'trigger' : 'enable');
   for (const c of comps.values()) {
     if (!c.scope || !chain(c.scope).length) continue;
-    if (c.specs.some((s) => s.dir !== 'in' && s.dir !== 'out')) refuse(c, 'é um componente físico (elétrico, mecânico ou térmico)');
-    if (ENABLE_UNSUPPORTED.has(c.type)) refuse(c, 'tem relógio, eventos ou código externo próprios');
+    if (c.specs.some((s) => s.dir !== 'in' && s.dir !== 'out')) refuse(c, 'é um componente físico (elétrico, mecânico ou térmico)', kindOf(chain(c.scope)));
+    if (ENABLE_UNSUPPORTED.has(c.type)) refuse(c, 'tem relógio, eventos ou código externo próprios', kindOf(chain(c.scope)));
   }
+  let gridNote = false;
   for (const b of blocks) {
     const list = b.comp?.scope ? chain(b.comp.scope) : [];
-    if (!list.length) continue;
-    if (ENABLE_UNSUPPORTED.has(b.type)) refuse(b.comp, 'tem relógio, eventos ou código externo próprios');
-    if ((b.type === 'integrator' && ['heun', 'rk4', 'rosenbrock'].includes(sim.integration)) || b.type === 'nlss') refuse(b.comp, `usa integração de vários estágios (${b.type === 'nlss' ? 'nlss' : sim.integration})`);
-    if (b.type === 'script' && list.some((s) => s.enable.states === 'reset')) refuse(b.comp, "guarda o estado no script e não pode voltar ao inicial (states=reset)");
-    b.gate = list.map((s) => {
-      const sig = sigOfNet.get(s.enable.net);
-      if (sig === undefined) throw new Error(`fastsim: ${s.tag}: o pino de habilitação '${s.enable.port}' está ligado à terra ou a uma rede sem fonte de sinal`);
-      return { sig, outputs: s.enable.outputs, states: s.enable.states };
+    if (!list.length || sink(b.type)) continue;
+    const what = kindOf(list);
+    if (ENABLE_UNSUPPORTED.has(b.type)) refuse(b.comp, 'tem relógio, eventos ou código externo próprios', what);
+    if ((b.type === 'integrator' && ['heun', 'rk4', 'rosenbrock'].includes(sim.integration)) || b.type === 'nlss') refuse(b.comp, `usa integração de vários estágios (${b.type === 'nlss' ? 'nlss' : sim.integration})`, what);
+    if (b.type === 'script' && list.some((s) => s.enable?.states === 'reset')) refuse(b.comp, "guarda o estado no script e não pode voltar ao inicial (states=reset)", what);
+    if (what === 'trigger' && (!TRIGGER_TYPES.has(b.type) || BLOCKS[b.type].sampleTime(b.params) > 0)) refuse(b.comp, 'depende do passo de tempo ou tem período próprio; o subsistema disparado ainda só aceita lógica algébrica e de eventos', 'trigger');
+    b.gate = list.flatMap((s) => {
+      const out = [];
+      if (s.enable?.net !== undefined) {
+        const sig = sigOfNet.get(s.enable.net);
+        if (sig === undefined) throw new Error(`fastsim: ${s.tag}: o pino de habilitação '${s.enable.port}' está ligado à terra ou a uma rede sem fonte de sinal`);
+        out.push({ sig, kind: 'enable', outputs: s.enable.outputs, states: s.enable.states });
+      }
+      if (s.trigger) {
+        const sig = sigOfNet.get(s.trigger.net);
+        if (sig === undefined) throw new Error(`fastsim: ${s.tag}: o pino de disparo '${s.trigger.port}' está ligado à terra ou a uma rede sem fonte de sinal`);
+        out.push({ sig, kind: 'trigger', edge: s.trigger.edge, runAtStart: s.trigger.runAtStart });
+        gridNote = true;
+      }
+      return out;
     });
   }
+  if (gridNote) warnings.push('subsistema disparado: o disparo é visto na grade do passo dt; duas bordas dentro de um mesmo passo contam uma só vez');
 }
 
 /**
@@ -1561,7 +1590,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     }
   }
 
-  applyEnableGates(flat, comps, blocks, sigOfNet, sim);
+  applyEnableGates(flat, comps, blocks, sigOfNet, sim, warnings);
 
   /* 1b) período herdado (Ts = -1): resolvido antes da ordenação, pois a passagem direta de alguns blocos depende de Ts (zpk/rpk, nlss) */
   inheritSampleTimes(blocks, signals);

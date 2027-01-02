@@ -1216,6 +1216,15 @@ põe `gate` nos blocos do escopo e o motor embrulha o bloco (`enable-gate.js`); 
 de sinais e controle; a simulação recusa, com o nome do bloco, componente físico, `timer`, `pwm`, `carrier`, `acgen`, `gatedelay`, `deadtime`, blocos de código
 externo, integração de vários estágios e `nlss`; `states=reset` não vale para `script`. Testes: `tests/fastsim-enable.test.mjs`.
 
+### Subsistema disparado (`trigger`, C8b, primeira entrega)
+
+Um submodelo pode ter uma porta `trigger` (`sync = trigger(edge=rising, runAtStart=false)`; JSON `trigger: {port, edge, runAtStart}`). A cada borda aceita do sinal ligado ao pino
+os blocos do subsistema rodam **uma vez**, no mesmo passo (saídas e estados), e entre disparos retêm as saídas (0 antes do primeiro disparo). O disparo é decidido a partir do nível
+confirmado no fim do passo anterior e do nível atual (`commitTriggers`, `enable-gate.js`), sempre na grade do passo; o compilador avisa a aproximação. Com `enable` (mesmo
+subsistema ou acima) o disparo com o subsistema desligado é descartado, sem fila. Só entram blocos de lógica algébrica e de eventos (`TRIGGER_TYPES` em `model.js`) e
+os que só registram; os que dependem do passo de tempo ou têm período próprio são recusados com o nome do bloco: o contrato de `Ts` efetivo pela origem do disparo, a localização do
+instante da borda e a portadora (`sync=tick`) ficam para as próximas entregas do C8. Testes: `tests/fastsim-trigger.test.mjs`.
+
 ## DAB com controle digital de corrente da bateria
 
 Abra [DAB com controle digital de corrente da bateria](../experiments/fast-sim/examples/dab-battery.json) no menu de exemplos. A referência cresce de 0 a 15 A em 2 ms e se mantém até 4 ms. Corrente positiva em AM3 carrega a bateria. Ajuste `Icmd` (A) e `Tramp` (s) para mudar a rampa. O ponto nominal foi verificado com os demais parâmetros abaixo.
