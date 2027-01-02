@@ -504,6 +504,41 @@
     "y0": {
      "kind": "number",
      "default": "0"
+    },
+    "domain": {
+     "kind": "choice",
+     "default": "continuous",
+     "choices": [
+      "continuous",
+      "discrete",
+      "auto"
+     ],
+     "label": {
+      "pt-BR": "Domínio",
+      "en": "Domain",
+      "es": "Dominio"
+     }
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     }
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     },
+     "hidden": true
     }
    }
   },
@@ -15064,6 +15099,41 @@
     "y0": {
      "kind": "number",
      "default": "0"
+    },
+    "domain": {
+     "kind": "choice",
+     "default": "continuous",
+     "choices": [
+      "continuous",
+      "discrete",
+      "auto"
+     ],
+     "label": {
+      "pt-BR": "Domínio",
+      "en": "Domain",
+      "es": "Dominio"
+     }
+    },
+    "Ts": {
+     "kind": "number",
+     "default": "1e-4",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     }
+    },
+    "offset": {
+     "kind": "number",
+     "default": "0",
+     "unit": "s",
+     "when": {
+      "domain": [
+       "discrete"
+      ]
+     },
+     "hidden": true
     }
    }
   },

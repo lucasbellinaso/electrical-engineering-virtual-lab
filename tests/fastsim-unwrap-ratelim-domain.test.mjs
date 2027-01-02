@@ -72,6 +72,31 @@ test('o estimador do editor dá ao unwrap/rate_limiter auto a taxa da entrada', 
   assert.deepEqual([e.get('Y').Ts, e.get('Y').offset], [Ts, 0]);
 });
 
+// ---- relay and backlash: same domain ----
+const rampSrc = (slope = 1000) => [C('R', 'ramp', {y: 'ud'}, {slope})];
+const rly = (p) => C('X', 'relay', {u: 'ud', y: 'o'}, {on: 0.5, off: -0.5, yon: 1, yoff: 0, y0: 0, ...p});
+const bkl = (p) => C('X', 'backlash', {u: 'ud', y: 'o'}, {width: 0.4, y0: 0, ...p});
+test('relay discreto testa os limiares só nas amostras e tem a taxa de Ts', async () => {
+  const r = await run([...rampSrc(), rly({domain: 'discrete', Ts: 8e-4})]);
+  assert.deepEqual(r.rates.o, {Ts: 8e-4, offset: 0});
+  assert.deepEqual(series(r, 'o'), series(r, 'o').map((_, k) => (0.8 * k >= 0.5 ? 1 : 0)));
+  const a = await run([...stepSrcRamp(), rly({domain: 'auto'})]), e = await run([...stepSrcRamp(), rly({domain: 'discrete', Ts: -1})]);
+  assert.deepEqual(a.rates.o, {Ts, offset: 0}); assert.deepEqual(series(a, 'o'), series(e, 'o'));
+});
+function stepSrcRamp() { return [C('R', 'ramp', {y: 'u'}, {slope: 1000}), C('SU', 'sampler', {u: 'u', y: 'ud'}, {Ts})]; }
+test('backlash discreto: a folga é testada só nas amostras; auto herda a taxa da entrada', async () => {
+  const r = await run([...rampSrc(), bkl({domain: 'discrete', Ts: 8e-4})]);
+  near(series(r, 'o'), series(r, 'o').map((_, k) => (k === 0 ? 0 : 0.8 * k - 0.2)));
+  const a = await run([...stepSrcRamp(), bkl({domain: 'auto'})]), e = await run([...stepSrcRamp(), bkl({domain: 'discrete', Ts: -1})]);
+  assert.deepEqual(a.rates.o, {Ts, offset: 0}); assert.deepEqual(series(a, 'o'), series(e, 'o'));
+});
+test('relay e backlash: auto com entrada contínua e sem domain são contínuos e iguais', async () => {
+  for (const mk of [rly, bkl]) {
+    const base = await run([...rampSrc(), mk({})]), c = await run([...rampSrc(), mk({domain: 'continuous'})]), a = await run([...rampSrc(), mk({domain: 'auto'})]);
+    assert.deepEqual(series(base, 'o'), series(c, 'o')); assert.deepEqual(series(a, 'o'), series(c, 'o')); assert.equal(a.rates.o ?? null, null);
+  }
+});
+
 // ---- review of #1081: wrap ignores domain, Ts and offset whatever is stored ----
 test('unwrap wrap com domain/Ts/offset obsoletos (expressão inválida, offset, Ts minúsculo) é igual ao wrap sem eles e não tem taxa própria', async () => {
   const base = await run([...angle(), uw({mode: 'wrap'})]);
