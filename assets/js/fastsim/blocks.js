@@ -214,7 +214,7 @@ BLOCKS.ramp = {
 // Triangular carrier with a duty cycle: rises from `min` to `max` in the fraction `duty` of the period and falls in the rest (0.5 = symmetric; 1 = rising sawtooth, 0 = falling).
 BLOCKS.carrier = {
   feedthrough: () => false, sampleTime: () => 0, pure: true,
-  widths: () => [1],
+  widths: (p) => (p?.tickOut === true || p?.tickOut === 'true' ? [1, 1] : [1]),   // `tick` (C8c): 1 in the step that starts a period, else 0
   /** instantes (dentro de (0,dt) após t) em que a triangular troca de inclinação: início do período e fase `duty` */
   breaks: (s, t, dt) => {
     const x0 = s.f * t + s.ph, out = periodicBreaks(s.marks, x0, s.f, dt);
@@ -229,11 +229,12 @@ BLOCKS.carrier = {
   init: (p, c) => {
     const d = scalar(p.duty ?? 0.5, 'duty', c.id);
     if (!(d >= 0 && d <= 1)) throw new Error(`fastsim: ${c.id}.duty deve estar entre 0 e 1`);
-    return { f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d, marks: phaseMarks([0, d]) };
+    return { tick: p.tickOut === true || p.tickOut === 'true', f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d, marks: phaseMarks([0, d]) };
   },
   output: (s, ins, outs, c) => {
     let x = s.f * c.t + s.ph; x -= Math.floor(x);
     if (x > 1 - 1e-9) x = 0;
+    if (s.tick) outs[1][0] = !c.left && x < 1e-9 ? 1 : 0;   // sync pulse (C8c): one step at the start of each period, also with duty 0 or 1; never in the left limit
     if (c.left && x < 1e-9 && s.d === 1) x = 1;   // left limit of the sawtooth jump
     if (c.left && x < 1e-9 && s.d === 0) { outs[0][0] = s.lo; return; }
     const y = x < s.d ? x / s.d : s.d >= 1 ? 1 : 1 - (x - s.d) / (1 - s.d);

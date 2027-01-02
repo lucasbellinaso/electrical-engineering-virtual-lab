@@ -144,6 +144,7 @@ export function instanceLine(c, id, subs, fences) {
   const dflt = defaultsOf(c.type);
   for (const [k, v] of ordered(c.params, Object.keys(dflt))) {
     if (v === undefined) continue;
+    if (c.type === 'carrier' && k === 'tickOut') continue;   // the pin `sync=` says it (C8c)
     const fromFolder = String(c.params.file ?? '').trim() !== '';   // the code or the module lives in the project folder: the text names the file and carries nothing else
     if ((c.type === 'c_function' || c.type === 'sim_dsp' || c.type === 'blackbox') && fromFolder && (k === 'cFiles' || k === 'cStamp' || k === 'cWasm' || k === 'cMain')) continue;
     if ((c.type === 'c_function' || c.type === 'sim_dsp') && (k === 'cFiles' || k === 'cStamp' || k === 'cWasm')) {

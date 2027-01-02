@@ -1520,7 +1520,9 @@
      "kind": "out"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "tickOut"
+   ],
    "params": {
     "f": {
      "kind": "number",
@@ -1548,6 +1550,11 @@
       "en": "Duty cycle (1 = sawtooth)",
       "es": "Ciclo de trabajo (1 = diente de sierra)"
      }
+    },
+    "tickOut": {
+     "kind": "bool",
+     "default": false,
+     "hidden": true
     }
    }
   },

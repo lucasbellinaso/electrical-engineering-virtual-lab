@@ -1397,7 +1397,8 @@ export const CLOCKED_TRIGGER_TYPES = new Set(['delay', 'delayn', 'dintegrator', 
  */
 function triggerOrigin(b, blocks) {
   const gates = b.gate?.filter((x) => x.kind === 'trigger') ?? [];
-  return triggerPeriod(gates.map((g) => g.edge), gates.length === 1 ? blocks.find((o) => o.outSig.includes(gates[0].sig)) : null);
+  const src = gates.length === 1 ? blocks.find((o) => o.outSig.includes(gates[0].sig)) : null;
+  return triggerPeriod(gates.map((g) => g.edge), src && src.type === 'carrier' ? { type: 'carrier', params: src.params, sync: src.outSig[1] === gates[0].sig } : src);
 }
 const isTriggered = (b) => !!b.gate?.some((g) => g.kind === 'trigger');
 /**
@@ -1464,6 +1465,11 @@ function applyEnableGates(flat, comps, blocks, sigOfNet, sim, warnings) {
     if (g.kind !== 'trigger' || seenPhase.has(g.sig)) continue;
     seenPhase.add(g.sig);
     const src = blocks.find((o) => o.outSig.includes(g.sig));
+    if (src?.type === 'carrier' && src.outSig[1] === g.sig) {   // the sync pulse lasts one step: it needs at least two steps per period to have an edge
+      const f = Number(src.params.f), dt = Number(sim.dt);
+      if (f > 0 && dt > 0 && 1 / f < 2 * dt * (1 - 1e-9)) warnings.push(`${src.id}: o período da portadora (${Number((1 / f).toPrecision(4))} s) tem menos de 2 passos de dt=${dt}: o pulso sync não tem borda e o subsistema disparado não roda`);
+      continue;
+    }
     if (src?.type !== 'pulse' || String(src.params.timing ?? 'freq') !== 'freq') continue;
     const f = Number(src.params.f), duty = Number(src.params.duty ?? 0.5), dt = Number(sim.dt);
     if (f > 0 && duty > 0 && duty < 1 && dt > 0 && Math.min(duty, 1 - duty) / f < dt * (1 - 1e-9)) warnings.push(`${src.id}: uma fase do pulso que dispara o subsistema dura ${Number((Math.min(duty, 1 - duty) / f).toPrecision(4))} s, menos que dt=${dt}: a borda é vista na grade de dt e pode ser perdida`);

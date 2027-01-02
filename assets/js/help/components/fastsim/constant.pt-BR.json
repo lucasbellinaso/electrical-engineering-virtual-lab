@@ -219,6 +219,10 @@
         "duty": {
           "text": "Fração do período em subida, de 0 a 1: 0,5 = triangular simétrica, 1 = dente de serra subindo, 0 = dente de serra descendo. O inspetor escolhe triangular ou dente de serra por ícones.",
           "example": "0.5"
+        },
+        "tickOut": {
+          "text": "Acrescenta o pino `sync` (no símbolo, a segunda saída): um pulso de um passo no início de cada período. No texto escreve-se `sync=tick` nos pinos, em vez do parâmetro.",
+          "example": "true"
         }
       },
       "equations": [
@@ -234,7 +238,8 @@
       "notes": [
         "Saída sempre escalar.",
         "A portadora informa ao motor os instantes em que troca de inclinação (picos, vales e o salto do dente de serra), e os blocos de comparação e PWM calculam o cruzamento exato dentro do passo.",
-        "O bloco PWM também tem portadora interna (triangular ou dente de serra); use este bloco quando quiser ver a portadora ou compartilhá-la."
+        "O bloco PWM também tem portadora interna (triangular ou dente de serra); use este bloco quando quiser ver a portadora ou compartilhá-la.",
+        "O pino `sync` (tick): ativado pela caixa do inspetor (`sync=tick` no texto). Vale 1 durante um passo no início de cada período (o vale da portadora triangular), também com `duty` 0 ou 1, e 0 no resto. Ligado à porta de disparo de um subsistema, faz o subsistema rodar uma vez por período da portadora; o período de amostragem dos blocos discretos de dentro (Ts = -1) passa a ser o período 1/f da portadora. Com período menor que dois passos o pulso não tem borda e o simulador avisa."
       ]
     },
     "points": {

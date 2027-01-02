@@ -1,0 +1,106 @@
+// C8c, parte 2: o pino `sync` do carrier (pulso de 1 passo no início de cada período) como origem do disparo; o Ts do subsistema vem do período da portadora.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync, readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {evlmView} from '../assets/js/evlm/fastsim-view.js';
+import {printEvlmModel} from '../assets/js/evlm/fastsim-print.js';
+import {runModel} from '../assets/js/fastsim/runner.js';
+import {triggerPeriod} from '../assets/js/fastsim/sub-controls.js';
+import {makeLoader} from './helpers/harness.mjs';
+
+const dir = mkdtempSync(join(tmpdir(), 'eevl-carrier-sync-')), loader = makeLoader(dir);
+test.after(() => rmSync(dir, {recursive: true, force: true}));
+const errors = (v) => [...v.problems.syntax, ...v.problems.validation.filter((i) => i.severity === 'error'), ...v.problems.engine].map((i) => i.code);
+const run = async (t, logs) => { const v = evlmView(t); assert.deepEqual(errors(v), []); return runModel(v.model, {}, {loader, ...(logs ? {onLog: (x) => logs.push(x)} : {})}); };
+// carrier of 5 kHz at dt = 20 us: a period of 10 steps
+const carrier = (extra = '', sync = 'sync=tk, ') => `evlm 1
+model m
+  simulation = transient(tStop=0.002, dt=2e-5, decimation=1)
+  netlist
+    C = carrier(y=c, ${sync}f=5000, min=0, max=1${extra})
+    P1 = probe(u=c, name='c')
+    P2 = probe(u=tk, name='tk')
+  end
+end
+`;
+const ones = (a) => Array.from(a).flatMap((x, i) => (x > 0.5 ? [i] : []));
+
+test('the sync pin is a pulse of one step at the start of each period, whatever the duty', async () => {
+  for (const duty of [0.5, 0.2, 0, 1]) {
+    const r = await run(carrier(`, duty=${duty}`));
+    assert.deepEqual(ones(r.signals.tk).slice(0, 5), [0, 10, 20, 30, 40], `duty ${duty}`);
+  }
+});
+
+test('without the pin there is no output, and the pin appears only with it', () => {
+  const v = evlmView(carrier('', '').replace("    P2 = probe(u=tk, name='tk')\n", ''));
+  assert.deepEqual(errors(v), []);
+  const text = printEvlmModel(v.model).text;
+  assert.ok(!/tickOut/.test(text) && !/sync=/.test(text));
+  const w = evlmView(carrier());
+  assert.match(printEvlmModel(w.model).text, /C = carrier\(y=c, sync=tk,/);
+  assert.ok(!/tickOut/.test(printEvlmModel(w.model).text), 'the pin says it; the parameter is not written');
+});
+
+test('triggerPeriod: the sync pin of the carrier gives 1/f; the y pin does not', () => {
+  assert.equal(triggerPeriod(['rising'], {type: 'carrier', sync: true, params: {f: 5000}}), 1 / 5000);
+  assert.equal(triggerPeriod(['falling'], {type: 'carrier', sync: true, params: {f: 5000}}), 1 / 5000);
+  assert.equal(triggerPeriod(['rising'], {type: 'carrier', sync: false, params: {f: 5000}}), null);
+  assert.equal(triggerPeriod(['rising'], {type: 'carrier', sync: true, params: {f: 0}}), null);
+});
+
+// a ramp of 1000/s sampled by a zoh whose Ts (-1) comes from the tick: the output steps once per carrier period
+const sampled = (fast = '') => `evlm 1
+model m
+  simulation = transient(tStop=0.002, dt=2e-5, decimation=1)
+  netlist
+    C = carrier(y=c, sync=tk, f=5000, min=0, max=1${fast})
+    R = ramp(y=u1, slope=1000)
+    S = acc(u=u1, clk=tk, y=out)
+    P1 = probe(u=out, name='out')
+    P2 = probe(u=tk, name='tk')
+  end
+  model acc
+    ports
+      u = input()
+      clk = trigger(edge=rising)
+      y = output()
+    end
+    netlist
+      I = zoh(u=u, y=y, Ts=-1)
+    end
+  end
+end
+`;
+
+test('a triggered subsystem takes its Ts from the carrier period: the output changes at each tick only', async () => {
+  const r = await run(sampled());
+  const out = Array.from(r.signals.out), ch = out.flatMap((x, i) => (i && x !== out[i - 1] ? [i] : []));
+  assert.ok(ch.length >= 10);
+  ch.forEach((i) => assert.equal(i % 10, 0, `changes at the tick (${i})`));
+  assert.equal(ch[1] - ch[0], 10);
+});
+
+test('a carrier period shorter than two steps warns that the sync pulse has no edge', async () => {
+  const logs = [];
+  await run(sampled().replace('f=5000', 'f=30000'), logs);
+  assert.ok(logs.some((l) => /C: o período da portadora .* menos de 2 passos de dt=0\.00002/.test(String(l?.message ?? l))), JSON.stringify(logs).slice(0, 400));
+});
+
+test('the example: the PI triggered by the tick regulates the output at the reference', async () => {
+  const r = await run(readFileSync(new URL('../experiments/fast-sim/examples/buck-pi-sync.evlm', import.meta.url), 'utf8'));
+  const vo = Array.from(r.signals.vo), late = vo.slice(-Math.floor(vo.length / 4));
+  assert.ok(Math.min(...late) > 11.5 && Math.max(...late) < 12.5, `vo ${Math.min(...late)}..${Math.max(...late)}`);
+});
+
+test('the editor estimate: the carrier sync gives 1/f; a pulse with levels from a parameter is still periodic', async () => {
+  const {estimateInheritedTs} = await import('../assets/js/fastsim/inherit-ts-estimate.js');
+  const est = (s) => estimateInheritedTs(evlmView(s).model);
+  const a = est(sampled());
+  assert.deepEqual([a.get('S/I').Ts, a.get('S/I').error], [2e-4, undefined], 'carrier at 5 kHz: 200 us');
+  const pulse = (lvl) => sampled().replace("C = carrier(y=c, sync=tk, f=5000, min=0, max=1)", `C = pulse(y=tk, f=5000, duty=0.5, ${lvl})`).replace('  netlist\n', `  parameters\n    Q = param(1)\n  end\n  netlist\n`);
+  assert.equal(est(pulse('v2=1')).get('S/I').Ts, 2e-4, 'levels 0 and 1: periodic');
+  assert.equal(est(pulse('v2=Q')).get('S/I').Ts, 2e-4, 'a resolvable parameter: periodic');
+});

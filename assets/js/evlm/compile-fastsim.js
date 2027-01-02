@@ -164,6 +164,7 @@ class Compiler {
       }
       const params = {};
       for (const [k, e] of Object.entries(c.params)) if (desc.params?.[k]) params[k] = engineParam(this.E, desc.params[k], k, e);
+      if (c.type === 'carrier' && ports.sync !== undefined) params.tickOut = true;   // `sync=tick` (C8c): the pin of the pulse at the start of each period
       if (c.fn) params.fn = c.fn;
       if (c.code !== undefined && desc.params?.cSource) params.cSource = c.code;
       // c_function: the main file is the fence of the block, the others are ```c Name file=x.h; `main='name.c'` names the main file (default main.c)

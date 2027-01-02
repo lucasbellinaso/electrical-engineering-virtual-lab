@@ -264,7 +264,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `step` | out: `y` | `t0`, `before`, `after` |
 | `sine` | out: `y` | `amp`, `f`, `phase`, `offset`, `startTime`, `beforeStart` |
 | `ramp` | out: `y` | `slope`, `t0` |
-| `carrier` | out: `y` | `f`, `min`, `max`, `phase` (triangular), `duty` (fração do período em subida: 0,5 simétrica, 1 dente de serra subindo, 0 descendo). Na paleta é o bloco "Sinal de portadora" de "Lógica e PWM" (também é um dos tipos do bloco de fonte); o inspetor escolhe triangular ou dente de serra por ícones |
+| `carrier` | out: `y`, `sync` (só com `tickOut`; no texto basta escrever `sync=tick` nos pinos) | `f`, `min`, `max`, `phase` (triangular), `duty`, `tickOut` (liga o pino `sync`: pulso de um passo no início de cada período; ver "O pino `sync` da portadora") (fração do período em subida: 0,5 simétrica, 1 dente de serra subindo, 0 descendo). Na paleta é o bloco "Sinal de portadora" de "Lógica e PWM" (também é um dos tipos do bloco de fonte); o inspetor escolhe triangular ou dente de serra por ícones |
 | `pulse` | out: `y` | `timing`: `freq` (`v1`, `v2`, `td`, `f`, `duty`: sinal PWM) ou `times` (`v1`, `v2`, `td`, `tr`, `tf`, `pw`, `per`, como o `PULSE` do SPICE; `tr`/`tf` 0 = borda ideal) |
 | `points` | out: `y` | `t`, `y` (pontos), `interp` (`linear` = PWL, `steps`); antes do primeiro e depois do último o valor se mantém |
 | `random` | out: `y` | `dist` (`gaussian`: `mean`, `sigma`; `uniform`: `min`, `max`), `period`, `seed` (mesma semente, mesmo sinal) |
@@ -1234,7 +1234,15 @@ Dentro do subsistema disparado entram também `delay`, `delayn`, `dintegrator`, 
 - O **editor** (painel de `Ts` herdado, `inherit-ts-estimate.js`) usa a mesma regra do compilador (`triggerPeriod`, `fastsim/sub-controls.js`): mostra o período da origem quando ele se demonstra e "definido ao simular" quando não; nunca o período da entrada de dados nem um erro falso.
 - Um PI discreto disparado por um pulso de período T dá, a cada borda, o mesmo valor que o mesmo PI com relógio próprio de período T (teste `tests/fastsim-trigger-clock.test.mjs`).
 
-Limites desta entrega: o disparo continua visto **só na grade nominal** `dt` (uma fase do pulso menor que `dt` pode não ser vista, e o compilador avisa quando é o caso); a saída `tick` do bloco `carrier`, a localização do instante da borda e o exemplo de DSP com PWM + ADC + PI ficam para a próxima entrega do C8c.
+Limites desta entrega: o disparo continua visto **só na grade nominal** `dt` (uma fase do pulso menor que `dt` pode não ser vista, e o compilador avisa quando é o caso); a localização do instante da borda fica para uma entrega futura.
+
+#### O pino `sync` da portadora (C8c)
+
+O bloco `carrier` pode ter uma segunda saída, `sync` (parâmetro `tickOut`; no texto, `CAR = carrier(y=c, sync=tick, f=fsw, min=0, max=1)` liga o parâmetro sozinho e o texto impresso não o repete). Ela vale 1 durante **um passo** no início de cada período da portadora (o vale da triangular), também com `duty` 0 ou 1, e 0 no resto; nunca dispara no limite à esquerda do intervalo simulado. Ligada à porta `trigger` de um subsistema, faz ele rodar uma vez por período da portadora, como a interrupção de um DSP no tick da PWM.
+
+**Ts vem da origem do disparo:** com o `sync` como origem, os blocos discretos de dentro com `Ts = -1` herdam o período `1/f` da portadora (uma só borda por período, independente do `duty`). Se o período for menor que 2 passos de `dt`, o pulso não tem borda e o compilador avisa. Origens sem período demonstrável continuam exigindo um `Ts` numérico.
+
+O exemplo **Buck com PI digital disparado pelo tick da PWM** (`experiments/fast-sim/examples/buck-pi-sync.evlm`) mostra o conjunto: o `sync` dispara o subsistema `isr`, que amostra a tensão de saída (`zoh`, o ADC) e roda o PI discreto (`pid` com `dmethod='tustin'`, ganhos contínuos); a razão cíclica nova vale no período seguinte da PWM. A saída se estabiliza em 12 V. A resolução da razão cíclica é a do passo (`1/(meio período em passos)`), o que limita o ripple de regulação: por isso a portadora é de 20 kHz com `dt` = 0,2 µs.
 
 ### Pinos de controle no Canvas (Enable e Trigger)
 

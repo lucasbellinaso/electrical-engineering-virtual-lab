@@ -4418,6 +4418,8 @@
         "experiments/fast-sim/examples/anti-windup/index.html",
         "experiments/fast-sim/examples/buck-live.evlm",
         "experiments/fast-sim/examples/buck-live/index.html",
+        "experiments/fast-sim/examples/buck-pi-sync.evlm",
+        "experiments/fast-sim/examples/buck-pi-sync/index.html",
         "experiments/fast-sim/examples/buck-submodel.json",
         "experiments/fast-sim/examples/buck-submodel/index.html",
         "experiments/fast-sim/examples/contador-cruzamentos.evlm",

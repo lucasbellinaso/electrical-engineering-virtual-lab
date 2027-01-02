@@ -55,6 +55,7 @@ export function controlOf(sub, c) {
  */
 export function triggerPeriod(edges, src) {
   if (edges.length !== 1 || !['rising', 'falling'].includes(edges[0] ?? 'rising')) return null;
+  if (src?.type === 'carrier' && src.sync === true) { const f = Number(src.params?.f); return f > 0 && Number.isFinite(f) ? 1 / f : null; }   // the `sync` pin of the carrier: one pulse at the start of each period, whatever the duty
   if (src?.type !== 'pulse' || String(src.params?.timing ?? 'freq') !== 'freq') return null;
   const p = src.params ?? {}, f = Number(p.f), duty = Number(p.duty ?? 0.5), v1 = Number(p.v1 ?? 0), v2 = Number(p.v2 ?? 1);
   if (!(f > 0 && Number.isFinite(f)) || !(duty > 0 && duty < 1) || !Number.isFinite(v1) || !Number.isFinite(v2) || !((v1 > 0.5) !== (v2 > 0.5))) return null;

@@ -823,7 +823,8 @@ block('step', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', param
 block('sine', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {amp: txt('1'), f: num('50', 'Hz'), phase: num('0', '°'), offset: txt('0'), ...sineStartParams()}});
 block('ramp', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {slope: txt('1'), t0: num('0', 's')}});
 // The carrier is also listed in "logic and PWM" (where PWM is built), besides being a kind of the source block; `duty` chooses triangle (0.5) or sawtooth (1).
-block('carrier', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'logic', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°'), duty: {...num('0.5', ''), since: true}}, val: ['f', 'Hz']});
+// `tickOut` adds the pin `tick` (C8c): a pulse of one step at the start of each period (the valley), also with duty 0 or 100 %; it is the origin of a triggered subsystem that runs once per PWM period.
+dynBlock('carrier', (p) => ({ins: [], outs: ['y', ...(p.tickOut === true || p.tickOut === 'true' ? ['sync'] : [])]}), {prefix: 'SRC', variants: SIGNAL, cat: 'logic', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°'), duty: {...num('0.5', ''), since: true}, tickOut: {type: 'boolean', default: false, since: true, hidden: true}}, val: ['f', 'Hz']});
 // As the SPICE pulse source: by frequency and duty cycle (a PWM signal) or by levels and times (PULSE).
 const byTimes = (spec) => ({...spec, when: {timing: ['times']}}), byFreq = (spec) => ({...spec, when: {timing: ['freq']}});
 block('pulse', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {timing: {type: 'enum', options: ['freq', 'times'], default: 'freq'}, v1: txt('0'), v2: txt('1'), td: num('0', 's'),
