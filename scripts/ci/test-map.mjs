@@ -58,6 +58,11 @@ export const MODULES = Object.freeze({
   // EEVL Desktop: the Node tests of the host; the Electron runtime itself runs in .github/workflows/desktop.yml.
   desktop: {paths: ['desktop/'], tests: /^desktop-/},
   electromagnetics: {paths: ['simulators/electromagnetics/', 'docs/validation/electrostatics.md', 'docs/validation/magnetostatics.md'], tests: /^(?:electrostatics|magnetostatics)\./},
+  // Inventário de evidências de validação (V0 do plano #1101): o teste lista estas pastas para conferir a cobertura.
+  validationInventory: {
+    paths: ['docs/validation/', 'scripts/validation/', 'scripts/validacao-ieee30/', 'scripts/validacao-distribuicao/', 'scripts/emt-vs-rms/'],
+    tests: /^validation-inventory\./,
+  },
 });
 
 // Each entry corresponds to one job in checks.yml. Shared pages and explicit paths remain conservative;
