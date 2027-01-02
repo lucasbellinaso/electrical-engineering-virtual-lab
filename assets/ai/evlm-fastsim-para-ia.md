@@ -109,17 +109,17 @@ Pins are always written by name: `R1 = resistor(p=a, n=gnd, R=1e3)`. A parameter
 ### electrical
 
 ```
-capacitor(p:e, n:e | C="1e-6" F, v0="0" V, rser="0" Ω, symbolStyle="parallel-plates" {parallel-plates|polarized|series-rc}, measure {v|i|vi})
+capacitor(p:e, n:e | C="1e-6" F, v0="0" V, rser="0" Ω, symbolStyle="parallel-plates" {parallel-plates|polarized|series-rc}, measure {v|i|vi}, extC=false)
 diode(a:e, k:e, j?:th | level="basic" {basic|ideal}, thermal="none" {pin|label|none}, thermalNet, Ron="10e-3" Ω, Roff="1e7" Ω, Vf="0.7" V, Err="1e-4" J, Vref="400" V, Iref="20" A, Rth_jc="1" K/W, Cth_j="0" J/K, Tj0="25" °C, measureP=false, measureTj=false, T1="25" °C, T2, Vf_2="0.6" V, Ron_2="15e-3" Ω, Err_2="1.5e-4" J, bRr="1", symbolStyle="standard-diode" {standard-diode|schottky|zener|tvs}, measure {v|i|vi})
 ground(p:e | )
 icontrolled(p:e, n:e, u:in | symbolStyle="pin" {pin|name}, signal, gain="1" A/V)
 idc(p:e, n:e | I="1" A, measure {v|i|vi})
 igbt(c:e, e:e, g:in, j?:th | level="basic" {basic|ideal}, analysisSwitch=false, thermal="pin" {pin|label|none}, thermalNet, Ron="1e-3" Ω, Roff="1e7" Ω, Vce0="1" V, rce="8e-3" Ω, Vf="1" V, rf="5e-3" Ω, Eon="2.5e-3" J, Eoff="1.5e-3" J, Err="1e-3" J, Vref="600" V, Iref="50" A, Rth_jc="0.3" K/W, Cth_j="0" J/K, Tj0="25" °C, measureP=false, measureTj=false, T1="25" °C, T2, Vce0_2="0.9" V, rce_2="12e-3" Ω, Vf_2="0.9" V, rf_2="8e-3" Ω, Eon_2="3.5e-3" J, Eoff_2="2.2e-3" J, Err_2="1.6e-3" J, bOn="1", bOff="1", bRr="1", alphaR="0" 1/K, kVce0="0" V/K, kVf="0" V/K, alphaE="0" 1/K, Tref="25" °C, symbolStyle="with-diode" {with-diode|no-diode})
-inductor(p:e, n:e | L="1e-3" H, i0="0" A, rser="0" Ω, rpar="0" Ω, symbolStyle="air-core" {air-core|iron-core|series-rl}, measure {v|i|vi|l|il})
+inductor(p:e, n:e | L="1e-3" H, i0="0" A, rser="0" Ω, rpar="0" Ω, symbolStyle="air-core" {air-core|iron-core|series-rl}, measure {v|i|vi|l|il}, extL=false)
 isine(p:e, n:e | Ipk="1" A, f="60" Hz, phase="0" °, offset="0" A, startTime="0" s, beforeStart="initial" {initial|offset}, measure {v|i|vi})
 mosfet(d:e, s:e, g:in, j?:th | level="basic" {basic|ideal}, analysisSwitch=false, thermal="pin" {pin|label|none}, thermalNet, Ron="10e-3" Ω, Roff="1e7" Ω, Vf="0.8" V, rf="5e-3" Ω, Eon="100e-6" J, Eoff="60e-6" J, Err="20e-6" J, Vref="400" V, Iref="20" A, Rth_jc="0.5" K/W, Cth_j="0" J/K, Tj0="25" °C, measureP=false, measureTj=false, T1="25" °C, T2, Ron_2="18e-3" Ω, Vf_2="0.7" V, rf_2="8e-3" Ω, Eon_2="150e-6" J, Eoff_2="90e-6" J, Err_2="30e-6" J, bOn="1", bOff="1", bRr="1", alphaR="0" 1/K, kVce0="0" V/K, kVf="0" V/K, alphaE="0" 1/K, Tref="25" °C)
 opamp(p:e, n:e, o:e | level="ideal" {basic|ideal}, gain="1e5" V/V, gbw="1e6" Hz, rout="50" Ω)
-resistor(p:e, n:e | R="1" Ω, symbolStyle="zigzag" {zigzag|rectangle}, measure {v|i|vi})
+resistor(p:e, n:e | R="1" Ω, symbolStyle="zigzag" {zigzag|rectangle}, measure {v|i|vi}, extR=false)
 switch(p:e, n:e, g:in | analysisSwitch=false, Ron="1e-3" Ω, Roff="1e7" Ω, tdOn="0" s, tdOff="0" s, symbolStyle="pin" {pin|name|timed}, signal, contact0="closed" {closed|open}, tFlip="-1" s, tBack="-1" s, poles="1" {1|2|3|4}, phases="ABC" {ABC|AB|BC|AC|A|B|C}, poleControl="common" {common|vector}, opening="immediate" {immediate|zero}, flowState="auto" {auto|closed|open}, view="conv" {conv|uni})
 thyristor(a:e, k:e, g:in | Ron="1e-3" Ω, Roff="1e7" Ω, Vf="1" V, Ih="0.01" A, initialState="off" {off|on})
 transformer(p1:e, p2:e, s1:e, s2:e | level="equivalent" {ideal|equivalent|coupled}, lm="0.1" H, rpar="1e8" Ω, ideal="auto", L1="0.1" H, L2="0.1" H, k="0.99", mut="0.099" H, n1="1", r1="0" Ω, ll1="0" H, n2="1", r2="0" Ω, ll2="0" H)

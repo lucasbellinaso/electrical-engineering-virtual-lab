@@ -34,6 +34,10 @@
       "label": "Linear",
       "summary": "Capacitor ideal $i = C\\,dv_C/dt$, com resistência série $r_{ser}$ opcional e tensão inicial $v_0$.",
       "params": {
+        "extC": {
+          "text": "Controle externo de $C$: o valor vem do sinal da entrada `u` (pino no pé da seta diagonal) e o campo $C$ fica escondido. Desligado (padrão), o valor é o do campo, como antes.",
+          "example": "true"
+        },
         "C": {
           "text": "Capacitância; precisa ser maior que zero. Aceita número ou expressão do script de inicialização.",
           "example": "100e-6"
@@ -48,10 +52,24 @@
         },
         "symbolStyle": "Topologia: só muda o desenho do símbolo (placas paralelas, polarizado ou série RC), nunca o modelo. Para ter a ESR na simulação, preencha rser."
       },
+      "ports": [
+        {
+          "id": "u",
+          "kind": "entrada de sinal",
+          "var": "capacitância",
+          "unit": "F",
+          "text": "Só existe com «Controle externo de C» ligado: fica no pé da seta diagonal que atravessa o símbolo. O valor de $C$ em F, lido no início de cada passo e mantido durante o passo; precisa ser finito e maior que zero, senão a simulação para com erro que diz o instante.",
+          "example": "u=cc"
+        }
+      ],
       "equations": [
         {
           "tex": "v_p - v_n = v_C + r_{ser}\\, i, \\qquad i = C\\,\\frac{dv_C}{dt}, \\qquad v_C(0) = v_0",
           "text": "$v_C$ é a tensão da capacitância ideal (variável de estado), $i$ a corrente de p para n. No motor o capacitor é uma fonte de tensão de valor $v_C$ com a resistência $r_{ser}$ na mesma linha da matriz; a corrente que a rede impõe dá $dv_C/dt = i/C$."
+        },
+        {
+          "tex": "i = \\frac{d(C\\,v)}{dt} = \\frac{dq}{dt}, \\qquad v^{+} = \\frac{C^{-}}{C^{+}}\\, v^{-}",
+          "text": "Com controle externo, o valor é o sinal no início de cada passo, constante no passo. Numa troca de valor a carga $q = C\\,v$ se conserva: a tensão do capacitor ideal (sem a ESR) salta de $v^-$ para $v^+$. É a forma fisicamente consistente (a corrente é finita na troca); a energia $q^2/2C$ muda pelo trabalho de quem muda $C$."
         }
       ],
       "examples": [
@@ -59,12 +77,18 @@
           "title": "Carga RC",
           "text": "Fonte de 10 V, resistor de 1 kΩ e capacitor de 1 µF: $\\tau = RC = 1$ ms. A medida «vi» grava `V_C1` (sobe até 10 V) e `I_C1` (começa em 10 mA e cai com $e^{-t/\\tau}$).",
           "code": "V1 = vdc(p=a, n=0, V=10)\nR1 = resistor(p=a, n=b, R=1000)\nC1 = capacitor(p=b, n=0, C=1e-6, v0=0, measure='vi')"
+        },
+        {
+          "title": "Valor por controle externo",
+          "text": "Capacitância que dobra em t = 1 ms; a tensão cai à metade na troca (carga conservada).",
+          "code": "V1 = vdc(p=a, n=0, V=1)\nR1 = resistor(p=a, n=b, R=100)\nS1 = step(y=cc, t0=1e-3, before=1e-5, after=2e-5)\nC1 = capacitor(p=b, n=0, extC=true, u=cc, v0=0, measure='v')"
         }
       ],
       "notes": [
         "C precisa ser maior que zero; caso contrário a compilação para com erro.",
         "Laço só de capacitores e fontes de tensão (por exemplo, capacitor direto nos terminais de uma fonte) sem $r_{ser}$ deixa a rede singular (FASTSIM_SINGULAR). Use $r_{ser} > 0$.",
-        "A medida «v» grava $v_p - v_n$, que inclui a queda em $r_{ser}$; com $r_{ser} = 0$ ela é a própria $v_C$."
+        "A medida «v» grava $v_p - v_n$, que inclui a queda em $r_{ser}$; com $r_{ser} = 0$ ela é a própria $v_C$.",
+        "Com controle externo, a tensão inicial v0 vale para o primeiro valor do sinal. O campo $C$ escondido não entra nos resultados. Com o sinal constante, o resultado é idêntico ao do valor fixo. A partida em regime permanente não é aplicada a circuitos com esse controle."
       ]
     },
     "nonlinear": {

@@ -2,8 +2,8 @@
  "format": 1,
  "examples": {
   "inverter-motor": {
-   "version": 3,
-   "sha256": "6f5fd612899733c28360092eef8d8c0f08ecb8850d3ab012435e3f0229fc9d78",
+   "version": 4,
+   "sha256": "fb432b443c09cb45a7f26a5fd702c88b72cda2438bc7007d1e3d56b3b8b69eb3",
    "tolerance": 0.001,
    "points": 20409,
    "signals": {
@@ -52,12 +52,18 @@
      "date": "2026-12-30",
      "sha256": "6f5fd612899733c28360092eef8d8c0f08ecb8850d3ab012435e3f0229fc9d78",
      "reason": "Sinal de torque ligado por baixo do eixo: o fio de sinal não cruza mais o eixo. O circuito e a simulação não mudam."
+    },
+    {
+     "version": 4,
+     "date": "2027-01-02",
+     "sha256": "fb432b443c09cb45a7f26a5fd702c88b72cda2438bc7007d1e3d56b3b8b69eb3",
+     "reason": "Opção nova de controle externo do valor em R, L e C (extR, extL, extC; desligada por padrão): o arquivo muda, os números não"
     }
    ]
   },
   "dab-battery": {
-   "version": 2,
-   "sha256": "5e43390ce88cdc1429dc9d69e3b990f6ac4c90a16f25350dd35fc947ab5bf26e",
+   "version": 3,
+   "sha256": "49196aa1c326d0d309a7fc392886ab38bd28d7232832aabd077fa26f6de55636",
    "tolerance": 0.001,
    "points": 80001,
    "signals": {
@@ -94,12 +100,18 @@
      "date": "2027-01-01",
      "sha256": "5e43390ce88cdc1429dc9d69e3b990f6ac4c90a16f25350dd35fc947ab5bf26e",
      "reason": "O latch ganhou os parâmetros mode, edge, domain, Ts e offset (C3, flip-flops): o arquivo grava os padrões; os números da simulação não mudam"
+    },
+    {
+     "version": 3,
+     "date": "2027-01-02",
+     "sha256": "49196aa1c326d0d309a7fc392886ab38bd28d7232832aabd077fa26f6de55636",
+     "reason": "Opção nova de controle externo do valor em R, L e C (extR, extL, extC; desligada por padrão): o arquivo muda, os números não"
     }
    ]
   },
   "buck-submodel": {
-   "version": 2,
-   "sha256": "12ac42716b3e223da4e443707a7f4f9887947cf6173719b8870c781fc8ca0a2f",
+   "version": 3,
+   "sha256": "984e49cee4333fb1bf6a5472e7a04ac6538e8e2fad23453c606b64652c3e1ce1",
    "tolerance": 0.001,
    "points": 2106,
    "signals": {
@@ -122,6 +134,12 @@
      "date": "2026-12-27",
      "sha256": "12ac42716b3e223da4e443707a7f4f9887947cf6173719b8870c781fc8ca0a2f",
      "reason": "Campo novo da porta de submodelo (conductors, vazio por padrão; D12): o arquivo muda, os números não"
+    },
+    {
+     "version": 3,
+     "date": "2027-01-02",
+     "sha256": "984e49cee4333fb1bf6a5472e7a04ac6538e8e2fad23453c606b64652c3e1ce1",
+     "reason": "Opção nova de controle externo do valor em R, L e C (extR, extL, extC; desligada por padrão): o arquivo muda, os números não"
     }
    ]
   },

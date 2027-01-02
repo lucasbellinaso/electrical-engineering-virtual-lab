@@ -34,17 +34,25 @@
       "label": "Linear",
       "summary": "Resistor ideal, $v = R\\,i$.",
       "params": {
+        "extR": { "text": "Controle externo de $R$: o valor vem do sinal da entrada `u` (pino no pé da seta diagonal) e o campo $R$ fica escondido. Desligado (padrão), o valor é o do campo, como antes.", "example": "true" },
         "R": { "text": "Valor da resistência; precisa ser maior que zero.", "example": "10" },
         "symbolStyle": "Topologia: só muda o desenho do símbolo (ziguezague ou retângulo), nunca o modelo."
       },
+      "ports": [
+        { "id": "u", "kind": "entrada de sinal", "var": "resistência", "unit": "Ω", "text": "Só existe com «Controle externo de R» ligado: fica no pé da seta diagonal que atravessa o símbolo. O valor de $R$ em Ω, lido no início de cada passo e mantido durante o passo; precisa ser finito e maior que zero, senão a simulação para com erro que diz o instante.", "example": "u=rc" }
+      ],
       "equations": [
         { "tex": "v_p - v_n = R\\, i", "text": "Lei de Ohm, com $i$ contada de p para n. Entra como condutância $1/R$ na matriz nodal (MNA) de cada topologia." },
-        { "tex": "p(t) = R\\, i^2 = \\frac{(v_p - v_n)^2}{R}", "text": "Potência dissipada (não é gravada automaticamente; use a medida ou um bloco de produto)." }
+        { "tex": "p(t) = R\\, i^2 = \\frac{(v_p - v_n)^2}{R}", "text": "Potência dissipada (não é gravada automaticamente; use a medida ou um bloco de produto)." },
+        { "tex": "R(t) = u(t_k), \\quad t_k \\le t < t_k + \\Delta t", "text": "Com controle externo, o valor é o sinal no início de cada passo e fica constante no passo. Cada valor diferente monta e discretiza a rede uma vez (guardada em cache); um sinal que muda todo passo custa uma discretização por passo." }
       ],
       "examples": [
-        { "title": "Divisor resistivo", "text": "Fonte de 12 V sobre dois resistores; a medida `v` do segundo grava a tensão de saída como `V_R2`.", "code": "V1 = vdc(p=a, n=0, V=12)\nR1 = resistor(p=a, n=b, R=10)\nR2 = resistor(p=b, n=0, R=20, measure='v')" }
+        { "title": "Divisor resistivo", "text": "Fonte de 12 V sobre dois resistores; a medida `v` do segundo grava a tensão de saída como `V_R2`.", "code": "V1 = vdc(p=a, n=0, V=12)\nR1 = resistor(p=a, n=b, R=10)\nR2 = resistor(p=b, n=0, R=20, measure='v')" },
+        { "title": "Valor por controle externo", "text": "Resistência comandada por um controle deslizante (em Ω).", "code": "V1 = vdc(p=a, n=0, V=12)\nSL = cmd_slider(y=rc, min=1, max=100, step=1, initial=10)\nR1 = resistor(p=a, n=0, extR=true, u=rc, measure='i')" }
       ],
-      "notes": []
+      "notes": [
+        "Com controle externo, nada muda na inicialização: o valor vale para o primeiro valor do sinal. O campo $R$ escondido não entra nos resultados. Com o sinal constante, o resultado é idêntico ao do valor fixo. A partida em regime permanente não é aplicada a circuitos com esse controle."
+      ]
     },
     "nonlinear": {
       "type": "nl_resistor",
