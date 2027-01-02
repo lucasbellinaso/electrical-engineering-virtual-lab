@@ -1075,6 +1075,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
   let k = 0, grid = true, next = 0, clockCuts = 0, timerCuts = 0;
   for (let tick = 0; k <= N; tick++) {
     c.k = tick;
+    c.onGrid = grid;   // the step starts on the nominal grid (not at a cut of the scheduler or of a timer): the only place a trigger is watched and committed
     c.t = grid ? k * baseDt : next;
     const end = (k + 1) * baseDt;
     c.prevDt = c.dt;
@@ -1124,7 +1125,7 @@ function* runSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunk
     if (physical) physical.prepare();
     if (ms) ms.step();   // before the other updates: it evaluates the loop at the stage states and restores the base-step signals
     for (let i = 0; i < updaters.length; i++) { const b = updaters[i]; b.B.update(b.state, b.ins, c); }
-    if (triggers.size) commitTriggers(triggers, sigs);   // the level of the trigger signals at the end of the step: the reference of the next edge
+    if (triggers.size && grid) commitTriggers(triggers, sigs);   // the level of the trigger signals at the end of the step: the reference of the next edge
     if (E) {
       if (predictive && thermIg.length) applyThermal(c.t + dt / 2);
       applyPv();

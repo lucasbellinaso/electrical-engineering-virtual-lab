@@ -1220,7 +1220,7 @@ externo, integração de vários estágios e `nlss`; `states=reset` não vale pa
 
 Um submodelo pode ter uma porta `trigger` (`sync = trigger(edge=rising, runAtStart=false)`; JSON `trigger: {port, edge, runAtStart}`). A cada borda aceita do sinal ligado ao pino
 os blocos do subsistema rodam **uma vez**, no mesmo passo (saídas e estados), e entre disparos retêm as saídas (0 antes do primeiro disparo). O disparo é decidido a partir do nível
-confirmado no fim do passo anterior e do nível atual (`commitTriggers`, `enable-gate.js`), sempre na grade do passo; o compilador avisa a aproximação. Com `enable` (mesmo
+confirmado no passo anterior da grade e do nível atual (`commitTriggers`, `enable-gate.js`). Só os passos que **começam na grade nominal** `dt` observam e confirmam o disparo (`c.onGrid`); os cortes do passo por relógios desalinhados ou por temporizadores não executam o subsistema nem confirmam o nível, e duas bordas dentro do mesmo `dt` contam uma só vez; o compilador avisa a aproximação. Um bloco que fica com período próprio por herança (`Ts` herdado, `domain=auto`) também é recusado, depois da resolução da herança. Com `enable` (mesmo
 subsistema ou acima) o disparo com o subsistema desligado é descartado, sem fila. Só entram blocos de lógica algébrica e de eventos (`TRIGGER_TYPES` em `model.js`) e
 os que só registram; os que dependem do passo de tempo ou têm período próprio são recusados com o nome do bloco: o contrato de `Ts` efetivo pela origem do disparo, a localização do
 instante da borda e a portadora (`sync=tick`) ficam para as próximas entregas do C8. Testes: `tests/fastsim-trigger.test.mjs`.

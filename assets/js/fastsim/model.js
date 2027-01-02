@@ -1418,7 +1418,7 @@ function applyEnableGates(flat, comps, blocks, sigOfNet, sim, warnings) {
     if (ENABLE_UNSUPPORTED.has(b.type)) refuse(b.comp, 'tem relógio, eventos ou código externo próprios', what);
     if ((b.type === 'integrator' && ['heun', 'rk4', 'rosenbrock'].includes(sim.integration)) || b.type === 'nlss') refuse(b.comp, `usa integração de vários estágios (${b.type === 'nlss' ? 'nlss' : sim.integration})`, what);
     if (b.type === 'script' && list.some((s) => s.enable?.states === 'reset')) refuse(b.comp, "guarda o estado no script e não pode voltar ao inicial (states=reset)", what);
-    if (what === 'trigger' && (!TRIGGER_TYPES.has(b.type) || BLOCKS[b.type].sampleTime(b.params) > 0)) refuse(b.comp, 'depende do passo de tempo ou tem período próprio; o subsistema disparado ainda só aceita lógica algébrica e de eventos', 'trigger');
+    if (what === 'trigger' && (!TRIGGER_TYPES.has(b.type) || BLOCKS[b.type].sampleTime(b.params) > 0 || ['discrete', 'auto'].includes(String(b.params?.domain ?? '').toLowerCase()))) refuse(b.comp, 'depende do passo de tempo ou tem período próprio (domain discrete ou auto, Ts herdado); o subsistema disparado ainda só aceita lógica algébrica e de eventos no domínio contínuo', 'trigger');
     b.gate = list.flatMap((s) => {
       const out = [];
       if (s.enable?.net !== undefined) {
@@ -1606,6 +1606,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   for (const b of blocks) if (b.type === 'timer') {
     const config = timerBlockConfig(b.params, b.id);
     if (config.warning) warnings.push(config.warning);
+  }
+  for (const b of blocks) {   // the period a block got by inheritance (Ts = -1, domain auto) is still its own clock: refused inside a triggered subsystem too
+    if (b.gate?.some((g) => g.kind === 'trigger') && (BLOCKS[b.type].sampleTime(b.params) > 0 || String(b.params?.domain ?? '').toLowerCase() === 'discrete')) throw new Error(`fastsim: subsistema com trigger só aceita blocos de sinais e controle; ${b.id} (${b.type}) ficou com período próprio por herança (Ts ou domain auto); o subsistema disparado ainda só aceita lógica no domínio contínuo`);
   }
   for (const b of blocks) if (b.A.includes(EFFECTIVE_TS)) b.A = b.A.map((v) => (v === EFFECTIVE_TS ? Number(b.params.Ts) || 0 : v));
 
