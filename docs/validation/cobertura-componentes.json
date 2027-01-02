@@ -384,13 +384,19 @@
     },
     {
       "tipo": "cmd_numeric",
-      "classe": "regressao",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-componentes-diversos-analitico.test.mjs",
+          "linha": 171,
+          "oraculo": "valor inicial (inteiro) e comandos gravados, igualdade exata"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "rodar cmd_numeric com initial fora do passo (e integer) e comandos gravados; conferir valores e passos derivados à mão",
-      "prioridade": "P3",
-      "nota": "só validação de parâmetros e o mesmo bloco input (fastsim-widgets.test.mjs:159)"
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3). Só valores no passo do widget; o que acontece fora do passo não está documentado."
     },
     {
       "tipo": "cmd_selector",
@@ -426,13 +432,19 @@
     },
     {
       "tipo": "cmd_switch",
-      "classe": "regressao",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-componentes-diversos-analitico.test.mjs",
+          "linha": 171,
+          "oraculo": "valor inicial e comandos gravados: cada comando vale no primeiro passo com kΔt ≥ instante, igualdade exata"
+        }
+      ],
       "inventario": [],
       "exemplos": 1,
-      "proposta": "rodar cmd_switch com initial=true e comando gravado de desligar; conferir 1 → 0 no passo derivado à mão",
-      "prioridade": "P3",
-      "nota": "valor inicial só na função auxiliar (fastsim-widgets.test.mjs:191) e mesmo bloco input"
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     },
     {
       "tipo": "cmd_xy",
@@ -1192,13 +1204,19 @@
     },
     {
       "tipo": "heat_meter",
-      "classe": "nenhuma",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-componentes-diversos-analitico.test.mjs",
+          "linha": 56,
+          "oraculo": "fonte P em Rth ∥ Cth: P, P(1 − e^{−t/RC}) e P·e^{−t/RC} nos três medidores, 1e-9·P"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "Fonte de calor P em Rth∥Cth com o medidor em série: q(t) = P·(1 − e^{−t/RC}) na resistência e P·e^{−t/RC} no capacitor.",
-      "prioridade": "P3",
-      "nota": "Só aparece em testes de disposição no desenho (fastsim-meter-placement.test.mjs) e de textos."
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     },
     {
       "tipo": "heat_source",
@@ -1426,43 +1444,67 @@
     },
     {
       "tipo": "isine2p",
-      "classe": "nenhuma",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-fontes-analitico.test.mjs",
+          "linha": 47,
+          "oraculo": "v = R·(Ipk·sen(ωt + φ − mδ) + offset) para defasagens de 90°, 120° e 180°, 1e-9"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "duas fases em resistores: v = R·Ipk·sen(ωt) e R·Ipk·sen(ωt − shift) para 90/120/180°, tolerância 1e-6",
-      "prioridade": "P3",
-      "nota": "só palette/menu; o teste bifásico simula só vsine2p/vsine2pc"
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     },
     {
       "tipo": "isine2pc",
-      "classe": "nenhuma",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-fontes-analitico.test.mjs",
+          "linha": 107,
+          "oraculo": "amplitude, frequência e fase por pinos com atraso de um passo, 1e-9"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "mesmo caso bifásico com amplitude, frequência e fase por pinos; resposta com um passo de atraso, tolerância 1e-3",
-      "prioridade": "P3",
-      "nota": "só palette/menu"
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     },
     {
       "tipo": "isine3p",
-      "classe": "regressao",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-fontes-analitico.test.mjs",
+          "linha": 66,
+          "oraculo": "fases 0°, −120° e +120° em resistores, com offset e início atrasado, 1e-9"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "fonte trifásica em resistores: v_k = R·Ipk·sen(ωt − k·120°), tolerância 1e-6",
-      "prioridade": "P2",
-      "nota": "só unifilar = convencional (sep-sources-uni.test.mjs:76)"
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     },
     {
       "tipo": "isine3pc",
-      "classe": "nenhuma",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-fontes-analitico.test.mjs",
+          "linha": 129,
+          "oraculo": "pinos e degrau de frequência: v_k = R·(off + A·sen(θ + φ − k·120°)), 1e-9"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "fonte trifásica comandada por pinos em resistores, com degrau de frequência: v_k = R·amp·sen(θ(t) + φ − k·120°), tolerância 1e-3",
-      "prioridade": "P3",
-      "nota": "só palette/menu"
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     },
     {
       "tipo": "isinec",
@@ -2098,19 +2140,19 @@
     },
     {
       "tipo": "random",
-      "classe": "regressao",
+      "classe": "independente",
       "evidencia": [
         {
-          "arquivo": "tests/fastsim-signal-source.test.mjs",
-          "linha": 62,
-          "oraculo": "sem oráculo da sequência: só média e desvio de 20 000 amostras dentro de faixa (0,05), repetibilidade por semente"
+          "arquivo": "tests/fastsim-componentes-diversos-analitico.test.mjs",
+          "linha": 208,
+          "oraculo": "semente fixa, N = 20 000: média e variância a 5σ, Kolmogorov–Smirnov e correlação de lag 1"
         }
       ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "Teste estatístico com semente fixa (Kolmogorov–Smirnov para uniforme e gaussiana, autocorrelação nula entre períodos) ou sequência congelada de um gerador de referência documentado.",
-      "prioridade": "P3",
-      "nota": ""
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3). Só estatístico e fraco: o gerador (hash) não está documentado, então não há sequência para reimplementar."
     },
     {
       "tipo": "rate_limiter",
@@ -2230,19 +2272,24 @@
     },
     {
       "tipo": "rpk",
-      "classe": "regressao",
+      "classe": "independente",
       "evidencia": [
         {
-          "arquivo": "tests/fastsim-tf-layouts.test.mjs",
-          "linha": 43,
-          "oraculo": "forma paralela igual à tf polinomial simulada pelo mesmo motor (1e-8); sem valor independente"
+          "arquivo": "tests/fastsim-componentes-diversos-analitico.test.mjs",
+          "linha": 119,
+          "oraculo": "degrau contínuo contra frações parciais (polos reais e par complexo), 1e-9"
+        },
+        {
+          "arquivo": "tests/fastsim-componentes-diversos-analitico.test.mjs",
+          "linha": 141,
+          "oraculo": "discreto contra recursão escrita no teste, 1e-12"
         }
       ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "Resposta ao degrau de r/(s−p) com polos reais e par complexo contra a soma analítica Σ (r_i/p_i)(e^{p_i t} − 1) + d.",
-      "prioridade": "P3",
-      "nota": "Tipo interno do motor (layout paralelo da tf)."
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     },
     {
       "tipo": "sample_hold",
@@ -2647,19 +2694,19 @@
     },
     {
       "tipo": "switch_spdt",
-      "classe": "regressao",
+      "classe": "independente",
       "evidencia": [
         {
-          "arquivo": "tests/fastsim-switch-topologies.test.mjs",
-          "linha": 36,
-          "oraculo": "só o estado de cada saída (10 V ou 0 V, ±0,01 V) em instantes fixos; sem Ron/Roff nem instante de comutação conferidos"
+          "arquivo": "tests/fastsim-componentes-diversos-analitico.test.mjs",
+          "linha": 88,
+          "oraculo": "tensões 10·R/(R + Ron ou Roff) nos dois estados e atrasos de ⌈td/Δt⌉ passos, com e sem eventos, 1e-9"
         }
       ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "Comutador com Ron e Roff explícitos (ex.: 1 Ω e 1 kΩ) e carga nas duas saídas: tensões analíticas nos dois estados e instantes com tdOn/tdOff contra o pulso de comando.",
-      "prioridade": "P3",
-      "nota": ""
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3). O atraso de um passo sem td vem da regra geral das entradas por sinal (FAST-SIM.md:72)."
     },
     {
       "tipo": "tdelay",
@@ -2828,13 +2875,19 @@
     },
     {
       "tipo": "torque_sensor",
-      "classe": "nenhuma",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-componentes-diversos-analitico.test.mjs",
+          "linha": 32,
+          "oraculo": "volante: B·(2 + e^{−t}), discretização exata, 1e-9; caso J1 + J2/N² com 1 N·m"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "Repetir o caso J1 + J2/N² de tests/fastsim-shaft.test.mjs com torque_sensor no lugar de torque_meter (1 N·m esperado).",
-      "prioridade": "P3",
-      "nota": "Legado; mesmo caminho de torque_meter no motor (assets/js/fastsim/model.js:2082), que tem caso analítico em tests/fastsim-shaft.test.mjs:55. Só aparece em testes de catálogo/editor."
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     },
     {
       "tipo": "torque_source",
@@ -2921,33 +2974,66 @@
     },
     {
       "tipo": "transformer4",
-      "classe": "nenhuma",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-transformadores-multienrolamento.test.mjs",
+          "linha": 55,
+          "oraculo": "nível ideal: v_k = (n_k/n_1)·v_1 com cargas resistivas e Σ n_k·i_k = 0, 1e-9"
+        },
+        {
+          "arquivo": "tests/fastsim-transformadores-multienrolamento.test.mjs",
+          "linha": 95,
+          "oraculo": "nível equivalente: fasor de regime do circuito documentado (r_k, ℓ_k, L_m ∥ r_par), 1e-6·|X|"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "Transformador ideal 1:1:2:3 com cargas resistivas: v_k = (n_k/n_1)·v_1 e Σ n_k i_k = 0, como o caso do transformer3.",
-      "prioridade": "P3",
-      "nota": "Mesmo caso do motor que transformer3 (assets/js/fastsim/model.js:1944), mas nenhum teste o simula; só catálogo/editor."
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     },
     {
       "tipo": "transformer5",
-      "classe": "nenhuma",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-transformadores-multienrolamento.test.mjs",
+          "linha": 55,
+          "oraculo": "nível ideal: v_k = (n_k/n_1)·v_1 com cargas resistivas e Σ n_k·i_k = 0, 1e-9"
+        },
+        {
+          "arquivo": "tests/fastsim-transformadores-multienrolamento.test.mjs",
+          "linha": 95,
+          "oraculo": "nível equivalente: fasor de regime do circuito documentado (r_k, ℓ_k, L_m ∥ r_par), 1e-6·|X|"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "Transformador ideal de 5 enrolamentos com cargas resistivas: relação de espiras e Σ n_k i_k = 0.",
-      "prioridade": "P3",
-      "nota": "Mesmo caso do motor que transformer3 (assets/js/fastsim/model.js:1944); só catálogo/editor."
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     },
     {
       "tipo": "transformer6",
-      "classe": "nenhuma",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-transformadores-multienrolamento.test.mjs",
+          "linha": 55,
+          "oraculo": "nível ideal: v_k = (n_k/n_1)·v_1 com cargas resistivas e Σ n_k·i_k = 0, 1e-9"
+        },
+        {
+          "arquivo": "tests/fastsim-transformadores-multienrolamento.test.mjs",
+          "linha": 95,
+          "oraculo": "nível equivalente: fasor de regime do circuito documentado (r_k, ℓ_k, L_m ∥ r_par), 1e-6·|X|"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "Transformador ideal de 6 enrolamentos com cargas resistivas: relação de espiras e Σ n_k i_k = 0; e o nível equivalente com magnetização contra fasor analítico.",
-      "prioridade": "P3",
-      "nota": "Mesmo caso do motor que transformer3 (assets/js/fastsim/model.js:1944); só checagem de rpar e editor."
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     },
     {
       "tipo": "unwrap",
@@ -3171,13 +3257,19 @@
     },
     {
       "tipo": "vsinec",
-      "classe": "nenhuma",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-fontes-analitico.test.mjs",
+          "linha": 87,
+          "oraculo": "ângulo acumulado θ(k+1) = θ(k) + 2πf(k)Δt com degrau de amplitude e de frequência, atraso de um passo, 1e-9"
+        }
+      ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "Fonte monofásica controlada com amplitude, frequência (degrau) e fase por pinos contra a expressão analítica, como o caso do vsine3pc.",
-      "prioridade": "P3",
-      "nota": "Mesmo caso do motor que vsine3pc (assets/js/fastsim/model.js:1779), mas nenhum teste o simula; só a paleta."
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     },
     {
       "tipo": "wfsm",
@@ -3237,19 +3329,24 @@
     },
     {
       "tipo": "zpk",
-      "classe": "regressao",
+      "classe": "independente",
       "evidencia": [
         {
-          "arquivo": "tests/fastsim-tf-layouts.test.mjs",
-          "linha": 33,
-          "oraculo": "forma zpk igual à tf polinomial simulada pelo mesmo motor (1e-8); sem valor independente"
+          "arquivo": "tests/fastsim-componentes-diversos-analitico.test.mjs",
+          "linha": 119,
+          "oraculo": "degrau contínuo contra frações parciais (polos reais e par complexo), 1e-9"
+        },
+        {
+          "arquivo": "tests/fastsim-componentes-diversos-analitico.test.mjs",
+          "linha": 141,
+          "oraculo": "discreto contra recursão escrita no teste, 1e-12"
         }
       ],
       "inventario": [],
       "exemplos": 0,
-      "proposta": "Resposta ao degrau de k/((s+1)(s+5)) e de um par complexo contra a expressão analítica por frações parciais; discreto contra scipy.signal.lfilter congelado.",
-      "prioridade": "P2",
-      "nota": "Tipo interno do motor (layout série da tf)."
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Fechado em 02/01/2027 (lote 3)."
     }
   ]
 }
