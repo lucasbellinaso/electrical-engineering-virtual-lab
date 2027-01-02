@@ -257,18 +257,31 @@ try {
   await sendText(chat, 'Continue com o novo modelo.');
   await chat.wait("!!document.querySelector('.card.history .transfer')", 'the choice about the conversation so far');
   assert.equal(received.length, count0, 'nothing sent before the person chooses');
-  assert.match(await chat.ev("document.querySelector('.card.history p').textContent"), /check-model-2 \(127\.0\.0\.1/, 'the card names the model, not only the host');
+  assert.match(await chat.ev("document.querySelector('.card.history p').textContent"), /local · check-model-2 · http:\/\/127\.0\.0\.1:\d+\/v1\b/, 'the card names the provider, the model and the whole address');
   // While the card for B is open, the other panel changes to C (another model on the same host): the card goes, the
   // message comes back to the box, nothing reaches C, and a transfer bound to B is refused.
   const destinationB = (await chat.ev('eevlChat.state()')).destination;
+  await chat.ev("document.querySelector('#text').value = 'outro rascunho'; true");   // typed while the card waits
   await inFast(`eevlChat.saveSettings({provider: 'local', model: 'check-model-3', url: ${JSON.stringify(`${base}/v1`)}}).then(() => true)`);
   await chat.wait("!document.querySelector('.card.history') && document.querySelector('#provider').textContent.includes('check-model-3')", 'the card of B taken away');
-  assert.equal(await chat.ev("document.querySelector('#text').value"), 'Continue com o novo modelo.', 'the message is back in the box');
+  assert.equal(await chat.ev("document.querySelector('#text').value"), 'Continue com o novo modelo.\n\noutro rascunho', 'the message is back in the box, before the draft typed meanwhile');
+  await chat.ev("document.querySelector('#text').value = 'Continue com o novo modelo.'; true");
   const toB = await chat.ev(`eevlChat.send({text: 'x', includeApp: false, transfer: true, destination: ${JSON.stringify(destinationB)}}).then(() => 'sent', e => e.message)`);
   assert.match(toB, /destination-changed/, 'a transfer agreed for B is not sent to C');
   assert.equal(received.length, count0, 'nothing reached C');
+  // The same model on the same host under another path (another account, say): another destination, named by its path.
+  await inFast(`eevlChat.saveSettings({provider: 'local', model: 'check-model-2', url: ${JSON.stringify(`${base}/team-b/v1`)}}).then(() => true)`);
+  await chat.wait("document.querySelector('#provider').textContent.includes('check-model-2')", 'B under another path');
+  await chat.ev("document.querySelector('#send').click(); true");
+  await chat.wait("!!document.querySelector('.card.history .transfer')", 'the choice for the other path');
+  assert.match(await chat.ev("document.querySelector('.card.history p').textContent"), /check-model-2 · http:\/\/127\.0\.0\.1:\d+\/team-b\/v1\b/, 'the path is shown');
+  assert.notEqual((await chat.ev('eevlChat.state()')).destination, destinationB, 'another path is another destination');
+  assert.equal(received.length, count0, 'nothing sent to the other path');
   await inFast(`eevlChat.saveSettings({provider: 'local', model: 'check-model-2', url: ${JSON.stringify(`${base}/v1`)}}).then(() => true)`);
-  await chat.wait("document.querySelector('#provider').textContent.includes('check-model-2')", 'back to B');
+  await chat.wait("!document.querySelector('.card.history')", 'the card for the other path taken away');
+  for (let i = 0; i < 100 && (await chat.ev('eevlChat.state()')).destination !== destinationB; i++) await sleep(100);
+  assert.equal((await chat.ev('eevlChat.state()')).destination, destinationB, 'back to B');
+  await chat.ev("document.querySelector('#text').value = 'Continue com o novo modelo.'; true");
   await chat.ev("document.querySelector('#send').click(); true");
   await chat.wait("!!document.querySelector('.card.history .transfer')", 'the choice about the conversation so far, for B again');
   assert.equal(received.length, count0, 'still nothing sent before the person chooses');
