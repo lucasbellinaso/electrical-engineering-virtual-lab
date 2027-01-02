@@ -164,7 +164,7 @@ export async function uncatalogued(root, fronts) {
     ...(await requiredPaths(root, [{ pasta: 'scripts/validation' }])),
     ...(await requiredPaths(root, [{ pasta: 'docs/validation', sufixo: '.md' }])),
   ];
-  return pool.filter((p) => p !== OUTPUT && !coveredBy(p, cited));
+  return pool.filter((p) => p !== OUTPUT && p !== 'docs/validation/COBERTURA-COMPONENTES.md' && !coveredBy(p, cited));
 }
 
 /** Gera o Markdown do inventário. */
@@ -241,6 +241,90 @@ export async function renderInventory(root, fronts) {
   out.push('Arquivos de `scripts/validation/` e `docs/validation/` que nenhuma frente deste inventário cobre ainda. Ficam para as próximas partes da V0 (Spice, SISO, Scripts, biblioteca numérica, `.evlib` e demais).', '');
   for (const p of rest) out.push(`- ${link(p)}`);
   if (!rest.length) out.push('- Nenhum.');
+  out.push('');
+  return out.join('\n');
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Cobertura por componente do FastSim: cada tipo do catálogo (docs/evlm/catalog.json) com a evidência mais forte de que o
+// comportamento numérico dele é conferido. Gera docs/validation/COBERTURA-COMPONENTES.md.
+export const COVERAGE_FILE = 'docs/validation/cobertura-componentes.json';
+export const COVERAGE_OUTPUT = 'docs/validation/COBERTURA-COMPONENTES.md';
+export const CLASSES = Object.freeze(['independente', 'independente-fora-da-suite', 'regressao', 'nenhuma', 'nao-numerico']);
+const COVERAGE_KEYS = Object.freeze(['tipo', 'classe', 'evidencia', 'inventario', 'exemplos', 'proposta', 'prioridade', 'nota']);
+const CLASS_TEXT = Object.freeze({
+  'independente': 'independente (no npm test)', 'independente-fora-da-suite': 'independente, fora do npm test',
+  'regressao': 'só regressão', 'nenhuma': 'nenhuma', 'nao-numerico': 'não numérico',
+});
+
+export async function loadCoverage(root) {
+  const coverage = JSON.parse(await readFile(join(root, COVERAGE_FILE), 'utf8'));
+  const catalog = JSON.parse(await readFile(join(root, coverage.catalogo), 'utf8')).components;
+  return { coverage, catalog };
+}
+
+/** Confere a matriz: um item por tipo do catálogo, na ordem dele; classes, evidências e ids do inventário válidos. */
+export async function validateCoverage(root, { coverage, catalog }, fronts, { lines: checkLines = true } = {}) {
+  const errors = [], err = (m) => errors.push(m), types = Object.keys(catalog), ids = new Set(fronts.flatMap((f) => f.entradas.map((e) => e.id)));
+  const got = coverage.componentes.map((c) => c.tipo);
+  if (got.join() !== types.join()) {
+    for (const t of types) if (!got.includes(t)) err(`${COVERAGE_FILE}: falta o tipo ${t} do catálogo`);
+    for (const t of got) if (!types.includes(t)) err(`${COVERAGE_FILE}: tipo ${t} não está no catálogo`);
+    if (!errors.length) err(`${COVERAGE_FILE}: os tipos devem seguir a ordem do catálogo`);
+  }
+  const cache = new Map();
+  for (const c of coverage.componentes) {
+    const at = `${COVERAGE_FILE} ${c.tipo}`;
+    for (const k of COVERAGE_KEYS) if (!(k in c)) err(`${at}: falta a chave ${k}`);
+    for (const k of Object.keys(c)) if (!COVERAGE_KEYS.includes(k)) err(`${at}: chave desconhecida ${k}`);
+    if (!CLASSES.includes(c.classe)) err(`${at}: classe inválida ${c.classe}`);
+    if (!Number.isInteger(c.exemplos) || c.exemplos < 0) err(`${at}: exemplos deve ser inteiro`);
+    const strong = c.classe === 'independente' || c.classe === 'independente-fora-da-suite';
+    if (strong && !c.evidencia.length) err(`${at}: classe ${c.classe} sem evidência citada`);
+    if (c.classe === 'independente' && !c.evidencia.some((e) => /^tests\/[^/]+\.test\.mjs$/.test(e.arquivo))) err(`${at}: independente exige um teste do npm test`);
+    const gap = c.classe === 'regressao' || c.classe === 'nenhuma';
+    if (gap && (!c.proposta || !PRIORIDADES.includes(c.prioridade))) err(`${at}: lacuna sem proposta ou prioridade`);
+    if (!gap && (c.proposta || c.prioridade)) err(`${at}: proposta e prioridade só para lacunas`);
+    if (c.classe === 'nao-numerico' && !c.nota) err(`${at}: não numérico sem motivo na nota`);
+    for (const id of c.inventario) if (!ids.has(id)) err(`${at}: id de inventário inexistente ${id}`);
+    for (const e of c.evidencia) {
+      if (!e.arquivo || !Number.isInteger(e.linha) || !e.oraculo) { err(`${at}: evidência incompleta`); continue; }
+      if (!(await exists(root, e.arquivo)) || (await isDir(root, e.arquivo))) { err(`${at}: evidência cita arquivo inexistente ${e.arquivo}`); continue; }
+      if (!checkLines) continue;
+      if (!cache.has(e.arquivo)) cache.set(e.arquivo, (await readFile(join(root, e.arquivo), 'utf8')).split('\n').length);
+      if (e.linha < 1 || e.linha > cache.get(e.arquivo)) err(`${at}: linha ${e.linha} fora de ${e.arquivo}`);
+    }
+  }
+  return errors;
+}
+
+export function coverageSummary({ coverage }) {
+  const count = (k) => coverage.componentes.filter((c) => c.classe === k).length;
+  const numeric = coverage.componentes.length - count('nao-numerico');
+  return { total: coverage.componentes.length, numeric, independent: count('independente'), outside: count('independente-fora-da-suite'), regression: count('regressao'), none: count('nenhuma'), nonNumeric: count('nao-numerico') };
+}
+
+export function renderCoverage({ coverage, catalog }) {
+  const s = coverageSummary({ coverage }), out = [];
+  const name = (t) => catalog[t]?.name?.['pt-BR'] ?? t;
+  out.push('# Cobertura de validação por componente do FastSim', '');
+  out.push('<!-- Gerado por scripts/build-validation-inventory.mjs a partir de docs/validation/cobertura-componentes.json. Não edite à mão. -->', '');
+  out.push(`Cada tipo do [catálogo de componentes](../evlm/catalog.json) com a evidência mais forte de que o comportamento numérico dele é conferido contra um oráculo que não vem do motor (solução fechada, sequência calculada à mão, integração independente escrita no teste ou saída congelada de ferramenta externa). Base consultada: \`${coverage.base.slice(0, 12)}\` (${coverage.data}). O inventário por caso fica em [INVENTARIO.md](INVENTARIO.md).`, '');
+  out.push(`**${s.independent} de ${s.numeric} componentes numéricos** têm verificação independente no \`npm test\`; ${s.outside} só fora da suíte, ${s.regression} só regressão e ${s.none} sem teste numérico. Outros ${s.nonNumeric} não têm comportamento numérico (widgets de exibição, terras, roteamento que só move valores, gravação).`, '');
+  out.push('Classes: **independente** (teste do `npm test` com oráculo independente e tolerância), **independente, fora do npm test** (só em script ou relatório), **só regressão** (autoconsistência, faixas, comparação com o próprio motor), **nenhuma**, **não numérico**. "Independente" diz que há ao menos um caso com oráculo; a nota diz quando a cobertura é parcial (um nível do modelo, um modo, um ponto de operação). Prioridade e proposta são sugestões para revisão.', '');
+  out.push('## Lacunas', '');
+  out.push('| Componente | Tipo | Classe | Exemplos que usam | Prioridade | Caso proposto |', '|---|---|---|---|---|---|');
+  const rank = { P0: 0, P1: 1, P2: 2, P3: 3 };
+  const gaps = coverage.componentes.filter((c) => c.classe !== 'independente' && c.classe !== 'nao-numerico').sort((a, b) => rank[a.prioridade] - rank[b.prioridade] || b.exemplos - a.exemplos || a.tipo.localeCompare(b.tipo));
+  for (const c of gaps) out.push(`| ${cell(name(c.tipo))} | \`${c.tipo}\` | ${CLASS_TEXT[c.classe]} | ${c.exemplos} | ${c.prioridade} | ${cell(c.proposta)} |`);
+  if (!gaps.length) out.push('| — | — | — | — | — | — |');
+  out.push('');
+  out.push('## Todos os componentes', '');
+  out.push('| Componente | Tipo | Categoria | Classe | Evidência | Inventário | Nota |', '|---|---|---|---|---|---|---|');
+  for (const c of coverage.componentes) {
+    const ev = c.evidencia.map((e) => `[${e.arquivo.split('/').pop()}:${e.linha}](${rel(e.arquivo)}) (${cell(e.oraculo)})`).join('; ');
+    out.push(`| ${cell(name(c.tipo))} | \`${c.tipo}\` | ${catalog[c.tipo]?.category ?? '—'} | ${CLASS_TEXT[c.classe]} | ${ev || '—'} | ${c.inventario.map((id) => `[${id}](INVENTARIO.md#${anchor(id)})`).join(', ') || '—'} | ${cell(c.nota) || '—'} |`);
+  }
   out.push('');
   return out.join('\n');
 }
