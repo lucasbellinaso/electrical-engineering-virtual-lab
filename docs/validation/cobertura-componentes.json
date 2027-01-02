@@ -53,6 +53,11 @@
           "arquivo": "tests/fastsim-clarke-park.test.mjs",
           "linha": 25,
           "oraculo": "conjunto trifásico equilibrado: αβ = (A cos θ, A sen θ) analítico, erro < 1e-9"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-sinais.test.mjs",
+          "linha": 33,
+          "oraculo": "escala de potência e componente zero contra a projeção (α na fase a, β 90° adiante) com abc desequilibrado, 1e-9"
         }
       ],
       "inventario": [],
@@ -69,6 +74,11 @@
           "arquivo": "tests/fastsim-clarke-park.test.mjs",
           "linha": 23,
           "oraculo": "projeção trigonométrica de conjunto equilibrado (A cos, A sen), erro < 1e-9"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-sinais.test.mjs",
+          "linha": 46,
+          "oraculo": "as 16 combinações de escala, zero, eixo de referência e eixo q contra a projeção, 1e-9"
         }
       ],
       "inventario": [
@@ -470,6 +480,11 @@
           "arquivo": "tests/fastsim-logic-events.test.mjs",
           "linha": 33,
           "oraculo": "razão cíclica analítica do comparador contra dente de serra (0,5 e 0,69), tol 1e-3"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-sinais.test.mjs",
+          "linha": 62,
+          "oraculo": "<= com a < b, a = b e a > b"
         }
       ],
       "inventario": [
@@ -655,6 +670,11 @@
           "arquivo": "tests/fastsim-dtypes.test.mjs",
           "linha": 54,
           "oraculo": "conversão para int: round(0,5) = 1 escrito à mão, igualdade exata"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-sinais.test.mjs",
+          "linha": 62,
+          "oraculo": "real devolve 1/0 de um booleano; complex põe a parte imaginária em 0"
         }
       ],
       "inventario": [],
@@ -776,6 +796,11 @@
           "arquivo": "tests/fastsim-filters.test.mjs",
           "linha": 93,
           "oraculo": "degrau do LPF de 1ª ordem discretizado (ZOH, Tustin) e discreto: 1 − e^{−ωt}, erro ≤ 2e-4"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-sinais.test.mjs",
+          "linha": 101,
+          "oraculo": "discreto com prewarp: ganho e fase em regime na frequência característica iguais a H(jω) contínuo (HPF 1ª ordem, BPF de polos complexos e reais), 1e-6"
         }
       ],
       "inventario": [
@@ -1445,6 +1470,11 @@
           "arquivo": "tests/fastsim-input-slope.test.mjs",
           "linha": 48,
           "oraculo": "regime fasorial v = I·|jωL ∥ R| com isine em L ∥ R, amplitude a 0,5 %"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-sinais.test.mjs",
+          "linha": 118,
+          "oraculo": "beforeStart = offset: só o offset antes do início, offset + A·sen(2πf(t − t0) + φ) depois, 1e-12"
         }
       ],
       "inventario": [],
@@ -1493,6 +1523,11 @@
           "arquivo": "tests/fastsim-fontes-analitico.test.mjs",
           "linha": 66,
           "oraculo": "fases 0°, −120° e +120° em resistores, com offset e início atrasado, 1e-9"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-sinais.test.mjs",
+          "linha": 118,
+          "oraculo": "beforeStart = offset nas três fases (desvio de 120°), 1e-12"
         }
       ],
       "inventario": [],
@@ -1779,6 +1814,11 @@
           "arquivo": "tests/fastsim-nlss.test.mjs",
           "linha": 55,
           "oraculo": "pêndulo não linear contra RK4 de passo fino escrito no teste, erro < 1e-8"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-sinais.test.mjs",
+          "linha": 139,
+          "oraculo": "method = euler: ẋ = −a·x dá x_k = x0·(1 − a·dt)^k, 1e-12"
         }
       ],
       "inventario": [],
@@ -2878,6 +2918,11 @@
           "arquivo": "tests/fastsim-timer-model.test.mjs",
           "linha": 119,
           "oraculo": "média do pulso TP curto = T/período, tol 1e-6"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-sinais.test.mjs",
+          "linha": 74,
+          "oraculo": "estado inicial 1: TOF com comando falso fica em 1 por T; TON começa em 1 e cai na descida (contínuo e discreto)"
         }
       ],
       "inventario": [
@@ -3221,6 +3266,11 @@
           "arquivo": "tests/fastsim-menu-sources.test.mjs",
           "linha": 101,
           "oraculo": "10·sen(ωt) e 10·sen(ωt − defasagem) para 90°, 120° e 180°, erro < 1e-3 V"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-sinais.test.mjs",
+          "linha": 118,
+          "oraculo": "beforeStart = offset nas duas fases (desvio de 90°), 1e-12"
         }
       ],
       "inventario": [],
@@ -3271,6 +3321,11 @@
           "arquivo": "tests/fastsim-menu-sources.test.mjs",
           "linha": 55,
           "oraculo": "três fases 10·sen(ωt + k·120°) analíticas, erro < 1e-3 V"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-sinais.test.mjs",
+          "linha": 118,
+          "oraculo": "beforeStart = offset nas três fases (desvio de 120°), 1e-12"
         }
       ],
       "inventario": [

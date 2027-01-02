@@ -4,32 +4,22 @@
 
 Um **modo** é um valor de um parâmetro de escolha (lista ou sim/não) de um componente numérico do [catálogo](../evlm/catalog.json): `level=ideal`, `domain=discrete`, `method=dsogi`. Parâmetros que só mudam o desenho, quais saídas aparecem, os pinos de medição ou as análises por período não contam (`view`, `symbolStyle`, `connIcon`, `show_*`, `measure*`, `analysisSwitch`, `portKind`). Um parâmetro que um modelo não escreve conta com o valor padrão do catálogo. Ficam de fora `cpl_ac1_core` e `cpl_ac3_core` (o motor os monta a partir de `cpl_ac1` e `cpl_ac3`, onde os modos contam) e `port` (some quando o submodelo é achatado; o enable e o trigger de submodelo têm testes próprios).
 
-A contagem vem de uma execução instrumentada de `npm test` (`node scripts/validation/mode-trace/run.mjs`, base `a53fdbb12554`, 2027-01-02; 269 arquivos de teste montam modelos): um gancho em `flattenModel` anota cada modo presente num modelo que um teste montou, e o que um script de validação roda conta para o teste que o chamou. **Rodado** diz só que algum teste simulou o modo; **no teste independente** diz que o modo aparece num modelo de um arquivo citado como evidência independente do componente em [COBERTURA-COMPONENTES.md](COBERTURA-COMPONENTES.md), o que aponta onde há oráculo, mas não prova que aquele modo específico tem asserção. Testes que chamam funções internas sem montar modelo não entram.
+A contagem vem de uma execução instrumentada de `npm test` (`node scripts/validation/mode-trace/run.mjs`, base `a5adbb86d36e`, 2027-01-02; 270 arquivos de teste montam modelos): um gancho em `flattenModel` anota cada modo presente num modelo que um teste montou, e o que um script de validação roda conta para o teste que o chamou. **Rodado** diz só que algum teste simulou o modo; **no teste independente** diz que o modo aparece num modelo de um arquivo citado como evidência independente do componente em [COBERTURA-COMPONENTES.md](COBERTURA-COMPONENTES.md), o que aponta onde há oráculo, mas não prova que aquele modo específico tem asserção. Testes que chamam funções internas sem montar modelo não entram.
 
-**585 de 673 modos (87 %)** são rodados por algum teste; **449 (67 %)** aparecem num teste independente do componente. Dos 170 componentes numéricos, 92 têm parâmetro de modo, e 60 desses têm todos os modos rodados.
+**603 de 673 modos (90 %)** são rodados por algum teste; **473 (70 %)** aparecem num teste independente do componente. Dos 170 componentes numéricos, 92 têm parâmetro de modo, e 71 desses têm todos os modos rodados.
 
 ## Modos nunca rodados
 
 | Componente | Tipo | Modos rodados | Parâmetro | Valores sem teste |
 |---|---|---|---|---|
-| abc → αβ | `abc2ab` | 2 de 4 | Escala (`scaling`) | `power` |
-| abc → αβ | `abc2ab` | 2 de 4 | Componente zero (γ) (`zeroseq`) | `yes` |
-| abc → dq | `abc2dq` | 4 de 8 | Escala (`scaling`) | `power` |
-| abc → dq | `abc2dq` | 4 de 8 | Componente zero (γ) (`zeroseq`) | `yes` |
-| abc → dq | `abc2dq` | 4 de 8 | Eixo alinhado com a fase a (`refaxis`) | `q` |
-| abc → dq | `abc2dq` | 4 de 8 | Eixo q (`qaxis`) | `lag` |
 | capacitor3ph | `capacitor3ph` | 8 de 14 | Posição no circuito (`role`) | `series` |
 | capacitor3ph | `capacitor3ph` | 8 de 14 | Fases (`phases`) | `BC`, `AC`, `A`, `B`, `C` |
-| Comparador | `compare` | 3 de 4 | op (`op`) | `<=` |
 | Carga/gerador de potência constante (CA monofásico) | `cpl_ac1` | 19 de 25 | Forma de referência (`pqmode`) | `pf`, `qonly` |
 | Carga/gerador de potência constante (CA monofásico) | `cpl_ac1` | 19 de 25 | Controle externo de Q (`extQ`) | `true` |
 | Carga/gerador de potência constante (CA monofásico) | `cpl_ac1` | 19 de 25 | Controle externo de FP (`extFP`) | `true` |
 | Carga/gerador de potência constante (CA monofásico) | `cpl_ac1` | 19 de 25 | Prioridade na saturação (`priority`) | `P`, `FP` |
 | Carga/gerador de potência constante (CA trifásico) | `cpl_ac3` | 33 de 35 | Fases (`phases`) | `C` |
 | Carga/gerador de potência constante (CA trifásico) | `cpl_ac3` | 33 de 35 | Prioridade na saturação (`priority`) | `FP` |
-| Conversão de tipo (bool/int/real) | `datatype` | 6 de 8 | to (`to`) | `real`, `complex` |
-| dfilter | `dfilter` | 8 de 11 | Forma (`kind`) | `hpf`, `bpf` |
-| dfilter | `dfilter` | 8 de 11 | Polos (`pole`) | `real` |
 | Diodo | `diode` | 4 de 5 | Térmica (`thermal`) | `label` |
 | Falta | `fault` | 20 de 23 | Fases (`phases`) | `BC`, `AC`, `C` |
 | Falta CC | `fault_dc` | 9 de 11 | faultType (`faultType`) | `mg`, `nm` |
@@ -38,10 +28,7 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | IGBT | `igbt` | 2 de 5 | Nível do modelo (`level`) | `ideal` |
 | IGBT | `igbt` | 2 de 5 | Térmica (`thermal`) | `label`, `none` |
 | inductor3ph | `inductor3ph` | 13 de 14 | Fases (`phases`) | `A` |
-| Fonte CA de corrente | `isine` | 1 de 2 | Valor antes do início (`beforeStart`) | `offset` |
-| Fonte CA de corrente trifásica | `isine3p` | 1 de 2 | Valor antes do início (`beforeStart`) | `offset` |
 | Capacitor não linear | `nl_capacitor` | 1 de 2 | mode (`mode`) | `fn` |
-| Espaço de estados não linear | `nlss` | 7 de 8 | Método (`method`) | `euler` |
 | PLL (sincronismo com a rede) | `pll` | 11 de 12 | Domínio (`domain`) | `discrete` |
 | Medidor de potência | `power_meter` | 10 de 14 | Método de Q (`method`) | `budeanu`, `fryze` |
 | Medidor de potência | `power_meter` | 10 de 14 | Unidade da energia (`unit`) | `kWh` |
@@ -60,12 +47,9 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Chave | `switch_nc` | 11 de 20 | Polos (`poles`) | `2` |
 | Chave | `switch_nc` | 11 de 20 | Fases (`phases`) | `AB`, `BC`, `AC`, `A`, `B`, `C` |
 | Chave | `switch_nc` | 11 de 20 | Estado no fluxo de potência (`flowState`) | `closed`, `open` |
-| Temporizador lógico | `timer` | 6 de 7 | Estado inicial (`y0`) | `1` |
 | Transformador trifásico | `transformer3ph` | 38 de 41 | Fases (unidades presentes) (`phases`) | `BC`, `AC` |
 | Transformador trifásico | `transformer3ph` | 38 de 41 | Neutro do terciário (Y) (`grounding3`) | `open` |
 | Regulador de tensão | `voltage_regulator` | 8 de 13 | Fases (`phases`) | `AB`, `BC`, `AC`, `A`, `C` |
-| Fonte CA de tensão bifásica | `vsine2p` | 4 de 5 | Valor antes do início (`beforeStart`) | `offset` |
-| Fonte CA de tensão trifásica | `vsine3p` | 1 de 2 | Valor antes do início (`beforeStart`) | `offset` |
 
 ## Todos os componentes
 
@@ -73,22 +57,22 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 |---|---|---|---|---|
 | αβ → abc | `ab2abc` | 4 | 4 | 4 |
 | αβ0 → dq0 | `ab2dq` | 6 | 6 | 6 |
-| abc → αβ | `abc2ab` | 4 | 2 | 0 |
-| abc → dq | `abc2dq` | 8 | 4 | 0 |
+| abc → αβ | `abc2ab` | 4 | 4 | 4 |
+| abc → dq | `abc2dq` | 8 | 8 | 8 |
 | Folga (backlash) | `backlash` | 3 | 3 | 1 |
 | Disjuntor CC | `breaker_dc` | 5 | 5 | 5 |
 | capacitor3ph | `capacitor3ph` | 14 | 8 | 6 |
 | Entrada numérica (comando) | `cmd_numeric` | 2 | 2 | 2 |
 | Chave (comando) | `cmd_switch` | 2 | 2 | 2 |
-| Comparador | `compare` | 4 | 3 | 2 |
+| Comparador | `compare` | 4 | 4 | 3 |
 | Estação conversora (fluxo) | `converter_station` | 8 | 8 | 4 |
 | Contador | `counter` | 10 | 10 | 10 |
 | Carga/gerador de potência constante (CA monofásico) | `cpl_ac1` | 25 | 19 | 19 |
 | Carga/gerador de potência constante (CA trifásico) | `cpl_ac3` | 35 | 33 | 22 |
 | Carga/gerador de potência constante | `cpl_dc` | 8 | 8 | 8 |
-| Conversão de tipo (bool/int/real) | `datatype` | 8 | 6 | 3 |
+| Conversão de tipo (bool/int/real) | `datatype` | 8 | 8 | 5 |
 | Tempo morto / tempo vivo | `deadtime` | 2 | 2 | 2 |
-| dfilter | `dfilter` | 11 | 8 | 8 |
+| dfilter | `dfilter` | 11 | 11 | 11 |
 | dintegrator | `dintegrator` | 5 | 5 | 2 |
 | Diodo | `diode` | 5 | 4 | 3 |
 | Divisão | `divide` | 3 | 3 | 3 |
@@ -106,10 +90,10 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | IGBT | `igbt` | 5 | 2 | 2 |
 | inductor3ph | `inductor3ph` | 14 | 13 | 7 |
 | Integrador | `integrator` | 5 | 5 | 3 |
-| Fonte CA de corrente | `isine` | 2 | 1 | 1 |
+| Fonte CA de corrente | `isine` | 2 | 2 | 2 |
 | Fonte CA de corrente bifásica | `isine2p` | 5 | 5 | 5 |
 | Fonte CA de corrente bifásica controlada | `isine2pc` | 3 | 3 | 3 |
-| Fonte CA de corrente trifásica | `isine3p` | 2 | 1 | 1 |
+| Fonte CA de corrente trifásica | `isine3p` | 2 | 2 | 2 |
 | Latch SR | `latch` | 13 | 13 | 7 |
 | Linha de transmissão | `line` | 18 | 18 | 7 |
 | Linha CC | `line_dc` | 5 | 5 | 4 |
@@ -120,7 +104,7 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | MOSFET | `mosfet` | 5 | 5 | 3 |
 | Capacitor não linear | `nl_capacitor` | 2 | 1 | 1 |
 | Resistor não linear (tabela) | `nl_resistor` | 2 | 2 | 2 |
-| Espaço de estados não linear | `nlss` | 8 | 7 | 7 |
+| Espaço de estados não linear | `nlss` | 8 | 8 | 8 |
 | Amp-op | `opamp` | 2 | 2 | 2 |
 | Controlador PI / PID | `pid` | 14 | 14 | 14 |
 | PLL (sincronismo com a rede) | `pll` | 12 | 11 | 11 |
@@ -148,7 +132,7 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Chave | `switch` | 20 | 14 | 6 |
 | Chave | `switch_nc` | 20 | 11 | 9 |
 | Tiristor (SCR) | `thyristor` | 2 | 2 | 1 |
-| Temporizador lógico | `timer` | 7 | 6 | 6 |
+| Temporizador lógico | `timer` | 7 | 7 | 7 |
 | Transformador / indutores acoplados | `transformer` | 3 | 3 | 2 |
 | Transformador (3 enrolamentos) | `transformer3` | 2 | 2 | 1 |
 | Transformador trifásico | `transformer3ph` | 41 | 38 | 15 |
@@ -158,8 +142,8 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Enrolar / desenrolar ângulo | `unwrap` | 5 | 5 | 3 |
 | Regulador de tensão | `voltage_regulator` | 13 | 8 | 8 |
 | Fonte CA de tensão | `vsine` | 2 | 2 | 2 |
-| Fonte CA de tensão bifásica | `vsine2p` | 5 | 4 | 4 |
+| Fonte CA de tensão bifásica | `vsine2p` | 5 | 5 | 5 |
 | Fonte CA de tensão bifásica controlada | `vsine2pc` | 3 | 3 | 3 |
 | Fonte senoidal trifásica | `vsine3` | 2 | 2 | 1 |
-| Fonte CA de tensão trifásica | `vsine3p` | 2 | 1 | 1 |
+| Fonte CA de tensão trifásica | `vsine3p` | 2 | 2 | 2 |
 | Máquina síncrona de campo externo | `wfsm` | 2 | 2 | 1 |
