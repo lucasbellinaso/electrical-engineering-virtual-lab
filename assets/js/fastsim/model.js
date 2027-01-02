@@ -156,6 +156,7 @@ const defaultParams = (type) => Object.fromEntries(Object.entries(DESC[type]?.pa
 /* ----------------------------- netlist ----------------------------- */
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const normComp = (c) => {
+  globalThis.__eevlModeTrace?.(c);   // validation only: scripts/validation/mode-trace/ records which modes (as the editor writes them) the tests run
   // Preserve inactive editor settings (including Timer Ts/offset) on round trips.
   // pendingExpressions and resolvedParams ignore them when compiling a continuous Timer.
   const alias = FASTSIM_ALIASES[c.type];
@@ -1042,7 +1043,6 @@ export function flattenModel(model, library) {
     }
     (flat.instancePins ??= {})[ref] = pin;
   }
-  globalThis.__eevlFlattenTrace?.(flat.components);   // validation only: scripts/validation/mode-trace/ records which modes the tests run
   return flat;
 }
 function structuredCloneSafe(o) { return JSON.parse(JSON.stringify(o)); }

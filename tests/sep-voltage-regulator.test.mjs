@@ -139,3 +139,13 @@ test('no tempo: conjunto com cargas desequilibradas e dois em série com o mesmo
     }
   }
 });
+
+test('no tempo: os sinais de posição gravam a posição escrita já em t = 0, que a rede já usa (fixo e automático)', async () => {
+  for (const control of ['fixed', 'auto']) {
+    const r = await runModel({format: 'eevl-fastsim-model', version: 1, name: 't', netlist: {components: [
+      C('VA', 'vdc', {p: 'sa', n: '0'}, {V: 10}), C('RS', 'resistor', {p: 'sa', n: 'xa'}, {R: 2}),
+      C('RV', 'voltage_regulator', {a: 'xa', a2: 'ya', n: '0'}, {phases: 'A', control, tapA: 8}), C('RL', 'resistor', {p: 'ya', n: '0'}, {R: 5})]},
+    simulation: {tStop: 3e-4, dt: 1e-4, decimation: 1}}, {}, {loader});
+    assert.deepEqual(Array.from(r.signals['RV.tapA']), [8, 8, 8, 8], control);
+  }
+});

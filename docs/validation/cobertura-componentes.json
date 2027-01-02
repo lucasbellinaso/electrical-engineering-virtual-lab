@@ -1245,6 +1245,16 @@
           "arquivo": "tests/fastsim-harmonic-meter.test.mjs",
           "linha": 47,
           "oraculo": "THD-F analítico √(10²+5²)/100, erro < 5e-3 ponto percentual"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-medidores.test.mjs",
+          "linha": 73,
+          "oraculo": "hmaxList 33 e 40, contínuo e discreto: magnitudes, fases relativas, THD-F, DC e rms1 de um sinal sintetizado com amplitudes escritas no teste; 1e-12; controle: a 37ª só entra com hmax 40"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-medidores.test.mjs",
+          "linha": 110,
+          "oraculo": "discreto: leitura muda só uma amostra depois do fim de cada janela e segura entre as amostras"
         }
       ],
       "inventario": [],
@@ -1942,6 +1952,16 @@
           "arquivo": "tests/fastsim-pll.test.mjs",
           "linha": 57,
           "oraculo": "ângulo analítico 2π·62·t − π/2, erro < 1e-3 rad após travar"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-medidores.test.mjs",
+          "linha": 272,
+          "oraculo": "discreta (SRF): trava em 61 Hz com θ = 2π·61·t + 0,3 em cada k·Ts, amp = vd, vq = 0; 1e-11 Hz e 1e-12 rad"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-medidores.test.mjs",
+          "linha": 291,
+          "oraculo": "discreta lê só em k·Ts: 6061 Hz amostrado a 6 kHz trava em 61 Hz; controle: a contínua não trava"
         }
       ],
       "inventario": [
@@ -2029,6 +2049,16 @@
           "arquivo": "tests/fastsim-power-meter.test.mjs",
           "linha": 157,
           "oraculo": "R de 10 Ω em 220 V: P = 4840 W, erro relativo 1e-5"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-medidores.test.mjs",
+          "linha": 155,
+          "oraculo": "Q por IEEE 1459, Budeanu e Fryze, P, S, FP, Vrms e Irms das definições, contínuo e discreto; 3e-14; controle: as três definições de Q diferem mais de 1 %"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-medidores.test.mjs",
+          "linha": 182,
+          "oraculo": "energia E0 + P·t em kWh e em Wh no fim de cada janela; 2e-11"
         }
       ],
       "inventario": [],
@@ -2045,6 +2075,11 @@
           "arquivo": "tests/fastsim-power-split.test.mjs",
           "linha": 49,
           "oraculo": "IEEE 1459 por fórmulas fechadas (3º e 5º harmônicos), erro 1e-5·S"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-medidores.test.mjs",
+          "linha": 202,
+          "oraculo": "discreto: P1, Q1, S1, PH, SN, DI, DV, DH, FP, cos φ e Budeanu das definições IEEE 1459 e Budeanu; 3e-14 de S"
         }
       ],
       "inventario": [],
@@ -2357,6 +2392,16 @@
           "arquivo": "tests/fastsim-rms-mean.test.mjs",
           "linha": 68,
           "oraculo": "halfcycle: A/√2, erro relativo < 1e-3"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-medidores.test.mjs",
+          "linha": 226,
+          "oraculo": "discreto, janela: média = DC e eficaz com a regra linear entre amostras; 2e-14"
+        },
+        {
+          "arquivo": "tests/fastsim-modos-medidores.test.mjs",
+          "linha": 246,
+          "oraculo": "discreto, passa-baixa: degrau dá 4·(1 − e^(−(k−1)Ts/τ)); 5e-15; controle sem o atraso de uma amostra recusado"
         }
       ],
       "inventario": [
