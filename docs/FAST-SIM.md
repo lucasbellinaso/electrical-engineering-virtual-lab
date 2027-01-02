@@ -759,7 +759,7 @@ indução. Excitação constante (ímã permanente ou campo independente), sem e
   (`ω h ≈ π`, largura proporcional a `r`) troca de sinal junto com ela e cresce. No início o motor calcula os modos de um passo com o rotor parado em 12 ângulos e as
   chaves na posição inicial (redes com até 150 estados). Avisa, pedindo outro `dt`, se um modo que alterna de sinal tem módulo acima de 1, ou se fica a menos de `2 ωe h` do meio ciclo por passo, pois o giro do
   rotor alarga a faixa em cerca de `ωe h`. Numa margem estreita em volta da faixa há aviso sem divergência. Vale também para a máquina de campo externo. Precisão em regime (fonte trifásica,
-  velocidade fixa, `ωe dt` até 0,06): torque `Te` e correntes `id`, `iq` dentro de 0,1 % da solução dq algébrica, para `Ld < Lq` e `Ld > Lq`. Hipóteses: indutâncias constantes (sem saturação nem
+  velocidade fixa, `ωe dt` até 0,06): torque `Te` e correntes `id`, `iq` dentro de 0,1 % da solução dq algébrica, para `Ld < Lq` e `Ld > Lq` (medido: até 1·10⁻⁴ com `ωe dt` = 0,063; o erro do passo é de segunda ordem e cai cerca de 4× a cada `dt/2`; com `dt → 0` restam ~2·10⁻⁵ do `rpar` de 1 MΩ em paralelo a cada `L0`, pois a corrente do terminal inclui `vL/rpar`; `tests/fastsim-phase2.test.mjs` cobra 0,1 % e a ordem). Hipóteses: indutâncias constantes (sem saturação nem
   saturação cruzada), sem harmônicas de espaço, sem amortecimento.
 - **Máquina síncrona de campo externo (`wfsm`; a "Máquina síncrona" tem duas excitações no seletor por ícone: ímãs permanentes `pmsm` e campo externo `wfsm`).** Mesmo estator e as
   mesmas convenções (motor, eixo d no fluxo do campo, `θe` de estado), mais um enrolamento de campo no eixo d, com pinos `f`/`fn` (acessíveis por cima), resistência `Rf`, indutância `Lf` e
