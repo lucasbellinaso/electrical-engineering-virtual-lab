@@ -1693,7 +1693,8 @@
       "fixtures": [],
       "testes": [
         "tests/fastsim-pv-generator.test.mjs",
-        "tests/fastsim-example-pv-boost.test.mjs"
+        "tests/fastsim-example-pv-boost.test.mjs",
+        "tests/fastsim-pv-generator-catalogo.test.mjs"
       ],
       "referencia": [
         {

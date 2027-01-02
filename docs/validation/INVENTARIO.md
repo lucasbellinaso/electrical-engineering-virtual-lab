@@ -619,7 +619,7 @@ Observações gerais:
 - **Lacunas:**
   - «Smax é só verificado no fluxo, e a falta CC e o disjuntor CC só existem na EMT»
 - **Ação proposta:** reusar (P3). Consistência guardada por teste; possivelmente pertence à frente de conversores/HVDC e não ao fluxo CA.
-- **Evidência:** [docs/SEP-HVDC-ELO.md](../../docs/SEP-HVDC-ELO.md), [docs/SEP-HYBRID-FLOW.md](../../docs/SEP-HYBRID-FLOW.md), [data/reference-examples.json](../../data/reference-examples.json), [tests/hvdc-elo-examples.test.mjs](../../tests/hvdc-elo-examples.test.mjs), [tests/sep-hybrid-flow.test.mjs](../../tests/sep-hybrid-flow.test.mjs), [tests/sep-hvdc-vsc-station.test.mjs](../../tests/sep-hvdc-vsc-station.test.mjs)
+- **Evidência:** [docs/SEP-HVDC-ELO.md](../../docs/SEP-HVDC-ELO.md), [docs/SEP-HYBRID-FLOW.md](../../docs/SEP-HYBRID-FLOW.md), [data/reference-examples.json](../../data/reference-examples.json), [tests/hvdc-elo-examples.test.mjs](../../tests/hvdc-elo-examples.test.mjs), [tests/sep-hybrid-flow.test.mjs](../../tests/sep-hybrid-flow.test.mjs), [tests/sep-hvdc-vsc-station.test.mjs](../../tests/sep-hvdc-vsc-station.test.mjs), [tests/sep-converter-station-independente.test.mjs](../../tests/sep-converter-station-independente.test.mjs)
 - **Implementação exercitada:** `assets/js/power-systems/hybrid-flow.js`, `assets/js/power-systems/converter-station.js`, `assets/libraries/hvdc.evlib`
 - **Fontes:** `docs/SEP-HVDC-ELO.md:25`, `docs/SEP-HVDC-ELO.md:29`, `docs/SEP-HVDC-ELO.md:30`, `docs/SEP-HVDC-ELO.md:32`, `docs/SEP-HVDC-ELO.md:38`, `docs/SEP-HVDC-ELO.md:43`, `tests/hvdc-elo-examples.test.mjs:64`, `tests/hvdc-elo-examples.test.mjs:67`, `tests/hvdc-elo-examples.test.mjs:69`
 
@@ -1291,7 +1291,7 @@ Observações gerais:
   - "The limits are wide: they check the behaviour of this simulation, they do not validate the paper."
   - Inferido: sem referência externa para o boost chaveado nem para o MPPT.
 - **Ação proposta:** ampliar (P2). PV/MPPT aparece na tabela V3 e só tem verificação interna.
-- **Evidência:** [docs/PHOTOVOLTAIC.md](../../docs/PHOTOVOLTAIC.md), [tests/fastsim-pv-generator.test.mjs](../../tests/fastsim-pv-generator.test.mjs), [tests/fastsim-example-pv-boost.test.mjs](../../tests/fastsim-example-pv-boost.test.mjs)
+- **Evidência:** [docs/PHOTOVOLTAIC.md](../../docs/PHOTOVOLTAIC.md), [tests/fastsim-pv-generator.test.mjs](../../tests/fastsim-pv-generator.test.mjs), [tests/fastsim-example-pv-boost.test.mjs](../../tests/fastsim-example-pv-boost.test.mjs), [tests/fastsim-pv-generator-catalogo.test.mjs](../../tests/fastsim-pv-generator-catalogo.test.mjs)
 - **Implementação exercitada:** `assets/js/core/photovoltaic.js`, `experiments/fast-sim/examples/pv-boost-mrac.evlm`, `assets/js/fastsim/runner.js`
 - **Fontes:** `tests/fastsim-example-pv-boost.test.mjs:2`, `tests/fastsim-example-pv-boost.test.mjs:80`, `tests/fastsim-example-pv-boost.test.mjs:91`, `tests/fastsim-pv-generator.test.mjs:58`, `tests/fastsim-pv-generator.test.mjs:69`
 

@@ -1693,7 +1693,8 @@
       "testes": [
         "tests/hvdc-elo-examples.test.mjs",
         "tests/sep-hybrid-flow.test.mjs",
-        "tests/sep-hvdc-vsc-station.test.mjs"
+        "tests/sep-hvdc-vsc-station.test.mjs",
+        "tests/sep-converter-station-independente.test.mjs"
       ],
       "referencia": [
         {

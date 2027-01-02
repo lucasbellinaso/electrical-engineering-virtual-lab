@@ -1,8 +1,8 @@
 {
-  "base": "8ee39282bf728130cd4027ed3750ba44300cbeb6",
+  "base": "a53fdbb12554fc127921c9f481692de28706c5c2",
   "data": "2027-01-02",
   "geradoPor": "node scripts/validation/mode-trace/run.mjs",
-  "arquivos": 267,
+  "arquivos": 269,
   "modos": {
     "ab2abc": {
       "scaling": {
@@ -303,6 +303,7 @@
           "tests/reference-examples.test.mjs"
         ],
         "mmc": [
+          "tests/sep-converter-station-independente.test.mjs",
           "tests/sep-hybrid-region.test.mjs"
         ]
       },
@@ -310,11 +311,13 @@
         "p": [
           "tests/hvdc-elo-examples.test.mjs",
           "tests/reference-examples.test.mjs",
+          "tests/sep-converter-station-independente.test.mjs",
           "tests/sep-hybrid-region.test.mjs"
         ],
         "vdc": [
           "tests/hvdc-elo-examples.test.mjs",
           "tests/reference-examples.test.mjs",
+          "tests/sep-converter-station-independente.test.mjs",
           "tests/sep-hybrid-region.test.mjs"
         ],
         "droop": [
@@ -325,6 +328,7 @@
         "PN": [
           "tests/hvdc-elo-examples.test.mjs",
           "tests/reference-examples.test.mjs",
+          "tests/sep-converter-station-independente.test.mjs",
           "tests/sep-hybrid-region.test.mjs"
         ],
         "PR": [
@@ -1591,6 +1595,7 @@
           "tests/script-powerflow.test.mjs",
           "tests/sep-busbar.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-converter-station-independente.test.mjs",
           "tests/sep-emt-vs-rms.test.mjs",
           "tests/sep-equivalent-grid.test.mjs",
           "tests/sep-fault-command.test.mjs",
@@ -1668,6 +1673,7 @@
           "tests/reference-examples.test.mjs",
           "tests/sep-busbar.test.mjs",
           "tests/sep-combined-region.test.mjs",
+          "tests/sep-converter-station-independente.test.mjs",
           "tests/sep-emt-vs-rms.test.mjs",
           "tests/sep-equivalent-grid.test.mjs",
           "tests/sep-fault-command.test.mjs",
@@ -3004,6 +3010,7 @@
           "tests/evlm-dc-group-port.test.mjs",
           "tests/hvdc-elo-examples.test.mjs",
           "tests/reference-examples.test.mjs",
+          "tests/sep-converter-station-independente.test.mjs",
           "tests/sep-dc-line.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs",
           "tests/sep-hybrid-region.test.mjs"
@@ -3026,6 +3033,7 @@
           "tests/evlm-dc-group-port.test.mjs",
           "tests/hvdc-elo-examples.test.mjs",
           "tests/reference-examples.test.mjs",
+          "tests/sep-converter-station-independente.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs",
           "tests/sep-hybrid-region.test.mjs"
         ]
@@ -3635,10 +3643,12 @@
       "pvModel": {
         "desoto": [
           "tests/component-help.test.mjs",
+          "tests/fastsim-pv-generator-catalogo.test.mjs",
           "tests/fastsim-pv-generator.test.mjs",
           "tests/fastsim-pv-integration.test.mjs"
         ],
         "iec": [
+          "tests/fastsim-pv-generator-catalogo.test.mjs",
           "tests/fastsim-pv-generator.test.mjs",
           "tests/fastsim-pv-integration.test.mjs"
         ]

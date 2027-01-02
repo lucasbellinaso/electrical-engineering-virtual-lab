@@ -514,15 +514,26 @@
     },
     {
       "tipo": "converter_station",
-      "classe": "regressao",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/sep-converter-station-independente.test.mjs",
+          "linha": 59,
+          "oraculo": "elo de dois terminais resolvido no teste só dos parâmetros (Thévenin das redes, perdas a + b·I + c·I², raiz do ramo CC, ponto fixo do inversor): Vac, Pac, Qac, perdas, Pcc, Vcc e Icc a 1e-7, nos dois sentidos"
+        },
+        {
+          "arquivo": "tests/sep-converter-station-independente.test.mjs",
+          "linha": 71,
+          "oraculo": "controle negativo: 1 % em lc move as perdas por mais de 100 vezes a tolerância"
+        }
+      ],
       "inventario": [
         "SEP-HVDC-ELO-FLUXO-EMT"
       ],
       "exemplos": 1,
-      "proposta": "elo de 2 terminais resolvido à parte: Newton escalar no teste para Vdc, Pac e perdas la + lb·I + lc·I² a partir só dos parâmetros, tolerância 1e-6",
-      "prioridade": "P2",
-      "nota": "as conferências (sep-hybrid-region.test.mjs:33, :45) refazem perdas e raiz do ramo com Pac/Qac/Pdc do próprio motor; EMT × fluxo é interna; valores congelados em sep-hybrid-flow.test.mjs:160"
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Cobre controle p e vdc com conjunto PN em MMC; droop, PR e PMN seguem com as conferências de sep-hybrid-region.test.mjs (perdas e raiz do ramo refeitas sobre o resultado do motor). vsc-2l e mmc têm o mesmo balanço de regime."
     },
     {
       "tipo": "counter",
@@ -2026,15 +2037,36 @@
     },
     {
       "tipo": "pv_generator",
-      "classe": "regressao",
-      "evidencia": [],
+      "classe": "independente",
+      "evidencia": [
+        {
+          "arquivo": "tests/fastsim-pv-generator-catalogo.test.mjs",
+          "linha": 38,
+          "oraculo": "De Soto no circuito: Isc, Voc e Imp em Vmp do catálogo (1e-6, 1e-5 e 1e-4, a tabela de 480 pontos)"
+        },
+        {
+          "arquivo": "tests/fastsim-pv-generator-catalogo.test.mjs",
+          "linha": 45,
+          "oraculo": "Vmp do catálogo é o máximo de potência: P maior que a ±0,3 V e ±1 V, |dP/dV| < 1 % de Imp"
+        },
+        {
+          "arquivo": "tests/fastsim-pv-generator-catalogo.test.mjs",
+          "linha": 53,
+          "oraculo": "Voc(27 °C) = Voc·(1 + 2·beta/100), condição do ajuste, 1e-5; metade do beta sai por mais de 100 vezes a tolerância"
+        },
+        {
+          "arquivo": "tests/fastsim-pv-generator-catalogo.test.mjs",
+          "linha": 60,
+          "oraculo": "IEC 62891: Isc(G, T) = Isc·(G/1000)·(1 + alpha/100·ΔT) em cinco condições, 1e-9"
+        }
+      ],
       "inventario": [
         "FASTSIM-PV-BOOST-MPPT"
       ],
       "exemplos": 0,
-      "proposta": "Comparar a curva I-V (Isc, Voc, Pmp e pontos intermediários) com tabela congelada do pvlib (singlediode/De Soto) para o mesmo módulo em várias G e T.",
-      "prioridade": "P2",
-      "nota": "A saída do componente é comparada com exact() do próprio motor (fastsim-pv-generator.test.mjs:105); a bisseção independente (linha 63) confere só a função do núcleo. Exemplos usam a variante pv_generatorc (3 arquivos)."
+      "proposta": "",
+      "prioridade": "",
+      "nota": "Oráculos só do catálogo (Voc, Isc, Vmp, Imp, alpha, beta) e das condições que os modelos impõem. No IEC a tensão só confere com o catálogo a 0,15 % em STC (correção de irradiância 0,9991); Voc(T) no IEC não segue beta exatamente e não é conferido. A comparação com exact() do motor continua em fastsim-pv-generator.test.mjs:105. Exemplos usam a variante pv_generatorc."
     },
     {
       "tipo": "pv_generatorc",
