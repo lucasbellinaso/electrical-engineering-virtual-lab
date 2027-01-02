@@ -4,9 +4,9 @@
 
 Um **modo** é um valor de um parâmetro de escolha (lista ou sim/não) de um componente numérico do [catálogo](../evlm/catalog.json): `level=ideal`, `domain=discrete`, `method=dsogi`. Parâmetros que só mudam o desenho, quais saídas aparecem, os pinos de medição ou as análises por período não contam (`view`, `symbolStyle`, `connIcon`, `show_*`, `measure*`, `analysisSwitch`, `portKind`). Um parâmetro que um modelo não escreve conta com o valor padrão do catálogo. Ficam de fora `cpl_ac1_core` e `cpl_ac3_core` (o motor os monta a partir de `cpl_ac1` e `cpl_ac3`, onde os modos contam) e `port` (some quando o submodelo é achatado; o enable e o trigger de submodelo têm testes próprios).
 
-A contagem vem de uma execução instrumentada de `npm test` (`node scripts/validation/mode-trace/run.mjs`, base `271ff3f9f9d2`, 2027-01-02; 282 arquivos de teste montam modelos): um gancho em `normComp` (`assets/js/fastsim/model.js`) anota cada modo de cada componente de um modelo que um teste montou, como o editor e o catálogo o escrevem (antes dos apelidos e da normalização do motor, que trocam, por exemplo, `domain = discrete` de um medidor pela simples presença de `Ts`), e o que um script de validação roda conta para o teste que o chamou. **Rodado** diz só que algum teste simulou o modo; **no teste independente** diz que o modo aparece num modelo de um arquivo citado como evidência independente do componente em [COBERTURA-COMPONENTES.md](COBERTURA-COMPONENTES.md), o que aponta onde há oráculo, mas não prova que aquele modo específico tem asserção. Testes que chamam funções internas sem montar modelo não entram.
+A contagem vem de uma execução instrumentada de `npm test` (`node scripts/validation/mode-trace/run.mjs`, base `fdc47212819a`, 2027-01-02; 283 arquivos de teste montam modelos): um gancho em `normComp` (`assets/js/fastsim/model.js`) anota cada modo de cada componente de um modelo que um teste montou, como o editor e o catálogo o escrevem (antes dos apelidos e da normalização do motor, que trocam, por exemplo, `domain = discrete` de um medidor pela simples presença de `Ts`), e o que um script de validação roda conta para o teste que o chamou. **Rodado** diz só que algum teste simulou o modo; **no teste independente** diz que o modo aparece num modelo de um arquivo citado como evidência independente do componente em [COBERTURA-COMPONENTES.md](COBERTURA-COMPONENTES.md), o que aponta onde há oráculo, mas não prova que aquele modo específico tem asserção. Testes que chamam funções internas sem montar modelo não entram.
 
-**617 de 673 modos (92 %)** são rodados por algum teste; **491 (73 %)** aparecem num teste independente do componente. Dos 170 componentes numéricos, 92 têm parâmetro de modo, e 77 desses têm todos os modos rodados.
+**639 de 673 modos (95 %)** são rodados por algum teste; **515 (77 %)** aparecem num teste independente do componente. Dos 170 componentes numéricos, 92 têm parâmetro de modo, e 84 desses têm todos os modos rodados.
 
 ## Modos nunca rodados
 
@@ -15,29 +15,13 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Disjuntor CC | `breaker_dc` | 0 de 5 | conductors (`conductors`) | `PN`, `PR`, `PMN` |
 | Disjuntor CC | `breaker_dc` | 0 de 5 | control (`control`) | `time`, `signal` |
 | capacitor3ph | `capacitor3ph` | 13 de 14 | Posição no circuito (`role`) | `series` |
-| Carga/gerador de potência constante (CA monofásico) | `cpl_ac1` | 19 de 25 | Forma de referência (`pqmode`) | `pf`, `qonly` |
-| Carga/gerador de potência constante (CA monofásico) | `cpl_ac1` | 19 de 25 | Controle externo de Q (`extQ`) | `true` |
-| Carga/gerador de potência constante (CA monofásico) | `cpl_ac1` | 19 de 25 | Controle externo de FP (`extFP`) | `true` |
-| Carga/gerador de potência constante (CA monofásico) | `cpl_ac1` | 19 de 25 | Prioridade na saturação (`priority`) | `P`, `FP` |
-| Carga/gerador de potência constante (CA trifásico) | `cpl_ac3` | 33 de 35 | Fases (`phases`) | `C` |
-| Carga/gerador de potência constante (CA trifásico) | `cpl_ac3` | 33 de 35 | Prioridade na saturação (`priority`) | `FP` |
 | dfilter | `dfilter` | 8 de 11 | Forma (`kind`) | `lpf` |
 | dfilter | `dfilter` | 8 de 11 | Ordem (`order`) | `2` |
 | dfilter | `dfilter` | 8 de 11 | hold (`hold`) | `true` |
 | dintegrator | `dintegrator` | 1 de 5 | Tipo (`layout`) | `reset`, `reset-pause`, `wrap-pause`, `ext-limits` |
-| Diodo | `diode` | 4 de 5 | Térmica (`thermal`) | `label` |
 | Falta CC | `fault_dc` | 4 de 11 | conductors (`conductors`) | `PR` |
 | Falta CC | `fault_dc` | 4 de 11 | faultType (`faultType`) | `pg`, `ng`, `pn`, `pm`, `pr`, `png` |
-| IGBT | `igbt` | 2 de 5 | Nível do modelo (`level`) | `ideal` |
-| IGBT | `igbt` | 2 de 5 | Térmica (`thermal`) | `label`, `none` |
 | Linha CC | `line_dc` | 4 de 5 | lineModel (`lineModel`) | `pi` |
-| Capacitor não linear | `nl_capacitor` | 1 de 2 | mode (`mode`) | `fn` |
-| Indutor saturável | `sat_inductor` | 1 de 3 | mode (`mode`) | `table`, `fn` |
-| DSP simulado | `sim_dsp` | 14 de 21 | Programa (`prog`) | `blackbox` |
-| DSP simulado | `sim_dsp` | 14 de 21 | ADC: arredondamento (`adcRule`) | `floor` |
-| DSP simulado | `sim_dsp` | 14 de 21 | DAC: arredondamento (`dacRule`) | `floor` |
-| DSP simulado | `sim_dsp` | 14 de 21 | PWM: recarga do registrador (`pwmReload`) | `peak`, `immediate` |
-| DSP simulado | `sim_dsp` | 14 de 21 | PWM: quantização (sinal, portadora, nenhuma) (`pwmQuant`) | `carrier`, `none` |
 | Chave | `switch_nc` | 19 de 20 | Comando dos polos (`poleControl`) | `vector` |
 | Transformador trifásico | `transformer3ph` | 29 de 41 | Neutro do terciário (Y) (`grounding3`) | `solid` |
 | Transformador trifásico | `transformer3ph` | 29 de 41 | Defasagem (relógio, ×30°) (`clock`) | `0`, `1`, `2`, `3`, `4`, `6`, `7`, `8`, `9`, `10`, `11` |
@@ -58,14 +42,14 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Comparador | `compare` | 4 | 4 | 3 |
 | Estação conversora (fluxo) | `converter_station` | 8 | 8 | 4 |
 | Contador | `counter` | 10 | 10 | 10 |
-| Carga/gerador de potência constante (CA monofásico) | `cpl_ac1` | 25 | 19 | 19 |
-| Carga/gerador de potência constante (CA trifásico) | `cpl_ac3` | 35 | 33 | 22 |
+| Carga/gerador de potência constante (CA monofásico) | `cpl_ac1` | 25 | 25 | 25 |
+| Carga/gerador de potência constante (CA trifásico) | `cpl_ac3` | 35 | 35 | 25 |
 | Carga/gerador de potência constante | `cpl_dc` | 8 | 8 | 8 |
 | Conversão de tipo (bool/int/real) | `datatype` | 8 | 8 | 5 |
 | Tempo morto / tempo vivo | `deadtime` | 2 | 2 | 2 |
 | dfilter | `dfilter` | 11 | 8 | 8 |
 | dintegrator | `dintegrator` | 5 | 1 | 0 |
-| Diodo | `diode` | 5 | 4 | 3 |
+| Diodo | `diode` | 5 | 5 | 4 |
 | Divisão | `divide` | 3 | 3 | 3 |
 | dq0 → αβ0 | `dq2ab` | 6 | 6 | 6 |
 | dq → abc | `dq2abc` | 8 | 8 | 8 |
@@ -78,7 +62,7 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Sequenciador (FSM) | `fsm` | 3 | 3 | 3 |
 | Gearbox (engrenagens) | `gearbox` | 6 | 6 | 5 |
 | Medidor de harmônicas e THD | `harmonic_meter` | 16 | 16 | 16 |
-| IGBT | `igbt` | 5 | 2 | 2 |
+| IGBT | `igbt` | 5 | 5 | 5 |
 | inductor3ph | `inductor3ph` | 14 | 14 | 8 |
 | Integrador | `integrator` | 5 | 5 | 3 |
 | Fonte CA de corrente | `isine` | 2 | 2 | 2 |
@@ -93,7 +77,7 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | Função matemática | `mathfn` | 17 | 17 | 17 |
 | Mínimo / máximo | `minmax` | 2 | 2 | 2 |
 | MOSFET | `mosfet` | 5 | 5 | 3 |
-| Capacitor não linear | `nl_capacitor` | 2 | 1 | 1 |
+| Capacitor não linear | `nl_capacitor` | 2 | 2 | 2 |
 | Resistor não linear (tabela) | `nl_resistor` | 2 | 2 | 2 |
 | Espaço de estados não linear | `nlss` | 8 | 8 | 8 |
 | Amp-op | `opamp` | 2 | 2 | 2 |
@@ -112,12 +96,12 @@ A contagem vem de uma execução instrumentada de `npm test` (`node scripts/vali
 | resistor3ph | `resistor3ph` | 14 | 14 | 8 |
 | Valor eficaz / média | `rms_mean` | 11 | 11 | 8 |
 | Amostrar e reter por disparo | `sample_hold` | 5 | 5 | 4 |
-| Indutor saturável | `sat_inductor` | 3 | 1 | 1 |
+| Indutor saturável | `sat_inductor` | 3 | 3 | 3 |
 | Seletor de elementos | `selector` | 2 | 2 | 2 |
 | Fonte shunt de corrente (RMS) | `sep_shunt_current` | 2 | 2 | 2 |
 | Fonte shunt de tensão (RMS) | `sep_shunt_voltage` | 2 | 2 | 1 |
 | Chave de sinal | `sigswitch` | 6 | 6 | 6 |
-| DSP simulado | `sim_dsp` | 21 | 14 | 13 |
+| DSP simulado | `sim_dsp` | 21 | 21 | 21 |
 | Seno | `sine` | 2 | 2 | 1 |
 | Soma | `sum` | 2 | 2 | 1 |
 | Chave | `switch` | 20 | 20 | 13 |

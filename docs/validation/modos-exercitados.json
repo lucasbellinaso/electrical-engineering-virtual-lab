@@ -1,8 +1,8 @@
 {
-  "base": "271ff3f9f9d2b4955f35f06b46c685e080475756",
+  "base": "fdc47212819a1a3dd67f7f73c07de12c69b227b6",
   "data": "2027-01-02",
   "geradoPor": "node scripts/validation/mode-trace/run.mjs",
-  "arquivos": 282,
+  "arquivos": 283,
   "modos": {
     "ab2abc": {
       "scaling": {
@@ -653,28 +653,39 @@
       "pqmode": {
         "pq": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
+        "pf": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ],
         "ponly": [
           "tests/fastsim-cpl-ac1.test.mjs"
+        ],
+        "qonly": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "pdir": {
         "load": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ],
         "gen": [
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "qdir": {
         "ind": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ],
         "cap": [
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "extP": {
@@ -683,34 +694,52 @@
         ],
         "false": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "extQ": {
+        "true": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
         "false": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "extFP": {
+        "true": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
         "false": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "priority": {
         "auto": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
+        "P": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ],
         "Q": [
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
+        "FP": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "ampsrc": {
         "internal": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ],
         "ext": [
           "tests/fastsim-cpl-ac1.test.mjs"
@@ -725,13 +754,15 @@
         ],
         "false": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "loadModel": {
         "constant-power": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-cpl-ac1.test.mjs"
+          "tests/fastsim-cpl-ac1.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ],
         "zip": [
           "tests/fastsim-cpl-ac1.test.mjs"
@@ -763,6 +794,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-ieee33.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-help-forms.test.mjs",
@@ -848,8 +880,12 @@
           "tests/sep-rms-laterals.test.mjs"
         ],
         "B": [
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/sep-laterals.test.mjs",
           "tests/sep-rms-laterals.test.mjs"
+        ],
+        "C": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "pqmode": {
@@ -876,6 +912,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-ieee33.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-help-forms.test.mjs",
@@ -915,6 +952,7 @@
         "pf": [
           "tests/fastsim-cpl-ac3-wye.test.mjs",
           "tests/fastsim-cpl-ac3.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/sep-region-usage.test.mjs"
         ],
         "ponly": [
@@ -951,6 +989,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-ieee33.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-help-forms.test.mjs",
@@ -1037,6 +1076,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-ieee33.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-help-forms.test.mjs",
@@ -1074,7 +1114,8 @@
           "tests/sep-voltage-regulator.test.mjs"
         ],
         "cap": [
-          "tests/fastsim-cpl-ac3.test.mjs"
+          "tests/fastsim-cpl-ac3.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "extP": {
@@ -1106,6 +1147,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-ieee33.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-help-forms.test.mjs",
@@ -1170,6 +1212,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-ieee33.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-help-forms.test.mjs",
@@ -1234,6 +1277,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-ieee33.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-help-forms.test.mjs",
@@ -1295,6 +1339,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-ieee33.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-help-forms.test.mjs",
@@ -1332,10 +1377,14 @@
           "tests/sep-voltage-regulator.test.mjs"
         ],
         "P": [
-          "tests/fastsim-cpl-ac3.test.mjs"
+          "tests/fastsim-cpl-ac3.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ],
         "Q": [
           "tests/fastsim-cpl-ac3.test.mjs"
+        ],
+        "FP": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "angle": {
@@ -1344,6 +1393,7 @@
           "tests/fastsim-cpl-ac3-delta-phase.test.mjs",
           "tests/fastsim-cpl-ac3-wye.test.mjs",
           "tests/fastsim-cpl-ac3.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/sep-flow-canvas-abc.test.mjs",
           "tests/sep-flow-canvas.test.mjs",
@@ -1425,6 +1475,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-ieee33.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-help-forms.test.mjs",
@@ -1490,6 +1541,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-ieee33.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-help-forms.test.mjs",
@@ -1560,6 +1612,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-ieee33.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-help-forms.test.mjs",
@@ -1666,6 +1719,7 @@
           "tests/fastsim-ieee30.test.mjs",
           "tests/fastsim-ieee33.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-steady-start.test.mjs",
           "tests/reference-examples.test.mjs",
           "tests/script-help-forms.test.mjs",
@@ -1886,6 +1940,7 @@
           "tests/fastsim-hierarchy-diagnosis.test.mjs",
           "tests/fastsim-input-slope.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-phase1.test.mjs",
           "tests/fastsim-pv-generator.test.mjs",
           "tests/fastsim-pv-integration.test.mjs",
@@ -1909,6 +1964,9 @@
           "tests/component-help.test.mjs",
           "tests/evlm-fastsim-view.test.mjs",
           "tests/script-table-buck.test.mjs"
+        ],
+        "label": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ],
         "none": [
           "tests/component-help.test.mjs",
@@ -1938,6 +1996,7 @@
           "tests/fastsim-hierarchy-diagnosis.test.mjs",
           "tests/fastsim-input-slope.test.mjs",
           "tests/fastsim-layout-regeneration.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-phase1.test.mjs",
           "tests/fastsim-pv-generator.test.mjs",
           "tests/fastsim-pv-integration.test.mjs",
@@ -3074,9 +3133,13 @@
           "tests/fastsim-engine.test.mjs",
           "tests/fastsim-hierarchy-diagnosis.test.mjs",
           "tests/fastsim-igbt-reverse.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-phase1.test.mjs",
           "tests/fastsim-text-model.test.mjs",
           "tests/script-table-buck.test.mjs"
+        ],
+        "ideal": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "thermal": {
@@ -3095,9 +3158,16 @@
           "tests/fastsim-engine.test.mjs",
           "tests/fastsim-hierarchy-diagnosis.test.mjs",
           "tests/fastsim-igbt-reverse.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-phase1.test.mjs",
           "tests/fastsim-text-model.test.mjs",
           "tests/script-table-buck.test.mjs"
+        ],
+        "label": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
+        "none": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       }
     },
@@ -4360,6 +4430,9 @@
           "tests/fastsim-friction-levels.test.mjs",
           "tests/fastsim-nonlinear.test.mjs",
           "tests/fastsim-parasitic-resistances.test.mjs"
+        ],
+        "fn": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       }
     },
@@ -5368,10 +5441,17 @@
           "tests/fastsim-audit-543-inductor-terminal.test.mjs",
           "tests/fastsim-audit-543-parasitics.test.mjs",
           "tests/fastsim-friction-levels.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-nonlinear.test.mjs",
           "tests/fastsim-parasitic-resistances.test.mjs",
           "tests/fastsim-probe-inductor.test.mjs",
           "tests/fastsim-steady-start.test.mjs"
+        ],
+        "table": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
+        "fn": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       }
     },
@@ -5459,69 +5539,101 @@
           "tests/evlm-fastsim-view.test.mjs",
           "tests/fastsim-dsp.test.mjs"
         ],
+        "blackbox": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
         "none": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-dsp.test.mjs"
+          "tests/fastsim-dsp.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "adcRule": {
         "round": [
           "tests/component-help.test.mjs",
           "tests/evlm-fastsim-view.test.mjs",
-          "tests/fastsim-dsp.test.mjs"
+          "tests/fastsim-dsp.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
+        "floor": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "dacRule": {
         "round": [
           "tests/component-help.test.mjs",
           "tests/evlm-fastsim-view.test.mjs",
-          "tests/fastsim-dsp.test.mjs"
+          "tests/fastsim-dsp.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
+        "floor": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "adcTrigger": {
         "valley": [
           "tests/component-help.test.mjs",
           "tests/evlm-fastsim-view.test.mjs",
-          "tests/fastsim-dsp.test.mjs"
+          "tests/fastsim-dsp.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ],
         "peak": [
           "tests/fastsim-dsp.test.mjs"
         ],
         "offset": [
-          "tests/fastsim-dsp.test.mjs"
+          "tests/fastsim-dsp.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "pwmType": {
         "saw": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-dsp.test.mjs"
+          "tests/fastsim-dsp.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ],
         "triangle": [
           "tests/evlm-fastsim-view.test.mjs",
-          "tests/fastsim-dsp.test.mjs"
+          "tests/fastsim-dsp.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "pwmReload": {
         "valley": [
           "tests/component-help.test.mjs",
-          "tests/fastsim-dsp.test.mjs"
+          "tests/fastsim-dsp.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
+        "peak": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ],
         "both": [
-          "tests/evlm-fastsim-view.test.mjs"
+          "tests/evlm-fastsim-view.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
+        "immediate": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "pwmQuant": {
         "signal": [
           "tests/component-help.test.mjs",
           "tests/evlm-fastsim-view.test.mjs",
-          "tests/fastsim-dsp.test.mjs"
+          "tests/fastsim-dsp.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
+        "carrier": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
+        ],
+        "none": [
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ]
       },
       "pwmActive": {
         "high": [
           "tests/component-help.test.mjs",
           "tests/evlm-fastsim-view.test.mjs",
-          "tests/fastsim-dsp.test.mjs"
+          "tests/fastsim-dsp.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs"
         ],
         "low": [
           "tests/fastsim-dsp.test.mjs"
@@ -5621,6 +5733,7 @@
           "tests/fastsim-inherit-ts.test.mjs",
           "tests/fastsim-integrator-method.test.mjs",
           "tests/fastsim-linear-systems.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-modos-medidores.test.mjs",
           "tests/fastsim-modos-sinais.test.mjs",
           "tests/fastsim-motor-afundamento-examples.test.mjs",
@@ -7190,6 +7303,7 @@
           "tests/fastsim-harmonic-meter.test.mjs",
           "tests/fastsim-inherit-ts.test.mjs",
           "tests/fastsim-input-slope.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
           "tests/fastsim-nonlinear.test.mjs",
           "tests/fastsim-phase1.test.mjs",
@@ -7258,6 +7372,7 @@
           "tests/fastsim-cpl-ac3.test.mjs",
           "tests/fastsim-engine-domains.test.mjs",
           "tests/fastsim-engine.test.mjs",
+          "tests/fastsim-modos-dispositivos.test.mjs",
           "tests/fastsim-modos-fases.test.mjs",
           "tests/fastsim-phase2.test.mjs",
           "tests/sep-hvdc-vsc-station.test.mjs",
