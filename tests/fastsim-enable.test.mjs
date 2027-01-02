@@ -159,3 +159,38 @@ test('a retenção guarda o valor do passo aceito: uma avaliação provisória (
   W.output(st, ins, outs, {});
   assert.equal(out[0], 1, 'retém o valor comprometido, não o provisório');
 });
+
+test('a saída condicionada não herda a taxa da entrada: o registro mostra o instante real da execução, e o integral confere com o gráfico', async () => {
+  // constant 7 -> sampler 1 ms -> gain inside an enable subsystem; the enable pulses are off the 1 ms grid
+  const t = `evlm 1
+model m
+  simulation = transient(tStop=0.004, dt=1e-4, decimation=1)
+  netlist
+    R = constant(y=src, value=7)
+    D = sampler(u=src, y=ds, Ts=1e-3)
+    CK = pulse(y=ck, v1=0, v2=1, td=0.0005, f=500, duty=0.25)
+    S = acc(u=ds, en=ck, y=out)
+    P1 = probe(u=out, name='out')
+    I = integrator(u=out, y=z)
+    P2 = probe(u=z, name='z')
+  end
+  model acc
+    ports
+      u = input()
+      en = enable(outputs=reset, states=hold)
+      y = output()
+    end
+    netlist
+      G = gain(u=u, y=y, K=1)
+    end
+  end
+end
+`;
+  const v = evlmView(t);
+  assert.deepEqual(errors(v), []);
+  const r = await runModel(v.model, {}, {loader});
+  assert.equal(r.rates.out ?? null, null, 'the conditioned output is on the continuous grid');
+  const out = Array.from(r.signals.out);
+  assert.deepEqual(out.map((x) => Math.round(x)), [0, 0, 0, 0, 0, 7, 7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].slice(0, out.length), 'the 0.5 ms pulses are recorded at their own instants');
+  assert.ok(Math.abs(r.signals.z.at(-1) - 0.007) < 2e-3, `${r.signals.z.at(-1)}`);
+});

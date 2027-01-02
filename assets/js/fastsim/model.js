@@ -2152,7 +2152,8 @@ function assignRates(sorted, signals, independent) {
     if (own(b)) continue;
     const B = BLOCKS[b.type];
         let r = null;
-    if (b.type === 'constant') r = 'const';
+    if (b.gate) r = null;   // a conditioned block (enable/trigger) changes at the moments the gate allows, not on the rate of its inputs: its output is not a discrete signal of that rate
+    else if (b.type === 'constant') r = 'const';
     else if (carriesRate(b.type) && b.inSig.length) {
       r = 'const';
       for (const sg of b.inSig) {
@@ -2208,10 +2209,10 @@ function inheritSampleTimes(blocks, signals) {
     const ins = b.inSig.map((sg) => driver.get(sg) ?? signals[sg]?.name ?? `#${sg}`);
     if (autoDomain(b.type, b.params)) return { id: b.id, kind: 'auto', ins };
     if (inheritsTs(b.type, b.params)) return { id: b.id, kind: 'inherit', ins };
-    if (b.type === 'constant') return { id: b.id, kind: 'const', ins };
+    if (b.type === 'constant') return { id: b.id, kind: b.gate ? 'continuous' : 'const', ins };
     const r = sampleRate(b.type, b.params);   // zoh incluso: a saída muda só nos seus instantes
     if (r) return { id: b.id, kind: 'sampled', rate: r, ins };
-    return { id: b.id, kind: carriesRate(b.type) && b.inSig.length ? 'pure' : 'continuous', ins };
+    return { id: b.id, kind: !b.gate && carriesRate(b.type) && b.inSig.length ? 'pure' : 'continuous', ins };   // a conditioned block carries no rate (enable/trigger)
   });
   const { rates, errors } = resolveInheritedTs(nodes);
   if (errors.length) throw new Error(`fastsim: ${inheritErrorText(errors[0])}`);
