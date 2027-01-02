@@ -118,3 +118,18 @@ test('the sync pulse is on the step grid whatever the phase and the ratio period
   assert.ok(logs.some((l) => /não é múltiplo de dt/.test(String(l?.message ?? l))), JSON.stringify(logs).slice(0, 300));
   for (const duty of [0, 1]) { const c = ones((await run(carrier(`, phase=36, duty=${duty}`))).signals.tk); assert.ok(c.length >= 9); }
 });
+
+test('off-grid carriers run the triggered subsystem once per period: f = 4700 Hz, phase 10 deg, negative phase, duty 0/1, runAtStart', async () => {
+  const cases = [', phase=10', ', phase=-30', ', duty=0', ', duty=1'];
+  for (const extra of cases) {
+    const r = await run(sampled(extra)), out = Array.from(r.signals.out);
+    const ch = out.flatMap((x, i) => (i && x !== out[i - 1] ? [i] : []));
+    assert.ok(ch.length >= 8, `${extra}: the subsystem runs (${ch.length} changes)`);
+    assert.ok(out.at(-1) > 1, `${extra}: the sampled ramp advanced`);
+  }
+  const off = await run(sampled().replace('f=5000', 'f=4700')), o = Array.from(off.signals.out);
+  const n = o.flatMap((x, i) => (i && x !== o[i - 1] ? [i] : [])).length;
+  assert.ok(n >= 8 && o.at(-1) > 1, `f=4700: ${n} runs`);   // T = 212.77 us, about 9 periods in 2 ms
+  const start = await run(sampled().replace('trigger(edge=rising)', 'trigger(edge=rising, runAtStart=true)'));
+  assert.ok(Array.from(start.signals.out).some((x) => x > 1));
+});
